@@ -16,7 +16,7 @@ echo.
 echo Select game process:
 echo   1. FFX.exe              (Final Fantasy X)
 echo   2. FFX-2.exe            (Final Fantasy X-2)
-echo   3. FFX^&X-2_Will.exe     (FFX-2 Last Mission)
+echo   3. FFX^&X-2_Will.exe     (Credits and bonus audio)
 echo   4. FFX^&X-2_LAUNCHER.exe (Game Selector)
 echo.
 set /p "GAME_CHOICE=Select game (1-4): "

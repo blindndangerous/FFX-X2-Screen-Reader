@@ -27,8 +27,9 @@ constexpr unsigned PhaseOffset=0x28,MainRows=9,MenuTextSpace=1,SpaceEntryBytes=1
 uintptr_t ffx2Address(Ffx2Only name) {return address(0)+ffx2Rva(name);}
 std::uint32_t readPhase(const Event& e) {return read<std::uint32_t>(e.args[0]+PhaseOffset,0xffffffffu);}
 
-// Main story only: the active table must be the 9-row main table. Last
-// Mission uses its own table, which this reader does not claim to know.
+// Main story only: the active table must be the 9-row main table. Other
+// story modes pick tables 0x9638d8 (modes 1 and 0x12) and 0x9638fc (modes
+// 2 to 5) at 0x3889c0; this reader does not claim them.
 bool readSelection(const Event& e,ConfigRecordSelection& out) {
     if(readPhase(e)!=ffx2menu::ConfigInputPhase) return false;
     if(read<std::uint32_t>(ffx2Address(Ffx2Only::StoryMode),0xffffffffu)!=0) return false;

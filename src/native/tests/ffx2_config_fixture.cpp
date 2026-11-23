@@ -223,7 +223,7 @@ void hookChecks() {
     // Gates: every one must keep the reader silent.
     put(ConfigObject+0x28,8u);check(row(5,6).empty(),"confirm/cancel phases stay silent");put(ConfigObject+0x28,3u);
     global(Ffx2Only::StoryMode,1);check(row(5,6).empty(),"non-story mode stays silent");global(Ffx2Only::StoryMode,0);
-    global(Ffx2Only::ConfigTable,0x123456);check(row(5,6).empty(),"other Config table (Last Mission) stays silent");
+    global(Ffx2Only::ConfigTable,0x123456);check(row(5,6).empty(),"other story mode Config table stays silent");
     global(Ffx2Only::ConfigTable,static_cast<std::uint32_t>(address(ffx2Rva(Ffx2Only::ConfigMainTable))));
     put(address(ffx2Rva(Ffx2Only::ConfigCount)),std::uint8_t{8});check(row(5,6).empty(),"other row count stays silent");
     put(address(ffx2Rva(Ffx2Only::ConfigCount)),std::uint8_t{9});

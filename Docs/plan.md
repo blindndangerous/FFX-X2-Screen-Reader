@@ -817,7 +817,7 @@ minigames across all three games plus the launcher.
 - [ ] Mission select / chapter navigation
 - [ ] Percentage completion tracking
 
-### Last Mission (FFX-2_LM.exe)
+### Last Mission (FFX-2.exe with argument FFX2_LASTMISSION)
 - [ ] Dungeon navigation
 - [ ] Turn-based combat in Last Mission
 - [ ] Dressphere management
