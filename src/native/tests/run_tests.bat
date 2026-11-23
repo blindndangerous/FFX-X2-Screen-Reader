@@ -74,6 +74,7 @@ if /I "%~1"=="--profile" goto profile
 if /I "%~1"=="--ffx2-text" goto ffx2text
 if /I "%~1"=="--ffx2-field-text" goto ffx2fieldtext
 if /I "%~1"=="--ffx2-config" goto ffx2config
+if /I "%~1"=="--ffx2-lists" goto ffx2lists
 if /I "%~1"=="--startup" goto startup
 if /I "%~1"=="--accessibility" goto accessibility
 if /I "%~1"=="--speech" goto speech
@@ -200,6 +201,16 @@ if not "%errorlevel%"=="0" goto failed
 .\ffx2_config_fixture.exe
 if not "%errorlevel%"=="0" goto failed
 if /I "%~1"=="--ffx2-config" goto success
+:ffx2lists
+cl /nologo /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_lists_off_fixture.exe "%TEST_SRC%ffx2_lists_fixture.cpp" "%TEST_SRC%..\ffx2_list_reader.cpp" "%TEST_SRC%..\ffx2_lists.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp"
+if not "%errorlevel%"=="0" goto failed
+.\ffx2_lists_off_fixture.exe
+if not "%errorlevel%"=="0" goto failed
+cl /nologo /W4 /WX /EHa /std:c++17 /MT /DFFX2_EXPERIMENTAL_LISTS=1 /Fe:ffx2_lists_fixture.exe "%TEST_SRC%ffx2_lists_fixture.cpp" "%TEST_SRC%..\ffx2_list_reader.cpp" "%TEST_SRC%..\ffx2_lists.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp"
+if not "%errorlevel%"=="0" goto failed
+.\ffx2_lists_fixture.exe
+if not "%errorlevel%"=="0" goto failed
+if /I "%~1"=="--ffx2-lists" goto success
 :ffx2fieldtext
 cl /nologo /W4 /EHsc /std:c++17 /MT /Fe:ffx2_field_text_fixture.exe "%TEST_SRC%ffx2_field_text_fixture.cpp" "%TEST_SRC%..\ffx2_field_text.cpp"
 if not "%errorlevel%"=="0" goto failed

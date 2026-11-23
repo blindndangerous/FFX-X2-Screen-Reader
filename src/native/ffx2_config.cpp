@@ -6,13 +6,14 @@ namespace {
 std::uint32_t dword(const std::uint8_t* b,std::size_t at) {
     return b[at]|(std::uint32_t{b[at+1]}<<8)|(std::uint32_t{b[at+2]}<<16)|(std::uint32_t{b[at+3]}<<24);
 }
-std::wstring line(const std::string& text) {
+}
+
+std::wstring menuLine(const std::string& text) {
     auto out=wideFromUtf8(text);
     for(auto& c:out) if(c==L'\n' || c==L'\r') c=L' ';
     const auto first=out.find_first_not_of(L' ');
     if(first==std::wstring::npos) return {};
     return out.substr(first,out.find_last_not_of(L' ')-first+1);
-}
 }
 
 bool findTextRange(const std::uint8_t* header,std::size_t size,unsigned id,TextRange& result) {
@@ -52,7 +53,7 @@ ConfigChange configTransition(bool readyBefore,unsigned phaseBefore,
 }
 
 std::wstring configSpeech(ConfigChange change,const std::string& labelUtf8,const std::string& valueUtf8,const std::string& helpUtf8) {
-    const auto label=line(labelUtf8),value=line(valueUtf8),help=line(helpUtf8);
+    const auto label=menuLine(labelUtf8),value=menuLine(valueUtf8),help=menuLine(helpUtf8);
     std::wstring speech;
     if(change==ConfigChange::Row) {
         speech=label;

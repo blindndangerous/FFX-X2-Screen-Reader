@@ -1,0 +1,155 @@
+// FFX-2 Items and Abilities list reader (EXPERIMENTAL, static evidence only).
+// Hooks three list input phases and speaks the focused entry when the pane
+// opens, when it returns from a sub-pane and when the focus moves: the kernel
+// name, the quantity for items, then the help line the game shows for that
+// entry (0x37eb30, 0x377b80 and 0x3777e0 pass the same id to 0x3943d0).
+// Built only with FFX2_EXPERIMENTAL_LISTS=1 until a live test confirms the
+// windows, rows and phases. See Docs/ffx2-addresses.md (Native submenu
+// investigation).
+#include "ffx2_lists.hpp"
+#include "ffx2_config.hpp"
+#include "ffx2_table_text.hpp"
+#include "x2_boot.hpp"
+#include "speech_domains.hpp"
+#include "events.hpp"
+#include "log_capture.hpp"
+#include "profile.hpp"
+#include "runtime.hpp"
+#include <cstring>
+
+namespace ffx {
+#if FFX2_EXPERIMENTAL_LISTS
+namespace {
+using ffx2menu::ListEntry;
+using ffx2menu::ListPane;
+using ffx2menu::ListSnapshot;
+constexpr unsigned PhaseOffset=0x28,BlockRows=17,MaxBlock=0x18;
+
+struct PaneSite {ListPane pane;Ffx2Only input,window,rows;};
+constexpr PaneSite Sites[]={
+    {ListPane::Items,Ffx2Only::ItemsInput,Ffx2Only::ItemsWindow,Ffx2Only::ItemRows},
+    {ListPane::Dresspheres,Ffx2Only::DressphereListInput,Ffx2Only::DressphereListWindow,Ffx2Only::DressphereRows},
+    {ListPane::Abilities,Ffx2Only::AbilityListInput,Ffx2Only::AbilityListWindow,Ffx2Only::AbilityRows},
+};
+const PaneSite& siteFor(ListPane pane) {
+    for(const auto& site:Sites) if(site.pane==pane) return site;
+    return Sites[0];
+}
+uintptr_t ffx2Address(Ffx2Only name) {return address(0)+ffx2Rva(name);}
+std::uint32_t readPhase(uintptr_t window) {return read<std::uint32_t>(window+PhaseOffset,0xffffffffu);}
+
+// The dressphere pane's rows start at block [0xd62e78 + 2 * character] * 17
+// (0x377baa..0x377bc0).
+bool rowBlock(ListPane pane,unsigned& first) {
+    first=0;
+    if(pane!=ListPane::Dresspheres) return true;
+    const auto character=read<std::int8_t>(ffx2Address(Ffx2Only::AbilityCharacter),-1);
+    if(character<0 || character>15) return false;
+    const auto block=read<std::uint8_t>(ffx2Address(Ffx2Only::CharacterBlocks)+2u*static_cast<unsigned>(character),0xff);
+    if(block>MaxBlock) return false;
+    first=block*BlockRows;return true;
+}
+
+// The focused entry of the claimed window, read the way its help refresh
+// reads it. Items claims only the active use list (mode 0, +0x84 not 1).
+bool readEntry(ListPane pane,uintptr_t window,ListEntry& entry,unsigned& row) {
+    const auto& site=siteFor(pane);
+    if(!window || read<uintptr_t>(ffx2Address(site.window),0)!=window) return false;
+    if(read<std::uint32_t>(ffx2Address(Ffx2Only::StoryMode),0xffffffffu)!=0) return false;
+    std::uint8_t bytes[ffx2menu::ListWindowBytes]{};
+    if(!copy(window,bytes,sizeof bytes)) return false;
+    std::uint32_t inactive=0;std::memcpy(&inactive,bytes+0x84,sizeof inactive);
+    if(pane==ListPane::Items && (bytes[0x46]!=0 || inactive==1)) return false;
+    unsigned index=0,first=0;
+    if(!ffx2menu::listRowIndex(pane,bytes,sizeof bytes,index) || !rowBlock(pane,first)) return false;
+    row=first+index;
+    const auto stride=ffx2menu::listLayout(pane).stride;
+    std::uint8_t data[ffx2menu::ListRowBytes]{};
+    return copy(ffx2Address(site.rows)+row*stride,data,stride) && ffx2menu::parseListEntry(pane,data,stride,entry);
+}
+
+Ffx2Only textTable(unsigned id) {
+    switch(ffx2menu::kernelTextFor(id)) {
+    case ffx2menu::KernelText::Abilities: return Ffx2Only::KernelAbilityText;
+    case ffx2menu::KernelText::Dresspheres: return Ffx2Only::KernelDressphereText;
+    default: return Ffx2Only::KernelItemText;
+    }
+}
+
+void prepareList(const speechq::Header& header,const std::wstring& owned) {
+    if(header.generation!=generation() || owned.size()*sizeof(wchar_t)!=sizeof(ListSnapshot)) return;
+    ListSnapshot s;std::memcpy(&s,owned.data(),sizeof s);
+    if(s.nameBytes>s.name.size() || s.helpBytes>s.help.size()) return;
+    ffx2text::Charset charset;
+    if(!parseFfx2Charset(s.charset,s.charsetBytes,charset)) return;
+    const auto speech=ffx2menu::listSpeech(ffx2text::decode(s.name.data(),s.nameBytes,charset),
+        s.hasQuantity!=0,s.quantity,ffx2text::decode(s.help.data(),s.helpBytes,charset));
+    recordLog("FFX-2 list pane=%u",s.pane);
+    if(header.generation==generation() && !speech.empty())
+        speechq::emitOwned(speech,header,"ffx2-list",false,true);
+}
+
+template<ListPane Pane> void listBefore(Event& e) {
+    ListEntry entry;unsigned row=0;
+    const bool ok=readEntry(Pane,e.args[0],entry,row);
+    e.before[0]=static_cast<intptr_t>(readPhase(e.args[0]));
+    e.before[1]=ok;
+    e.before[2]=static_cast<intptr_t>(row);
+    e.before[3]=static_cast<intptr_t>(entry.id);
+}
+template<ListPane Pane> void listAfter(Event& e) {
+    const auto phase=readPhase(e.args[0]);
+    if(phase!=ffx2menu::listLayout(Pane).inputPhase) return;
+    ListEntry entry;unsigned row=0;
+    if(!readEntry(Pane,e.args[0],entry,row)) return;
+    const bool same=e.before[1] && static_cast<unsigned>(e.before[2])==row && static_cast<unsigned>(e.before[3])==entry.id;
+    if(!ffx2menu::listShouldSpeak(Pane,static_cast<unsigned>(e.before[0]),phase,same)) return;
+    const auto table=read<uintptr_t>(ffx2Address(textTable(entry.id)),0);
+    ListSnapshot s{};
+    s.pane=static_cast<std::uint32_t>(Pane);s.quantity=entry.quantity;s.hasQuantity=entry.hasQuantity;
+    s.nameBytes=captureFfx2TableText(table,entry.id,ffx2menu::TextNameField,s.name.data(),static_cast<unsigned>(s.name.size()));
+    if(!s.nameBytes) return;
+    // An entry the game greys out gets no help line (0x37eb80, 0x377820).
+    if(entry.available)
+        s.helpBytes=captureFfx2TableText(table,entry.id,ffx2menu::TextHelpField,s.help.data(),static_cast<unsigned>(s.help.size()));
+    s.charsetBytes=captureFfx2Charset(s.charset);
+    speechq::captureDomain(speechq::Ffx2ListDomain,s,e.epoch);
+}
+
+struct ListHook {Ffx2Only input;const std::uint8_t* prologue;std::size_t size;Handler before,after;};
+// Each prologue ends in the call to the input getter 0x37b250.
+constexpr std::uint8_t ItemsPrologue[]={0x55,0x8b,0xec,0x83,0xec,0x08,0x53,0x56,0x57,0xe8};
+constexpr std::uint8_t DressphereListPrologue[]={0x55,0x8b,0xec,0x51,0x53,0x56,0x57,0xe8};
+constexpr std::uint8_t AbilityListPrologue[]={0x55,0x8b,0xec,0x53,0x56,0xe8};
+const ListHook Hooks[]={
+    {Ffx2Only::ItemsInput,ItemsPrologue,sizeof ItemsPrologue,listBefore<ListPane::Items>,listAfter<ListPane::Items>},
+    {Ffx2Only::DressphereListInput,DressphereListPrologue,sizeof DressphereListPrologue,
+        listBefore<ListPane::Dresspheres>,listAfter<ListPane::Dresspheres>},
+    {Ffx2Only::AbilityListInput,AbilityListPrologue,sizeof AbilityListPrologue,
+        listBefore<ListPane::Abilities>,listAfter<ListPane::Abilities>},
+};
+}
+#endif
+
+bool installFfx2Lists() {
+#if FFX2_EXPERIMENTAL_LISTS
+    if(nativeProfile!=NativeProfile::Ffx2) return false;
+    for(const auto& hook:Hooks) {
+        std::uint8_t actual[16]{};
+        const auto rva=ffx2Rva(hook.input);
+        if(!copy(address(0)+rva,actual,hook.size) || std::memcmp(actual,hook.prologue,hook.size)) {
+            recordLog("FFX-2 list hooks refused: prologue mismatch at rva=%x",rva);return false;
+        }
+    }
+    speechq::registerDomain(speechq::Ffx2ListDomain,prepareList,nullptr);
+    bool installed=true;
+    for(const auto& hook:Hooks) {
+        const auto rva=ffx2Rva(hook.input);
+        installed=hookAddress(address(0)+rva,ffx2HookId(rva),hook.before,hook.after) && installed;
+    }
+    return installed;
+#else
+    return false;
+#endif
+}
+}

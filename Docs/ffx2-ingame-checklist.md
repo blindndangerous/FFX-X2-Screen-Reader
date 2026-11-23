@@ -102,11 +102,13 @@ Do not infer a pass from a log or a normal game sound.
     rows, then cancel normally. Expected new mod speech inside the submenu:
     none. This build has only offline item cursor/list/help parser coverage.
     Do not mark submenu reading as working because the top-level Items row spoke.
+    The experimental list build reads this list instead; see items 30 to 32.
 
 21. Abilities parser coverage boundary. Select a party member if the native
     menu requires one, enter Abilities, move a row and cancel normally.
     Expected new mod speech inside the submenu: none. Its addresses remain
-    UNVERIFIED and have no live hook.
+    UNVERIFIED and have no live hook in the ordinary build. The experimental
+    list build reads both Abilities panes; see items 33 and 34.
 
 22. Garment Grid/Dressphere boundary. Enter each normally available submenu,
     move once and cancel without changing equipment. Expected new mod speech
@@ -186,6 +188,50 @@ animation ends (hook 0x388c40, phase 1 to 3 at 0x38925c, UNVERIFIED in game).
     the spoken help with the help window. Any mismatch (for example the help
     still showing the previous row) is a failure to report with the row name.
     Report whether the game shows help for the label row itself.
+
+## Experimental list build (`FFX2_EXPERIMENTAL_LISTS=1`)
+
+Run these only with a test build compiled with that flag
+(`src\proxy\build_dinput8.bat --ffx2-experimental` turns it on together with
+the Config and field text readers). The ordinary build must keep items 20 and
+21 (no speech inside Items or Abilities). Every hook here is UNVERIFIED in
+game: Items input 0x37e100 (phase 4), Abilities dressphere pane 0x377190
+(phase 5) and ability pane 0x376ea0 (phase 5). Speech interrupts the previous
+menu line. Names, quantities and help must match what the screen shows; a
+sighted helper or the help window is the reference.
+
+30. Items list entry. Open Items from the top menu (top-menu speech as item 9).
+    When the item list is ready, expect the focused item once, in the form
+    `Name, quantity. Help`, for example `Potion, 12. Restores HP.` with the
+    real name, count and help line on screen. Silence here is a failure of
+    the entry signal; report it.
+31. Items row and column moves. Press Down, then Up, then Right and Left if
+    the list has two columns. Each move speaks the newly focused item in the
+    same form. An item the game greys out speaks only `Name, quantity` with
+    no help line. Holding still speaks nothing more.
+32. Items sub-panes. Press Confirm on a usable item, then cancel back to the
+    list without using it. Expected: the target or confirm pane is silent
+    (not read yet), and returning to the list repeats the focused item once.
+    Also open the sort or key-item views if the screen offers them: expected
+    silence there (other list modes are not claimed). Report any speech that
+    names an item not on screen.
+33. Abilities dressphere pane. Open Abilities (top-menu speech as item 13)
+    and pick a character if the game asks. When the dressphere list is ready,
+    expect the focused dressphere once as `Name. Help`, for example
+    `Gunner. ` followed by the help line on screen. Move Up and Down: each
+    move speaks the new dressphere. Switch characters with the game's
+    character keys if it allows that here: the new character's focused
+    dressphere is spoken.
+34. Abilities ability pane. Press Confirm on a dressphere to open its ability
+    list. Expect the focused ability once as `Name. Help`, for example
+    `Trigger Happy. ` followed by the help on screen. Move Up and Down: each
+    move speaks the new ability; a greyed ability speaks only its name.
+    Cancel back to the dressphere pane: the focused dressphere is spoken
+    again. Do not learn or set any ability during this check.
+35. List boundaries. With the list build, open Garment Grids, Dresspheres and
+    Config: Garment Grids and Dresspheres stay silent inside (item 22), and
+    Config behaves as items 26 to 29 only if the Config flag is also on.
+    Cancel out of every menu and confirm no list speech continues in the field.
 
 Offline limits and static instruction evidence:
 [addresses](ffx2-addresses.md). Battle design and missing integration evidence:

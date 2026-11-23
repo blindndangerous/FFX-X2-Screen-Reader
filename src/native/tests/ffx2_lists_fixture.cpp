@@ -1,0 +1,254 @@
+// FFX-2 Items and Abilities lists: pure row, entry and speech rules, then the
+// experimental hooks over synthetic memory. Built twice: default (no hooks)
+// and with FFX2_EXPERIMENTAL_LISTS=1. Names and help lines are synthetic
+// stand-ins for the kernel tables; the charset is synthetic, never the game's.
+#include "../ffx2_lists.hpp"
+#include "../ffx2_config.hpp"
+#include "../x2_boot.hpp"
+#include "../events.hpp"
+#include "../profile.hpp"
+#include "../speech_domains.hpp"
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <string>
+#include <vector>
+
+#ifndef FFX2_EXPERIMENTAL_LISTS
+#define FFX2_EXPERIMENTAL_LISTS 0
+#endif
+
+namespace {
+int checks=0,failures=0;
+bool nativeOwner=true;
+unsigned nativeOutputs=0,epoch=7,hooks=0;
+std::map<uintptr_t,std::pair<ffx::Handler,ffx::Handler>> installed;
+ffx::speechq::DomainHandler receiver=nullptr;
+ffx::speechq::Header anchor{};
+std::wstring packet,spoken;
+bool interrupted=false;
+std::map<uintptr_t,std::vector<unsigned char>> memory;
+void check(bool ok,const char* name) {++checks;if(!ok){++failures;std::fprintf(stderr,"FAIL: %s\n",name);}}
+template<class T> void put(uintptr_t at,T value) {
+    auto& bytes=memory[at];bytes.resize(sizeof value);std::memcpy(bytes.data(),&value,sizeof value);
+}
+}
+namespace ffx {
+uintptr_t address(unsigned rva) {return 0x400000+rva;}
+unsigned generation(){return epoch;}
+bool copy(uintptr_t source,void* out,size_t count) {
+    check(nativeOwner,"worker never reads game memory");
+    for(const auto& entry:memory) if(source>=entry.first && source-entry.first<=entry.second.size() &&
+        count<=entry.second.size()-(source-entry.first)) {
+        std::memcpy(out,entry.second.data()+source-entry.first,count);return true;
+    }
+    return false;
+}
+bool hookAddress(uintptr_t target,unsigned,Handler before,Handler after){++hooks;installed[target]={before,after};return true;}
+bool outputAt(const std::wstring&,bool,const char*,unsigned){++nativeOutputs;return true;}
+void formatLogCapture(LogCapture&,char*,size_t){}
+namespace speechq {
+void registerDomain(unsigned domain,DomainHandler fn,DomainReset){check(domain==Ffx2ListDomain,"list worker domain");receiver=fn;}
+bool captureDomain(unsigned domain,const void* data,unsigned bytes,const wchar_t*,unsigned,unsigned current) {
+    check(nativeOwner,"snapshot enqueued by native owner");
+    check(domain==Ffx2ListDomain,"list snapshot domain");
+    packet.assign(static_cast<const wchar_t*>(data),bytes/sizeof(wchar_t));anchor.generation=current;return true;
+}
+bool emitOwned(std::wstring text,const Header&,const char*,bool,bool interrupt) {
+    check(!nativeOwner,"speech assembled on preparation worker");spoken=std::move(text);interrupted=interrupt;return true;
+}
+}
+}
+
+namespace {
+using namespace ffx;
+using namespace ffx::ffx2menu;
+// 74 one-byte glyphs then 118 two-byte glyphs: the measured 310-byte,
+// 192-glyph shape. Encoded byte = 0x30 + glyph index.
+const std::string Ascii=" .:,'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!?-()/&";
+std::vector<unsigned char> charset() {
+    std::vector<unsigned char> bytes(Ascii.begin(),Ascii.end());
+    for(unsigned i=0;i<118;++i) {bytes.push_back(0xc3);bytes.push_back(0xa9);}
+    return bytes;
+}
+std::vector<unsigned char> encode(const std::string& text) {
+    std::vector<unsigned char> out;
+    for(char c:text) out.push_back(static_cast<unsigned char>(0x30+Ascii.find(c)));
+    out.push_back(0);return out;
+}
+// One-range kernel table read by 0x61e3a0, with a record stride longer than
+// menu text (item records reach +0x88).
+std::vector<unsigned char> kernelTable(unsigned last,unsigned stride,const std::map<unsigned,std::pair<std::string,std::string>>& entries) {
+    const std::uint32_t records=0x20,strings=(last+1)*stride;
+    std::vector<unsigned char> table(records+strings,0);
+    const std::uint32_t header[]={1,0,0,0,last,stride,strings,records};
+    std::memcpy(table.data(),header,sizeof header);
+    std::vector<unsigned char> text;
+    auto add=[&](const std::string& s){const auto at=static_cast<std::uint16_t>(text.size());auto e=encode(s);text.insert(text.end(),e.begin(),e.end());return at;};
+    for(const auto& [id,pair]:entries) {
+        const auto name=add(pair.first),help=add(pair.second);
+        std::memcpy(table.data()+records+(id&0xfff)*stride,&name,2);std::memcpy(table.data()+records+(id&0xfff)*stride+4,&help,2);
+    }
+    table.insert(table.end(),text.begin(),text.end());
+    return table;
+}
+uintptr_t at(Ffx2Only key) {return address(ffx2Rva(key));}
+constexpr uintptr_t ItemsObject=0x500000,DressphereObject=0x510000,AbilityObject=0x520000;
+// Item records span 0x11800 bytes, so the tables sit 1 MiB apart.
+constexpr uintptr_t ItemText=0x2000000,AbilityText=0x2100000,DressphereText=0x2200000;
+std::vector<unsigned char> window(unsigned phase,unsigned count) {
+    std::vector<unsigned char> w(0x9c,0);
+    std::memcpy(w.data()+0x28,&phase,4);w[0x45]=1;std::memcpy(w.data()+0x98,&count,4);
+    return w;
+}
+void setRow(uintptr_t object,unsigned row) {const auto r=static_cast<std::uint16_t>(row);std::memcpy(memory[object].data()+0x4c,&r,2);}
+void setPhase(uintptr_t object,unsigned phase) {std::memcpy(memory[object].data()+0x28,&phase,4);}
+void itemRow(unsigned index,unsigned id,unsigned quantity,bool available) {
+    auto& rows=memory[at(Ffx2Only::ItemRows)];rows.resize(0x600);
+    rows[index*4]=static_cast<unsigned char>(id);rows[index*4+1]=static_cast<unsigned char>(id>>8);
+    rows[index*4+2]=static_cast<unsigned char>(quantity);rows[index*4+3]=available;
+}
+void wideRow(Ffx2Only key,std::size_t bytes,unsigned index,unsigned id,bool available) {
+    auto& rows=memory[at(key)];rows.resize(bytes);
+    rows[index*16]=available;std::memcpy(rows.data()+index*16+4,&id,4);
+}
+void setupMemory() {
+    memory[at(Ffx2Only::ItemsInput)]={0x55,0x8b,0xec,0x83,0xec,0x08,0x53,0x56,0x57,0xe8};
+    memory[at(Ffx2Only::DressphereListInput)]={0x55,0x8b,0xec,0x51,0x53,0x56,0x57,0xe8};
+    memory[at(Ffx2Only::AbilityListInput)]={0x55,0x8b,0xec,0x53,0x56,0xe8};
+    put(at(Ffx2Only::StoryMode),0u);
+    memory[ItemsObject]=window(4,5);put(at(Ffx2Only::ItemsWindow),static_cast<std::uint32_t>(ItemsObject));
+    itemRow(0,0x2000,12,true);itemRow(2,0x2001,3,true);itemRow(4,0x2002,5,false);
+    memory[DressphereObject]=window(5,3);put(at(Ffx2Only::DressphereListWindow),static_cast<std::uint32_t>(DressphereObject));
+    put(at(Ffx2Only::AbilityCharacter),std::uint8_t{1});
+    memory[at(Ffx2Only::CharacterBlocks)]={0,0x50,1,0x50,2,0x50};
+    wideRow(Ffx2Only::DressphereRows,0x1b00,17,0x5004,true);wideRow(Ffx2Only::DressphereRows,0x1b00,19,0x5005,true);
+    wideRow(Ffx2Only::DressphereRows,0x1b00,34,0x5006,true);
+    memory[AbilityObject]=window(5,3);put(at(Ffx2Only::AbilityListWindow),static_cast<std::uint32_t>(AbilityObject));
+    wideRow(Ffx2Only::AbilityRows,0x400,0,0x3010,true);wideRow(Ffx2Only::AbilityRows,0x400,2,0x3011,false);
+    memory[ItemText]=kernelTable(0x1ff,0x8c,{{0x2000,{"Potion","Restores HP."}},{0x2001,{"Hi-Potion","Restores more HP."}},
+        {0x2002,{"Phoenix Down","Revives one ally."}}});
+    memory[AbilityText]=kernelTable(0x1ff,0x30,{{0x3010,{"Trigger Happy","Attack many times."}},{0x3011,{"Cheap Shot","Hits a weak point."}}});
+    memory[DressphereText]=kernelTable(0x21,0x14,{{0x5004,{"Gunner","Ranged attacks."}},{0x5005,{"Thief","Steals items."}},
+        {0x5006,{"Songstress","Dances and songs."}}});
+    put(at(Ffx2Only::KernelItemText),static_cast<std::uint32_t>(ItemText));
+    put(at(Ffx2Only::KernelAbilityText),static_cast<std::uint32_t>(AbilityText));
+    put(at(Ffx2Only::KernelDressphereText),static_cast<std::uint32_t>(DressphereText));
+    memory[0x600000]=charset();put(at(Ffx2Only::Charset),0x600000u);
+}
+
+void pureChecks() {
+    std::vector<unsigned char> w=window(4,3);unsigned index=99;
+    check(listRowIndex(ListPane::Items,w.data(),w.size(),index) && index==0,"first row");
+    w[0x4c]=1;check(listRowIndex(ListPane::Items,w.data(),w.size(),index) && index==2,"row step is two entries");
+    w[0x4c]=2;check(!listRowIndex(ListPane::Items,w.data(),w.size(),index),"row past the count refused");
+    w[0x4c]=0;w[0x48]=0x80;check(!listRowIndex(ListPane::Items,w.data(),w.size(),index),"negative focus has no help, so no row");
+    w[0x48]=1;w[0x45]=2;w[0x60]=1;check(listRowIndex(ListPane::Items,w.data(),w.size(),index) && index==1,"second column base");
+    w[0x48]=5;check(listRowIndex(ListPane::Items,w.data(),w.size(),index) && index==1,"focus clamps to the last column");
+    w=window(5,40);w[0x4c]=9;check(!listRowIndex(ListPane::Dresspheres,w.data(),w.size(),index),"dressphere block holds 17 rows");
+    w=window(4,0);check(!listRowIndex(ListPane::Items,w.data(),w.size(),index),"empty list refused");
+    check(!listRowIndex(ListPane::None,w.data(),w.size(),index),"unknown pane refused");
+    const unsigned char item[]={0x01,0x20,7,0};ListEntry entry;
+    check(parseListEntry(ListPane::Items,item,4,entry) && entry.id==0x2001 && entry.quantity==7 && !entry.available && entry.hasQuantity,
+        "item row: id, quantity, greyed");
+    const unsigned char wide[]={1,0,0,0,0x10,0x30,0,0};
+    check(parseListEntry(ListPane::Abilities,wide,8,entry) && entry.id==0x3010 && entry.available && !entry.hasQuantity,"ability row");
+    const unsigned char other[]={1,0,0,0,0x10,0x70,0,0};check(!parseListEntry(ListPane::Abilities,other,8,entry),"unknown text kind refused");
+    check(kernelTextFor(0x5021)==KernelText::Dresspheres && kernelTextFor(0x5022)==KernelText::None,"dressphere ids end at 0x21");
+    check(listShouldSpeak(ListPane::Items,2,4,true) && listShouldSpeak(ListPane::Items,3,4,true),"entry and return speak");
+    check(listShouldSpeak(ListPane::Items,4,4,false) && !listShouldSpeak(ListPane::Items,4,4,true),"moves speak, idle does not");
+    check(!listShouldSpeak(ListPane::Items,4,0x13,false) && !listShouldSpeak(ListPane::Abilities,4,4,false),"other phases silent");
+    check(listSpeech("Potion",true,12,"Restores HP.")==L"Potion, 12. Restores HP.","item line");
+    check(listSpeech("Gunner",false,0," ")==L"Gunner" && listSpeech("",true,2,"x").empty(),"empty parts left out");
+}
+
+#if FFX2_EXPERIMENTAL_LISTS
+// One input-phase call of `key`'s hook: `change` runs where the game updates.
+template<class F> void frame(Ffx2Only key,uintptr_t object,F change) {
+    const auto& hook=installed[at(key)];
+    Event e;e.epoch=epoch;e.args[0]=object;
+    hook.first(e);change();hook.second(e);
+}
+void drain() {
+    nativeOwner=false;
+    if(receiver && !packet.empty()) receiver(anchor,packet);
+    packet.clear();nativeOwner=true;
+}
+template<class F> std::wstring say(Ffx2Only key,uintptr_t object,F change) {spoken.clear();frame(key,object,change);drain();return spoken;}
+std::wstring itemMove(unsigned from,unsigned to) {
+    setRow(ItemsObject,from);return say(Ffx2Only::ItemsInput,ItemsObject,[&]{setRow(ItemsObject,to);});
+}
+
+void itemChecks() {
+    setPhase(ItemsObject,2);
+    check(say(Ffx2Only::ItemsInput,ItemsObject,[]{setPhase(ItemsObject,4);})==L"Potion, 12. Restores HP.","opening Items speaks the first item");
+    check(nativeOutputs==0 && interrupted,"hook emits nothing itself; navigation interrupts");
+    check(say(Ffx2Only::ItemsInput,ItemsObject,[]{}).empty(),"idle frame stays silent");
+    check(itemMove(0,1)==L"Hi-Potion, 3. Restores more HP.","row move speaks name, quantity and help");
+    check(itemMove(1,2)==L"Phoenix Down, 5","greyed item has no help line");
+    setPhase(ItemsObject,3);
+    check(say(Ffx2Only::ItemsInput,ItemsObject,[]{setPhase(ItemsObject,4);})==L"Phoenix Down, 5","return from a sub-pane repeats the item");
+    setRow(ItemsObject,0);frame(Ffx2Only::ItemsInput,ItemsObject,[]{setRow(ItemsObject,1);});
+    const auto text=memory[ItemText];memory[ItemText].assign(text.size(),0);
+    drain();check(spoken==L"Hi-Potion, 3. Restores more HP.","worker uses the owned snapshot");memory[ItemText]=text;
+    // Gates: each keeps the reader silent.
+    setPhase(ItemsObject,0x13);check(itemMove(0,1).empty(),"confirm phase stays silent");setPhase(ItemsObject,4);
+    memory[ItemsObject][0x46]=2;check(itemMove(0,1).empty(),"other item modes stay silent");memory[ItemsObject][0x46]=0;
+    memory[ItemsObject][0x84]=1;check(itemMove(0,1).empty(),"inactive pane stays silent");memory[ItemsObject][0x84]=0;
+    put(at(Ffx2Only::ItemsWindow),0x123456u);check(itemMove(0,1).empty(),"unclaimed window stays silent");
+    put(at(Ffx2Only::ItemsWindow),static_cast<std::uint32_t>(ItemsObject));
+    put(at(Ffx2Only::StoryMode),1u);check(itemMove(0,1).empty(),"other story mode stays silent");put(at(Ffx2Only::StoryMode),0u);
+    memory[ItemsObject][0x48]=0xff;check(itemMove(0,1).empty(),"no focus stays silent");memory[ItemsObject][0x48]=0;
+    put(at(Ffx2Only::KernelItemText),0u);check(itemMove(0,1).empty(),"missing text table stays silent");
+    put(at(Ffx2Only::KernelItemText),static_cast<std::uint32_t>(ItemText));
+    put(at(Ffx2Only::Charset),0u);check(itemMove(0,1).empty(),"missing charset stays silent");put(at(Ffx2Only::Charset),0x600000u);
+    check(itemMove(0,1)==L"Hi-Potion, 3. Restores more HP.","reader recovers after gates clear");
+    setRow(ItemsObject,1);frame(Ffx2Only::ItemsInput,ItemsObject,[]{setRow(ItemsObject,0);});++epoch;spoken.clear();drain();
+    check(spoken.empty(),"retired observation stays silent");
+}
+
+void abilityChecks() {
+    setPhase(DressphereObject,4);
+    check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setPhase(DressphereObject,5);})==L"Gunner. Ranged attacks.",
+        "opening Abilities speaks the focused dressphere");
+    check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setRow(DressphereObject,1);})==L"Thief. Steals items.","dressphere move");
+    setRow(DressphereObject,0);
+    check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{put(at(Ffx2Only::AbilityCharacter),std::uint8_t{2});})==
+        L"Songstress. Dances and songs.","character switch reads the next block");
+    put(at(Ffx2Only::AbilityCharacter),std::uint8_t{0x80});
+    check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setRow(DressphereObject,1);}).empty(),"no character stays silent");
+    put(at(Ffx2Only::AbilityCharacter),std::uint8_t{1});setRow(DressphereObject,0);
+    setPhase(AbilityObject,4);
+    check(say(Ffx2Only::AbilityListInput,AbilityObject,[]{setPhase(AbilityObject,5);})==L"Trigger Happy. Attack many times.",
+        "opening the ability list speaks the first ability");
+    check(say(Ffx2Only::AbilityListInput,AbilityObject,[]{setRow(AbilityObject,1);})==L"Cheap Shot","greyed ability has no help line");
+    wideRow(Ffx2Only::AbilityRows,0x400,0,0x7010,true);setRow(AbilityObject,1);
+    check(say(Ffx2Only::AbilityListInput,AbilityObject,[]{setRow(AbilityObject,0);}).empty(),"id outside known text kinds stays silent");
+    check(say(Ffx2Only::ItemsInput,AbilityObject,[]{setRow(AbilityObject,1);}).empty(),"a pane never reads another pane's window");
+}
+
+void hookChecks() {
+    nativeProfile=NativeProfile::Ffx2;
+    setupMemory();
+    auto& prologue=memory[at(Ffx2Only::AbilityListInput)];
+    prologue[3]=0x51;check(!installFfx2Lists() && !hooks && !receiver,"one prologue mismatch installs nothing");prologue[3]=0x53;
+    check(installFfx2Lists() && hooks==3 && receiver,"verified prologues install three hooks and the worker");
+    itemChecks();
+    abilityChecks();
+}
+#endif
+}
+
+int main() {
+    pureChecks();
+    nativeProfile=NativeProfile::Reference;
+    check(!installFfx2Lists() && !hooks && !receiver,"FFX profile installs no list reader or worker");
+#if FFX2_EXPERIMENTAL_LISTS
+    hookChecks();
+#else
+    nativeProfile=NativeProfile::Ffx2;setupMemory();
+    check(!installFfx2Lists() && !hooks && !receiver,"default build installs no list hook even under FFX-2");
+#endif
+    std::printf("FFX-2 list fixture (%s): %d checks, %d failures.\n",FFX2_EXPERIMENTAL_LISTS?"experiment":"default-off",checks,failures);
+    return failures?1:0;
+}

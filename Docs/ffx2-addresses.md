@@ -329,9 +329,61 @@ Additional static instruction checks for the **UNVERIFIED** existing globals:
 ## Native submenu investigation. UNVERIFIED (November 15)
 
 These findings use only the pinned executable and read-only archive entries.
-No submenu address was added to `ffx2OnlyAddresses`; no new submenu hook exists.
+On November 15 no submenu address was added to `ffx2OnlyAddresses` and no
+submenu hook existed; the Config and list readers below came later.
 The parsers in `ffx2_submenus.*` consume supplied, owned bytes only. A passing
 synthetic parser test does not verify which live controller owns those bytes.
+
+### Items and Abilities list reader. UNVERIFIED (November 23)
+
+Built only with `FFX2_EXPERIMENTAL_LISTS=1` (`build_dinput8.bat
+--ffx2-experimental`). Code: `ffx2_lists.*`, `ffx2_list_reader.cpp`.
+Fixture label: `run_tests.bat --ffx2-lists`. Every address below comes
+from the pinned executable only; none has been seen in a running game.
+
+- Items input callback: RVA `0x37e100` (prologue `55 8b ec 83 ec 08 53
+  56 57 e8`). Constructors at RVA `0x37bc86`, `0x37bfc4`, `0x37c439`,
+  `0x37ca91` and `0x37de37` store it at window `+0xc`; the window is the
+  one stored at `ItemsWindow` RVA `0x12bf514`. It returns at once when
+  dword `+0x84` is 1 (inactive pane). Phase dword `+0x28`, bound `0x19`,
+  jump table VA `0x77e808`: phase 4 is the interactive phase. Up (`0x1000`)
+  and Down (`0x4000`) change word `+0x4c` and call help refresh
+  `0x37eb30`; Left (`0x8000`) and Right (`0x2000`) change the column.
+  Help refresh `0x37eb30` uses list mode byte `+0x46` (jump table VA
+  `0x77ec00`): mode 0 reads the main rows at RVA `0xdb8e00`, modes 2, 4
+  and 6 read other arrays (`0xdb9400`, `0xdb9a00`, `0xdb9e00`), modes 1,
+  3 and 5 show no help. The reader claims only mode 0. The quantity is
+  row byte `+2` (`0x37cc20` reads `[4*i+0x11b8e02]`).
+- The Abilities screen has two panes, not one:
+  - Dressphere pane: window RVA `0x12bf268`, input callback RVA
+    `0x377190` (prologue `55 8b ec 51 53 56 57 e8`), installed by RVA
+    `0x378d17`. Phase table VA `0x777784`, bound `0x13`; phase 4
+    (`0x3772a8`) calls help refresh `0x377b80` before phase 5
+    (`0x3772c3`), the input phase. `0x377b80` reads the character byte
+    at RVA `0x12bf266`, the block byte at VA `0xd62e78 + 2 * character`
+    (RVA `0x962e78`), and rows at RVA `0xdba210` + 16 * (block * 17 +
+    index), then calls getter `0x3943d0`.
+  - Ability pane: window RVA `0x12bf26c` (stored at RVA `0x376b34`),
+    input callback RVA `0x376ea0` (prologue `55 8b ec 53 56 e8`),
+    installed at window `+0xc` by RVA `0x378c84`. Phase table VA
+    `0x777160`, bound `0xb`; phase 4 (`0x376f9e`) calls help refresh
+    `0x3777e0`, phase 5 (`0x376fb7`) is input. `0x3777e0` reads rows at
+    RVA `0xdbc400`, stride 16. The earlier note that `0x377190` reads
+    these rows was wrong: it belongs to the dressphere pane.
+- Names and help: getter `0x3943d0` calls `0x39b2a0(id, out)`, which
+  selects a text table by `(id >> 12) & 0xfff`: kind 2 items through
+  pointer RVA `0x9f8170`, kind 3 abilities through RVA `0x9f8164`, kind
+  5 dresspheres through RVA `0x9f8188`. Each table has the menu text
+  layout read by range lookup `0x21e3a0`; word `+0` of the record is the
+  name, word `+4` the help. Item records reach `+0x88`, so the shared
+  range check allows strides up to `0x200`. Kind 5 maps some ids through
+  VA `0xd48288`; the reader speaks only ids up to `0x21` in that kind.
+- A greyed entry (availability byte zero) gets no help line from the
+  game, so the reader speaks only its name (and quantity for items).
+- Speech: entering the input phase or moving the focus speaks
+  `Name, quantity. Help` for items and `Name. Help` for dresspheres and
+  abilities. Returning to the input phase from a sub-pane repeats the
+  focused entry.
 
 ### Items. UNVERIFIED
 
@@ -368,6 +420,9 @@ synthetic parser test does not verify which live controller owns those bytes.
   `c7 46 0c 90 71 77 00`, installs update callback `0x377190` at `+0xc`.
   RVA `0x378d25`, `c7 46 14 10 8f 77 00`, installs `0x378f10` at
   `+0x14`; callback roles must be traced rather than assumed by offset.
+  Correction (November 23): `0x377190` is the dressphere pane input; the
+  ability rows below belong to the second pane at RVA `0x12bf26c`, input
+  `0x376ea0`. See the list reader section above.
 - Cursor/list indexing: help callback RVA `0x37780a`, `0f bf 4e 4c`,
   reads the signed row. `0x37780e`, `8b 44 96 5c`, reads its column base;
   `0x377812`, `8d 04 48`, computes `base+2*row`. Activity/column

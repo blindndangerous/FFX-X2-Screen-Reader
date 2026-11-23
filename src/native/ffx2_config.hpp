@@ -47,6 +47,8 @@ struct ConfigSnapshot {
     std::array<std::uint8_t,128> help{};
 };
 
+// One spoken line from decoded game text: line breaks become spaces, ends trimmed.
+std::wstring menuLine(const std::string& utf8);
 // Row: "Subtitles: ON. Display subtitles." Value: "OFF. Hide subtitles."
 // Empty parts are left out; a value change without a value name is silent.
 std::wstring configSpeech(ConfigChange,const std::string& label,const std::string& value,const std::string& help);

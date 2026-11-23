@@ -241,6 +241,20 @@ enum class Ffx2Only : unsigned {
     ConfigCount,      // byte Config row count (9 in the main story)
     ConfigMainTable,  // main-story Config record pointer table (9 entries)
     MenuTextSpaces,   // 12-byte text space entries: byte busy +0, table pointer +8
+    ItemsInput,       // Items window input phase, installed at [win+0xc] by 0x37de37
+    ItemsWindow,      // pointer to the active Items window
+    ItemRows,         // mode 0 item rows, 4 bytes: word id, byte quantity, byte available
+    DressphereListInput,  // Abilities menu dressphere pane input phase (0x378d17)
+    DressphereListWindow, // pointer to that pane's window (stored 0x376a07)
+    DressphereRows,   // 16-byte rows in 17-entry character blocks
+    AbilityCharacter, // signed byte character index for the dressphere pane
+    CharacterBlocks,  // byte block number per character, stride 2
+    AbilityListInput, // Abilities menu ability pane input phase (0x378c84)
+    AbilityListWindow,// pointer to that pane's window (stored 0x376b34)
+    AbilityRows,      // 16-byte rows: byte available +0, dword id +4
+    KernelItemText,   // pointer to the loaded item text table (0x21de70)
+    KernelAbilityText,// pointer to the loaded ability text table (0x21dfc0)
+    KernelDressphereText, // pointer to the loaded dressphere text table (0x21de90)
 };
 struct Ffx2OnlyRva { Ffx2Only name; unsigned rva; };
 inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
@@ -262,6 +276,20 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::ConfigCount, 0x12d5f48},
     {Ffx2Only::ConfigMainTable, 0x9638b4},
     {Ffx2Only::MenuTextSpaces, 0xa103a8},
+    {Ffx2Only::ItemsInput, 0x37e100},
+    {Ffx2Only::ItemsWindow, 0x12bf514},
+    {Ffx2Only::ItemRows, 0xdb8e00},
+    {Ffx2Only::DressphereListInput, 0x377190},
+    {Ffx2Only::DressphereListWindow, 0x12bf268},
+    {Ffx2Only::DressphereRows, 0xdba210},
+    {Ffx2Only::AbilityCharacter, 0x12bf266},
+    {Ffx2Only::CharacterBlocks, 0x962e78},
+    {Ffx2Only::AbilityListInput, 0x376ea0},
+    {Ffx2Only::AbilityListWindow, 0x12bf26c},
+    {Ffx2Only::AbilityRows, 0xdbc400},
+    {Ffx2Only::KernelItemText, 0x9f8170},
+    {Ffx2Only::KernelAbilityText, 0x9f8164},
+    {Ffx2Only::KernelDressphereText, 0x9f8188},
 };
 inline unsigned ffx2Rva(Ffx2Only name) {
     if(nativeProfile!=NativeProfile::Ffx2) throw std::out_of_range("FFX-2-only address outside the FFX-2 profile");
