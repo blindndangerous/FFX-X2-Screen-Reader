@@ -511,11 +511,21 @@ synthetic parser test does not verify which live controller owns those bytes.
   stride 8, strings `0x9d8`, records `0x20`; IDs are masked to 12 bits.
 - Experimental reader: `src/native/ffx2_config_reader.cpp`, compiled out
   unless `FFX2_EXPERIMENTAL_CONFIG=1`. It hooks `0x388c40` before/after and
-  speaks only on a row or value change in phase 3, with story mode zero, the
+  speaks on entry and on a row or value change in phase 3, with story mode zero, the
   main table `0x9638b4` active and nine rows. The hook copies the encoded
   label, value name and value help from the space-1 table plus the charset;
   the worker decodes. It computes help from the table because the shared help
   pointer updates on a later frame. UNVERIFIED in game.
+- Entry signal (November 23, static, UNVERIFIED in game): phase 0
+  (`0x3891f9`) calls setup `0x388ab0` and sets phase 1. Phase 1 (`0x38920f`)
+  steps the three animation arrays through `0x372eb0`; when none is still
+  moving it sets byte `+0x42` to 1 and phase 3 (`c7 40 28 03 00 00 00` at
+  `0x38925c`) in the same call. So one call of `0x388c40` enters with phase 1
+  and leaves with phase 3; the reader speaks the focused row (as a row move)
+  on exactly that call. Scroll phases 4..0xb also return to 3 but are not
+  entries, and the nine-row main table never scrolls. Cancel in phase 3 sets
+  phase `0xc` (`0x3891eb`); phase `0xc` calls `0x388bc0`, clears `+0x42` and
+  sets `0xd` (exit animation).
 - Correction to the initial descriptor hypothesis: the 16-byte arrays at
   RVAs `0x12d5f50`, `0x12d6000`, `0x12d60b0` are animation state,
   not label/value/help text objects. Their consumer `0x372eb0` decrements

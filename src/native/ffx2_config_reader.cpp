@@ -1,6 +1,7 @@
 // FFX-2 Config submenu reader (EXPERIMENTAL, static evidence only). Hooks the
-// Config input phase 0x388c40 and speaks the focused setting when the row or
-// its choice changes: the game's label, the selected value and the value help
+// Config input phase 0x388c40 and speaks the focused setting on entry (the
+// call that ends the opening animation) and when the row or its choice
+// changes: the game's label, the selected value and the value help
 // line the game shows (0x3891b4..0x3891cc passes that help id to 0x3638a0).
 // Built only with FFX2_EXPERIMENTAL_CONFIG=1 until a live test confirms the
 // record table, text space and phase. See Docs/ffx2-addresses.md (Config).
@@ -21,14 +22,15 @@ namespace {
 using ffx2menu::ConfigChange;
 using ffx2menu::ConfigRecordSelection;
 using ffx2menu::ConfigSnapshot;
-constexpr unsigned InputPhase=3,PhaseOffset=0x28,MainRows=9,MenuTextSpace=1,SpaceEntryBytes=12;
+constexpr unsigned PhaseOffset=0x28,MainRows=9,MenuTextSpace=1,SpaceEntryBytes=12;
 
 uintptr_t ffx2Address(Ffx2Only name) {return address(0)+ffx2Rva(name);}
+std::uint32_t readPhase(const Event& e) {return read<std::uint32_t>(e.args[0]+PhaseOffset,0xffffffffu);}
 
 // Main story only: the active table must be the 9-row main table. Last
 // Mission uses its own table, which this reader does not claim to know.
 bool readSelection(const Event& e,ConfigRecordSelection& out) {
-    if(read<std::uint32_t>(e.args[0]+PhaseOffset,0xffffffffu)!=InputPhase) return false;
+    if(readPhase(e)!=ffx2menu::ConfigInputPhase) return false;
     if(read<std::uint32_t>(ffx2Address(Ffx2Only::StoryMode),0xffffffffu)!=0) return false;
     const auto table=read<uintptr_t>(ffx2Address(Ffx2Only::ConfigTable),0);
     if(table!=ffx2Address(Ffx2Only::ConfigMainTable)) return false;
@@ -80,15 +82,15 @@ void configBefore(Event& e) {
     e.before[1]=static_cast<intptr_t>(state.index);
     e.before[2]=static_cast<intptr_t>(state.labelId);
     e.before[3]=static_cast<intptr_t>(state.valueIndex);
+    e.before[4]=static_cast<intptr_t>(readPhase(e));
 }
 void configAfter(Event& e) {
-    if(!e.before[0]) return;
     ConfigRecordSelection before,after;
     if(!readSelection(e,after)) return;
     before.index=static_cast<unsigned>(e.before[1]);
     before.labelId=static_cast<unsigned>(e.before[2]);
     before.valueIndex=static_cast<unsigned>(e.before[3]);
-    const auto change=ffx2menu::configChange(before,after);
+    const auto change=ffx2menu::configTransition(e.before[0]!=0,static_cast<unsigned>(e.before[4]),before,after);
     if(change==ConfigChange::None) return;
     const auto space=ffx2Address(Ffx2Only::MenuTextSpaces)+MenuTextSpace*SpaceEntryBytes;
     if(read<std::uint8_t>(space,1)!=0) return;

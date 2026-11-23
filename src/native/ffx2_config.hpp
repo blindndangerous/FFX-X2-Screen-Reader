@@ -29,6 +29,12 @@ enum class ConfigChange : std::uint32_t {None,Row,Value};
 // The row is the setting cursor; a same-row change of the selected choice is
 // a value change. Anything else (first sight, a different record) is silent.
 ConfigChange configChange(const ConfigRecordSelection& before,const ConfigRecordSelection& after);
+// Input phase dword at window +0x28 (0x388ca2). Phase 1 runs the opening
+// animation and, in the same call, sets phase 3 once it ends (0x38925c); that
+// one call is the entry signal, spoken like a row move.
+constexpr unsigned ConfigEntryPhase=1,ConfigInputPhase=3;
+ConfigChange configTransition(bool readyBefore,unsigned phaseBefore,
+    const ConfigRecordSelection& before,const ConfigRecordSelection& after);
 
 // Owned capture of one Config change: encoded label, value name and the value
 // help line the input phase sets through 0x3638a0 (0x3891c0 to 0x3891cc).

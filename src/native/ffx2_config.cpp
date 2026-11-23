@@ -45,6 +45,12 @@ ConfigChange configChange(const ConfigRecordSelection& before,const ConfigRecord
     return ConfigChange::None;
 }
 
+ConfigChange configTransition(bool readyBefore,unsigned phaseBefore,
+    const ConfigRecordSelection& before,const ConfigRecordSelection& after) {
+    if(readyBefore) return configChange(before,after);
+    return phaseBefore==ConfigEntryPhase?ConfigChange::Row:ConfigChange::None;
+}
+
 std::wstring configSpeech(ConfigChange change,const std::string& labelUtf8,const std::string& valueUtf8,const std::string& helpUtf8) {
     const auto label=line(labelUtf8),value=line(valueUtf8),help=line(helpUtf8);
     std::wstring speech;

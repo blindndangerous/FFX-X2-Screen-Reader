@@ -139,6 +139,10 @@ void pureChecks() {
     check(configChange(a,b)==ConfigChange::None,"unchanged selection is silent");
     b.valueIndex=1;b.valueId=0x10b9;check(configChange(a,b)==ConfigChange::Value,"same row choice change is a value change");
     b=a;b.index=7;b.labelId=0x10ba;check(configChange(a,b)==ConfigChange::Row,"cursor move is a row change");
+    check(configTransition(false,ConfigEntryPhase,a,b)==ConfigChange::Row,"opening animation end speaks the row");
+    check(configTransition(false,0,a,b)==ConfigChange::None && configTransition(false,5,a,b)==ConfigChange::None,
+        "setup and scroll ends stay silent");
+    check(configTransition(true,ConfigInputPhase,a,a)==ConfigChange::None,"ready input frame keeps the change rules");
     check(configSpeech(ConfigChange::Row,"Subtitles","ON","Display subtitles.")==L"Subtitles: ON. Display subtitles.","row speech");
     check(configSpeech(ConfigChange::Value,"Subtitles","OFF","Hide subtitles.")==L"OFF. Hide subtitles.","value speech skips the unchanged label");
     check(configSpeech(ConfigChange::Row,"Guide Map","","")==L"Guide Map","row with unreadable value keeps the label");
@@ -204,6 +208,12 @@ void hookChecks() {
     drain();check(spoken==L"OFF. Hide subtitles.","choice change speaks value and help from the owned snapshot");
     memory[TextTable]=text;
     spoken.clear();frame([]{});drain();check(spoken.empty(),"idle frame stays silent");
+    // Entry: the opening animation (phase 1) ends by setting phase 3 in the same call.
+    put(ConfigObject+0x28,1u);spoken.clear();frame([]{});drain();check(spoken.empty(),"opening animation frame stays silent");
+    frame([]{put(ConfigObject+0x28,3u);});drain();
+    check(spoken==L"Subtitles: OFF. Hide subtitles.","entering Config speaks the focused row");
+    put(ConfigObject+0x28,5u);spoken.clear();frame([]{put(ConfigObject+0x28,3u);});drain();
+    check(spoken.empty(),"scroll end does not repeat the row");
     check(row(0,1)==L"ATB Mode: Active. Set Active Time Battle mode to Active.","colour controls produce no text");
     check(row(6,0)==L"Spherechanges: Normal. Display full spherechange sequences.","three-choice row");
     check(row(1,7)==L"Subtitle Names: ON. Display speaker's name in subtitles.","punctuation kept as the table spells it");

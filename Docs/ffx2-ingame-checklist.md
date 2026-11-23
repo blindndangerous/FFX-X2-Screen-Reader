@@ -139,11 +139,15 @@ Run these only with a test build compiled with that flag; the ordinary build
 must keep item 23 (no Config speech). Build it with
 `src\proxy\build_dinput8.bat --ffx2-experimental`. Use the main story, English text, and
 restore every setting you change before leaving Config. Speech interrupts the
-previous menu line. Entering Config speaks nothing until the first move; that
-is a known gap, not a failure.
+previous menu line. Entering Config speaks the focused row once the opening
+animation ends (hook 0x388c40, phase 1 to 3 at 0x38925c, UNVERIFIED in game).
 
 26. Config row moves. Open Config from the top menu (top-menu speech
-    `Config. Configure gameplay settings.`, as item 16). Press Down one row
+    `Config. Configure gameplay settings.`, as item 16). When the Config
+    window finishes opening, expect the first row once, for example
+    `Spherechanges: Normal. Display full spherechange sequences.` (the value
+    is whatever the screen shows). Silence here is a failure of the entry
+    signal; report it. Press Down one row
     at a time from Spherechanges to Guide Map, then Up back to the top. Each
     move speaks exactly `Label: Value. Help` for the value shown on screen.
     Rows in order, with every value and its exact help:
