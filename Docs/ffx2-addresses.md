@@ -588,6 +588,42 @@ from the pinned executable only; none has been seen in a running game.
   (`66 89 47 08` at `0x372f35`). The old descriptor-copy parser was
   removed after tracing this consumer; it did not identify text.
 
+### Shops and save points: candidate modules. UNVERIFIED (November 23)
+
+Static notes only; no reader exists and none is planned until a live check
+names the modules. All addresses are VAs in the pinned `FFX-2.exe`.
+
+- Menu requests: `0x604dc2` reads a request dword at VA `0xdf6870` (`-1`
+  means none; it is written at `0x6061c9` from an event-script value) and
+  calls `0x77b300(flags)`, which reaches `0x765aa0`, then `0x7645e0`, then the
+  dispatcher `0x765280(flags,arg)`. The dispatcher registers every module in
+  the slot array `0x16bc590` and activates one slot by flag: `0x10000` calls
+  `0x75fcb0` and activates slot `0xd` (module `0xd62d78`, callbacks
+  `0x770390`, `0x770d00`, `0x7712b0`); `0x20000` slot 9 (module `0xd636a4`,
+  callbacks `0x782970`, `0x7828f0`); `0x80000` slot `0xa` (module `0xd633f8`,
+  callbacks `0x780d20`, `0x780f40`) unless `0x792fa0()` returns `0xb`;
+  `0x200000` and `0x800000` open the top menu (slot 2) and slot `0x12`
+  (module `0xd63290`). The flag values come from event scripts, so the
+  executable alone does not say which flag is a shop and which a save point.
+- Slot 9 area looks like a shop (medium confidence). Window input callbacks
+  installed there: `0x783070` (help: reads list `[0x1cce804]`, entry word
+  `+2+2*row`, forwards to `0x7637c0`), `0x784270` (help: reads `[0x1cce800]`,
+  item rows `0x11b8e00` or `0x11b9400` by mode byte `+0x46`, getter
+  `0x7943d0`, then setter `0x3638a0` RVA), `0x783fd0` and `0x7842d0`/`0x7842e0`.
+  Shared input handler `0x7830c0`: phase `+0x28` bound `0x13`, jump table
+  `0x78369c`, Up/Down move word `+0x4c` with the cursor sound `0x80000001`.
+  The buy list at `0x1cce804` and the owned-item rows match a buy and sell
+  pair, but no shop name or price field was traced.
+- Slot `0xa` window callback `0x781000` (installed at `0x780dac`, `0x7820ca`):
+  phase bound `0xb`, jump table `0x781758`, help from `[0x16d5d80]` through
+  `0x765a50`; state words at `0x16d5d68` to `0x16d5d7c`. Role unknown.
+- Slot `0xd` area: callbacks `0x76c910`, `0x76ce10`, `0x76d1e0` (installed at
+  `0x76fa37` to `0x76fb3a`); `0x76d1e0` reads the input getters and sets help
+  through `0x76f660(word +0x2c)` then `0x3638a0` RVA. Role unknown; the
+  `0x75fcb0` call before activation fits a save screen but is not proof.
+- Next step: one live check that logs which dispatcher flag a shop and a save
+  sphere pass, then the same input-phase method used for Config.
+
 ## What runs under FFX-2
 
 ### Charset capture and preparation (November 15)
