@@ -191,11 +191,11 @@ if not "%errorlevel%"=="0" goto failed
 .\ffx2_battle_ready_fixture.exe
 if not "%errorlevel%"=="0" goto failed
 :ffx2config
-cl /nologo /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_config_off_fixture.exe "%TEST_SRC%ffx2_config_fixture.cpp" "%TEST_SRC%..\ffx2_config_reader.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp"
+cl /nologo /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_config_off_fixture.exe "%TEST_SRC%ffx2_config_fixture.cpp" "%TEST_SRC%..\ffx2_config_reader.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp"
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_config_off_fixture.exe
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /W4 /WX /EHa /std:c++17 /MT /DFFX2_EXPERIMENTAL_CONFIG=1 /Fe:ffx2_config_fixture.exe "%TEST_SRC%ffx2_config_fixture.cpp" "%TEST_SRC%..\ffx2_config_reader.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp"
+cl /nologo /W4 /WX /EHa /std:c++17 /MT /DFFX2_EXPERIMENTAL_CONFIG=1 /Fe:ffx2_config_fixture.exe "%TEST_SRC%ffx2_config_fixture.cpp" "%TEST_SRC%..\ffx2_config_reader.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp"
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_config_fixture.exe
 if not "%errorlevel%"=="0" goto failed

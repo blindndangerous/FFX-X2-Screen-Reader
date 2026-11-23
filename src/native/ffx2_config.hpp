@@ -15,6 +15,8 @@ namespace ffx::ffx2menu {
 struct TextRange {std::uint32_t first=0,last=0,stride=0,strings=0,records=0;};
 constexpr unsigned MaxTextRanges=8;
 constexpr unsigned TextHeaderBytes=0xc+MaxTextRanges*20;
+// Menu text records are 8 bytes; kernel item records reach +0x88 (0x79b357).
+constexpr unsigned MaxTextStride=0x200;
 // Finds the range holding `id & 0xfff` in owned header bytes. The game falls
 // back to the first range for an unknown id; this refuses it instead.
 bool findTextRange(const std::uint8_t* header,std::size_t size,unsigned id,TextRange&);

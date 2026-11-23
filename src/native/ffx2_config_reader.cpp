@@ -6,14 +6,13 @@
 // Built only with FFX2_EXPERIMENTAL_CONFIG=1 until a live test confirms the
 // record table, text space and phase. See Docs/ffx2-addresses.md (Config).
 #include "ffx2_config.hpp"
-#include "ffx2_text.hpp"
+#include "ffx2_table_text.hpp"
 #include "x2_boot.hpp"
 #include "speech_domains.hpp"
 #include "events.hpp"
 #include "log_capture.hpp"
 #include "profile.hpp"
 #include "runtime.hpp"
-#include <algorithm>
 #include <cstring>
 
 namespace ffx {
@@ -44,30 +43,12 @@ bool readSelection(const Event& e,ConfigRecordSelection& out) {
         ffx2menu::parseConfigRecord(static_cast<int>(cursor),prefix,sizeof prefix,out);
 }
 
-// 0x21d7c0/0x21d840: refuse a busy or absent space; the range lookup and
-// record are copied from the loaded table, then the string by its terminator.
-std::uint32_t captureMenuText(uintptr_t table,unsigned id,unsigned field,std::uint8_t* out,unsigned capacity) {
-    std::uint8_t header[ffx2menu::TextHeaderBytes]{};
-    if(!copy(table,header,0xc)) return 0;
-    std::uint32_t count=0;std::memcpy(&count,header,sizeof count);
-    if(!count || count>ffx2menu::MaxTextRanges || !copy(table+0xc,header+0xc,count*20)) return 0;
-    ffx2menu::TextRange range;std::uint32_t record=0;
-    if(!ffx2menu::findTextRange(header,0xc+count*20,id,range) || !ffx2menu::textRecordOffset(range,id,record)) return 0;
-    std::uint8_t fields[8]{};
-    if(!copy(table+record,fields,sizeof fields)) return 0;
-    const unsigned offset=fields[field]|(unsigned{fields[field+1]}<<8);
-    return captureFfx2Encoded(table+ffx2menu::textStringsOffset(range)+offset,out,capacity);
-}
-
 void prepareConfig(const speechq::Header& header,const std::wstring& owned) {
     if(header.generation!=generation() || owned.size()*sizeof(wchar_t)!=sizeof(ConfigSnapshot)) return;
     ConfigSnapshot s;std::memcpy(&s,owned.data(),sizeof s);
-    if(s.charsetBytes!=ffx2menu::EnglishCharsetBytes || s.labelBytes>s.label.size() ||
-       s.valueBytes>s.value.size() || s.helpBytes>s.help.size()) return;
+    if(s.labelBytes>s.label.size() || s.valueBytes>s.value.size() || s.helpBytes>s.help.size()) return;
     ffx2text::Charset charset;
-    if(std::find(s.charset.begin(),s.charset.end(),0)!=s.charset.end() ||
-       !ffx2text::parseCharset(s.charset.data(),s.charsetBytes,charset) ||
-       charset.glyphs.size()!=ffx2menu::EnglishCharsetGlyphs) return;
+    if(!parseFfx2Charset(s.charset,s.charsetBytes,charset)) return;
     const auto speech=ffx2menu::configSpeech(static_cast<ConfigChange>(s.change),
         ffx2text::decode(s.label.data(),s.labelBytes,charset),
         ffx2text::decode(s.value.data(),s.valueBytes,charset),
@@ -99,9 +80,9 @@ void configAfter(Event& e) {
     if(!table) return;
     ConfigSnapshot s{};s.change=static_cast<std::uint32_t>(change);
     if(change==ConfigChange::Row)
-        s.labelBytes=captureMenuText(table,after.labelId,ffx2menu::TextNameField,s.label.data(),static_cast<unsigned>(s.label.size()));
-    s.valueBytes=captureMenuText(table,after.valueId,ffx2menu::TextNameField,s.value.data(),static_cast<unsigned>(s.value.size()));
-    s.helpBytes=captureMenuText(table,after.valueId,ffx2menu::TextHelpField,s.help.data(),static_cast<unsigned>(s.help.size()));
+        s.labelBytes=captureFfx2TableText(table,after.labelId,ffx2menu::TextNameField,s.label.data(),static_cast<unsigned>(s.label.size()));
+    s.valueBytes=captureFfx2TableText(table,after.valueId,ffx2menu::TextNameField,s.value.data(),static_cast<unsigned>(s.value.size()));
+    s.helpBytes=captureFfx2TableText(table,after.valueId,ffx2menu::TextHelpField,s.help.data(),static_cast<unsigned>(s.help.size()));
     s.charsetBytes=captureFfx2Charset(s.charset);
     speechq::captureDomain(speechq::Ffx2ConfigDomain,s,e.epoch);
 }

@@ -25,7 +25,7 @@ bool findTextRange(const std::uint8_t* header,std::size_t size,unsigned id,TextR
         const auto* range=header+0xc+i*20;
         const TextRange candidate{dword(range,0),dword(range,4),dword(range,8),dword(range,12),dword(range,16)};
         if(id<candidate.first || id>candidate.last) continue;
-        if(candidate.stride<8 || candidate.stride>64) return false;
+        if(candidate.stride<8 || candidate.stride>MaxTextStride) return false;
         result=candidate;return true;
     }
     return false;

@@ -1,0 +1,21 @@
+#pragma once
+// Text lookups shared by the FFX-2 menu readers. Menu text (menu_txt.bin, read
+// through the text spaces by 0x21e3a0) and the kernel item, ability and
+// dressphere tables (0x61e3a0, the same lookup) share one layout: dword range
+// count at +0, 20-byte ranges from +0xc, records holding word name and help
+// offsets. Static evidence, UNVERIFIED in game; see Docs/ffx2-addresses.md.
+#include "ffx2_menu_snapshot.hpp"
+#include "ffx2_text.hpp"
+#include <array>
+#include <cstdint>
+
+namespace ffx {
+// Native owner only. Copies the encoded name (ffx2menu::TextNameField) or help
+// (ffx2menu::TextHelpField) of `id` from a loaded table. 0 when the table, its
+// range or the string is unreadable, or the id is outside every range (the
+// game falls back to the first range; this refuses it instead).
+unsigned captureFfx2TableText(uintptr_t table,unsigned id,unsigned field,std::uint8_t* out,unsigned capacity);
+// Preparation worker only. Parses an owned charset capture; false unless it
+// is the complete English table (310 bytes, 192 glyphs, no NUL).
+bool parseFfx2Charset(const std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes>& bytes,unsigned size,ffx2text::Charset& out);
+}
