@@ -268,6 +268,13 @@ on purpose.
     still is silent. Confirm or cancel: no further number speech. Report
     any move that stays silent or speaks a value the screen does not show.
 
+## Last Mission detection (any build)
+
+42. Mode log line. Start the main game, load a save, then quit. Start Last
+    Mission from the launcher, load or start a file, then quit. Expect one
+    line per run in the mod log: `FFX-2 mode: main game`, then `FFX-2 mode: Last
+    Mission`. Speech must not change. Report any other mode line or none.
+
 Offline limits and static instruction evidence:
 [addresses](ffx2-addresses.md). Battle design and missing integration evidence:
 [ready cue](ffx2-battle-ready.md). The code owner resolves pointers, callbacks,

@@ -306,12 +306,24 @@ reading every reference to it in FFX-2.exe.
   byte.
 - `StoryMode`, RVA 0x12ef654 (VA 0x16ef654): dword returned by 0x392ee0;
   written only by the mode switch 0x395620.
+- `LastMissionFlag`, RVA 0x9c5570 (VA 0xdc5570): byte. Startup function
+  0x0526a0 (called from 0x02f763) compares `argv[1]` with
+  `FFX2_LASTMISSION` (string VA 0xc26a34) and writes 1 on a match
+  (`c6 05 70 55 dc 00 01` at 0x0526f0), else 0 (0x0526fe). No other
+  direct write was found among the 95 references; a data pointer at VA
+  0xd6f1bc also names it. `ffx2LastMission()` in profile.hpp reads it
+  and only byte 1 counts. Since November 24 the first FFX-2 map load logs
+  `FFX-2 mode: Last Mission` or `FFX-2 mode: main game`. Detection only: no
+  reader or speech depends on it yet. Whether `StoryMode` stays 0 in Last
+  Mission is not known, so the StoryMode gates do not exclude it.
 
 ### In game, not yet confirmed
 
 - That 0x373170 runs on the game thread that the 0x225930 probe marks
   (the hook dispatcher drops calls from other threads).
 - That the flag at VA 0x16ef654 is zero in the main story.
+- That the Last Mission flag VA 0xdc5570 is 1 in Last Mission and 0 in
+  the main game when the first map loads.
 - The text of each help line on screen.
 
 Additional static instruction checks for the **UNVERIFIED** existing globals:

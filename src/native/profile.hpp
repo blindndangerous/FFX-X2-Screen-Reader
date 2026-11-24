@@ -268,6 +268,7 @@ enum class Ffx2Only : unsigned {
     NameTables,       // name table pointers indexed by (NameTableIndex - 1) / 2
     CharacterNames,   // default character name records, 40 bytes each
     TextBanks,        // pointer to language 0 text bank pointers (getter 0x399fd0)
+    LastMissionFlag,  // byte 0x4526a0 sets once at startup: 1 for Last Mission, else 0
 };
 struct Ffx2OnlyRva { Ffx2Only name; unsigned rva; };
 inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
@@ -316,11 +317,17 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::NameTables, 0xa0eb74},
     {Ffx2Only::CharacterNames, 0xa04ffc},
     {Ffx2Only::TextBanks, 0x12d6200},
+    {Ffx2Only::LastMissionFlag, 0x9c5570},
 };
 inline unsigned ffx2Rva(Ffx2Only name) {
     if(nativeProfile!=NativeProfile::Ffx2) throw std::out_of_range("FFX-2-only address outside the FFX-2 profile");
     for(const auto& entry:ffx2OnlyAddresses) if(entry.name==name) return entry.rva;
     throw std::out_of_range("Unknown FFX-2-only address");
+}
+// Last Mission runs the same FFX-2.exe with argument FFX2_LASTMISSION. The
+// byte is written before the first map load. Detection only: no reader uses it.
+inline bool ffx2LastMission() {
+    return read<uint8_t>(address(0)+ffx2Rva(Ffx2Only::LastMissionFlag),0)==1;
 }
 // Hook ids for FFX-2-only functions, outside the FFX RVA space that handlers
 // and resource scopes compare against.

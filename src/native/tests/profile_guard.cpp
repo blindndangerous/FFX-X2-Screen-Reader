@@ -2,8 +2,19 @@
 #include "../profile.hpp"
 #include <cstdio>
 
+namespace {
+unsigned char lastMissionByte=0;
+bool lastMissionReadable=true;
+}
 namespace ffx {
 void log(const char*, ...) {}
+// Synthetic memory: only the Last Mission flag byte is readable.
+uintptr_t address(unsigned rva) {return 0x400000+rva;}
+bool copy(uintptr_t source,void* destination,size_t length) {
+    if(!lastMissionReadable || source!=0x400000+0x9c5570u || length!=1) return false;
+    *static_cast<unsigned char*>(destination)=lastMissionByte;
+    return true;
+}
 }
 namespace {
 bool selects(const char* digest,ffx::NativeProfile expected) {
@@ -96,7 +107,7 @@ int main() {
         {ffx::Ffx2Only::DressphereTextRemap,0x948288u},{ffx::Ffx2Only::MenuCharacter,0x9f5d80u},
         {ffx::Ffx2Only::FieldNumberInput,0x392490u},{ffx::Ffx2Only::NameTableIndex,0x12bf6d4u},
         {ffx::Ffx2Only::NameTables,0xa0eb74u},{ffx::Ffx2Only::CharacterNames,0xa04ffcu},
-        {ffx::Ffx2Only::TextBanks,0x12d6200u}};
+        {ffx::Ffx2Only::TextBanks,0x12d6200u},{ffx::Ffx2Only::LastMissionFlag,0x9c5570u}};
     for(const auto& entry:only) {
         unsigned resolved=0;
         try { resolved=ffx::ffx2Rva(entry.name); } catch(const std::out_of_range&) {}
@@ -104,6 +115,15 @@ int main() {
             std::fprintf(stderr, "FFX-2-only address %u resolved to 0x%x, expected 0x%x.\n", static_cast<unsigned>(entry.name), resolved, entry.rva);
             return 1;
         }
+    }
+    // Last Mission: only byte 1 counts; 0, other values and an unreadable byte are the main game.
+    lastMissionByte=1;const bool lastMission=ffx::ffx2LastMission();
+    lastMissionByte=0;const bool mainGame=!ffx::ffx2LastMission();
+    lastMissionByte=2;const bool otherValue=!ffx::ffx2LastMission();
+    lastMissionByte=1;lastMissionReadable=false;const bool unreadable=!ffx::ffx2LastMission();
+    if(!lastMission || !mainGame || !otherValue || !unreadable) {
+        std::fprintf(stderr, "Last Mission detection read the flag byte wrongly.\n");
+        return 1;
     }
     if(ffx::ffx2HookId(0x373170u)==0x373170u || ffx::resourceScopeHook(ffx::ffx2HookId(0x373170u))) {
         std::fprintf(stderr, "FFX-2-only hook ids must not reuse the FFX RVA space or open resource scopes.\n");

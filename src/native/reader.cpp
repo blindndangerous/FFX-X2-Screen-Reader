@@ -99,11 +99,19 @@ void toggleOnOwner(unsigned requests) {
     protectSpeech(false);
 }
 }
+// Logs the game mode once, after the startup code has set the flag.
+static void ffx2LoadFinished(Event& e) {
+    loadFinished(e);
+    static bool logged=false;
+    if(logged) return;
+    logged=true;
+    recordLog("FFX-2 mode: %s",ffx2LastMission()?"Last Mission":"main game");
+}
 // FFX-2 map request (0x32a970) and map load (0x3ba3b0). Each call opens a
 // resource scope and starts a new speech generation, as under FFX.
 void installFfx2LoadBoundaries() {
-    hook(0x46fed0, teardown, loadFinished);
-    hook(0x5093b0, teardown, loadFinished);
+    hook(0x46fed0, teardown, ffx2LoadFinished);
+    hook(0x5093b0, teardown, ffx2LoadFinished);
 }
 unsigned initializeReader(bool& initializedHooks) {
     if (!FfxNative_SpeechReady()) { recordLog("native readers unavailable: speech initialization failed"); return 0; }
