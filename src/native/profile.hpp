@@ -272,6 +272,8 @@ enum class Ffx2Only : unsigned {
     PanelUpdate,      // per-panel update (0x1f0d06): activation call to +0x3c, then input 0x1ee590
     GridNodePanel,    // Garment Grids node panel: node cursor +8, grid +0xe, type 2, 32 nodes
     GridNodes,        // pointer to node bytes, 32 per grid (getter 0x1eb9e0)
+    ValueRecords,     // per window slot: pointer to 16-byte token 12 value records (0x399fd0)
+    ButtonText,       // pointer to token 12 button text offsets (set at 0x3951ac)
 };
 struct Ffx2OnlyRva { Ffx2Only name; unsigned rva; };
 inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
@@ -324,6 +326,8 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::PanelUpdate, 0x1f0870},
     {Ffx2Only::GridNodePanel, 0x16c9a60},
     {Ffx2Only::GridNodes, 0x9f4fc0},
+    {Ffx2Only::ValueRecords, 0x12ef5b0},
+    {Ffx2Only::ButtonText, 0x12d6298},
 };
 inline unsigned ffx2Rva(Ffx2Only name) {
     if(nativeProfile!=NativeProfile::Ffx2) throw std::out_of_range("FFX-2-only address outside the FFX-2 profile");

@@ -891,8 +891,9 @@ Its FFX-only helpers must not be installed wholesale under the X-2 profile.
   backing tables. Calls include 0x39a54f, 0x39a5cb, 0x39bc25 and 0x39bd2e.
   The return can point into a reused formatting buffer at VA 0x16ef6b0.
   The experiment never calls this getter. Since November 24 it copies the
-  table-backed names itself (see "Field name tokens and numeric entry");
-  formatted values and button glyphs remain unresolved.
+  table-backed names itself (see "Field name tokens and numeric entry"),
+  and token 12 value records and button text (see "Field value and button
+  tokens"). Other formatted values remain unresolved.
 - **Location getter: FFX 0x46c3c0, installed 0x46c430;
   X-2 0x326b20. High static confidence.** A unique whole masked match:
   60 bytes, 26 instructions. Prefix `55 8b ec 56 57 e8 ?? ?? ?? ?? ff 75 0c`.
@@ -1009,8 +1010,9 @@ with the string the getter would return, read from the same tables:
   returns language 0). String = table + word `[table + index*4]`. The
   reader also bounds the index by the first word / 4, as the location
   getter does.
-- Unresolved, so the page stays silent: `12` (values, button glyphs and
-  formatted numbers in buffer VA 0x16ef6b0), `11`, `14`, `15`, `17`
+- Token `12` is resolved since November 24 (see "Field value and button
+  tokens"), except parameters `0xe0` to `0xef`.
+- Unresolved, so the page stays silent: `11`, `14`, `15`, `17`
   (table 0x9f8190, kind unknown), `18`, `22` (flag test, then menu text
   0x1033), `23` and the rest.
 
@@ -1026,8 +1028,38 @@ hooks 0x392490 (after), checks the window, its callback and `+0x144` not 2,
 and queues only changes: the whole number with leading zeros on first sight
 or a value change, the focused digit on a cursor move.
 
+### Field value and button tokens. UNVERIFIED (November 24)
+
+Token `12` in getter 0x399fd0 (case at 0x39a00d), parameter byte `p`:
+- `p` below `0x50`: value record `p - 0x30` of the getter's slot. Records
+  pointer per slot: `ValueRecords` `0x12ef5b0 + slot*4` (16 bytes each;
+  slot -1 returns null). Type byte `+1`, dword `+4`. Type 0: `+4` points
+  at encoded text. Type 1: plain number (`0x395ca0`, format low word 1).
+  Type 2: number with digit grouping (`0x395cc0`, hi word 2 writes byte
+  `0x46` between groups). Types `0x2b` to `0x32`: number right aligned in
+  `type - 0x2a` places (`0x39b660`, `%Nd`; padding spaces become blank
+  platform glyphs). Type `0xff` returns `3b 3b 3b` (VA 0xd63f88); types
+  `0x13` to `0x23`, `0x33`, `0x34`, `0x36`, `0x38` call other lookups.
+- `p` from `0x50` to `0xdf`, or `0xf0` and up: button text. Table
+  `[ButtonText 0x12d6298]` (set to VA 0x16d6218 at 0x3951ac); word offset
+  at `table + (p - 0x50)*4`; string = table + offset. Offset `0xa` is a
+  device-dependent glyph: device `[0xd639a8]` 9 or 10 shows VA 0xd63f68,
+  other non-zero devices VA 0xd63f78.
+- `p` from `0xe0` to `0xef`: other formatted values (0x395d00,
+  0x395ce0) into buffer VA 0x16ef6b0.
+
+The formatter 0x39b660 clamps negatives to 0 and writes ASCII digits, which
+are the game's own digit codes (`0x30 + d`). The reader copies the record
+without calling the getter. It writes text records as they are and numbers
+as plain digits, without padding or group separators. It keeps the token,
+so the page stays silent, for types it does not know, the placeholder, the
+offset `0xa` glyph, `0xe0` to `0xef`, and a slot without records. Medium
+confidence: the slot the reader passes is the window slot, the same one the
+interpreter passes to the getter.
+
 **Remaining limitations:** no FMV/event-subtitle path, dedicated tutorials,
-location-arrival announcement, formatted values and buttons,
+location-arrival announcement, formatted values `12 e0..ef`, other value
+record types,
 native-voice qualification or T-key dialogue review. The experiment treats its
 accepted pages as unvoiced, so it can duplicate native voiced dialogue and
 does not implement the saved voiced-dialogue policy. Keep it disabled for

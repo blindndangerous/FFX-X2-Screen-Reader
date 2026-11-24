@@ -19,11 +19,19 @@ struct FieldPage {
 // closed rather than silently deleting names, values or button instructions.
 FieldPage decodeFieldPage(const std::uint8_t*,std::size_t,const Charset&);
 
-// Table-backed name tokens of getter 0x399fd0. Value, button and other
-// formatted tokens stay unresolved, so the decoder refuses their page.
-enum class MacroSource {None,Character,Item,Bank};
+// Table-backed tokens of getter 0x399fd0: names, token 12 value records and
+// token 12 button text. Other formatted tokens stay unresolved, so the
+// decoder refuses their page.
+enum class MacroSource {None,Character,Item,Bank,Value,Button};
 struct FieldMacro {MacroSource source=MacroSource::None;unsigned bankOffset=0,index=0;};
 FieldMacro fieldMacro(std::uint8_t code,std::uint8_t parameter);
+// Token 12 value records are 16 bytes: type byte +1, value or string +4.
+// Type 0 points at text; 1, 2 and 0x2b..0x32 are numbers (0x39b660).
+enum class ValueKind {None,Text,Number};
+ValueKind fieldValueKind(std::uint8_t type);
+// The digits 0x39b660 shows for a number, as text codes 0x30 + digit.
+// Negatives clamp to 0; padding and digit separators are not written.
+unsigned fieldValueDigits(std::int32_t value,std::uint8_t* out,unsigned capacity);
 // Numeric entry 0x392490 shows `digits` places with leading zeros.
 constexpr unsigned NumberDigitLimit=8;
 std::wstring numberText(std::uint32_t value,unsigned digits);

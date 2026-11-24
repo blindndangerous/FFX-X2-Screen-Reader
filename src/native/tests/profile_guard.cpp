@@ -108,7 +108,8 @@ int main() {
         {ffx::Ffx2Only::FieldNumberInput,0x392490u},{ffx::Ffx2Only::NameTableIndex,0x12bf6d4u},
         {ffx::Ffx2Only::NameTables,0xa0eb74u},{ffx::Ffx2Only::CharacterNames,0xa04ffcu},
         {ffx::Ffx2Only::TextBanks,0x12d6200u},{ffx::Ffx2Only::LastMissionFlag,0x9c5570u},
-        {ffx::Ffx2Only::PanelUpdate,0x1f0870u},{ffx::Ffx2Only::GridNodePanel,0x16c9a60u},{ffx::Ffx2Only::GridNodes,0x9f4fc0u}};
+        {ffx::Ffx2Only::PanelUpdate,0x1f0870u},{ffx::Ffx2Only::GridNodePanel,0x16c9a60u},{ffx::Ffx2Only::GridNodes,0x9f4fc0u},
+        {ffx::Ffx2Only::ValueRecords,0x12ef5b0u},{ffx::Ffx2Only::ButtonText,0x12d6298u}};
     for(const auto& entry:only) {
         unsigned resolved=0;
         try { resolved=ffx::ffx2Rva(entry.name); } catch(const std::out_of_range&) {}

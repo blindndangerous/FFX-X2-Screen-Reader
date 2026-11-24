@@ -64,8 +64,27 @@ FieldMacro fieldMacro(std::uint8_t code,std::uint8_t parameter) {
     case 0x1c: case 0x1d: return {MacroSource::Bank,0x24,(code-0x1cu)*0xd0+p};
     case 0x1e: case 0x1f: return {MacroSource::Bank,0x2c,(code-0x1eu)*0xd0+p};
     case 0x20: case 0x21: return {MacroSource::Bank,0x34,(code-0x20u)*0xd0+p};
+    // 12: parameters below 0x50 index the slot's value records; 0xe0..0xef
+    // format other values (0x395d00, 0x395ce0); the rest index button text.
+    case 0x12:
+        if(parameter<0x50) return {MacroSource::Value,0,p};
+        if(parameter<0xe0 || parameter>=0xf0) return {MacroSource::Button,0,parameter-0x50u};
+        return {};
     default: return {};
     }
+}
+ValueKind fieldValueKind(std::uint8_t type) {
+    if(!type) return ValueKind::Text;
+    if(type==1 || type==2 || (type>=0x2b && type<=0x32)) return ValueKind::Number;
+    return ValueKind::None; // 0xff shows a placeholder; other types are lookups.
+}
+unsigned fieldValueDigits(std::int32_t value,std::uint8_t* out,unsigned capacity) {
+    std::uint8_t digits[10];unsigned count=0;
+    auto rest=value<0?0u:static_cast<std::uint32_t>(value);
+    do {digits[count++]=static_cast<std::uint8_t>(0x30+rest%10);rest/=10;} while(rest);
+    if(!out || count>capacity) return 0;
+    for(unsigned i=0;i<count;++i) out[i]=digits[count-1-i];
+    return count;
 }
 std::wstring numberText(std::uint32_t value,unsigned digits) {
     if(!digits || digits>NumberDigitLimit) return {};

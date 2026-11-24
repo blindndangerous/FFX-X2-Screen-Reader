@@ -20,6 +20,9 @@ constexpr unsigned SlotLimit=8,PageOffset=0xf4,CursorState=0x144,CursorEnabled=0
 // digit count +0x14a.
 constexpr unsigned InputCallback=0x130,NumberValue=0x150,NumberDigits=0x14a,NumberView=0x158;
 constexpr unsigned NoMacro=~0u,MacroBytes=256,NameRecordBytes=40,NameTableLimit=16;
+// Token 12: 16-byte value records per slot; button entries with offset 0xa
+// show a device placeholder (VA 0xd63f68 or 0xd63f78) instead of text.
+constexpr unsigned ValueRecordBytes=16,ButtonPlaceholder=0xa;
 struct Packet {
     std::array<uint8_t,4096> text{};
     std::array<uint8_t,1024> charset{};
@@ -54,10 +57,30 @@ unsigned copyCharset(uintptr_t source,uint8_t* out,unsigned capacity) {
     }
     return 0;
 }
-// Copies the string a table-backed name token shows, as getter 0x399fd0
-// finds it. Returns the length with the terminator, or 0.
-unsigned macroText(const ffx2text::FieldMacro& macro,uint8_t* text) {
+// Token 12 value record of the window slot: text, or a number's digits.
+unsigned valueText(unsigned slot,unsigned index,uint8_t* text) {
+    const auto records=read<uintptr_t>(target(Ffx2Only::ValueRecords)+slot*4);
+    if(!records) return 0;
+    const auto record=records+index*ValueRecordBytes;
+    const auto kind=ffx2text::fieldValueKind(read<uint8_t>(record+1,0xff));
+    if(kind==ffx2text::ValueKind::Text) return captureFfx2Encoded(read<uintptr_t>(record+4),text,MacroBytes);
+    if(kind!=ffx2text::ValueKind::Number) return 0;
+    const auto digits=ffx2text::fieldValueDigits(read<int32_t>(record+4),text,MacroBytes-1);
+    if(digits) text[digits]=0;
+    return digits?digits+1:0;
+}
+// Token 12 button text: word offsets every 4 bytes from the table start.
+unsigned buttonText(unsigned index,uint8_t* text) {
+    const auto table=read<uintptr_t>(target(Ffx2Only::ButtonText));
+    const auto offset=table?read<uint16_t>(table+index*4,ButtonPlaceholder):ButtonPlaceholder;
+    return offset==ButtonPlaceholder?0:captureFfx2Encoded(table+offset,text,MacroBytes);
+}
+// Copies the string a table-backed token shows, as getter 0x399fd0 finds
+// it. Returns the length with the terminator, or 0.
+unsigned macroText(const ffx2text::FieldMacro& macro,unsigned slot,uint8_t* text) {
     using ffx2text::MacroSource;
+    if(macro.source==MacroSource::Value) return valueText(slot,macro.index,text);
+    if(macro.source==MacroSource::Button) return buttonText(macro.index,text);
     if(macro.source==MacroSource::Character) {
         const auto index=read<int>(target(Ffx2Only::NameTableIndex),-1);
         if(index<0 || index>static_cast<int>(NameTableLimit)) return 0;
@@ -76,16 +99,16 @@ unsigned macroText(const ffx2text::FieldMacro& macro,uint8_t* text) {
 }
 // Writes the resolved text over the token. NoMacro keeps the token, which
 // the decoder then refuses.
-unsigned resolveMacro(uint8_t code,uint8_t parameter,uint8_t* out,unsigned capacity) {
+unsigned resolveMacro(uint8_t code,uint8_t parameter,unsigned slot,uint8_t* out,unsigned capacity) {
     const auto macro=ffx2text::fieldMacro(code,parameter);
     if(macro.source==ffx2text::MacroSource::None) return NoMacro;
     uint8_t text[MacroBytes]{};
-    const auto length=macroText(macro,text);
+    const auto length=macroText(macro,slot,text);
     if(!length || length-1>capacity) return NoMacro;
     std::memcpy(out,text,length-1);
     return length-1;
 }
-unsigned copyPage(uintptr_t source,uint8_t* out,unsigned capacity) {
+unsigned copyPage(uintptr_t source,unsigned slot,uint8_t* out,unsigned capacity) {
     if(!source) return 0;
     for(unsigned at=0,from=0;at<capacity && from<capacity;) {
         if(!copy(source+from,out+at,1)) return 0;
@@ -98,7 +121,7 @@ unsigned copyPage(uintptr_t source,uint8_t* out,unsigned capacity) {
         }
         if(width>capacity-at || (width==3 && !copy(source+from+2,out+at+2,1))) return 0;
         from+=width;
-        const auto resolved=width==2?resolveMacro(code,out[at+1],out+at,capacity-at):NoMacro;
+        const auto resolved=width==2?resolveMacro(code,out[at+1],slot,out+at,capacity-at):NoMacro;
         at+=resolved==NoMacro?width:resolved;
     }
     return 0;
@@ -138,7 +161,7 @@ void capturePage(unsigned slot,uintptr_t window,unsigned epoch,bool choice) {
     p.version=++versions[slot];p.page=same?previous.page:++pageSerial[slot];
     p.interrupt=same && previous.row!=~0u && focus;
     p.copiedAt=started;
-    p.textLength=copyPage(source,p.text.data(),static_cast<unsigned>(p.text.size()));
+    p.textLength=copyPage(source,slot,p.text.data(),static_cast<unsigned>(p.text.size()));
     p.charsetLength=copyCharset(read<uintptr_t>(target(Ffx2Only::Charset)),p.charset.data(),static_cast<unsigned>(p.charset.size()));
     if(!p.textLength || !p.charsetLength) return;
     p.captureMs=GetTickCount64()-started;

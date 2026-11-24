@@ -260,9 +260,9 @@ sighted helper or the help window is the reference.
 ## Experimental field text build (`FFX2_EXPERIMENTAL_FIELD_TEXT=1`)
 
 `src\proxy\build_dinput8.bat --ffx2-experimental` turns this flag on. Field
-dialogue pages, ordinary choices, the name tokens below and numeric entry are
-UNVERIFIED in game. A page that holds a value or a button prompt stays silent
-on purpose.
+dialogue pages, ordinary choices, the name, value and button tokens below and
+numeric entry are UNVERIFIED in game. A page that holds a token the reader
+cannot resolve stays silent on purpose.
 
 39. Names in field text. Find a field page that shows a character name, an
     item name or a place name (for example a received item). Expect the page
@@ -275,6 +275,13 @@ on purpose.
     digit only. Press Up and Down: the whole number is spoken again. Holding
     still is silent. Confirm or cancel: no further number speech. Report
     any move that stays silent or speaks a value the screen does not show.
+44. Values and buttons in field text. Find a field page that shows a number
+    (for example a gil amount or a count) and one that names a button (for
+    example a tutorial prompt). Expect the page spoken with the number as
+    plain digits, without separators, and the button text as on screen.
+    Report any number that differs from the screen, any button name that is
+    wrong, and any such page that stays silent. A button shown only as an
+    icon may stay silent; report the page.
 
 ## Last Mission detection (any build)
 

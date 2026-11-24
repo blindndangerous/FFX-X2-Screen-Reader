@@ -1,6 +1,7 @@
 // Synthetic text only. No executable, archive, extracted charset or game script.
 #include "../ffx2_field_text.hpp"
 #include <cstdio>
+#include <cstring>
 #include <vector>
 
 namespace {
@@ -58,9 +59,24 @@ int main() {
     m=fieldMacro(0x1d,0x30);expect(m.source==MacroSource::Bank && m.bankOffset==0x24 && m.index==0xd0,"token 1d pages by 0xd0");
     m=fieldMacro(0x21,0x31);expect(m.source==MacroSource::Bank && m.bankOffset==0x34 && m.index==0xd1,"token 21");
     m=fieldMacro(0x1f,0x30);expect(m.source==MacroSource::Bank && m.bankOffset==0x2c && m.index==0xd0,"token 1f");
-    for(const auto code:{0x11,0x12,0x14,0x15,0x17,0x18,0x22,0x23,0x25})
+    for(const auto code:{0x11,0x14,0x15,0x17,0x18,0x22,0x23,0x25})
         expect(fieldMacro(static_cast<std::uint8_t>(code),0x30).source==MacroSource::None,"formatted or unknown tokens stay unresolved");
     expect(fieldMacro(0x16,0x2f).source==MacroSource::None,"parameter below 0x30 is refused");
+    m=fieldMacro(0x12,0x4f);expect(m.source==MacroSource::Value && m.index==0x1f,"token 12 below 0x50 is a value record");
+    m=fieldMacro(0x12,0x50);expect(m.source==MacroSource::Button && m.index==0,"token 12 from 0x50 is button text");
+    m=fieldMacro(0x12,0xf5);expect(m.source==MacroSource::Button && m.index==0xa5,"token 12 from 0xf0 is button text");
+    expect(fieldMacro(0x12,0xe0).source==MacroSource::None && fieldMacro(0x12,0xef).source==MacroSource::None,
+        "token 12 0xe0 to 0xef formatted values stay unresolved");
+    expect(fieldMacro(0x12,0x2f).source==MacroSource::None,"token 12 parameter below 0x30 is refused");
+    expect(fieldValueKind(0)==ValueKind::Text && fieldValueKind(1)==ValueKind::Number && fieldValueKind(2)==ValueKind::Number &&
+        fieldValueKind(0x2b)==ValueKind::Number && fieldValueKind(0x32)==ValueKind::Number,"value record text and number types");
+    for(const auto type:{0x03,0x13,0x2a,0x33,0x38,0xff})
+        expect(fieldValueKind(static_cast<std::uint8_t>(type))==ValueKind::None,"other value record types stay unresolved");
+    std::uint8_t digits[12]{};
+    expect(fieldValueDigits(1234,digits,sizeof digits)==4 && !std::memcmp(digits,"\x31\x32\x33\x34",4),"number digits use text codes");
+    expect(fieldValueDigits(-7,digits,sizeof digits)==1 && digits[0]==0x30,"negative values clamp to 0");
+    expect(fieldValueDigits(2147483647,digits,sizeof digits)==10,"largest value has ten digits");
+    expect(fieldValueDigits(1234,digits,3)==0,"digits past capacity are refused");
     if(failures) return 1;
     std::puts("FFX-2 field text fixture passed: page boundaries, choices, UTF-8, unsupported controls and bounds.");
     return 0;

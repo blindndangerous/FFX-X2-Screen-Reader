@@ -108,6 +108,33 @@ void macroChecks() {
     }
     expect(spoken.size()==2,"unbounded, value and unknown tokens keep the page silent");
 }
+// Token 12: slot value records (pointers 0x12ef5b0, 16 bytes each) and
+// button text (pointer 0x12d6298, word offsets every 4 bytes).
+constexpr uintptr_t Records=0x27000000,ValueString=0x28000000,Buttons=0x29000000;
+void valueImage() {
+    memory[Base+0x12ef5b0].assign(8*4,0);put<uint32_t>(Base+0x12ef5b0,0,Records);
+    memory[Records].assign(8*16,0);
+    const std::vector<std::pair<unsigned,int32_t>> records={{1,21},{0,static_cast<int32_t>(ValueString)},{2,12},{0x2d,-5},{0xff,1},{0x33,1}};
+    for(unsigned i=0;i<records.size();++i) {memory[Records][i*16+1]=static_cast<uint8_t>(records[i].first);put<int32_t>(Records,i*16+4,records[i].second);}
+    memory[ValueString]={0x31,0x31,0};
+    memory[Base+0x12d6298].assign(4,0);put<uint32_t>(Base+0x12d6298,0,Buttons);
+    memory[Buttons]={0x08,0,0,0,0x0a,0,0,0,0x32,0x32,0,0};
+}
+void valueChecks() {
+    using namespace ffx;
+    spoken.clear();image();valueImage();
+    memory[Text]={0x12,0x30,0x03,0x12,0x31,0x03,0x12,0x32,0x03,0x12,0x50,0};
+    invoke(Open,0);invoke(Ready,Window);drain();
+    expect(spoken==std::vector<std::wstring>{L"BA AA AB BB"},"value numbers, value text and button text replace their tokens");
+    memory[Text]={0x31,0x12,0x33,0};invoke(Open,0);invoke(Ready,Window);drain();
+    expect(spoken.size()==2 && spoken.back()==L"A","negative value shows 0 (glyph 0 is a space here)");
+    for(const auto parameter:std::vector<uint8_t>{0x34,0x35,0x51,0xe4,0x2f}) {
+        memory[Text]={0x31,0x12,parameter,0};invoke(Open,0);invoke(Ready,Window);drain();
+    }
+    expect(spoken.size()==2,"placeholder, lookup, device placeholder and formatted tokens keep the page silent");
+    put<uint32_t>(Base+0x12ef5b0,0,0);memory[Text]={0x31,0x12,0x30,0};invoke(Open,0);invoke(Ready,Window);drain();
+    expect(spoken.size()==2,"slot without value records stays silent");
+}
 // Numeric entry: digit count +0x14a, cursor +0x148, value +0x150, callback +0x130.
 void numberImage(uint32_t value,uint8_t cursor) {
     put<uint32_t>(Window,0x130,static_cast<uint32_t>(Base+Number));memory[Window][0x14a]=4;
@@ -176,6 +203,7 @@ int main() {
     invoke(Ready,Window);put<uint16_t>(Window,0x144,2);invoke(Choice,0);drain();
     expect(spoken.empty(),"confirm retires speech still awaiting preparation");
     macroChecks();
+    valueChecks();
     numberChecks();
 #endif
     if(failures) return 1;
