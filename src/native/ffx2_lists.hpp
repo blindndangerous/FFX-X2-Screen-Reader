@@ -13,7 +13,7 @@ namespace ffx::ffx2menu {
 // Dresspheres: the Abilities menu's dressphere pane, input phase 0x377190,
 // rows 0x11ba210 in 17-entry blocks per character. Abilities: the ability
 // list of the chosen dressphere, input phase 0x376ea0, rows 0x11bc400.
-enum class ListPane : std::uint32_t {None,Items,Dresspheres,Abilities};
+enum class ListPane : std::uint32_t {None,Items,Dresspheres,Abilities,GridList,DressphereMenu};
 struct ListLayout {unsigned inputPhase=0,stride=0,maxRows=0;};
 ListLayout listLayout(ListPane);
 
@@ -37,6 +37,23 @@ bool parseListEntry(ListPane,const std::uint8_t* row,std::size_t size,ListEntry&
 enum class KernelText : unsigned {None,Items,Abilities,Dresspheres};
 KernelText kernelTextFor(unsigned id);
 
+// Panel lists of the shared panel framework, read from the panel's selection
+// callback (+0x3c), which 0x1ee590 calls when the signed cursor +8 changes and
+// 0x1f0870 calls once when the panel activates. Garment Grids dressphere list:
+// panel 0x16c9b80, callback 0x1f30d0. Dresspheres menu: panel 0x16c9a00,
+// callback 0x75e6b0. Both index the sorted byte id list 0x9f4fc4.
+constexpr unsigned PanelBytes=0x20,PanelIdBytes=0x68,DressphereRemapBytes=0x22*3*2;
+// actionText is the menu text id of a kind 0 list's action rows (0x1088..
+// 0x108a, text space 1); otherwise id is the focused byte dressphere id.
+struct PanelRow {unsigned id=0,actionText=0;};
+// Panel bytes: cursor +8, kind +0xe, count +0x1e (constructor 0x1e5470).
+// False when the cursor is outside the count or the id list.
+bool panelRow(const std::uint8_t* panel,std::size_t size,const std::uint8_t* ids,unsigned idCount,PanelRow&);
+// The dressphere text id the help helper 0x1e5920 resolves for a list id:
+// 0x5000 plus the id remapped for the owning character class (0x21de90).
+// False when the remapped id is outside the dressphere table (above 0x21).
+bool dressphereTextId(unsigned id,unsigned menuCharacter,const std::uint8_t* remap,std::size_t size,unsigned& textId);
+
 // Speak when the call ends in the input phase, and it began elsewhere (entry
 // or return from a sub-pane) or the focused entry changed.
 bool listShouldSpeak(ListPane,unsigned phaseBefore,unsigned phaseAfter,bool sameEntry);
@@ -54,5 +71,5 @@ struct ListSnapshot {
 std::wstring listSpeech(const std::string& name,bool hasQuantity,unsigned quantity,const std::string& help);
 }
 // ffx2_list_reader.cpp: false unless built with FFX2_EXPERIMENTAL_LISTS=1 and
-// the FFX-2 profile matched every list input phase prologue.
+// the FFX-2 profile matched every list input phase and panel callback prologue.
 namespace ffx { bool installFfx2Lists(); }

@@ -511,6 +511,44 @@ from the pinned executable only; none has been seen in a running game.
   These control display animation. The selected ID at VA `0x1a65ba0`
   is also distinct from the parent cursor.
 
+### Garment Grids list and Dresspheres panel readers. UNVERIFIED (November 24)
+
+Built only with `FFX2_EXPERIMENTAL_LISTS=1`, in `ffx2_list_reader.cpp`
+beside the Items and Abilities hooks. Fixture label `--ffx2-lists`.
+Static evidence only. Addresses are RVA unless marked VA.
+
+- Input phases: these menus use the shared panel framework, not a phase
+  switch. Panel input `0x1ee590` (called from `0x1f0870`) writes the new
+  signed cursor at panel `+8` for Up `0x1000`, Down `0x4000`, Left `0x8000`
+  and Right `0x2000`, then calls the selection callback at panel `+0x3c`
+  with the panel. `0x1f0870` also calls `+0x3c` once when a panel becomes
+  active. The reader hooks those callbacks and runs after them.
+- Panel fields: cursor `+8`, kind word `+0xe` (constructor `0x1e5470`
+  argument), count word `+0x1e`. Kind 0 builds 16 ids with `0x1ea7b0` and
+  adds three action rows (count = ids + 3); kind 1 uses `0x1ea810` and has
+  no action rows. Both fill byte list `PanelIds` `0x9f4fc4` (`0x68` bytes)
+  and its count `PanelIdCount` `0x9f502c`; getter `0x1ea7a0` reads it.
+- Garment Grids list: panel VA `0x1ac9b80` (`GridListPanel` `0x16c9b80`),
+  kind 0 (`push 0` at `0x1f2e05`). Callback `GridListSelect` `0x1f30d0`
+  (prologue `55 8b ec 8b 4d 08 56`), stored at `+0x3c` by `0x1f2e69`.
+  Rows at or past count - 3 load menu text `0x108b + cursor - count`
+  (`0x1088` to `0x108a`) from text space 1 through `0x21d7c0`; other rows
+  pass the id to `0x1e5920`.
+- Dresspheres menu: panel VA `0x1ac9a00` (`DressphereMenuPanel`
+  `0x16c9a00`), kind 1 (`push 1` at `0x75e54d`). Callback
+  `DressphereMenuSelect` `0x75e6b0` (prologue `55 8b ec 56 8b 75 08`),
+  stored at `+0x3c` by `0x75e5c5`; it forwards the id to `0x1e5920`.
+- Text: `0x1e5920` picks the character from byte table VA `0x5e5998`
+  (index `(id | 0x5000) - 0x500c`, 16 entries; 3 means `MenuCharacter`
+  `0x9f5d80`). `0x21de90` folds characters 3 to 8 onto classes 0 to 2
+  (`0x20c250`), and for classes 0 to 2 replaces the id with word
+  `DressphereTextRemap` `0x948288 + 2*(3*id + class)`. Ids up to `0x21`
+  read `KernelDressphereText` name and help. The reader mirrors this and
+  refuses remapped ids past `0x21`.
+- Gates: the hooked panel argument must be the expected panel, StoryMode
+  must be 0, and the id count at most `0x68`. The grid node panel VA
+  `0x1ac9a60` has no reader.
+
 ### Config. UNVERIFIED
 
 - Route: top ID 9 dispatches slot 8 (`6a 08` at RVA `0x376320`). Module

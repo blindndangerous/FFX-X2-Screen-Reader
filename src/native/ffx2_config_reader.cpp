@@ -21,7 +21,7 @@ namespace {
 using ffx2menu::ConfigChange;
 using ffx2menu::ConfigRecordSelection;
 using ffx2menu::ConfigSnapshot;
-constexpr unsigned PhaseOffset=0x28,MainRows=9,MenuTextSpace=1,SpaceEntryBytes=12;
+constexpr unsigned PhaseOffset=0x28,MainRows=9,MenuTextSpace=1;
 
 uintptr_t ffx2Address(Ffx2Only name) {return address(0)+ffx2Rva(name);}
 std::uint32_t readPhase(const Event& e) {return read<std::uint32_t>(e.args[0]+PhaseOffset,0xffffffffu);}
@@ -74,9 +74,7 @@ void configAfter(Event& e) {
     before.valueIndex=static_cast<unsigned>(e.before[3]);
     const auto change=ffx2menu::configTransition(e.before[0]!=0,static_cast<unsigned>(e.before[4]),before,after);
     if(change==ConfigChange::None) return;
-    const auto space=ffx2Address(Ffx2Only::MenuTextSpaces)+MenuTextSpace*SpaceEntryBytes;
-    if(read<std::uint8_t>(space,1)!=0) return;
-    const auto table=read<uintptr_t>(space+8,0);
+    const auto table=ffx2MenuTextTable(MenuTextSpace);
     if(!table) return;
     ConfigSnapshot s{};s.change=static_cast<std::uint32_t>(change);
     if(change==ConfigChange::Row)

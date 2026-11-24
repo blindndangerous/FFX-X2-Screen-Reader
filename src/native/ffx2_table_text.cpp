@@ -2,6 +2,7 @@
 #include "ffx2_config.hpp"
 #include "x2_boot.hpp"
 #include "runtime.hpp"
+#include "profile.hpp"
 #include <algorithm>
 #include <cstring>
 
@@ -20,6 +21,13 @@ unsigned captureFfx2TableText(uintptr_t table,unsigned id,unsigned field,std::ui
     if(!copy(table+record,fields,sizeof fields)) return 0;
     const unsigned offset=fields[field]|(unsigned{fields[field+1]}<<8);
     return captureFfx2Encoded(table+ffx2menu::textStringsOffset(range)+offset,out,capacity);
+}
+
+uintptr_t ffx2MenuTextTable(unsigned space) {
+    constexpr unsigned SpaceEntryBytes=12;
+    const auto entry=address(0)+ffx2Rva(Ffx2Only::MenuTextSpaces)+space*SpaceEntryBytes;
+    if(read<std::uint8_t>(entry,1)!=0) return 0;
+    return read<uintptr_t>(entry+8,0);
 }
 
 bool parseFfx2Charset(const std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes>& bytes,unsigned size,ffx2text::Charset& out) {

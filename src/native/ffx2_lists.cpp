@@ -61,6 +61,39 @@ KernelText kernelTextFor(unsigned id) {
     }
 }
 
+bool panelRow(const std::uint8_t* panel,std::size_t size,const std::uint8_t* ids,unsigned idCount,PanelRow& out) {
+    out={};
+    if(!panel || size<PanelBytes || !ids) return false;
+    const int cursor=static_cast<std::int16_t>(word(panel,8)),count=static_cast<std::int16_t>(word(panel,0x1e));
+    if(cursor<0 || cursor>=count) return false;
+    // 0x1f30d7..0x1f30f1: kind 0 lists end in three action rows.
+    if(word(panel,0xe)==0 && cursor>=count-3) {out.actionText=0x108b+cursor-count;return true;}
+    if(static_cast<unsigned>(cursor)>=idCount || cursor>=static_cast<int>(PanelIdBytes)) return false;
+    out.id=ids[cursor];return true;
+}
+
+bool dressphereTextId(unsigned id,unsigned current,const std::uint8_t* remap,std::size_t size,unsigned& textId) {
+    textId=0;
+    // 0x1e5920: ids 0xc..0x1b name a character (table 0x1e5998, 3 = the
+    // menu's character); every other id uses the menu's character.
+    constexpr std::uint8_t Owner[]={0,3,0,0,0,0,1,1,1,2,2,2,1,2,1,2};
+    const auto slot=(id|0x5000u)-0x500cu;
+    unsigned character=slot<sizeof Owner?Owner[slot]:3u;
+    if(character==3) character=current;
+    // 0x20c250 folds characters 3..8 onto classes 0..2; 0x210450 remaps
+    // only classes 0..2 through the word table (0x21deb5).
+    character&=0xff;
+    const unsigned cls=character>=3 && character<=8?(character-3)/2:character;
+    id&=0xfff;
+    if(cls<=2) {
+        const std::size_t at=(std::size_t{id}*3+cls)*2;
+        if(!remap || at+2>size) return false;
+        id=word(remap,at)&0xfff;
+    }
+    if(id>0x21) return false;
+    textId=0x5000|id;return true;
+}
+
 bool listShouldSpeak(ListPane pane,unsigned phaseBefore,unsigned phaseAfter,bool sameEntry) {
     const auto input=listLayout(pane).inputPhase;
     return input && phaseAfter==input && (phaseBefore!=input || !sameEntry);

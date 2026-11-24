@@ -112,6 +112,40 @@ void wideRow(Ffx2Only key,std::size_t bytes,unsigned index,unsigned id,bool avai
     auto& rows=memory[at(key)];rows.resize(bytes);
     rows[index*16]=available;std::memcpy(rows.data()+index*16+4,&id,4);
 }
+// Panel bytes: signed cursor +8, kind +0xe, count +0x1e.
+void setPanel(Ffx2Only key,int cursor,unsigned kind,unsigned count) {
+    auto& p=memory[at(key)];p.assign(PanelBytes,0);
+    const auto c=static_cast<std::int16_t>(cursor);std::memcpy(p.data()+8,&c,2);
+    std::memcpy(p.data()+0xe,&kind,2);std::memcpy(p.data()+0x1e,&count,2);
+}
+void setCursor(Ffx2Only key,int cursor) {const auto c=static_cast<std::int16_t>(cursor);std::memcpy(memory[at(key)].data()+8,&c,2);}
+// Synthetic remap: every id maps to itself, except 0xd, which names a
+// different dressphere per character class, and 0x20, which leaves the table.
+std::vector<unsigned char> remapTable() {
+    std::vector<unsigned char> remap(DressphereRemapBytes);
+    for(unsigned id=0;id<0x22;++id) for(unsigned cls=0;cls<3;++cls) {
+        unsigned value=0x5000|id;
+        if(id==0xd) value=cls==0?0x500c:cls==1?0x501a:0x501b;
+        if(id==0x20) value=0x5022;
+        std::memcpy(remap.data()+(id*3+cls)*2,&value,2);
+    }
+    return remap;
+}
+constexpr uintptr_t MenuText=0x2300000;
+void setupPanels() {
+    memory[at(Ffx2Only::GridListSelect)]={0x55,0x8b,0xec,0x8b,0x4d,0x08,0x56};
+    memory[at(Ffx2Only::DressphereMenuSelect)]={0x55,0x8b,0xec,0x56,0x8b,0x75,0x08};
+    memory[at(Ffx2Only::PanelIds)].assign(PanelIdBytes,0);
+    const unsigned char ids[]={4,5,0xc,0xd};std::memcpy(memory[at(Ffx2Only::PanelIds)].data(),ids,sizeof ids);
+    put(at(Ffx2Only::PanelIdCount),4u);
+    setPanel(Ffx2Only::GridListPanel,0,0,7);setPanel(Ffx2Only::DressphereMenuPanel,0,1,4);
+    memory[at(Ffx2Only::DressphereTextRemap)]=remapTable();
+    put(at(Ffx2Only::MenuCharacter),0u);
+    // Text space 1 (entry +12): busy byte +0, table +8.
+    memory[at(Ffx2Only::MenuTextSpaces)].assign(24,0);
+    std::memcpy(memory[at(Ffx2Only::MenuTextSpaces)].data()+20,&MenuText,4);
+    memory[MenuText]=kernelTable(0x8f,8,{{0x1088,{"Change Grid",""}},{0x1089,{"Remove",""}},{0x108a,{"Sort",""}}});
+}
 void setupMemory() {
     memory[at(Ffx2Only::ItemsInput)]={0x55,0x8b,0xec,0x83,0xec,0x08,0x53,0x56,0x57,0xe8};
     memory[at(Ffx2Only::DressphereListInput)]={0x55,0x8b,0xec,0x51,0x53,0x56,0x57,0xe8};
@@ -130,11 +164,13 @@ void setupMemory() {
         {0x2002,{"Phoenix Down","Revives one ally."}}});
     memory[AbilityText]=kernelTable(0x1ff,0x30,{{0x3010,{"Trigger Happy","Attack many times."}},{0x3011,{"Cheap Shot","Hits a weak point."}}});
     memory[DressphereText]=kernelTable(0x21,0x14,{{0x5004,{"Gunner","Ranged attacks."}},{0x5005,{"Thief","Steals items."}},
-        {0x5006,{"Songstress","Dances and songs."}}});
+        {0x5006,{"Songstress","Dances and songs."}},{0x500c,{"Floral Fallal","Yuna only."}},
+        {0x501a,{"Machina Maw","Rikku only."}},{0x500d,{"Dark Knight","Unmapped id."}},{0x501b,{"Full Throttle","Paine only."}}});
     put(at(Ffx2Only::KernelItemText),static_cast<std::uint32_t>(ItemText));
     put(at(Ffx2Only::KernelAbilityText),static_cast<std::uint32_t>(AbilityText));
     put(at(Ffx2Only::KernelDressphereText),static_cast<std::uint32_t>(DressphereText));
     memory[0x600000]=charset();put(at(Ffx2Only::Charset),0x600000u);
+    setupPanels();
 }
 
 void pureChecks() {
@@ -158,6 +194,15 @@ void pureChecks() {
     check(listShouldSpeak(ListPane::Items,2,4,true) && listShouldSpeak(ListPane::Items,3,4,true),"entry and return speak");
     check(listShouldSpeak(ListPane::Items,4,4,false) && !listShouldSpeak(ListPane::Items,4,4,true),"moves speak, idle does not");
     check(!listShouldSpeak(ListPane::Items,4,0x13,false) && !listShouldSpeak(ListPane::Abilities,4,4,false),"other phases silent");
+    std::uint8_t panel[PanelBytes]{};const std::uint8_t ids[]={4,5};PanelRow row;
+    panel[8]=1;panel[0x1e]=5;
+    check(panelRow(panel,sizeof panel,ids,2,row) && row.id==5 && !row.actionText,"panel row reads the id list");
+    panel[8]=2;check(panelRow(panel,sizeof panel,ids,2,row) && row.actionText==0x1088,"kind 0 ends in action rows");
+    panel[0xe]=1;check(!panelRow(panel,sizeof panel,ids,2,row),"other kinds have no action rows");
+    panel[8]=0xff;panel[9]=0xff;check(!panelRow(panel,sizeof panel,ids,2,row),"negative cursor refused");
+    check(!panelRow(panel,PanelBytes-1,ids,2,row),"short panel refused");
+    unsigned textId=0;
+    check(dressphereTextId(4,0,nullptr,0,textId)==false,"missing remap refused");
     check(listSpeech("Potion",true,12,"Restores HP.")==L"Potion, 12. Restores HP.","item line");
     check(listSpeech("Gunner",false,0," ")==L"Gunner" && listSpeech("",true,2,"x").empty(),"empty parts left out");
 }
@@ -167,7 +212,8 @@ void pureChecks() {
 template<class F> void frame(Ffx2Only key,uintptr_t object,F change) {
     const auto& hook=installed[at(key)];
     Event e;e.epoch=epoch;e.args[0]=object;
-    hook.first(e);change();hook.second(e);
+    if(hook.first) hook.first(e);
+    change();hook.second(e);
 }
 void drain() {
     nativeOwner=false;
@@ -227,14 +273,52 @@ void abilityChecks() {
     check(say(Ffx2Only::ItemsInput,AbilityObject,[]{setRow(AbilityObject,1);}).empty(),"a pane never reads another pane's window");
 }
 
+// The panel framework calls the selection callback after the cursor moves.
+std::wstring panelSay(Ffx2Only select,Ffx2Only panel,int cursor) {
+    return say(select,at(panel),[&]{setCursor(panel,cursor);});
+}
+
+void panelChecks() {
+    check(panelSay(Ffx2Only::GridListSelect,Ffx2Only::GridListPanel,0)==L"Gunner. Ranged attacks.","Garment Grids list speaks a dressphere");
+    check(panelSay(Ffx2Only::GridListSelect,Ffx2Only::GridListPanel,2)==L"Floral Fallal. Yuna only.","owner table picks Yuna");
+    check(panelSay(Ffx2Only::GridListSelect,Ffx2Only::GridListPanel,4)==L"Change Grid","first action row speaks its menu text");
+    check(panelSay(Ffx2Only::GridListSelect,Ffx2Only::GridListPanel,6)==L"Sort","last action row");
+    check(panelSay(Ffx2Only::GridListSelect,Ffx2Only::GridListPanel,7).empty(),"cursor past the count stays silent");
+    check(panelSay(Ffx2Only::DressphereMenuSelect,Ffx2Only::DressphereMenuPanel,1)==L"Thief. Steals items.","Dresspheres menu speaks");
+    check(panelSay(Ffx2Only::DressphereMenuSelect,Ffx2Only::DressphereMenuPanel,3)==L"Floral Fallal. Yuna only.","menu character 0");
+    put(at(Ffx2Only::MenuCharacter),6u);
+    check(panelSay(Ffx2Only::DressphereMenuSelect,Ffx2Only::DressphereMenuPanel,3)==L"Machina Maw. Rikku only.","character 6 folds to class 1");
+    put(at(Ffx2Only::MenuCharacter),2u);
+    check(panelSay(Ffx2Only::DressphereMenuSelect,Ffx2Only::DressphereMenuPanel,3)==L"Full Throttle. Paine only.","character 2");
+    put(at(Ffx2Only::MenuCharacter),9u);
+    check(panelSay(Ffx2Only::DressphereMenuSelect,Ffx2Only::DressphereMenuPanel,3)==L"Dark Knight. Unmapped id.","character 9 skips the remap");
+    put(at(Ffx2Only::MenuCharacter),0u);
+    memory[at(Ffx2Only::PanelIds)][0]=0x20;
+    check(panelSay(Ffx2Only::DressphereMenuSelect,Ffx2Only::DressphereMenuPanel,0).empty(),"remap outside the table stays silent");
+    memory[at(Ffx2Only::PanelIds)][0]=4;
+    // Gates: each keeps the reader silent.
+    check(say(Ffx2Only::DressphereMenuSelect,at(Ffx2Only::GridListPanel),[]{}).empty(),"a callback never reads another panel");
+    put(at(Ffx2Only::StoryMode),1u);
+    check(panelSay(Ffx2Only::DressphereMenuSelect,Ffx2Only::DressphereMenuPanel,0).empty(),"other story mode stays silent");
+    put(at(Ffx2Only::StoryMode),0u);
+    put(at(Ffx2Only::PanelIdCount),0x69u);
+    check(panelSay(Ffx2Only::DressphereMenuSelect,Ffx2Only::DressphereMenuPanel,0).empty(),"oversized id count stays silent");
+    put(at(Ffx2Only::PanelIdCount),4u);
+    memory[at(Ffx2Only::MenuTextSpaces)][12]=1;
+    check(panelSay(Ffx2Only::GridListSelect,Ffx2Only::GridListPanel,5).empty(),"busy text space stays silent");
+    memory[at(Ffx2Only::MenuTextSpaces)][12]=0;
+    check(panelSay(Ffx2Only::GridListSelect,Ffx2Only::GridListPanel,5)==L"Remove","reader recovers after gates clear");
+}
+
 void hookChecks() {
     nativeProfile=NativeProfile::Ffx2;
     setupMemory();
     auto& prologue=memory[at(Ffx2Only::AbilityListInput)];
     prologue[3]=0x51;check(!installFfx2Lists() && !hooks && !receiver,"one prologue mismatch installs nothing");prologue[3]=0x53;
-    check(installFfx2Lists() && hooks==3 && receiver,"verified prologues install three hooks and the worker");
+    check(installFfx2Lists() && hooks==5 && receiver,"verified prologues install five hooks and the worker");
     itemChecks();
     abilityChecks();
+    panelChecks();
 }
 #endif
 }

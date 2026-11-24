@@ -3,6 +3,9 @@
 // opens, when it returns from a sub-pane and when the focus moves: the kernel
 // name, the quantity for items, then the help line the game shows for that
 // entry (0x37eb30, 0x377b80 and 0x3777e0 pass the same id to 0x3943d0).
+// Also hooks the selection callbacks of two panel lists, the Garment Grids
+// dressphere list (0x1f30d0) and the Dresspheres menu (0x75e6b0), and speaks
+// the dressphere name and help, or a Garment Grids action row.
 // Built only with FFX2_EXPERIMENTAL_LISTS=1 until a live test confirms the
 // windows, rows and phases. See Docs/ffx2-addresses.md (Native submenu
 // investigation).
@@ -23,7 +26,7 @@ namespace {
 using ffx2menu::ListEntry;
 using ffx2menu::ListPane;
 using ffx2menu::ListSnapshot;
-constexpr unsigned PhaseOffset=0x28,BlockRows=17,MaxBlock=0x18;
+constexpr unsigned PhaseOffset=0x28,BlockRows=17,MaxBlock=0x18,MenuTextSpace=1;
 
 struct PaneSite {ListPane pane;Ffx2Only input,window,rows;};
 constexpr PaneSite Sites[]={
@@ -89,6 +92,15 @@ void prepareList(const speechq::Header& header,const std::wstring& owned) {
         speechq::emitOwned(speech,header,"ffx2-list",false,true);
 }
 
+// Name, then the help line when wanted, then the charset; silent without a name.
+void captureText(ListSnapshot& s,uintptr_t table,unsigned id,bool help,unsigned epoch) {
+    s.nameBytes=captureFfx2TableText(table,id,ffx2menu::TextNameField,s.name.data(),static_cast<unsigned>(s.name.size()));
+    if(!s.nameBytes) return;
+    if(help) s.helpBytes=captureFfx2TableText(table,id,ffx2menu::TextHelpField,s.help.data(),static_cast<unsigned>(s.help.size()));
+    s.charsetBytes=captureFfx2Charset(s.charset);
+    speechq::captureDomain(speechq::Ffx2ListDomain,s,epoch);
+}
+
 template<ListPane Pane> void listBefore(Event& e) {
     ListEntry entry;unsigned row=0;
     const bool ok=readEntry(Pane,e.args[0],entry,row);
@@ -104,16 +116,30 @@ template<ListPane Pane> void listAfter(Event& e) {
     if(!readEntry(Pane,e.args[0],entry,row)) return;
     const bool same=e.before[1] && static_cast<unsigned>(e.before[2])==row && static_cast<unsigned>(e.before[3])==entry.id;
     if(!ffx2menu::listShouldSpeak(Pane,static_cast<unsigned>(e.before[0]),phase,same)) return;
-    const auto table=read<uintptr_t>(ffx2Address(textTable(entry.id)),0);
     ListSnapshot s{};
     s.pane=static_cast<std::uint32_t>(Pane);s.quantity=entry.quantity;s.hasQuantity=entry.hasQuantity;
-    s.nameBytes=captureFfx2TableText(table,entry.id,ffx2menu::TextNameField,s.name.data(),static_cast<unsigned>(s.name.size()));
-    if(!s.nameBytes) return;
     // An entry the game greys out gets no help line (0x37eb80, 0x377820).
-    if(entry.available)
-        s.helpBytes=captureFfx2TableText(table,entry.id,ffx2menu::TextHelpField,s.help.data(),static_cast<unsigned>(s.help.size()));
-    s.charsetBytes=captureFfx2Charset(s.charset);
-    speechq::captureDomain(speechq::Ffx2ListDomain,s,e.epoch);
+    captureText(s,read<uintptr_t>(ffx2Address(textTable(entry.id)),0),entry.id,entry.available,e.epoch);
+}
+
+// Panel lists speak from the selection callback's return: the game called it
+// because the cursor moved or the panel activated, and it read the same id.
+template<ListPane Pane,Ffx2Only Panel> void panelAfter(Event& e) {
+    const auto panel=e.args[0];
+    if(panel!=ffx2Address(Panel) || read<std::uint32_t>(ffx2Address(Ffx2Only::StoryMode),0xffffffffu)!=0) return;
+    std::uint8_t bytes[ffx2menu::PanelBytes]{},ids[ffx2menu::PanelIdBytes]{};
+    const auto count=read<std::uint32_t>(ffx2Address(Ffx2Only::PanelIdCount),0xffffffffu);
+    ffx2menu::PanelRow row;
+    if(count>sizeof ids || !copy(panel,bytes,sizeof bytes) || !copy(ffx2Address(Ffx2Only::PanelIds),ids,sizeof ids) ||
+        !ffx2menu::panelRow(bytes,sizeof bytes,ids,count,row)) return;
+    ListSnapshot s{};s.pane=static_cast<std::uint32_t>(Pane);
+    // Action rows show their menu text as the help line (0x1f30fa); speak it once.
+    if(row.actionText) {captureText(s,ffx2MenuTextTable(MenuTextSpace),row.actionText,false,e.epoch);return;}
+    std::uint8_t remap[ffx2menu::DressphereRemapBytes]{};unsigned textId=0;
+    const auto character=read<std::uint32_t>(ffx2Address(Ffx2Only::MenuCharacter),0xffffffffu);
+    if(!copy(ffx2Address(Ffx2Only::DressphereTextRemap),remap,sizeof remap) ||
+        !ffx2menu::dressphereTextId(row.id,character,remap,sizeof remap,textId)) return;
+    captureText(s,read<uintptr_t>(ffx2Address(Ffx2Only::KernelDressphereText),0),textId,true,e.epoch);
 }
 
 struct ListHook {Ffx2Only input;const std::uint8_t* prologue;std::size_t size;Handler before,after;};
@@ -121,12 +147,19 @@ struct ListHook {Ffx2Only input;const std::uint8_t* prologue;std::size_t size;Ha
 constexpr std::uint8_t ItemsPrologue[]={0x55,0x8b,0xec,0x83,0xec,0x08,0x53,0x56,0x57,0xe8};
 constexpr std::uint8_t DressphereListPrologue[]={0x55,0x8b,0xec,0x51,0x53,0x56,0x57,0xe8};
 constexpr std::uint8_t AbilityListPrologue[]={0x55,0x8b,0xec,0x53,0x56,0xe8};
+// The selection callbacks load the panel argument first.
+constexpr std::uint8_t GridListPrologue[]={0x55,0x8b,0xec,0x8b,0x4d,0x08,0x56};
+constexpr std::uint8_t DressphereMenuPrologue[]={0x55,0x8b,0xec,0x56,0x8b,0x75,0x08};
 const ListHook Hooks[]={
     {Ffx2Only::ItemsInput,ItemsPrologue,sizeof ItemsPrologue,listBefore<ListPane::Items>,listAfter<ListPane::Items>},
     {Ffx2Only::DressphereListInput,DressphereListPrologue,sizeof DressphereListPrologue,
         listBefore<ListPane::Dresspheres>,listAfter<ListPane::Dresspheres>},
     {Ffx2Only::AbilityListInput,AbilityListPrologue,sizeof AbilityListPrologue,
         listBefore<ListPane::Abilities>,listAfter<ListPane::Abilities>},
+    {Ffx2Only::GridListSelect,GridListPrologue,sizeof GridListPrologue,
+        nullptr,panelAfter<ListPane::GridList,Ffx2Only::GridListPanel>},
+    {Ffx2Only::DressphereMenuSelect,DressphereMenuPrologue,sizeof DressphereMenuPrologue,
+        nullptr,panelAfter<ListPane::DressphereMenu,Ffx2Only::DressphereMenuPanel>},
 };
 }
 #endif

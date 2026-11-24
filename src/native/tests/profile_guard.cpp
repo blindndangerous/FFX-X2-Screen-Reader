@@ -89,7 +89,11 @@ int main() {
         {ffx::Ffx2Only::DressphereListInput,0x377190u},{ffx::Ffx2Only::DressphereListWindow,0x12bf268u},
         {ffx::Ffx2Only::DressphereRows,0xdba210u},{ffx::Ffx2Only::AbilityCharacter,0x12bf266u},{ffx::Ffx2Only::CharacterBlocks,0x962e78u},
         {ffx::Ffx2Only::AbilityListInput,0x376ea0u},{ffx::Ffx2Only::AbilityListWindow,0x12bf26cu},{ffx::Ffx2Only::AbilityRows,0xdbc400u},
-        {ffx::Ffx2Only::KernelItemText,0x9f8170u},{ffx::Ffx2Only::KernelAbilityText,0x9f8164u},{ffx::Ffx2Only::KernelDressphereText,0x9f8188u}};
+        {ffx::Ffx2Only::KernelItemText,0x9f8170u},{ffx::Ffx2Only::KernelAbilityText,0x9f8164u},{ffx::Ffx2Only::KernelDressphereText,0x9f8188u},
+        {ffx::Ffx2Only::GridListSelect,0x1f30d0u},{ffx::Ffx2Only::GridListPanel,0x16c9b80u},
+        {ffx::Ffx2Only::DressphereMenuSelect,0x75e6b0u},{ffx::Ffx2Only::DressphereMenuPanel,0x16c9a00u},
+        {ffx::Ffx2Only::PanelIds,0x9f4fc4u},{ffx::Ffx2Only::PanelIdCount,0x9f502cu},
+        {ffx::Ffx2Only::DressphereTextRemap,0x948288u},{ffx::Ffx2Only::MenuCharacter,0x9f5d80u}};
     for(const auto& entry:only) {
         unsigned resolved=0;
         try { resolved=ffx::ffx2Rva(entry.name); } catch(const std::out_of_range&) {}

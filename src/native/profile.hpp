@@ -255,6 +255,14 @@ enum class Ffx2Only : unsigned {
     KernelItemText,   // pointer to the loaded item text table (0x21de70)
     KernelAbilityText,// pointer to the loaded ability text table (0x21dfc0)
     KernelDressphereText, // pointer to the loaded dressphere text table (0x21de90)
+    GridListSelect,   // Garment Grids dressphere list selection callback (panel +0x3c, 0x1f2e6e)
+    GridListPanel,    // that list's panel: signed cursor +8, kind +0xe, count +0x1e
+    DressphereMenuSelect, // Dresspheres menu selection callback (panel +0x3c, 0x75e5c6)
+    DressphereMenuPanel,  // that menu's parent panel
+    PanelIds,         // sorted byte dressphere ids both panels index (getter 0x1ea7a0)
+    PanelIdCount,     // dword number of ids in that list
+    DressphereTextRemap, // words per dressphere id and character class (0x21de90)
+    MenuCharacter,    // dword character the menu shows (default of 0x1e5920)
 };
 struct Ffx2OnlyRva { Ffx2Only name; unsigned rva; };
 inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
@@ -290,6 +298,14 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::KernelItemText, 0x9f8170},
     {Ffx2Only::KernelAbilityText, 0x9f8164},
     {Ffx2Only::KernelDressphereText, 0x9f8188},
+    {Ffx2Only::GridListSelect, 0x1f30d0},
+    {Ffx2Only::GridListPanel, 0x16c9b80},
+    {Ffx2Only::DressphereMenuSelect, 0x75e6b0},
+    {Ffx2Only::DressphereMenuPanel, 0x16c9a00},
+    {Ffx2Only::PanelIds, 0x9f4fc4},
+    {Ffx2Only::PanelIdCount, 0x9f502c},
+    {Ffx2Only::DressphereTextRemap, 0x948288},
+    {Ffx2Only::MenuCharacter, 0x9f5d80},
 };
 inline unsigned ffx2Rva(Ffx2Only name) {
     if(nativeProfile!=NativeProfile::Ffx2) throw std::out_of_range("FFX-2-only address outside the FFX-2 profile");

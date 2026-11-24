@@ -193,10 +193,12 @@ animation ends (hook 0x388c40, phase 1 to 3 at 0x38925c, UNVERIFIED in game).
 
 Run these only with a test build compiled with that flag
 (`src\proxy\build_dinput8.bat --ffx2-experimental` turns it on together with
-the Config and field text readers). The ordinary build must keep items 20 and
-21 (no speech inside Items or Abilities). Every hook here is UNVERIFIED in
-game: Items input 0x37e100 (phase 4), Abilities dressphere pane 0x377190
-(phase 5) and ability pane 0x376ea0 (phase 5). Speech interrupts the previous
+the Config and field text readers). The ordinary build must keep items 20 to
+22 (no speech inside Items, Abilities, Garment Grids or Dresspheres). Every
+hook here is UNVERIFIED in game: Items input 0x37e100 (phase 4), Abilities
+dressphere pane 0x377190 (phase 5), ability pane 0x376ea0 (phase 5), the
+Garment Grids dressphere list callback 0x1f30d0 and the Dresspheres menu
+callback 0x75e6b0. Speech interrupts the previous
 menu line. Names, quantities and help must match what the screen shows; a
 sighted helper or the help window is the reference.
 
@@ -228,10 +230,24 @@ sighted helper or the help window is the reference.
     move speaks the new ability; a greyed ability speaks only its name.
     Cancel back to the dressphere pane: the focused dressphere is spoken
     again. Do not learn or set any ability during this check.
-35. List boundaries. With the list build, open Garment Grids, Dresspheres and
-    Config: Garment Grids and Dresspheres stay silent inside (item 22), and
-    Config behaves as items 26 to 29 only if the Config flag is also on.
-    Cancel out of every menu and confirm no list speech continues in the field.
+35. List boundaries. With the list build, open Config: it behaves as items 26
+    to 29 only if the Config flag is also on. In Garment Grids, the grid node
+    view stays silent (only the list in items 36 and 37 speaks). Cancel out of
+    every menu and confirm no list speech continues in the field.
+36. Garment Grids dressphere list. Open Garment Grids (top-menu speech as
+    item 12) and move to the list of dresspheres beside the grid. Expect the
+    focused dressphere once as `Name. Help`, for example `Gunner. ` followed
+    by the help on screen. Move Up and Down: each move speaks the new
+    dressphere. A dressphere that only one character can wear must name that
+    character's version, as the screen does.
+37. Garment Grids action rows. In the same list, move past the last
+    dressphere onto the three action rows. Each row speaks only its label, as
+    on screen. Report the exact labels. Do not confirm an action.
+38. Dresspheres menu. Open Dresspheres (top-menu speech as item 15). Expect
+    the focused dressphere once as `Name. Help`; each Up and Down move speaks
+    the new one. Switch the character if the game allows it: special
+    dresspheres must name the shown character's version. Report any name or
+    help that differs from the screen, and any move that stays silent.
 
 Offline limits and static instruction evidence:
 [addresses](ffx2-addresses.md). Battle design and missing integration evidence:

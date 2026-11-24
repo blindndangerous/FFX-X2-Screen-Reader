@@ -15,6 +15,10 @@ namespace ffx {
 // range or the string is unreadable, or the id is outside every range (the
 // game falls back to the first range; this refuses it instead).
 unsigned captureFfx2TableText(uintptr_t table,unsigned id,unsigned field,std::uint8_t* out,unsigned capacity);
+// Native owner only. The loaded table of menu text space `space` (entries of
+// 12 bytes at MenuTextSpaces: byte busy +0, table +8; 0x21d7c0). 0 while the
+// space is busy or empty.
+uintptr_t ffx2MenuTextTable(unsigned space);
 // Preparation worker only. Parses an owned charset capture; false unless it
 // is the complete English table (310 bytes, 192 glyphs, no NUL).
 bool parseFfx2Charset(const std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes>& bytes,unsigned size,ffx2text::Charset& out);
