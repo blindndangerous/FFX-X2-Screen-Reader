@@ -13,7 +13,7 @@ namespace ffx::ffx2menu {
 // Dresspheres: the Abilities menu's dressphere pane, input phase 0x377190,
 // rows 0x11ba210 in 17-entry blocks per character. Abilities: the ability
 // list of the chosen dressphere, input phase 0x376ea0, rows 0x11bc400.
-enum class ListPane : std::uint32_t {None,Items,Dresspheres,Abilities,GridList,DressphereMenu};
+enum class ListPane : std::uint32_t {None,Items,Dresspheres,Abilities,GridList,DressphereMenu,GridNode};
 struct ListLayout {unsigned inputPhase=0,stride=0,maxRows=0;};
 ListLayout listLayout(ListPane);
 

@@ -269,6 +269,9 @@ enum class Ffx2Only : unsigned {
     CharacterNames,   // default character name records, 40 bytes each
     TextBanks,        // pointer to language 0 text bank pointers (getter 0x399fd0)
     LastMissionFlag,  // byte 0x4526a0 sets once at startup: 1 for Last Mission, else 0
+    PanelUpdate,      // per-panel update (0x1f0d06): activation call to +0x3c, then input 0x1ee590
+    GridNodePanel,    // Garment Grids node panel: node cursor +8, grid +0xe, type 2, 32 nodes
+    GridNodes,        // pointer to node bytes, 32 per grid (getter 0x1eb9e0)
 };
 struct Ffx2OnlyRva { Ffx2Only name; unsigned rva; };
 inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
@@ -318,6 +321,9 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::CharacterNames, 0xa04ffc},
     {Ffx2Only::TextBanks, 0x12d6200},
     {Ffx2Only::LastMissionFlag, 0x9c5570},
+    {Ffx2Only::PanelUpdate, 0x1f0870},
+    {Ffx2Only::GridNodePanel, 0x16c9a60},
+    {Ffx2Only::GridNodes, 0x9f4fc0},
 };
 inline unsigned ffx2Rva(Ffx2Only name) {
     if(nativeProfile!=NativeProfile::Ffx2) throw std::out_of_range("FFX-2-only address outside the FFX-2 profile");

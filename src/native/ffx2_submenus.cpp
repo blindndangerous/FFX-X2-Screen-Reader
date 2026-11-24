@@ -34,10 +34,19 @@ bool parsePanelSelection(const std::vector<std::uint8_t>& panel,
 bool parseGridSelection(const std::vector<std::uint8_t>& panel,
     const std::vector<std::uint8_t>& nodes,GridSelection& result) {
     result={};
-    if(panel.size()<0x20 || word(panel,0x18)!=2 || word(panel,0x1e)!=32) return false;
-    const unsigned node=word(panel,8),grid=word(panel,0xe);
-    if(node>=32 || grid>=0x8000 || grid>=nodes.size()/32) return false;
-    const unsigned id=nodes[grid*32+node];result={grid,node,id,id!=0};return true;
+    if(panel.size()<0x20) return false;
+    const unsigned grid=word(panel,0xe);
+    if(grid>=0x8000 || grid>=nodes.size()/32) return false;
+    return parseGridSelection(panel.data(),panel.size(),nodes.data()+grid*32,result);
+}
+bool parseGridSelection(const std::uint8_t* panel,std::size_t size,const std::uint8_t* gridNodes,GridSelection& result) {
+    result={};
+    if(!panel || !gridNodes || size<0x20) return false;
+    const auto at=[panel](std::size_t offset){return panel[offset]|(unsigned{panel[offset+1]}<<8);};
+    if(at(0x18)!=2 || at(0x1e)!=32) return false;
+    const unsigned node=at(8),grid=at(0xe);
+    if(node>=32 || grid>=0x8000) return false;
+    const unsigned id=gridNodes[node];result={grid,node,id,id!=0};return true;
 }
 bool parseConfigRecord(int cursor,const std::vector<std::uint8_t>& record,ConfigRecordSelection& result) {
     return parseConfigRecord(cursor,record.data(),record.size(),result);

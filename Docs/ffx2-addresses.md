@@ -558,8 +558,31 @@ Static evidence only. Addresses are RVA unless marked VA.
   read `KernelDressphereText` name and help. The reader mirrors this and
   refuses remapped ids past `0x21`.
 - Gates: the hooked panel argument must be the expected panel, StoryMode
-  must be 0, and the id count at most `0x68`. The grid node panel VA
-  `0x1ac9a60` has no reader.
+  must be 0, and the id count at most `0x68`.
+- Grid node panel VA `0x1ac9a60` (`GridNodePanel` `0x16c9a60`): built by
+  `0x1e53b0` (called at `0x1f2c7d`) with node cursor `+8` = 0, grid word
+  `+0xe` = current grid VA `0xdf5d78`, type `+0x18` = 2, columns and count
+  `+0x1c`/`+0x1e` = 32, and every callback 0. Garment Grids then sets only
+  `+0x34` (`0x1f34f0`, confirm), `+0x38` (`0x1f1bf0`) and `+0x50`
+  (`0x1f38a0`, button `0x10`). So `+0x3c` stays null and there is no
+  selection callback to hook. Type 2 input (`0x1ee9a2`) moves `+8` through
+  the grid's link data and plays sound 1 on a change; the null `+0x3c` is
+  skipped. The reader wraps `PanelUpdate` `0x1f0870` (prologue
+  `55 8b ec 83 ec 08 53 8b 5d 08 56`, sole caller `0x1f0d06`, which loops
+  over the 32 registered panels VA `0xdf5f10` every frame) and acts only
+  when the argument is the node panel. `+4` nonzero means inactive; the
+  update sets `+5` on the first active frame. It speaks after the call when
+  the panel is active and it just activated, the node moved, or the node's
+  byte changed. Node bytes: pointer `GridNodes` `0x9f4fc0`, one byte per
+  node at `grid * 32 + node` (getter `0x1eb9e0`); the byte is a dressphere
+  id in the `PanelIds` space (compared with `0x1ea7a0` at `0x1f355c`).
+  Speech: the remapped dressphere name (as above, no help line) or `Empty`
+  for byte 0. `parseGridSelection` in `ffx2_submenus.cpp` owns the parse
+  and refuses type other than 2 and count other than 32, so the Dresspheres
+  menu child display at the same address (type 3, count 1, `0x1e5610`)
+  stays silent.
+- Not read: grid record word `+4` (`0x1eb2a0`, nonzero blocks a confirm,
+  probably a locked or gate node) and the grid name.
 
 ### Config. UNVERIFIED
 

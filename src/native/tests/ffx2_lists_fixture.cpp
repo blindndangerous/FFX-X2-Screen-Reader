@@ -131,8 +131,19 @@ std::vector<unsigned char> remapTable() {
     }
     return remap;
 }
-constexpr uintptr_t MenuText=0x2300000;
+constexpr uintptr_t MenuText=0x2300000,GridNodeBytes=0x2400000;
+// Node panel: +4 inactive, +5 activated, node +8, grid +0xe, type 2, 32 nodes.
+// Grid 1 holds Gunner, an empty node, remapped id 0xd and an id past the table.
+void setupNodes() {
+    memory[at(Ffx2Only::PanelUpdate)]={0x55,0x8b,0xec,0x83,0xec,0x08,0x53,0x8b,0x5d,0x08,0x56,0x80};
+    auto& p=memory[at(Ffx2Only::GridNodePanel)];p.assign(PanelBytes,0);
+    p[0xe]=1;p[0x18]=2;p[0x1e]=32;
+    memory[GridNodeBytes].assign(64,0);
+    const unsigned char nodes[]={4,0,0xd,0x30};std::memcpy(memory[GridNodeBytes].data()+32,nodes,sizeof nodes);
+    put(at(Ffx2Only::GridNodes),static_cast<std::uint32_t>(GridNodeBytes));
+}
 void setupPanels() {
+    setupNodes();
     memory[at(Ffx2Only::GridListSelect)]={0x55,0x8b,0xec,0x8b,0x4d,0x08,0x56};
     memory[at(Ffx2Only::DressphereMenuSelect)]={0x55,0x8b,0xec,0x56,0x8b,0x75,0x08};
     memory[at(Ffx2Only::PanelIds)].assign(PanelIdBytes,0);
@@ -310,15 +321,39 @@ void panelChecks() {
     check(panelSay(Ffx2Only::GridListSelect,Ffx2Only::GridListPanel,5)==L"Remove","reader recovers after gates clear");
 }
 
+std::wstring nodeSay(int node) {
+    const auto panel=at(Ffx2Only::GridNodePanel);
+    return say(Ffx2Only::PanelUpdate,panel,[&]{setCursor(Ffx2Only::GridNodePanel,node);});
+}
+void nodeChecks() {
+    const auto panel=at(Ffx2Only::GridNodePanel);auto& p=memory[panel];
+    check(say(Ffx2Only::PanelUpdate,panel,[&]{p[5]=1;})==L"Gunner","node panel activation speaks the node");
+    check(nodeSay(0).empty(),"idle node frame stays silent");
+    check(nodeSay(1)==L"Empty","empty node says Empty");
+    put(at(Ffx2Only::MenuCharacter),1u);check(nodeSay(2)==L"Machina Maw","node id uses the menu character remap");
+    put(at(Ffx2Only::MenuCharacter),0u);
+    check(say(Ffx2Only::PanelUpdate,panel,[&]{memory[GridNodeBytes][34]=5;})==L"Thief","placing a dressphere on the node speaks it");
+    check(nodeSay(3).empty(),"id past the dressphere table stays silent");
+    // Gates: each keeps the reader silent.
+    check(say(Ffx2Only::PanelUpdate,at(Ffx2Only::GridListPanel),[]{}).empty(),"other panels pass through");
+    p[4]=1;check(nodeSay(0).empty(),"inactive node panel stays silent");p[4]=0;
+    put(at(Ffx2Only::StoryMode),1u);check(nodeSay(1).empty(),"other story mode stays silent");put(at(Ffx2Only::StoryMode),0u);
+    p[0x18]=3;check(nodeSay(0).empty(),"Dresspheres child display at the same address is not a node panel");p[0x18]=2;
+    p[0xe]=2;check(nodeSay(1).empty(),"grid past the node bytes stays silent");p[0xe]=1;
+    check(nodeSay(32).empty(),"node past capacity stays silent");
+    p[5]=0;check(say(Ffx2Only::PanelUpdate,panel,[&]{p[5]=1;setCursor(Ffx2Only::GridNodePanel,0);})==L"Gunner","reactivation speaks again");
+}
+
 void hookChecks() {
     nativeProfile=NativeProfile::Ffx2;
     setupMemory();
     auto& prologue=memory[at(Ffx2Only::AbilityListInput)];
     prologue[3]=0x51;check(!installFfx2Lists() && !hooks && !receiver,"one prologue mismatch installs nothing");prologue[3]=0x53;
-    check(installFfx2Lists() && hooks==5 && receiver,"verified prologues install five hooks and the worker");
+    check(installFfx2Lists() && hooks==6 && receiver,"verified prologues install six hooks and the worker");
     itemChecks();
     abilityChecks();
     panelChecks();
+    nodeChecks();
 }
 #endif
 }
