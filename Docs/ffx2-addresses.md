@@ -789,7 +789,8 @@ does not establish thread affinity, live visibility, speech or voice policy.
   it does not emulate keys or compute selection from physical input.
 
 - **Numeric input: FFX 0x4b6260, installed 0x4b62b0;
-  X-2 0x392490. Medium static identity confidence; not installed.** The
+  X-2 0x392490. Medium static identity confidence; hooked by the field text
+  experiment since November 24 (see below).** The
   matching masked prefix includes `55 8b ec 83 ec 14`, the cookie and local
   zeroing. No whole-body match. Both decompose the numeric value with a
   decimal-power table and handle digit movement/value edits. X-2 uses
@@ -854,8 +855,9 @@ Its FFX-only helpers must not be installed wholesale under the X-2 profile.
   `55 8b ec 83 ec 0c 53 8b 5d 0c`. X-2 adds controls and uses different
   backing tables. Calls include 0x39a54f, 0x39a5cb, 0x39bc25 and 0x39bd2e.
   The return can point into a reused formatting buffer at VA 0x16ef6b0.
-  The experiment neither calls this getter nor retains its return pointer;
-  resolved macro capture remains unimplemented.
+  The experiment never calls this getter. Since November 24 it copies the
+  table-backed names itself (see "Field name tokens and numeric entry");
+  formatted values and button glyphs remain unresolved.
 - **Location getter: FFX 0x46c3c0, installed 0x46c430;
   X-2 0x326b20. High static confidence.** A unique whole masked match:
   60 bytes, 26 instructions. Prefix `55 8b ec 56 57 e8 ?? ?? ?? ?? ff 75 0c`.
@@ -921,8 +923,9 @@ the pointers are at VA 0x1cceb20 (RVA 0x18ceb20). The initializer
 
 `FFX2_EXPERIMENTAL_FIELD_TEXT` defaults to **0**. The ordinary build does not
 register this speech domain or install these hooks. Defining it to 1 explicitly
-enables only the four `Ffx2Only` sites: setter 0x396fc0, opener 0x396280,
-page preparer 0x39b9f0 and ordinary-choice updater 0x3926e0. All signature
+enables only the five `Ffx2Only` sites: setter 0x396fc0, opener 0x396280,
+page preparer 0x39b9f0, ordinary-choice updater 0x3926e0 and numeric entry
+0x392490. All signature
 prefixes are checked before registration, in addition to executable/profile
 validation. The short prefixes are sanity guards, not independently unique
 function signatures. The general FFX-to-X-2 RVA whitelist is unchanged.
@@ -951,8 +954,45 @@ row changes, closed selector state, rejected queues, stale generations,
 unsupported macros, inactive windows, invalid slots and unsupported mode.
 Rapid-focus and same-generation lifetime/acceptance regressions also pass.
 
+### Field name tokens and numeric entry. UNVERIFIED (November 24)
+
+Static evidence only; fixture label `--ffx2-text`. Getter 0x399fd0 subtracts
+0x30 from the parameter and dispatches on token - 0x10 through byte table
+VA 0x79a524 and jump table VA 0x79a4f0. The page copy replaces these tokens
+with the string the getter would return, read from the same tables:
+
+- `13`: character name, parameter 0 to 0x16 (bound 0x210470). 0x20c470 uses
+  40-byte records at `CharacterNames` 0xa04ffc, or, when `NameTableIndex`
+  0x12bf6d4 is not 0, the pointer at `NameTables` 0xa0eb74 +
+  (index - 1) / 2 * 4 when it is not null. The reader refuses an index
+  above 16.
+- `16`: item name, 0x21de70 through `KernelItemText`.
+- `19`/`1a`/`1b`: bank `+0x18`/`+0x1c`/`+0x20`, index = parameter.
+  `24`: bank `+0x18`, index = parameter + 0xcf. `1c`/`1d`: bank `+0x24`;
+  `1e`/`1f`: bank `+0x2c`; `20`/`21`: bank `+0x34`, index = (token - first)
+  * 0xd0 + parameter. Bank = `[TextBanks 0x12d6200]` (0x20c660 always
+  returns language 0). String = table + word `[table + index*4]`. The
+  reader also bounds the index by the first word / 4, as the location
+  getter does.
+- Unresolved, so the page stays silent: `12` (values, button glyphs and
+  formatted numbers in buffer VA 0x16ef6b0), `11`, `14`, `15`, `17`
+  (table 0x9f8190, kind unknown), `18`, `22` (flag test, then menu text
+  0x1033), `23` and the rest.
+
+Numeric entry: the page preparer stores callback 0x392490 at window
+`+0x130` when kind byte `+0x147` is 2 (0x39bc63). The callback takes the
+slot. Value dword `+0x150`, saved value `+0x154` (restored on cancel),
+signed digit cursor `+0x148`, digit count `+0x14a`, lowest cursor `+0x14b`.
+Up `0x1000` and Down `0x4000` change the focused place by the power of ten
+from VA 0xd64410; Right `0x2000` and Left `0x8000` move the cursor; confirm
+sets `+0x144` to 2. The page shows the value at row marker `10 50..56`
+(0x39ae67, width marker - 0x4f), which the decoder now accepts. The reader
+hooks 0x392490 (after), checks the window, its callback and `+0x144` not 2,
+and queues only changes: the whole number with leading zeros on first sight
+or a value change, the focused digit on a cursor move.
+
 **Remaining limitations:** no FMV/event-subtitle path, dedicated tutorials,
-numeric entry, location-arrival announcement, resolved names/values/buttons,
+location-arrival announcement, formatted values and buttons,
 native-voice qualification or T-key dialogue review. The experiment treats its
 accepted pages as unvoiced, so it can duplicate native voiced dialogue and
 does not implement the saved voiced-dialogue policy. Keep it disabled for

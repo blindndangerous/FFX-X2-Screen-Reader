@@ -263,6 +263,11 @@ enum class Ffx2Only : unsigned {
     PanelIdCount,     // dword number of ids in that list
     DressphereTextRemap, // words per dressphere id and character class (0x21de90)
     MenuCharacter,    // dword character the menu shows (default of 0x1e5920)
+    FieldNumberInput, // numeric entry callback (+0x130 when +0x147 is 2, set at 0x39bc63)
+    NameTableIndex,   // dword selecting the character name table (0x20c470)
+    NameTables,       // name table pointers indexed by (NameTableIndex - 1) / 2
+    CharacterNames,   // default character name records, 40 bytes each
+    TextBanks,        // pointer to language 0 text bank pointers (getter 0x399fd0)
 };
 struct Ffx2OnlyRva { Ffx2Only name; unsigned rva; };
 inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
@@ -306,6 +311,11 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::PanelIdCount, 0x9f502c},
     {Ffx2Only::DressphereTextRemap, 0x948288},
     {Ffx2Only::MenuCharacter, 0x9f5d80},
+    {Ffx2Only::FieldNumberInput, 0x392490},
+    {Ffx2Only::NameTableIndex, 0x12bf6d4},
+    {Ffx2Only::NameTables, 0xa0eb74},
+    {Ffx2Only::CharacterNames, 0xa04ffc},
+    {Ffx2Only::TextBanks, 0x12d6200},
 };
 inline unsigned ffx2Rva(Ffx2Only name) {
     if(nativeProfile!=NativeProfile::Ffx2) throw std::out_of_range("FFX-2-only address outside the FFX-2 profile");

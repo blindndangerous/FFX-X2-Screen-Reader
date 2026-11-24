@@ -9,7 +9,7 @@
 
 namespace {
 constexpr uintptr_t Base=0x10000000,Window=0x20000000,Text=0x21000000,Charset=0x22000000;
-constexpr unsigned Windows=0x18ceb20,Ready=0x39b9f0,Open=0x396280,SetText=0x396fc0,Choice=0x3926e0;
+constexpr unsigned Windows=0x18ceb20,Ready=0x39b9f0,Open=0x396280,SetText=0x396fc0,Choice=0x3926e0,Number=0x392490;
 struct Listener {ffx::Handler before,after;};
 std::map<unsigned,Listener> hooks;
 std::map<uintptr_t,std::vector<uint8_t>> memory;
@@ -37,6 +37,7 @@ void image() {
         {Open,{0x55,0x8b,0xec,0x56,0x8b,0x75,0x08}},
         {Ready,{0x55,0x8b,0xec,0x81,0xec,0x14,0x01,0x00,0x00}},
         {Choice,{0x55,0x8b,0xec,0x8b,0x55,0x08,0x66,0xa1}},
+        {Number,{0x55,0x8b,0xec,0x83,0xec,0x14}},
     };
     for(const auto& entry:code) memory[Base+entry.first]=entry.second;
     memory[Base+Windows].resize(8*4);put<uint32_t>(Base+Windows,0,Window);
@@ -75,6 +76,65 @@ bool emitOwned(std::wstring text,const Header&,const char*,bool,bool interrupt) 
 }
 }
 }
+#if FFX2_EXPERIMENTAL_FIELD_TEXT
+// Name tokens: character records 0xa04ffc, item text 0x9f8170, text bank 0x12d6200.
+constexpr uintptr_t ItemTable=0x23000000,Bank=0x24000000,BankTable=0x25000000,AltNames=0x26000000;
+void macroImage() {
+    memory[Base+0x12bf6d4].assign(4,0);memory[Base+0xa0eb74].assign(4,0);
+    memory[Base+0xa04ffc].assign(0x17*40,0);memory[Base+0xa04ffc][40]=0x31;memory[Base+0xa04ffc][41]=0x32;
+    const uint32_t item[]={1,0,0,0,3,8,0x20,0x20};
+    memory[ItemTable].assign(0x40,0);std::memcpy(memory[ItemTable].data(),item,sizeof item);
+    memory[ItemTable].insert(memory[ItemTable].end(),{0x32,0x31,0});
+    memory[Base+0x9f8170].resize(4);put<uint32_t>(Base+0x9f8170,0,ItemTable);
+    memory[Base+0x12d6200].resize(4);put<uint32_t>(Base+0x12d6200,0,Bank);
+    memory[Bank].assign(0x40,0);put<uint32_t>(Bank,0x2c,BankTable);
+    memory[BankTable]={8,0,0,0,10,0,0,0,0x31,0,0x32,0x32,0};
+    memory[AltNames].assign(80,0);memory[AltNames][40]=0x32;
+}
+void macroChecks() {
+    using namespace ffx;
+    spoken.clear();image();macroImage();
+    memory[Text]={0x31,0x13,0x31,0x30,0x16,0x32,0x30,0x1e,0x31,0};
+    invoke(Open,0);invoke(Ready,Window);drain();
+    expect(spoken==std::vector<std::wstring>{L"AAB BA BB"},"character, item and bank names replace their tokens");
+    put<uint32_t>(Base+0x12bf6d4,0,1);put<uint32_t>(Base+0xa0eb74,0,AltNames);
+    memory[Text]={0x13,0x31,0};invoke(Open,0);invoke(Ready,Window);drain();
+    expect(spoken.size()==2 && spoken.back()==L"B","name table index selects the other name table");
+    put<uint32_t>(Base+0x12bf6d4,0,17);invoke(Open,0);invoke(Ready,Window);drain();
+    expect(spoken.size()==2,"out of range name table index keeps the page silent");
+    put<uint32_t>(Base+0x12bf6d4,0,0);
+    for(const auto token:std::vector<std::vector<uint8_t>>{{0x1e,0x32},{0x13,0x47},{0x12,0x30},{0x17,0x30}}) {
+        memory[Text]={0x31,token[0],token[1],0};invoke(Open,0);invoke(Ready,Window);drain();
+    }
+    expect(spoken.size()==2,"unbounded, value and unknown tokens keep the page silent");
+}
+// Numeric entry: digit count +0x14a, cursor +0x148, value +0x150, callback +0x130.
+void numberImage(uint32_t value,uint8_t cursor) {
+    put<uint32_t>(Window,0x130,static_cast<uint32_t>(Base+Number));memory[Window][0x14a]=4;
+    memory[Window][0x148]=cursor;put<uint32_t>(Window,0x150,value);
+}
+void numberChecks() {
+    using namespace ffx;
+    spoken.clear();interruptions.clear();image();memory[Text]={0x31,0x10,0x53,0};numberImage(125,0);
+    invoke(Open,0);invoke(Ready,Window);invoke(Number,0);drain();
+    expect(spoken==std::vector<std::wstring>({L"A",L"0125"}) && !interruptions.back(),"numeric entry speaks prompt then the shown digits");
+    invoke(Number,0);drain();expect(spoken.size()==2,"unchanged entry stays silent");
+    memory[Window][0x148]=3;invoke(Number,0);drain();
+    expect(spoken.size()==3 && spoken.back()==L"5" && interruptions.back(),"cursor move speaks the focused digit");
+    put<uint32_t>(Window,0x150,126);invoke(Number,0);drain();
+    expect(spoken.size()==4 && spoken.back()==L"0126","value change speaks the whole number");
+    put<uint32_t>(Window,0x150,127);put<uint16_t>(Window,0x144,2);invoke(Number,0);drain();
+    expect(spoken.size()==4,"confirmed entry stays silent");
+    put<uint16_t>(Window,0x144,0);put<uint32_t>(Window,0x130,0);invoke(Number,0);drain();
+    expect(spoken.size()==4,"other input callback stays silent");
+    numberImage(127,4);invoke(Number,0);drain();expect(spoken.size()==4,"cursor past the digits stays silent");
+    numberImage(127,0);memory[Window][0x14a]=9;invoke(Number,0);drain();expect(spoken.size()==4,"too many digits stays silent");
+    numberImage(127,0);put<uint32_t>(Base+0x12ef654,0,1);invoke(Number,0);drain();expect(spoken.size()==4,"other story mode stays silent");
+    put<uint32_t>(Base+0x12ef654,0,0);invoke(Open,0);invoke(Number,0);drain();
+    expect(spoken.size()==5 && spoken.back()==L"0127" && !interruptions.back(),"new window lifetime speaks the whole number again");
+    invoke(Number,8);drain();expect(spoken.size()==5,"invalid slot never reads a window");
+}
+#endif
 int main() {
     using namespace ffx;
     nativeProfile=NativeProfile::Reference;
@@ -85,8 +145,8 @@ int main() {
 #else
     memory[Base+Ready][0]=0x90;
     expect(!installFfx2FieldText() && hooks.empty() && !receiver,"all signatures checked before any registration");
-    image();expect(installFfx2FieldText() && hooks.size()==4 && receiver,"explicit X-2 experiment installs four verified-role hooks");
-    if(hooks.size()!=4 || !receiver) return 1;
+    image();expect(installFfx2FieldText() && hooks.size()==5 && receiver,"explicit X-2 experiment installs five verified-role hooks");
+    if(hooks.size()!=5 || !receiver) return 1;
     invoke(Open,0);invoke(Ready,Window);
     expect(pending.size()==1,"ready page captured once");
     memory.clear();drain();
@@ -115,6 +175,8 @@ int main() {
     expect(spoken.empty(),"new same-generation lifetime retires queued old text");
     invoke(Ready,Window);put<uint16_t>(Window,0x144,2);invoke(Choice,0);drain();
     expect(spoken.empty(),"confirm retires speech still awaiting preparation");
+    macroChecks();
+    numberChecks();
 #endif
     if(failures) return 1;
     std::puts(FFX2_EXPERIMENTAL_FIELD_TEXT?"FFX-2 field reader experiment fixture passed.":"FFX-2 field reader default-off fixture passed.");

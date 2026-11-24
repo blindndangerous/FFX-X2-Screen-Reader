@@ -220,7 +220,7 @@ cl /nologo /W4 /EHsc /std:c++17 /MT /Fe:ffx2_field_reader_off_fixture.exe "%TEST
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_field_reader_off_fixture.exe
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /W4 /EHsc /std:c++17 /MT /DFFX2_EXPERIMENTAL_FIELD_TEXT=1 /Fe:ffx2_field_reader_fixture.exe "%TEST_SRC%ffx2_field_reader_fixture.cpp" "%TEST_SRC%..\ffx2_field_reader.cpp" "%TEST_SRC%..\ffx2_field_text.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp"
+cl /nologo /W4 /EHsc /std:c++17 /MT /DFFX2_EXPERIMENTAL_FIELD_TEXT=1 /Fe:ffx2_field_reader_fixture.exe "%TEST_SRC%ffx2_field_reader_fixture.cpp" "%TEST_SRC%..\ffx2_field_reader.cpp" "%TEST_SRC%..\ffx2_field_text.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp"
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_field_reader_fixture.exe
 if not "%errorlevel%"=="0" goto failed

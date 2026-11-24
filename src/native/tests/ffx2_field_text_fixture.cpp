@@ -29,7 +29,9 @@ int main() {
            "native 10 row markers separate prompt and UTF-8 choices");
     p=page({0x10,0x4f,0x31,0});
     expect(p.valid && p.choices[31]=="A","last supported choice row remains bounded");
-    expect(!page({0x31,0x10,0x50,0x32,0}).valid,"invalid choice row refuses the whole page");
+    expect(!page({0x31,0x10,0x57,0x32,0}).valid,"invalid choice row refuses the whole page");
+    p=page({0x31,0x10,0x53,0x32,0});
+    expect(p.valid && p.prompt=="AB" && p.numberDigits==4 && !p.selector,"numeric entry marker keeps the prompt");
     p=page({0x2c,0x30,0});
     expect(p.valid && p.prompt=="Z","page-prefixed glyph uses the X-2 charset");
     expect(!page({0x2d,0x30,0}).valid,"missing charset glyph refuses incomplete speech");
@@ -43,6 +45,22 @@ int main() {
     expect(!page({0x31}).valid,"unterminated input fails closed");
     expect(!ffx::ffx2text::decodeFieldPage(nullptr,4,{}).valid,"null input fails closed");
     expect(page({0}).valid && page({0}).prompt.empty(),"empty native page remains silent");
+    using namespace ffx::ffx2text;
+    expect(numberText(125,4)==L"0125" && numberText(123456,3)==L"456","numbers show their digit count");
+    expect(numberText(1,0).empty() && numberText(1,9).empty(),"digit count outside 1 to 8 is refused");
+    expect(numberDigit(125,4,3)==L"5" && numberDigit(125,4,0)==L"0" && numberDigit(125,4,4).empty(),"focused digit");
+    auto m=fieldMacro(0x13,0x46);
+    expect(m.source==MacroSource::Character && m.index==0x16,"last character name");
+    expect(fieldMacro(0x13,0x47).source==MacroSource::None,"character past 0x16 is refused");
+    m=fieldMacro(0x16,0x35);expect(m.source==MacroSource::Item && m.index==5,"item name");
+    m=fieldMacro(0x1a,0x30);expect(m.source==MacroSource::Bank && m.bankOffset==0x1c && m.index==0,"bank token 1a");
+    m=fieldMacro(0x24,0x31);expect(m.source==MacroSource::Bank && m.bankOffset==0x18 && m.index==0xd0,"token 24 shares bank 18");
+    m=fieldMacro(0x1d,0x30);expect(m.source==MacroSource::Bank && m.bankOffset==0x24 && m.index==0xd0,"token 1d pages by 0xd0");
+    m=fieldMacro(0x21,0x31);expect(m.source==MacroSource::Bank && m.bankOffset==0x34 && m.index==0xd1,"token 21");
+    m=fieldMacro(0x1f,0x30);expect(m.source==MacroSource::Bank && m.bankOffset==0x2c && m.index==0xd0,"token 1f");
+    for(const auto code:{0x11,0x12,0x14,0x15,0x17,0x18,0x22,0x23,0x25})
+        expect(fieldMacro(static_cast<std::uint8_t>(code),0x30).source==MacroSource::None,"formatted or unknown tokens stay unresolved");
+    expect(fieldMacro(0x16,0x2f).source==MacroSource::None,"parameter below 0x30 is refused");
     if(failures) return 1;
     std::puts("FFX-2 field text fixture passed: page boundaries, choices, UTF-8, unsupported controls and bounds.");
     return 0;

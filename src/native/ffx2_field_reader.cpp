@@ -1,4 +1,7 @@
 #include "ffx2_field_text.hpp"
+#include "ffx2_config.hpp"
+#include "ffx2_table_text.hpp"
+#include "x2_boot.hpp"
 #include "ffx2_top_menu.hpp"
 #include "profile.hpp"
 #include "events.hpp"
@@ -13,13 +16,21 @@ namespace {
 // All offsets are from X-2's own setters, page preparer and choice callback.
 // FFX uses separate window/cursor objects. See Docs/ffx2-addresses.md.
 constexpr unsigned SlotLimit=8,PageOffset=0xf4,CursorState=0x144,CursorEnabled=0x146,CursorRow=0x148;
+// Numeric entry 0x392490: callback +0x130, value +0x150, digit cursor +0x148,
+// digit count +0x14a.
+constexpr unsigned InputCallback=0x130,NumberValue=0x150,NumberDigits=0x14a,NumberView=0x158;
+constexpr unsigned NoMacro=~0u,MacroBytes=256,NameRecordBytes=40,NameTableLimit=16;
 struct Packet {
     std::array<uint8_t,4096> text{};
     std::array<uint8_t,1024> charset{};
     unsigned textLength=0,charsetLength=0,slot=0,row=0,version=0,page=0;
     bool focus=false,interrupt=false;
     ULONGLONG copiedAt=0,captureMs=0;
+    // Numeric entry packets carry no text.
+    bool number=false,digitOnly=false;
+    uint32_t value=0;unsigned digits=0,cursor=0;
 };
+struct Number {uintptr_t window=0;unsigned lifetime=0,value=0,cursor=0;bool set=false;};
 struct Seen {
     uintptr_t window=0,source=0;
     unsigned epoch=0,lifetime=0,row=~0u,page=0;
@@ -28,6 +39,7 @@ struct Seen {
 std::array<Seen,SlotLimit> lastQueued{};
 std::array<unsigned,SlotLimit> lifetimes{};
 std::array<unsigned,SlotLimit> pageSerial{};
+std::array<Number,SlotLimit> lastNumber{};
 std::array<std::atomic<unsigned>,SlotLimit> versions{};
 // Preparation owner only. A superseded first capture cannot lose the prompt.
 std::array<unsigned,SlotLimit> promptPages{};
@@ -42,26 +54,59 @@ unsigned copyCharset(uintptr_t source,uint8_t* out,unsigned capacity) {
     }
     return 0;
 }
+// Copies the string a table-backed name token shows, as getter 0x399fd0
+// finds it. Returns the length with the terminator, or 0.
+unsigned macroText(const ffx2text::FieldMacro& macro,uint8_t* text) {
+    using ffx2text::MacroSource;
+    if(macro.source==MacroSource::Character) {
+        const auto index=read<int>(target(Ffx2Only::NameTableIndex),-1);
+        if(index<0 || index>static_cast<int>(NameTableLimit)) return 0;
+        auto table=index?read<uintptr_t>(target(Ffx2Only::NameTables)+(index-1)/2*4):0;
+        if(!table) table=target(Ffx2Only::CharacterNames);
+        return captureFfx2Encoded(table+macro.index*NameRecordBytes,text,NameRecordBytes);
+    }
+    if(macro.source==MacroSource::Item)
+        return captureFfx2TableText(read<uintptr_t>(target(Ffx2Only::KernelItemText)),macro.index,ffx2menu::TextNameField,text,MacroBytes);
+    if(macro.source!=MacroSource::Bank) return 0;
+    const auto bank=read<uintptr_t>(target(Ffx2Only::TextBanks));
+    const auto table=bank?read<uintptr_t>(bank+macro.bankOffset):0;
+    // The location getter bounds its index by the first offset; do the same.
+    if(!table || macro.index>=read<uint16_t>(table)/4u) return 0;
+    return captureFfx2Encoded(table+read<uint16_t>(table+macro.index*4),text,MacroBytes);
+}
+// Writes the resolved text over the token. NoMacro keeps the token, which
+// the decoder then refuses.
+unsigned resolveMacro(uint8_t code,uint8_t parameter,uint8_t* out,unsigned capacity) {
+    const auto macro=ffx2text::fieldMacro(code,parameter);
+    if(macro.source==ffx2text::MacroSource::None) return NoMacro;
+    uint8_t text[MacroBytes]{};
+    const auto length=macroText(macro,text);
+    if(!length || length-1>capacity) return NoMacro;
+    std::memcpy(out,text,length-1);
+    return length-1;
+}
 unsigned copyPage(uintptr_t source,uint8_t* out,unsigned capacity) {
     if(!source) return 0;
-    for(unsigned at=0;at<capacity;) {
-        if(!copy(source+at,out+at,1)) return 0;
+    for(unsigned at=0,from=0;at<capacity && from<capacity;) {
+        if(!copy(source+from,out+at,1)) return 0;
         const auto code=out[at];
         if(code<=2) return at+1;
         unsigned width=1;
         if(code==4 || (code>=6 && code<=0x2f)) {
-            if(at+1>=capacity || !copy(source+at+1,out+at+1,1)) return 0;
+            if(at+1>=capacity || !copy(source+from+1,out+at+1,1)) return 0;
             width=code==4 && out[at+1]<=0x2f?3:2;
         }
-        if(width>capacity-at || (width==3 && !copy(source+at+2,out+at+2,1))) return 0;
-        at+=width;
+        if(width>capacity-at || (width==3 && !copy(source+from+2,out+at+2,1))) return 0;
+        from+=width;
+        const auto resolved=width==2?resolveMacro(code,out[at+1],out+at,capacity-at):NoMacro;
+        at+=resolved==NoMacro?width:resolved;
     }
     return 0;
 }
 void beginLifetime(Event& e) {
     if(e.epoch!=generation()) return;
     const auto slot=static_cast<unsigned>(e.args[0]);
-    if(slot<SlotLimit) {++lifetimes[slot];++versions[slot];lastQueued[slot]={};}
+    if(slot<SlotLimit) {++lifetimes[slot];++versions[slot];lastQueued[slot]={};lastNumber[slot]={};}
 }
 void capturePage(unsigned slot,uintptr_t window,unsigned epoch,bool choice) {
     if(epoch!=generation() || slot>=SlotLimit || !window || !nativeGameThread()) return;
@@ -109,10 +154,36 @@ void choiceUpdated(Event& e) {
     const auto slot=static_cast<unsigned>(e.args[0]);
     if(slot<SlotLimit) capturePage(slot,read<uintptr_t>(target(Ffx2Only::FieldTextWindows)+slot*4),e.epoch,true);
 }
+// Runs after the numeric entry callback every frame; queues only changes.
+void numberUpdated(Event& e) {
+    const auto slot=static_cast<unsigned>(e.args[0]);
+    if(e.epoch!=generation() || slot>=SlotLimit || !nativeGameThread()) return;
+    if(read<unsigned>(target(Ffx2Only::StoryMode),~0u)!=0) return;
+    const auto window=read<uintptr_t>(target(Ffx2Only::FieldTextWindows)+slot*4);
+    std::array<uint8_t,NumberView> view;
+    if(!window || !copy(window,view.data(),view.size()) || view[0]!=1 || view[1]!=slot) return;
+    uint32_t callback=0,value=0;uint16_t state=0;
+    std::memcpy(&callback,view.data()+InputCallback,4);std::memcpy(&value,view.data()+NumberValue,4);
+    std::memcpy(&state,view.data()+CursorState,2);
+    const unsigned digits=view[NumberDigits],cursor=view[CursorRow];
+    if(callback!=target(Ffx2Only::FieldNumberInput) || state==2 || !digits ||
+       digits>ffx2text::NumberDigitLimit || cursor>=digits) return;
+    auto& last=lastNumber[slot];
+    const bool same=last.set && last.window==window && last.lifetime==lifetimes[slot];
+    if(same && last.value==value && last.cursor==cursor) return;
+    Packet p;p.number=true;p.slot=slot;p.version=versions[slot].load();
+    p.value=value;p.digits=digits;p.cursor=cursor;p.digitOnly=same && last.value==value;p.interrupt=same;
+    if(speechq::captureDomain(speechq::Ffx2FieldTextDomain,p,e.epoch)) last={window,lifetimes[slot],value,cursor,true};
+}
 void process(const speechq::Header& header,const std::wstring& owned) {
     if(header.generation!=generation() || owned.size()*sizeof(wchar_t)!=sizeof(Packet)) return;
     Packet p;std::memcpy(&p,owned.data(),sizeof(p));
     if(p.slot>=SlotLimit || p.version!=versions[p.slot].load()) return;
+    if(p.number) {
+        const auto text=p.digitOnly?ffx2text::numberDigit(p.value,p.digits,p.cursor):ffx2text::numberText(p.value,p.digits);
+        speechq::emitOwned(text,header,"ffx2-field-number",false,p.interrupt);
+        return;
+    }
     if(!p.textLength || p.textLength>p.text.size() || !p.charsetLength || p.charsetLength>p.charset.size()) return;
     ffx2text::Charset charset;
     if(!ffx2text::parseLoadedCharset(p.charset.data(),p.charsetLength,charset)) return;
@@ -138,11 +209,13 @@ bool installFfx2FieldText() {
     static constexpr uint8_t set[]={0x55,0x8b,0xec,0x83,0x3d},open[]={0x55,0x8b,0xec,0x56,0x8b,0x75,0x08};
     static constexpr uint8_t page[]={0x55,0x8b,0xec,0x81,0xec,0x14,0x01,0x00,0x00};
     static constexpr uint8_t choice[]={0x55,0x8b,0xec,0x8b,0x55,0x08,0x66,0xa1};
+    static constexpr uint8_t number[]={0x55,0x8b,0xec,0x83,0xec,0x14};
     const Site sites[]={
         {Ffx2Only::FieldTextSet,beginLifetime,nullptr,set,sizeof(set)},
         {Ffx2Only::FieldTextOpen,beginLifetime,nullptr,open,sizeof(open)},
         {Ffx2Only::FieldTextPage,nullptr,pageReady,page,sizeof(page)},
         {Ffx2Only::FieldTextChoice,nullptr,choiceUpdated,choice,sizeof(choice)},
+        {Ffx2Only::FieldNumberInput,nullptr,numberUpdated,number,sizeof(number)},
     };
     for(const auto& site:sites) {
         uint8_t bytes[9]{};

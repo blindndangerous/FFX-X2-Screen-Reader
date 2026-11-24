@@ -36,6 +36,7 @@ FieldPage decodeFieldPage(const std::uint8_t* bytes,std::size_t length,const Cha
             const auto marker=bytes[at++];
             if(marker==0xff) row=-1;
             else if(marker>=0x30 && marker<0x30+ChoiceLimit) {row=marker-0x30;page.selector=true;}
+            else if(marker>=0x50 && marker<=0x56) page.numberDigits=marker-0x4f; // 0x39ae67
             else return {};
             continue;
         }
@@ -49,5 +50,31 @@ FieldPage decodeFieldPage(const std::uint8_t* bytes,std::size_t length,const Cha
         text()+=charset.glyphs[index];
     }
     return {}; // A bounded prefix is not a complete current page.
+}
+// Getter 0x399fd0 subtracts 0x30 from the parameter and dispatches on the
+// token through VA 0x79a524. Banks are offsets in [0x12d6200] (language 0).
+FieldMacro fieldMacro(std::uint8_t code,std::uint8_t parameter) {
+    if(parameter<0x30) return {};
+    const unsigned p=parameter-0x30u;
+    switch(code) {
+    case 0x13: return p<=0x16?FieldMacro{MacroSource::Character,0,p}:FieldMacro{}; // 0x20c470
+    case 0x16: return {MacroSource::Item,0,p};                                      // 0x21de70
+    case 0x19: case 0x1a: case 0x1b: return {MacroSource::Bank,code*4u-0x4cu,p};
+    case 0x24: return {MacroSource::Bank,0x18,p+0xcf};
+    case 0x1c: case 0x1d: return {MacroSource::Bank,0x24,(code-0x1cu)*0xd0+p};
+    case 0x1e: case 0x1f: return {MacroSource::Bank,0x2c,(code-0x1eu)*0xd0+p};
+    case 0x20: case 0x21: return {MacroSource::Bank,0x34,(code-0x20u)*0xd0+p};
+    default: return {};
+    }
+}
+std::wstring numberText(std::uint32_t value,unsigned digits) {
+    if(!digits || digits>NumberDigitLimit) return {};
+    std::wstring text(digits,L'0');
+    for(unsigned i=digits;i--;value/=10) text[i]=static_cast<wchar_t>(L'0'+value%10);
+    return text;
+}
+std::wstring numberDigit(std::uint32_t value,unsigned digits,unsigned cursor) {
+    const auto text=numberText(value,digits);
+    return cursor<text.size()?text.substr(cursor,1):std::wstring{};
 }
 }

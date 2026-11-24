@@ -249,6 +249,25 @@ sighted helper or the help window is the reference.
     dresspheres must name the shown character's version. Report any name or
     help that differs from the screen, and any move that stays silent.
 
+## Experimental field text build (`FFX2_EXPERIMENTAL_FIELD_TEXT=1`)
+
+`src\proxy\build_dinput8.bat --ffx2-experimental` turns this flag on. Field
+dialogue pages, ordinary choices, the name tokens below and numeric entry are
+UNVERIFIED in game. A page that holds a value or a button prompt stays silent
+on purpose.
+
+39. Names in field text. Find a field page that shows a character name, an
+    item name or a place name (for example a received item). Expect the page
+    spoken with the same name as on screen. Report the page and any name that
+    differs, is missing, or makes the whole page silent.
+40. Numeric entry opens. Reach a field prompt that asks for a number with
+    digit boxes, if one is normally available. Expect the prompt, then the
+    shown digits with leading zeros, for example `0125`.
+41. Numeric entry edits. Press Right and Left: each move speaks the focused
+    digit only. Press Up and Down: the whole number is spoken again. Holding
+    still is silent. Confirm or cancel: no further number speech. Report
+    any move that stays silent or speaks a value the screen does not show.
+
 Offline limits and static instruction evidence:
 [addresses](ffx2-addresses.md). Battle design and missing integration evidence:
 [ready cue](ffx2-battle-ready.md). The code owner resolves pointers, callbacks,
