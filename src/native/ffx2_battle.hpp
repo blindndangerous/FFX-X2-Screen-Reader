@@ -1,0 +1,62 @@
+#pragma once
+// FFX-2 battle command menu and target selection: pure helpers for the
+// experimental battle reader (ffx2_battle_reader.cpp). All layouts are static
+// evidence from FFX-2.exe, UNVERIFIED in game; see Docs/ffx2-addresses.md
+// (Battle command menu and targets).
+#include "ffx2_menu_snapshot.hpp"
+#include <array>
+#include <cstdint>
+#include <string>
+#include <vector>
+
+namespace ffx::ffx2battle {
+// Battle characters 0..0x1e: [0xe0ebac] + index * 0x17e0 (0x611420). The
+// target mask 0x11b64b8 has one bit per index, so only these slots matter.
+constexpr unsigned CharacterSlots=0x1f,CharacterStride=0x17e0;
+// Name +0x358 (0x625bf0), maximum HP +0x384 (0x625b00), HP +0x3b4 (0x625ae0).
+constexpr unsigned NameOffset=0x358,MaxHpOffset=0x384,HpOffset=0x3b4,NameBytes=40;
+constexpr unsigned MaxTargets=8;
+// 0x610470: indices 0..0x16 are party-side characters, the rest monsters.
+constexpr unsigned PartySlots=0x17;
+
+enum class Kind : std::uint32_t {Command=1,Target=2};
+struct Target {std::uint32_t hp=0,maxHp=0,ally=0,nameBytes=0;std::array<std::uint8_t,NameBytes> name{};};
+struct Snapshot {
+    std::uint32_t kind=0,actorBytes=0,nameBytes=0,helpBytes=0,targetCount=0,charsetBytes=0;
+    std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes> charset{};
+    std::array<std::uint8_t,NameBytes> actor{};
+    std::array<std::uint8_t,64> name{};
+    std::array<std::uint8_t,256> help{};
+    std::array<Target,MaxTargets> targets{};
+};
+
+// The command help setter 0x75d100 runs every input tick of every battle
+// command list. Speaks when the id changes, and once after each reset (the
+// command menu opened or target selection began, so a return re-speaks).
+class CommandFocus {
+public:
+    void reset() {last=None;}
+    bool changed(unsigned id) {if(id==last) return false;last=id;return true;}
+private:
+    static constexpr unsigned None=0xffffffffu;
+    unsigned last=None;
+};
+
+// Battle character indices set in the target mask, lowest first, at most
+// MaxTargets of them. Bits 31 and up are not characters.
+std::vector<unsigned> targetIndices(std::uint32_t mask);
+
+// "Yuna. Attack. Attacks one enemy." The actor only when the menu just
+// opened (the turn cue); the help only when the game has one. The actor
+// alone when the command has no readable name; silent without either.
+std::wstring commandSpeech(const std::string& actor,const std::string& name,const std::string& help);
+
+// One target: "Yuna, HP 120 of 340" for an ally, the name alone for an enemy
+// (the battle screen draws no enemy HP without Scan). Several targets are
+// joined with ", "; nameless targets are skipped.
+struct TargetText {std::string name;bool ally=false;std::uint32_t hp=0,maxHp=0;};
+std::wstring targetSpeech(const std::vector<TargetText>& targets);
+}
+// ffx2_battle_reader.cpp: false unless built with FFX2_EXPERIMENTAL_BATTLE=1
+// and the FFX-2 profile matched every battle hook prologue.
+namespace ffx { bool installFfx2Battle(); }

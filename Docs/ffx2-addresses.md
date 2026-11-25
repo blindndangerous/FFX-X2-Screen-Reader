@@ -697,6 +697,67 @@ names the modules. All addresses are VAs in the pinned `FFX-2.exe`.
 - Next step: one live check that logs which dispatcher flag a shop and a save
   sphere pass, then the same input-phase method used for Config.
 
+## Battle command menu and targets. UNVERIFIED (November 25)
+
+Static only (radare2 on the Steam `FFX-2.exe`). Addresses below are VAs at
+the preferred base `0x400000`; the reader uses RVAs (VA minus `0x400000`)
+because the live base was `0x920000`. No FFX battle function matched X-2
+by masked bytes, so `battle.cpp` paths are not reused: X-2 keeps one
+command block instead of FFX's window array. Built only with
+`FFX2_EXPERIMENTAL_BATTLE=1` (`ffx2_battle_reader.cpp`, pure text in
+`ffx2_battle.cpp`, fixture `ffx2_battle_fixture.cpp`).
+
+Hooked (prologue checked before install):
+
+- `0x750fe0` (RVA `0x350fe0`), high: opens the top command menu. Slot 3 of
+  callback table `0xd61dd0`. Reads the actor word `0x1cce28c`
+  (RVA `0x18ce28c`), sets open flag `0x11b6aec` to 1, loads the command id
+  list through `0x60cdd0(actor, 0, &count)` into `[0x11b6afc]`, count
+  `0x11b6b00`, then tail-calls `0x75d100(first id)`. Before-hook = turn cue:
+  the next command line starts with the actor name.
+- `0x75d100(id)` (RVA `0x35d100`), high: info-bar help setter. Clears
+  `0x11b7d00`, gets the record with `0x625130(id, &base)` and copies
+  `base + word[record+4]` (help). Runs every input tick from the top list
+  (`0x750a5d`), sub list (`0x751603`), grid list (`0x7521f7`) and
+  `0x753604`, so the reader dedupes by id.
+- `0x75cc10(actor, command)` (RVA `0x35cc10`), high: target setup. Clears
+  the target mask, builds per-side lists (counts `0x11b62d8`/`0x11b62dc`,
+  lists `0x11b62e0`/`0x11b6320` from `0x60cdd0(0, 0x12|0x14, &n)`), default
+  side `(record+0x10 >> 1) & 1`. Before-hook resets dedupe state.
+- `0x7604c0` (RVA `0x3604c0`), high: target input handler, reached only by
+  the jump at `0x752b01`. Writes the target mask each tick. Its second
+  instruction holds an absolute address, so only the first 6 bytes are
+  compared.
+
+Read:
+
+- Target mask dword `0x11b64b8` (RVA `0xdb64b8`), high: one bit per battle
+  index 0 to 30. Other target state: actor word `0x11b64a0`, command word
+  `0x11b64a2`, side byte `0x11b64bd`, per-side cursor words `0x11b64e6`.
+- `0x625130(id, &base)`, high: record getter by `id >> 12`: 0 character
+  name, 2 items (`[0xdf8170]`, KernelItemText), 3 commands and abilities
+  (`[0xdf8164]`, KernelAbilityText), 4 `[0xdf8168]`, 5 via `0x60c250`,
+  6 `[0xdf818c]`. Record word +0 name, +4 help. The reader only names ids
+  whose `kernelTextFor` table is Items or Abilities; others log
+  `FFX-2 battle command id=N has no kernel text`.
+- Battle character `0x611420(idx)`, medium-high: index below `0x1f` is
+  `[0xe0ebac] + idx*0x17e0` (RVA `0xa0ebac`); `0x1f` to `0x9a` use
+  `[0xe10394]` with stride `0x2c0`. Name at +0x358 (`0x625bf0`), current HP
+  +0x3b4 (`0x625ae0`, alive test at `0x624c66`), max HP +0x384
+  (`0x625b00`), MP +0x3b8, max MP +0x388.
+- Ally rule, medium: `0x610470(idx)` treats `idx <= 0x16` as the player side.
+  The reader speaks HP only for those; enemies speak the name only, as the
+  game shows no enemy HP without Scan.
+
+Not found (dead ends recorded):
+
+- Battle action messages: banner flag `0x11b7bbc` and id word `0x11b7bc6`
+  are set only from menu code (`0x75dc20` via `0x75c180`, `0x75c430`,
+  `0x75c600`, `0x75e4c5`). `0x75f210` is the steal and gil result window.
+- `0x65d040` is a debug ATB menu. No ATB-full event was isolated; the turn
+  cue uses menu open instead.
+- Scan and dressphere change in battle: not traced.
+
 ## What runs under FFX-2
 
 ### Charset capture and preparation (November 15)

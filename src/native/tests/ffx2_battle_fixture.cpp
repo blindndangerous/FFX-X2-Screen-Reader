@@ -1,0 +1,216 @@
+// FFX-2 battle command menu and targets: pure speech rules, then the
+// experimental hooks over synthetic memory. Built twice: default (no hooks)
+// and with FFX2_EXPERIMENTAL_BATTLE=1. Names, help lines and the charset are
+// synthetic stand-ins, never the game's.
+#include "../ffx2_battle.hpp"
+#include "../ffx2_lists.hpp"
+#include "../x2_boot.hpp"
+#include "../events.hpp"
+#include "../profile.hpp"
+#include "../speech_domains.hpp"
+#include <cstdio>
+#include <cstring>
+#include <map>
+#include <string>
+#include <vector>
+
+#ifndef FFX2_EXPERIMENTAL_BATTLE
+#define FFX2_EXPERIMENTAL_BATTLE 0
+#endif
+
+namespace {
+int checks=0,failures=0;
+bool nativeOwner=true;
+unsigned nativeOutputs=0,epoch=7,hooks=0;
+std::map<uintptr_t,std::pair<ffx::Handler,ffx::Handler>> installed;
+ffx::speechq::DomainHandler receiver=nullptr;
+ffx::speechq::Header anchor{};
+std::wstring packet,spoken;
+bool interrupted=false;
+std::map<uintptr_t,std::vector<unsigned char>> memory;
+void check(bool ok,const char* name) {++checks;if(!ok){++failures;std::fprintf(stderr,"FAIL: %s [%ls]\n",name,spoken.c_str());}}
+template<class T> void put(uintptr_t at,T value) {
+    auto& bytes=memory[at];bytes.resize(sizeof value);std::memcpy(bytes.data(),&value,sizeof value);
+}
+}
+namespace ffx {
+uintptr_t address(unsigned rva) {return 0x400000+rva;}
+unsigned generation(){return epoch;}
+bool copy(uintptr_t source,void* out,size_t count) {
+    check(nativeOwner,"worker never reads game memory");
+    for(const auto& entry:memory) if(source>=entry.first && source-entry.first<=entry.second.size() &&
+        count<=entry.second.size()-(source-entry.first)) {
+        std::memcpy(out,entry.second.data()+source-entry.first,count);return true;
+    }
+    return false;
+}
+bool hookAddress(uintptr_t target,unsigned,Handler before,Handler after){++hooks;installed[target]={before,after};return true;}
+bool outputAt(const std::wstring&,bool,const char*,unsigned){++nativeOutputs;return true;}
+void formatLogCapture(LogCapture&,char*,size_t){}
+namespace speechq {
+void registerDomain(unsigned domain,DomainHandler fn,DomainReset){check(domain==Ffx2BattleDomain,"battle worker domain");receiver=fn;}
+bool captureDomain(unsigned domain,const void* data,unsigned bytes,const wchar_t*,unsigned,unsigned current) {
+    check(nativeOwner,"snapshot enqueued by native owner");
+    check(domain==Ffx2BattleDomain,"battle snapshot domain");
+    packet.assign(static_cast<const wchar_t*>(data),bytes/sizeof(wchar_t));anchor.generation=current;return true;
+}
+bool emitOwned(std::wstring text,const Header&,const char*,bool,bool interrupt) {
+    check(!nativeOwner,"speech assembled on preparation worker");spoken=std::move(text);interrupted=interrupt;return true;
+}
+}
+}
+
+namespace {
+using namespace ffx;
+using namespace ffx::ffx2battle;
+
+void pureChecks() {
+    check(targetIndices(0).empty(),"empty mask has no targets");
+    check(targetIndices(0x5)==std::vector<unsigned>({0,2}),"mask bits become indices, lowest first");
+    check(targetIndices(0x80000000u).empty(),"bit 31 is not a character");
+    check(targetIndices(0x7fffffffu).size()==MaxTargets,"targets capped");
+    CommandFocus f;
+    check(f.changed(0x3000) && !f.changed(0x3000) && f.changed(0x3001),"focus speaks on change only");
+    f.reset();check(f.changed(0x3001),"reset re-speaks the same command");
+    check(commandSpeech("Yuna","Attack","Attacks one enemy.")==L"Yuna. Attack. Attacks one enemy.","turn line");
+    check(commandSpeech("","Attack"," ")==L"Attack","blank help left out");
+    check(commandSpeech("Rikku","","")==L"Rikku","actor alone without a command name");
+    check(commandSpeech("","","Help.").empty(),"no name and no actor is silent");
+    check(targetSpeech({{"Yuna",true,120,340}})==L"Yuna, HP 120 of 340","ally with HP");
+    check(targetSpeech({{"Goon",false,999,999}})==L"Goon","enemy HP not spoken");
+    check(targetSpeech({{"Goon",false},{"",false},{"Thug",false}})==L"Goon, Thug","group joined, nameless skipped");
+}
+
+#if FFX2_EXPERIMENTAL_BATTLE
+// 74 one-byte glyphs then 118 two-byte glyphs: the measured 310-byte,
+// 192-glyph shape. Encoded byte = 0x30 + glyph index.
+const std::string Ascii=" .:,'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!?-()/&";
+std::vector<unsigned char> charset() {
+    std::vector<unsigned char> bytes(Ascii.begin(),Ascii.end());
+    for(unsigned i=0;i<118;++i) {bytes.push_back(0xc3);bytes.push_back(0xa9);}
+    return bytes;
+}
+std::vector<unsigned char> encode(const std::string& text) {
+    std::vector<unsigned char> out;
+    for(char c:text) out.push_back(static_cast<unsigned char>(0x30+Ascii.find(c)));
+    out.push_back(0);return out;
+}
+// One-range kernel table: header {ranges, ..., last, stride, strings, records}.
+std::vector<unsigned char> kernelTable(unsigned last,unsigned stride,const std::map<unsigned,std::pair<std::string,std::string>>& entries) {
+    const std::uint32_t records=0x20,strings=(last+1)*stride;
+    std::vector<unsigned char> table(records+strings,0);
+    const std::uint32_t header[]={1,0,0,0,last,stride,strings,records};
+    std::memcpy(table.data(),header,sizeof header);
+    std::vector<unsigned char> text;
+    auto add=[&](const std::string& s){const auto at=static_cast<std::uint16_t>(text.size());auto e=encode(s);text.insert(text.end(),e.begin(),e.end());return at;};
+    for(const auto& [id,pair]:entries) {
+        const auto name=add(pair.first),help=add(pair.second);
+        std::memcpy(table.data()+records+(id&0xfff)*stride,&name,2);std::memcpy(table.data()+records+(id&0xfff)*stride+4,&help,2);
+    }
+    table.insert(table.end(),text.begin(),text.end());
+    return table;
+}
+uintptr_t at(Ffx2Only key) {return address(ffx2Rva(key));}
+constexpr uintptr_t ItemText=0x2000000,AbilityText=0x2100000,Characters=0x3000000;
+uintptr_t chr(unsigned index) {return Characters+index*CharacterStride;}
+void setCharacter(unsigned index,const std::string& name,std::uint32_t hp,std::uint32_t maxHp) {
+    auto e=encode(name);memory[chr(index)+NameOffset]=e;
+    put(chr(index)+HpOffset,hp);put(chr(index)+MaxHpOffset,maxHp);
+}
+void setupMemory() {
+    memory[at(Ffx2Only::BattleCommandOpen)]={0x55,0x8b,0xec,0x56,0x8b,0x75,0x08};
+    memory[at(Ffx2Only::BattleCommandHelp)]={0x55,0x8b,0xec,0x51,0x56,0x68,0x00,0x01,0x00,0x00};
+    memory[at(Ffx2Only::BattleTargetInit)]={0x55,0x8b,0xec,0x66,0x8b,0x45,0x08};
+    memory[at(Ffx2Only::BattleTargetInput)]={0x55,0x8b,0xec,0x83,0xec,0x08,0x80,0x3d};
+    put(at(Ffx2Only::StoryMode),0u);
+    memory[ItemText]=kernelTable(0x10,0x14,{{0x2000,{"Potion","Restores HP."}}});
+    put(at(Ffx2Only::KernelItemText),static_cast<std::uint32_t>(ItemText));
+    memory[AbilityText]=kernelTable(0x20,0x18,{{0x3000,{"Attack","Attacks one enemy."}},{0x3001,{"Item",""}}});
+    put(at(Ffx2Only::KernelAbilityText),static_cast<std::uint32_t>(AbilityText));
+    put(at(Ffx2Only::BattleCharacters),static_cast<std::uint32_t>(Characters));
+    setCharacter(0,"Yuna",120,340);setCharacter(1,"Rikku",95,300);setCharacter(0x14,"Paine",200,410);
+    setCharacter(0x17,"Goon",600,600);setCharacter(0x18,"Thug",500,500);
+    put(at(Ffx2Only::BattleActor),std::uint16_t{1});
+    put(at(Ffx2Only::BattleTargetMask),0u);
+    memory[0x600000]=charset();put(at(Ffx2Only::Charset),0x600000u);
+}
+
+void call(Ffx2Only key,uintptr_t arg0=0,uintptr_t arg1=0) {
+    const auto& hook=installed[at(key)];
+    Event e;e.epoch=epoch;e.args[0]=arg0;e.args[1]=arg1;
+    if(hook.first) hook.first(e);
+    if(hook.second) hook.second(e);
+}
+std::wstring drain() {
+    spoken.clear();nativeOwner=false;
+    if(receiver && !packet.empty()) receiver(anchor,packet);
+    packet.clear();nativeOwner=true;
+    return spoken;
+}
+std::wstring help(unsigned id) {call(Ffx2Only::BattleCommandHelp,id);return drain();}
+std::wstring target(std::uint32_t mask) {put(at(Ffx2Only::BattleTargetMask),mask);call(Ffx2Only::BattleTargetInput);return drain();}
+
+void commandChecks() {
+    call(Ffx2Only::BattleCommandOpen,0x11b6aec);
+    check(help(0x3000)==L"Rikku. Attack. Attacks one enemy.","menu open speaks the actor, then the command");
+    check(nativeOutputs==0 && interrupted,"hook emits nothing itself; commands interrupt");
+    check(help(0x3000).empty(),"every-tick help call stays silent on the same command");
+    check(help(0x3001)==L"Item","move speaks the command; empty help left out");
+    check(help(0x2000)==L"Potion. Restores HP.","item list entry");
+    check(help(0x4000).empty(),"command without kernel text stays silent");
+    call(Ffx2Only::BattleCommandOpen,0x11b6aec);
+    check(help(0x2000)==L"Rikku. Potion. Restores HP.","next turn re-speaks actor and command");
+    put(at(Ffx2Only::BattleActor),std::uint16_t{0x40});call(Ffx2Only::BattleCommandOpen,0x11b6aec);
+    check(help(0x3000)==L"Attack. Attacks one enemy.","actor index past the characters is left out");
+    put(at(Ffx2Only::BattleActor),std::uint16_t{0});
+    call(Ffx2Only::BattleCommandOpen,0x11b6aec);
+    check(help(0x5022)==L"Yuna","turn with an unnamed command still speaks the actor");
+    put(at(Ffx2Only::StoryMode),1u);call(Ffx2Only::BattleCommandOpen,0x11b6aec);
+    check(help(0x3000).empty(),"other story mode stays silent");put(at(Ffx2Only::StoryMode),0u);
+    put(at(Ffx2Only::Charset),0u);check(help(0x3001).empty(),"missing charset stays silent");put(at(Ffx2Only::Charset),0x600000u);
+    call(Ffx2Only::BattleCommandHelp,0x2000);++epoch;check(drain().empty(),"retired observation stays silent");
+}
+
+void targetChecks() {
+    help(0x3000);
+    call(Ffx2Only::BattleTargetInit,1,0x3000);
+    check(target(0).empty(),"cleared mask stays silent");
+    check(target(1u<<0x17)==L"Goon","enemy target speaks its name only");
+    check(target(1u<<0x17).empty(),"unchanged mask stays silent");
+    check(target(1u<<0x18)==L"Thug","target move");
+    check(target((1u<<0x17)|(1u<<0x18))==L"Goon, Thug","all enemies");
+    check(target(1u<<1)==L"Rikku, HP 95 of 300","ally target speaks HP");
+    check(target(1u<<0x14)==L"Paine, HP 200 of 410","party slot 0x14 is an ally");
+    check(target((1u<<1)|(1u<<5))==L"Rikku, HP 95 of 300","unnamed slot skipped");
+    call(Ffx2Only::BattleTargetInit,1,0x3000);
+    check(target((1u<<1)|(1u<<5))==L"Rikku, HP 95 of 300","new selection re-speaks the same mask");
+    check(help(0x3000)==L"Attack. Attacks one enemy.","back in the menu the command speaks again");
+    put(at(Ffx2Only::StoryMode),1u);check(target(1u<<0x18).empty(),"other story mode stays silent");put(at(Ffx2Only::StoryMode),0u);
+    put(at(Ffx2Only::BattleCharacters),0u);check(target(1u<<0).empty(),"missing character table stays silent");
+}
+
+void hookChecks() {
+    nativeProfile=NativeProfile::Ffx2;
+    setupMemory();
+    auto& prologue=memory[at(Ffx2Only::BattleTargetInput)];
+    prologue[3]=0x81;check(!installFfx2Battle() && !hooks && !receiver,"one prologue mismatch installs nothing");prologue[3]=0x83;
+    prologue[7]=0x00;check(installFfx2Battle() && hooks==4 && receiver,"relocated compare operand is not checked; four hooks install");
+    commandChecks();
+    targetChecks();
+}
+#endif
+}
+
+int main() {
+    pureChecks();
+    nativeProfile=NativeProfile::Reference;
+    check(!installFfx2Battle() && !hooks && !receiver,"FFX profile installs no battle reader or worker");
+#if FFX2_EXPERIMENTAL_BATTLE
+    hookChecks();
+#else
+    nativeProfile=NativeProfile::Ffx2;
+    check(!installFfx2Battle() && !hooks && !receiver,"default build installs no battle hook even under FFX-2");
+#endif
+    std::printf("FFX-2 battle fixture (%s): %d checks, %d failures.\n",FFX2_EXPERIMENTAL_BATTLE?"experiment":"default-off",checks,failures);
+    return failures?1:0;
+}

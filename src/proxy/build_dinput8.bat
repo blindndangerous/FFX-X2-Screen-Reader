@@ -14,7 +14,7 @@ if /I "%~1"=="--test-build" set "DEV_DEFINE="
 rem FFX-2 support is off by default. --ffx2 enables the FFX-2.exe path;
 rem --ffx2-experimental also enables the unverified field text, Config and list readers.
 if /I "%~1"=="--ffx2" set "FFX2_DEFINE=/DFFX2_SUPPORT=1"
-if /I "%~1"=="--ffx2-experimental" set "FFX2_DEFINE=/DFFX2_SUPPORT=1 /DFFX2_EXPERIMENTAL_FIELD_TEXT=1 /DFFX2_EXPERIMENTAL_CONFIG=1 /DFFX2_EXPERIMENTAL_LISTS=1"
+if /I "%~1"=="--ffx2-experimental" set "FFX2_DEFINE=/DFFX2_SUPPORT=1 /DFFX2_EXPERIMENTAL_FIELD_TEXT=1 /DFFX2_EXPERIMENTAL_CONFIG=1 /DFFX2_EXPERIMENTAL_LISTS=1 /DFFX2_EXPERIMENTAL_BATTLE=1"
 shift /1
 goto arguments
 :configured
