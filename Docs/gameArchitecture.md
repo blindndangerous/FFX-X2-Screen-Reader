@@ -6,6 +6,17 @@ FFX-2 behave as before. `src\proxy\build_dinput8.bat --ffx2` defines
 `FFX2_SUPPORT=1` and enables the FFX-2 path below. `--ffx2-experimental` also
 defines `FFX2_EXPERIMENTAL_FIELD_TEXT=1` and `FFX2_EXPERIMENTAL_CONFIG=1`.
 
+### FFX-2 field navigation, November 25
+
+The hash-locked main-story profile can install the default-off field movement,
+pad-sample and control-loss observers. The native owner captures bounded
+worker, actor and collision records for the current request. A preparation
+worker resolves Luca exit identities, sorts targets, decodes the collision
+mesh and calculates speech and waypoints. Assisted walking rechecks field
+control, physical input, target and floor before supplying the next field
+stick sample. Room changes reuse the localized area table and speech queue.
+See [address evidence and boundaries](ffx2-addresses.md#november-25-main-story-field-navigation-and-arrival).
+
 November 15. The existing FFX-2 input/top-menu scope captures the 310-byte English charset
 and terminated help bytes on the native owner. The speech preparation worker
 owns charset parsing, decoding, formatting and logging; capture refusal drops

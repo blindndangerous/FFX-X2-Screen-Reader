@@ -903,8 +903,8 @@ Its FFX-only helpers must not be installed wholesale under the X-2 profile.
   The bank lookup changes from FFX 0x4b7f60 to X-2 0x3944b0; X-2 reads
   `[VA 0x16d6200 + bank*4]+0x2c`. Callers include 0x36a16e, 0x36b184,
   0x39efbc and 0x3a04ec. This getter is not a display event. No automatic
-  location announcement is added: the field-initialization/arrival identity
-  and area-selection structures remain unmatched.
+  location announcement was added at this checkpoint. The November 25 field
+  reader below uses a controllable room change and reads the selected area.
 - X-2 0x394330 scans to the next 00/01/02 boundary, using the token-width
   tables at VA 0x794388/0x794398. 0x397dd0 advances one token, using
   VA 0x797e10/0x797e20. 0x39a7b0 interprets window text and its row markers.
@@ -1058,7 +1058,7 @@ confidence: the slot the reader passes is the window slot, the same one the
 interpreter passes to the getter.
 
 **Remaining limitations:** no FMV/event-subtitle path, dedicated tutorials,
-location-arrival announcement, formatted values `12 e0..ef`, other value
+formatted values `12 e0..ef`, other value
 record types,
 native-voice qualification or T-key dialogue review. The experiment treats its
 accepted pages as unvoiced, so it can duplicate native voiced dialogue and
@@ -1071,3 +1071,135 @@ cancellation at that boundary is not claimed by the experimental capture guard.
 Worker diagnostics report capture duration and preparation age; they do not
 prove time to audible speech. No latency budget is claimed from these static
 or synthetic results.
+
+## November 25. Main-story field navigation and arrival
+
+`FFX2_EXPERIMENTAL_NAVIGATION=1` requires the hash-locked FFX-2 path.
+`--ffx2-experimental` enables it. Plain `--ffx2` leaves it off. Confidence
+below describes the installed Steam executable and original Luca event assets.
+Every executable address in this section is an RVA. Add the current module base.
+
+- **High, player and controller.** `0x323040` walks controller slots from
+  `0xd924d8` with stride `0x238`. Slot zero must be active, have field control
+  (flags & 3 equal 3), and have index zero at +0x1a. `0x32ca40` attaches the
+  player at `0x32cb6c` and sets control at `0x32cc3e`. `0x32c890` withdraws
+  control. Setter `0x2e01a0` writes `0xd6e260`. `0x2d62f0` walks the actor
+  pool at `0x18c9604`, count `0x18c9600`, stride 0x910, active byte +2.
+  `0x2dfe90` uses `0x2e5be0` for float XYZ at +0xc/+0x10/+0x14.
+  `0x2e5c50` reads yaw at +0x158 in radians. `0x2edc30` clears the signed
+  floor index at +0x838. Main-story gates are `0x9c5570` and `0x12ef654`, both zero.
+- **High, input and camera.** `0x205456` calls the pad sampler `0x2df5f0`.
+  It writes buttons to `0x18c664c` at `0x2df606`, horizontal to
+  `0x18c6645` at `0x2df63c`, and vertical to `0x18c6644` at `0x2df64c`.
+  Field movement `0x2df700`, called at `0x2056d7`, reads the pair at
+  `0x2df706` and `0x2df715`. The next native sample replaces both bytes.
+  `0x2ef4c0` reaches `0x250d20` and `0x25a090` for the direction from
+  camera eye (+0x7ac) to target (+0x60), under pointer `0x16ccd78`.
+  `0x2dfd84` selects overridden angles. Auto walk declines angle override
+  `0xd6e29c` and nonzero offset `0xd6e25c`.
+- **High, collision.** `0x2edc30` publishes root `0xd6e5c4`, faces
+  `0xd6e5b4`, signed count `0xd6e5b8`, vertices `0xd6e5bc`, and scale
+  `0xd6e5c0`. Root +0x18 points to vertices. Root +0x1c points to a block
+  with count +8 and faces +0xc. `0x2ed180` and `0x2ec7d0` index 16-byte
+  faces and 8-byte signed vertices. `0x2ebc70` uses actor flags +0x1a4 and
+  collision group aliases 48–63 in `0xd6e508`. Its byte selectors at
+  `0x2ebd04` and dispatch at `0x2ebcec` match the shared collision decoder.
+  **High for Luca**, signed vertex count at root +0xa. The original
+  `lchb00..03/bin/mapout.vpa` floors have 305, 612, 737 and 722 vertices and
+  439, 981, 1158 and 1160 faces. The largest referenced vertex is count minus
+  one on all four floors. Every neighbor fits its floor. The relocator
+  `0x2eec90` repairs +0x18/+0x1c and each face-table pointer before publishing.
+- **High, workers and exits.** `0x324f30` combines the active total at
+  controller +0xc, group counts +0x14/+0x16/+0x18 and base +0x1c.
+  Group strides are 0xb98/0x558/0x5b8/0x2e8. Worker +0/+4 identify the
+  script header/chunk, +0x2e is its local index and +0x9c holds its actor.
+  `0x32f5c0` selects callback overrides at worker +0x44 or the type default
+  at `0x95a4d8` (talk channel 0), `0x95a4e8` (type-2 line channel 4),
+  or `0x95a4f8` (type-5 line channel 4, entry 2).
+  `0x3269a0` resolves geometry at +0x558. The native talk test at
+  `0x3210ff` uses range +0x40 plus controller +0x1f0, height +0x2c and
+  worker eligibility flags. `0x2e6540` compares actor +4 with a model key.
+  The preparation worker orders named actors and labeled exits and builds routes.
+  **Medium**, classification of model keys beginning with n/c as people.
+  Other model keys are spoken as objects. Model keys can identify multiple actors.
+- **High, room and localized area name.** `0x20c810` returns the save at
+  `0x9f8510`. The map jump at `0x34c5b0` preserves the former room at
+  +2 and writes the new room at +0 (`0x34c638`, `0x34c65c`).
+  `0x326b00` selects the area word +0xe, or +0xd4 when byte +0xd6 is set.
+  The current-area display at `0x36afb2`/ `0x36b179` supplies this ID to
+  `0x326b20`. The lookup selects bank zero from `0x12d6200` and its +0x2c
+  table through `0x3944b0`. First word / 4 bounds the area. Language bit 3
+  at `0x9ffce0` (`0x20c680`) selects the word in each four-byte entry.
+  Charset pointer `0x9eade0` is the existing English decoder binding. Poll
+  at the end of controllable field movement. Queue owned bytes on a room,
+  area or generation change, and retry when resources are late.
+
+The 32 identities in `ffx2_luca_exits.inc` come from original
+`jppc/event/obj/{op,lc,lu}` EBP scripts. Each accepted type-2 local has a
+crossing callback with literal map-jump arguments. Example: `lchb0200`,
+5931 code bytes, 13 workers, locals 10 and 11. Branches in local 10 can
+select rooms 0xb9, 0x113 or 0x9c. A numbered exit avoids announcing one
+branch's destination before the game selects it. This coverage excludes
+unidentified story triggers, untalkable scenery and unproved callback variants.
+
+The opening uses `open0000` (area 42, stadium entrance), `open0100` (43,
+Dock 1), `open0200` (44, Dock 2) and `open0300` (45, Dock 3). These names
+and indices agree with the English `menu/macrodic.dcp` table at +0x2c.
+**High** for opening-line identities: in `open0100`, local 14 requests the
+next sequence and transition to room 0xba, entrance 0. In `open0200`,
+local 23 requests the next sequence and room 0xbb, entrance 0. Local 22
+returns to room 0xb9, entrance 1. In `open0300`, local 28 requests worker
+17 entry 2, the encounter sequence. These gates are type 5 rather than the
+ordinary type-2 doors. `0x320cc0` dispatches type 5 to `0x3227a0`.
+`0x322820` compares the monitored actor's motion to both endpoints at
+worker +0x284 and +0x2b4, applies height at geometry +0x1c, and at
+`0x3229c9` requests crossing channel 4. `0x32f736` tests the channel bit.
+Navigation labels these active lines “Continue chase,” “Return to previous
+dock” and “Boss approach.” The routes cross the line. Native scripting owns
+the encounter.
+
+`open0200` local 2 has the only nonempty type-1 talk entry in the playable
+dock scripts. Its initializer requests model 8, and the original `c008`
+texture contains the stitched Moogle costume and pom-pom. The reader says
+“Moogle” only for this script identity, talk entry and current model key
+`c008`. Other model variants say “Chase bystander.” Other Luca NPCs without
+a verified name retain their model keys.
+
+To replay the three forward chase lines, build the navigation fixtures, then
+run `python src/native/tests/ffx2_luca_replay.py <FFX2_Data.vbf> <ffx2_nav.exe>`.
+The helper reads the dock floors and entrance-zero coordinates, pairs them
+with each line's six original float operands, and exercises the same destination
+and route handlers. Actor/control, camera and collision remaps are fixture
+inputs. No game assets are included with the mod.
+
+From entrance zero the original-floor replay crossed all three forward
+lines in 207, 333 and 44 simulated stick samples respectively. The fixed
+test camera and synthetic speed do not measure gameplay time. A separate
+fixture timed the key handler through first prepared route speech at
+0.054 ms cold, 0.050 ms warm and 0.728 ms with 500 worker slots and 2048
+faces on the test host. Four rapid queued actions and a fifth refusal
+recovered. The full input queue, NVDA, the game's frame scheduling, camera
+cuts, frame-to-frame collision updates and encounter handoff require the
+live checks. A new walking plan older than 250 ms is discarded, and 1500 ms
+without measured progress stops steering.
+
+The final MSVC x86 experimental build and focused runner passed. The
+location fixture counted 556 checks enabled and two disabled, and the
+navigation fixture counted 4386 checks, including guarded memory reads.
+The mesh fixture and default-off navigation executable also passed.
+The full runner logged 170 PASS lines before an existing utility fixture
+required external `native/collisionReplayBody.bin`. The available 211-byte
+reference slice produced FNV-1a `d9899468c68fd5dd`. The fixture requires
+`513793fdee6b7a5d`. The original expectation is preserved.
+
+Luna implemented the bounded mesh adapter and the location adapter as
+separate assignments. Sol reviewed them, integrated the control-loss and
+input paths, and verified the resulting readers and original dock routes.
+A third Luna assignment ran the full suite, isolated the linker stall and
+verified the remaining external-input mismatch.
+
+Discarded leads: the adjacent save-preview branch at `0x36b17c` supplies a
+different area's index. Calls to the name getter occur while browsing menus.
+Neither is an arrival event. An FFX camera address match alone also failed
+to establish X-2 input orientation. The binding follows the X-2 movement call chain.
+Step counts use FFX's 11.13 coordinate units per step pending X-2 calibration.

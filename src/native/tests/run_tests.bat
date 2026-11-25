@@ -71,6 +71,7 @@ if /I "%~1"=="--utilities" goto utilities
 if /I "%~1"=="--pedestal" goto pedestal
 if /I "%~1"=="--reachability" goto reachability
 if /I "%~1"=="--profile" goto profile
+if /I "%~1"=="--ffx2-navigation" goto ffx2navigation
 if /I "%~1"=="--ffx2-text" goto ffx2text
 if /I "%~1"=="--ffx2-field-text" goto ffx2fieldtext
 if /I "%~1"=="--ffx2-config" goto ffx2config
@@ -225,6 +226,28 @@ if not "%errorlevel%"=="0" goto failed
 .\ffx2_field_reader_fixture.exe
 if not "%errorlevel%"=="0" goto failed
 if /I "%~1"=="--ffx2-field-text" goto success
+:ffx2navigation
+cl /nologo /W4 /WX /EHa /Gy /std:c++17 /MT  /Fe:ffx2_location_off.exe "%TEST_SRC%ffx2_location_fixture.cpp" "%TEST_SRC%..\ffx2_location.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_config.cpp" /link /OPT:REF
+if errorlevel 1 goto failed
+.\ffx2_location_off.exe
+if errorlevel 1 goto failed
+cl /nologo /W4 /WX /EHa /Gy /std:c++17 /MT /DFFX2_EXPERIMENTAL_NAVIGATION=1 /Fe:ffx2_location.exe "%TEST_SRC%ffx2_location_fixture.cpp" "%TEST_SRC%..\ffx2_location.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_config.cpp" /link /OPT:REF
+if errorlevel 1 goto failed
+.\ffx2_location.exe
+if errorlevel 1 goto failed
+cl /nologo /W4 /WX /EHa /Gy /std:c++17 /MT  /Fe:ffx2_nav_mesh.exe "%TEST_SRC%ffx2_nav_mesh_fixture.cpp" "%TEST_SRC%..\ffx2_nav_mesh.cpp" /link /OPT:REF
+if errorlevel 1 goto failed
+.\ffx2_nav_mesh.exe
+if errorlevel 1 goto failed
+cl /nologo /W4 /WX /EHa /Gy /std:c++17 /MT  /Fe:ffx2_nav_off.exe "%TEST_SRC%ffx2_nav_fixture.cpp" "%TEST_SRC%..\ffx2_nav.cpp" /link /OPT:REF
+if errorlevel 1 goto failed
+.\ffx2_nav_off.exe
+if errorlevel 1 goto failed
+cl /nologo /W4 /WX /EHa /Gy /std:c++17 /MT /DFFX2_EXPERIMENTAL_NAVIGATION=1 /Fe:ffx2_nav.exe "%TEST_SRC%ffx2_nav_fixture.cpp" "%TEST_SRC%..\ffx2_nav.cpp" "%TEST_SRC%..\ffx2_nav_scene.cpp" "%TEST_SRC%..\ffx2_nav_walk.cpp" "%TEST_SRC%..\ffx2_nav_mesh.cpp" "%TEST_SRC%..\nav_geometry.cpp" "%TEST_SRC%..\nav_zones.cpp" /link /OPT:REF
+if errorlevel 1 goto failed
+.\ffx2_nav.exe
+if errorlevel 1 goto failed
+if /I "%~1"=="--ffx2-navigation" goto success
 if /I "%~1"=="--ffx2-text" goto success
 :abi
 cl /nologo /W4 /EHa /std:c++17 /MT /I"%MINHOOK_ROOT%\include" /Fe:hook_abi.exe "%TEST_SRC%hook_abi.cpp" "%TEST_SRC%..\hooks.cpp" "%TEST_SRC%..\owned_retirement.cpp" "%TEST_SRC%..\resource_reset.cpp" "%TEST_SRC%..\hook_calls.cpp" /link "%MINHOOK_ROOT%\bin\MinHook.x86.lib"

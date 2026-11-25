@@ -1,0 +1,201 @@
+#include "ffx2_nav.hpp"
+#if FFX2_EXPERIMENTAL_NAVIGATION
+#include "ffx2_location.hpp"
+#include "ffx2_nav_walk.hpp"
+#include "camera_direction.hpp"
+#include "mod_menu.hpp"
+#include "nav_format.hpp"
+#include "navigation_order.hpp"
+#include "process_storage.hpp"
+#include "settings.hpp"
+#include "speech_domains.hpp"
+#include <algorithm>
+#include <cstring>
+
+namespace ffx::x2nav {
+namespace {
+enum class Query { List,Next,Previous,Distance,Route,Position,CategoryNext,CategoryPrevious };
+struct Frame {
+    Pose pose;
+    Targets targets;
+    Floor floor;
+    Query query{};
+    ULONGLONG at=0;
+    unsigned epoch=0,revision=0,walk=0;
+};
+struct Ticket {unsigned slot,serial;};
+constexpr unsigned SlotCount=4;
+ProcessStorage<std::vector<Frame>> frames;
+std::array<std::atomic<unsigned>,SlotCount> tickets{};
+unsigned serial=0; // Native owner, distinct from selection state on preparation.
+bool installed=false;
+constexpr unsigned Writing=~0u;
+constexpr const wchar_t* categories[]={L"All destinations",L"Exit",L"Person",L"Object"};
+struct Browser {
+    unsigned epoch=0,room=0,category=0,revision=0;
+    uintptr_t actor=0,header=0;
+    int worker=-1;
+    std::vector<Entity> previous;
+};
+ProcessStorage<Browser> browser;
+void say(const Frame& f,const speechq::Header& h,std::wstring text) {
+    if(h.generation==generation() && f.revision==fieldRevision()) speechq::emitOwned(std::move(text),h,"ffx2-navigation",false,true);
+}
+void retire() {
+    for(unsigned i=0;i<SlotCount;++i) {
+        const auto t=tickets[i].load();
+        if(t && t!=Writing && frames.get()[i].epoch!=generation()) tickets[i].store(0);
+    }
+}
+void route(const Frame& f,const Entity& target,const std::vector<Entity>& rows,const speechq::Header& h) {
+    struct Refuse {unsigned request;~Refuse() {rejectWalk(request);}} refused{f.walk};
+    if(!f.pose.camera) {say(f,h,L"Camera direction unavailable.");return;}
+    auto mesh=decodeFloor(f.floor,f.pose.floor,f.pose.player);
+    if(mesh.triangles.empty()) {say(f,h,L"Collision data unavailable.");return;}
+    auto zone=target.zone;
+    if(zone.talk) {
+        for(const auto& other:rows) if(other.worker!=target.worker && other.zone.talk &&
+           distanceXZ(zone.center,other.zone.center)<=zone.range+other.zone.range)
+            zone.competing.push_back(static_cast<const InteractionShape&>(other.zone));
+        if(inInteractionZone(zone,f.pose.player)) {say(f,h,target.name+L" is within reach.");return;}
+    }
+    const auto points=interactionRoute(mesh,f.pose.player,zone);
+    if(points.size()<2) {say(f,h,L"No connected collision route to "+target.name+L".");return;}
+    const auto directions=routeDirectionsText(points,11.13,setting(Setting::PartialSteps)!=0);
+    std::wstring text=target.name+L". "+directions;
+    if(f.walk) {
+        const auto it=std::find_if(f.targets.rows.begin(),f.targets.rows.begin()+f.targets.count,
+            [&](const Target& row){return static_cast<int>(row.worker)==target.worker;});
+        if(it==f.targets.rows.begin()+f.targets.count || !offerWalk(f.walk,f.epoch,f.at,f.pose,*it,f.floor,points)) {
+            say(f,h,L"Auto walk unavailable. Request the route again.");return;
+        }
+        refused.request=0;text=setting(Setting::AutoWalkPath)?L"Auto walk. "+text:L"Auto walk to "+target.name;
+    }
+    say(f,h,std::move(text));
+}
+void prepare(const speechq::Header& h,const std::wstring& bytes) {
+    if(bytes.size()*sizeof(wchar_t)!=sizeof(Ticket)) return;
+    Ticket t;std::memcpy(&t,bytes.data(),sizeof t);
+    if(t.slot>=SlotCount || tickets[t.slot].load()!=t.serial) return;
+    struct Release {unsigned slot;~Release(){tickets[slot].store(0);}} release{t.slot};
+    const auto& f=frames.get()[t.slot];
+    if(h.generation!=f.epoch || h.generation!=generation() || f.revision!=fieldRevision()) {rejectWalk(f.walk);return;}
+    if(f.query==Query::Position) {
+        wchar_t text[160];
+        swprintf_s(text,L"Position X %.1f, Y %.1f, Z %.1f. Field heading %.0f degrees.",
+            f.pose.player.x,f.pose.player.y,f.pose.player.z,
+            std::fmod(f.pose.yaw*180/3.141592653589793+360.0,360.0));
+        say(f,h,text);return;
+    }
+    auto& b=browser.get();
+    if(b.epoch!=f.epoch || b.room!=f.pose.room || b.revision!=f.revision) {
+        b={};b.epoch=f.epoch;b.room=f.pose.room;b.revision=f.revision;
+    }
+    auto rows=fieldEntities(f.pose,f.targets);
+    const auto key=[](const Entity& e){return std::make_pair(e.worker,e.id);};
+    nav::orderEntities(rows,b.previous,key,b.worker>=0 && f.query!=Query::List);
+    b.previous=rows;
+    if(f.query==Query::CategoryNext || f.query==Query::CategoryPrevious) {
+        b.category=(b.category+(f.query==Query::CategoryNext?1:3))%4;b.worker=-1;
+    }
+    if(b.category) rows.erase(std::remove_if(rows.begin(),rows.end(),
+        [&](const Entity& e){return e.category!=categories[b.category];}),rows.end());
+    const auto count=static_cast<unsigned>(rows.size());
+    if(!count) {b.worker=-1;rejectWalk(f.walk);say(f,h,std::wstring(categories[b.category])+L". No destinations.");return;}
+    const auto targetOf=[&](int worker) {
+        return std::find_if(f.targets.rows.begin(),f.targets.rows.begin()+f.targets.count,
+            [&](const Target& target){return static_cast<int>(target.worker)==worker;});
+    };
+    const auto selected=targetOf(b.worker);
+    auto found=rows.end();
+    if(selected!=f.targets.rows.begin()+f.targets.count && selected->actor==b.actor && selected->header==b.header)
+        found=std::find_if(rows.begin(),rows.end(),[&](const Entity& e){return e.worker==b.worker;});
+    if(f.query==Query::Route && found==rows.end()) {
+        rejectWalk(f.walk);say(f,h,L"Select a destination first.");return;
+    }
+    unsigned index=found==rows.end()?0:static_cast<unsigned>(found-rows.begin());
+    if(f.query==Query::List) index=0;
+    else if(found!=rows.end() && f.query==Query::Next) index=(index+1)%count;
+    else if(f.query==Query::Previous) index=(index+count-1)%count;
+    const auto& row=rows[index];b.worker=row.worker;
+    const auto chosen=targetOf(row.worker);b.actor=chosen->actor;b.header=chosen->header;
+    const auto forward=f.pose.forward;
+    nav::CameraScope camera(forward,{forward.z,0,-forward.x},f.pose.camera);
+    if(f.query==Query::Route) {route(f,row,b.previous,h);return;}
+    const Point delta{row.position.x-f.pose.player.x,row.position.y-f.pose.player.y,row.position.z-f.pose.player.z};
+    std::wstring text;
+    if(f.query==Query::List || f.query==Query::CategoryNext || f.query==Query::CategoryPrevious)
+        text=std::wstring(categories[b.category])+L", "+std::to_wstring(count)+L". ";
+    const auto bearing=setting(Setting::ClockDirections)?destinationClockText(delta,forward,f.pose.camera):
+        std::wstring(cameraDirectionLabel(delta,forward,f.pose.camera));
+    say(f,h,text+row.name+L", "+routeDistanceText(row.distance/11.13,setting(Setting::PartialSteps)!=0)+L" steps, "+
+        bearing+menuIndex(index,count));
+}
+bool available() {return nativeGameThread() && recentField(generation()) && !modMenuActive() && gameFocused();}
+void submit(Query q) {
+    if(q==Query::Route && cancelWalk()) {output(L"Auto walk stopped.",false,"ffx2-navigation");return;}
+    if(q!=Query::Distance) cancelWalk();
+    Pose pose;
+    if(!available() || !fieldPose(pose)) {output(L"Field navigation unavailable.",false,"ffx2-navigation");return;}
+    for(unsigned slot=0;slot<SlotCount;++slot) {
+        unsigned empty=0;
+        if(!tickets[slot].compare_exchange_strong(empty,Writing)) continue;
+        auto& f=frames.get()[slot];f.at=GetTickCount64();f.epoch=generation();f.pose=pose;f.query=q;f.walk=0;f.revision=fieldRevision();
+        if(q!=Query::Position && !fieldTargets(pose,f.targets)) {
+            tickets[slot].store(0);output(L"Field destinations unavailable.",false,"ffx2-navigation");return;
+        }
+        if(q==Query::Route) {
+            captureFloor(f.floor,pose.actor);
+            if(setting(Setting::AutoWalk)) f.walk=requestWalk();
+        }
+        if(++serial==Writing) serial=1;
+        const Ticket ticket{slot,serial};
+        tickets[slot].store(serial);
+        if(speechq::captureDomain(speechq::Ffx2NavigationDomain,ticket,f.epoch)) return;
+        rejectWalk(f.walk);tickets[slot].store(0);break;
+    }
+    output(L"Navigation is busy. Try again.",false,"ffx2-navigation");
+}
+void movement(Event& e) {
+    if(!installed || !nativeGameThread()) return;
+    Pose pose;
+    const bool field=fieldPose(pose) && gameFocused() && !modMenuActive();
+    observeFieldTick(field?&pose:nullptr,e.epoch);
+    if(field) observeFfx2Location(e.epoch,pose.room);
+    else suspendFfx2Location();
+}
+}
+}
+namespace ffx {
+bool installFfx2Navigation() {
+    using namespace x2nav;
+    if(nativeProfile!=NativeProfile::Ffx2) return false;
+    const auto movementRva=ffx2Rva(Ffx2Only::FieldMovement),padRva=ffx2Rva(Ffx2Only::FieldPadSample);
+    const auto disable=ffx2Rva(Ffx2Only::DisableFieldControl);
+    const uint8_t movementPrefix[]={0x55,0x8b,0xec,0x83,0xec,0x20},padPrefix[]={0x6a,0,0x6a,0,0x6a,0},
+        disablePrefix[]={0x55,0x8b,0xec,0x83,0xec,0x10};
+    uint8_t bytes[sizeof movementPrefix];
+    if(!copy(address(0)+movementRva,bytes,sizeof bytes) || std::memcmp(bytes,movementPrefix,sizeof bytes) ||
+       !copy(address(0)+padRva,bytes,sizeof bytes) || std::memcmp(bytes,padPrefix,sizeof bytes) ||
+       !copy(address(0)+disable,bytes,sizeof bytes) || std::memcmp(bytes,disablePrefix,sizeof bytes)) return false;
+    frames.prepare();frames.get().resize(SlotCount);browser.prepare();
+    if(!hookAddress(address(0)+movementRva,ffx2HookId(movementRva),nullptr,movement) ||
+       !hookAddress(address(0)+padRva,ffx2HookId(padRva),nullptr,sampleWalkAxis) ||
+       !hookAddress(address(0)+disable,ffx2HookId(disable),[](Event& e){
+           if(installed && nativeGameThread()) {observeFieldTick(nullptr,e.epoch);suspendFfx2Location();}
+       },nullptr)) return false;
+    installFfx2Location();
+    speechq::registerDomain(speechq::Ffx2NavigationDomain,prepare,[](unsigned){retire();});
+    speechq::registerDomainMaintenance(speechq::Ffx2NavigationDomain,retire);
+    hotkeyWhen('M',[](bool shift){if(shift) submit(Query::Position);else {Pose p;if(fieldPose(p)) observeFfx2Location(generation(),p.room,true);}},available);
+    hotkeyWhen(VK_OEM_3,[](bool){submit(Query::List);},available);
+    hotkeyWhen(VK_OEM_4,[](bool shift){submit(shift?Query::CategoryPrevious:Query::Previous);},available);
+    hotkeyWhen(VK_OEM_6,[](bool shift){submit(shift?Query::CategoryNext:Query::Next);},available);
+    hotkeyWhen('P',[](bool){submit(Query::Distance);},available);
+    hotkeyWhen(VK_OEM_5,[](bool){submit(Query::Route);},available);
+    installed=true;return true;
+}
+}
+#else
+namespace ffx {bool installFfx2Navigation() {return false;}}
+#endif

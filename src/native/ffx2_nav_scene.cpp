@@ -1,0 +1,227 @@
+#include "ffx2_nav_scene.hpp"
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+
+namespace ffx::x2nav {
+namespace {
+struct LucaExits { const char* script; unsigned length,workers,locals[6]; };
+constexpr LucaExits exits[]={
+#include "ffx2_luca_exits.inc"
+};
+struct Vector { float x,y,z; };
+bool point(uintptr_t p,Point& result) {
+    Vector v;
+    if(!copy(p,&v,sizeof v) || !std::isfinite(v.x) || !std::isfinite(v.y) || !std::isfinite(v.z) ||
+        v.x==-431602080.f || v.y==-431602080.f || v.z==-431602080.f) return false;
+    result={v.x,v.y,v.z};return true;
+}
+bool liveActor(const Pose& s,uintptr_t actor) {
+    return s.actors && actor>=s.actors && (actor-s.actors)%0x910==0 &&
+        (actor-s.actors)/0x910<s.count && read<uint8_t>(actor+2)!=0;
+}
+unsigned exitNumber(const Target& target) {
+    for(const auto& row:exits)
+        if(row.length==target.scriptLength && row.workers==target.scriptWorkers &&
+           std::strncmp(row.script,target.script,sizeof target.script)==0) {
+            for(unsigned j=0;j<6 && row.locals[j];++j)
+                if(row.locals[j]==target.local) return j+1;
+        }
+    return 0;
+}
+bool scriptIs(const Target& t,const char* name,unsigned length,unsigned workers) {
+    return t.scriptLength==length && t.scriptWorkers==workers && std::strncmp(t.script,name,sizeof t.script)==0;
+}
+const wchar_t* chaseLine(const Target& t) {
+    if(t.local==14 && scriptIs(t,"open0100",6549,19)) return L"Continue chase";
+    if(scriptIs(t,"open0200",14241,26)) {
+        if(t.local==22) return L"Return to previous dock";
+        if(t.local==23) return L"Continue chase";
+    }
+    if(t.local==28 && scriptIs(t,"open0300",34372,30)) return L"Boss approach";
+    return nullptr;
+}
+// 0x324f30 resolves the first four groups from the controller's live counts.
+// Only these groups can hold a talk actor or a Luca crossing line.
+struct Layout {
+    uintptr_t base=0;
+    unsigned total=0,counts[4]{};
+};
+bool workers(Layout& out) {
+    const auto ctrl=fieldAddress(Ffx2Only::FieldController);
+    const auto total=read<uint16_t>(ctrl+0xc);
+    uint16_t groups[3]{};
+    if(!total || total>500 || !copy(ctrl+0x14,groups,sizeof groups)) return false;
+    unsigned tails=groups[0]+groups[1]+groups[2];
+    out.base=read<uintptr_t>(ctrl+0x1c);
+    if(tails>total || !out.base || out.base>UINTPTR_MAX-total*0xb98u) return false;
+    out.total=total;
+    out.counts[0]=total-tails;out.counts[1]=groups[1];out.counts[2]=groups[0];out.counts[3]=groups[2];
+    return true;
+}
+constexpr unsigned strides[]={0xb98,0x558,0x5b8,0x2e8};
+uintptr_t workerAt(const Layout& layout,unsigned index) {
+    auto p=layout.base;
+    for(unsigned g=0;g<4;++g) {
+        if(index<layout.counts[g]) return p+index*strides[g];
+        p+=layout.counts[g]*strides[g];index-=layout.counts[g];
+    }
+    return 0;
+}
+bool enabled(uintptr_t w,unsigned kind) {
+    const auto state=read<uint16_t>(w+0x34);
+    if(!(state&0x80)) return false;
+    const auto flags=read<uint8_t>(w+0xab);
+    return kind!=1?(flags&0x10)!=0:
+        (flags&1) && !(state&0x220) && !(read<uint8_t>(w+0x36)&8) && read<uint8_t>(w+0xaa)==1;
+}
+// At 0x32f5c0 a non-null override replaces the type's default callback table.
+unsigned callback(uintptr_t worker,uintptr_t header,unsigned kind) {
+    uintptr_t table;
+    if(!copy(worker+0x44,&table,sizeof table)) return 0xffff;
+    const unsigned channel=kind==1?0:4;
+    const auto entry=table?read<uint16_t>(table+2*channel,0xffff):(kind==2?4:2);
+    return entry<read<uint16_t>(header+8)?entry:0xffff;
+}
+bool playerLine(const Target& t) {
+    if(t.kind!=5) return true;
+    // 0x322820 uses the controller's previous/current player positions for 0xffff,
+    // or resolves a specific worker. Extra monitors belong to other actors.
+    uint16_t monitor;
+    return copy(t.record+0x284+0x28,&monitor,sizeof monitor) && (monitor==0xffff ||
+        monitor==read<uint16_t>(fieldAddress(Ffx2Only::FieldController)+0xa,0xffff));
+}
+uintptr_t geometry(const Target& target) {
+    return target.record+(target.kind==5?0x284:0x558);
+}
+bool hasTalkBody(const Target& row) {
+    const auto entries=read<unsigned>(row.header+0x20),code=read<unsigned>(row.chunk+0x30);
+    const auto length=read<unsigned>(row.chunk);
+    if(!entries || entries>0x800000-(row.entry+1)*4 || !code || code>0x800000 ||
+       !length || length>0x800000-code) return false;
+    const auto pc=read<unsigned>(row.chunk+entries+row.entry*4,length);
+    // Empty Luca talk callbacks consist solely of ATEL return (0x3c).
+    return pc<length && read<uint8_t>(row.chunk+code+pc,0x3c)!=0x3c;
+}
+bool talkShape(Target& row) {
+    // 0x3210ff..0x321149 tests range squared, height and the worker's talk gates.
+    const auto g=row.record+0x558;
+    row.talkRange=read<float>(g+0x40,NAN)+read<float>(fieldAddress(Ffx2Only::FieldController)+0x1f0,NAN);
+    row.talkHeight=read<float>(g+0x2c,NAN);row.talkAngle=read<float>(g+0x3c,NAN);
+    return point(g,row.talkCenter) && std::isfinite(row.talkRange) && row.talkRange>0 &&
+        std::isfinite(row.talkHeight) && row.talkHeight!=0 && std::isfinite(row.talkAngle) && row.talkAngle>0;
+}
+bool readActorTarget(const Pose& s,Target& row) {
+    row.actor=read<uintptr_t>(row.record+0x9c);
+    if(row.actor==s.actor || !liveActor(s,row.actor) || !point(row.actor+0xc,row.position)) return false;
+    row.model=read<uint16_t>(row.actor);
+    const auto name=read<uintptr_t>(row.actor+4);
+    // Model keys are short ASCII identifiers (e.g. n303 in Ch_SetRot).
+    // Stop at NUL, including for keys adjacent to an inaccessible page.
+    for(unsigned i=0;name && i<sizeof(row.name)-1;++i) {
+        char c=0;
+        if(!copy(name+i,&c,1) || !c) break;
+        if(!((c>='a' && c<='z') || (c>='A' && c<='Z') || (c>='0' && c<='9') || c=='_')) break;
+        row.name[i]=c;
+    }
+    return true;
+}
+}
+bool fieldPose(Pose& s) {
+    if(!nativeGameThread() || !nativeReaderResourcesReady() ||
+       read<uint8_t>(fieldAddress(Ffx2Only::LastMissionFlag),1)!=0 ||
+       read<unsigned>(fieldAddress(Ffx2Only::StoryMode),~0u)!=0) return false;
+    const auto ctrl=fieldAddress(Ffx2Only::FieldController);
+    if((read<uint8_t>(ctrl)&3)!=3 || read<uint16_t>(ctrl+0x1a,0xffff)!=0) return false;
+    s.actors=read<uintptr_t>(fieldAddress(Ffx2Only::FieldActors));
+    s.count=read<unsigned>(fieldAddress(Ffx2Only::FieldActorCount));
+    s.actor=read<uintptr_t>(fieldAddress(Ffx2Only::ControlledActor));
+    if(s.count>128 || !liveActor(s,s.actor) || !point(s.actor+0xc,s.player) ||
+       !copy(s.actor+0x158,&s.yaw,sizeof s.yaw) || !std::isfinite(s.yaw)) return false;
+    s.room=read<uint16_t>(fieldAddress(Ffx2Only::FieldSave),0xffff);
+    s.floor=read<int16_t>(s.actor+0x838,-1);
+    const auto cam=read<uintptr_t>(fieldAddress(Ffx2Only::FieldCamera));
+    Point at,eye;s.camera=false;
+    if(cam && point(cam+0x60,at) && point(cam+0x7ac,eye)) {
+        const double dx=at.x-eye.x,dz=at.z-eye.z,length=std::hypot(dx,dz);
+        if(length>.001) {s.forward={dx/length,0,dz/length};s.camera=true;}
+    }
+    return s.room!=0xffff;
+}
+bool fieldTargets(const Pose& s,Targets& out) {
+    Layout layout;out.count=0;
+    if(!nativeGameThread() || !workers(layout)) return false;
+    for(unsigned i=0;i<layout.total;++i) {
+        const auto w=workerAt(layout,i),header=read<uintptr_t>(w),chunk=read<uintptr_t>(w+4);
+        if(!chunk || header<chunk || header-chunk>=0x800000) continue;
+        Target row{};row.kind=read<uint8_t>(header);
+        if((row.kind!=1 && row.kind!=2 && row.kind!=5) || !enabled(w,row.kind)) continue;
+        row.worker=i;row.record=w;row.chunk=chunk;row.header=header;row.local=read<uint16_t>(w+0x2e,0xffff);
+        row.entry=callback(w,header,row.kind);
+        if(row.entry==0xffff || (row.kind==2 && row.entry!=4) || (row.kind==5 && row.entry!=2)) continue;
+        row.scriptWorkers=read<uint16_t>(chunk+0x34);
+        if(row.local>=row.scriptWorkers || row.local>=500 ||
+           read<unsigned>(chunk+0x38+row.local*4,~0u)!=header-chunk) continue;
+        const auto off=read<unsigned>(chunk+0xc);
+        if(off && off<=0x800000 && chunk<=UINTPTR_MAX-off-sizeof row.script &&
+           copy(chunk+off,row.script,sizeof row.script)) row.scriptLength=read<unsigned>(chunk);
+        if(row.kind==1) {
+            if(!hasTalkBody(row) || !readActorTarget(s,row) || !talkShape(row)) continue;
+        } else {
+            const auto g=geometry(row);
+            row.lineHeight=read<float>(g+0x1c,NAN);
+            if(!row.scriptLength || !playerLine(row) || !std::isfinite(row.lineHeight) ||
+               !point(g,row.position) || !point(g+0x30,row.end) || distanceXZ(row.position,row.end)<.001) continue;
+        }
+        out.rows[out.count++]=row;
+    }
+    return true;
+}
+bool currentTarget(const Pose& s,const Target& row) {
+    Layout layout;
+    if(!workers(layout) || row.worker>=layout.total || workerAt(layout,row.worker)!=row.record ||
+       read<uintptr_t>(row.record)!=row.header || read<uintptr_t>(row.record+4)!=row.chunk ||
+       read<uint16_t>(row.record+0x2e,0xffff)!=row.local || !enabled(row.record,row.kind) ||
+       callback(row.record,row.header,row.kind)!=row.entry) return false;
+    Point pos,end;
+    if(row.kind==1) {
+        auto shape=row;
+        if(!talkShape(shape) || distanceXZ(shape.talkCenter,row.talkCenter)>.1 ||
+           std::abs(shape.talkCenter.y-row.talkCenter.y)>.1 || shape.talkRange!=row.talkRange ||
+           shape.talkHeight!=row.talkHeight || shape.talkAngle!=row.talkAngle) return false;
+        if(read<uintptr_t>(row.record+0x9c)!=row.actor || !liveActor(s,row.actor) ||
+           read<uint16_t>(row.actor)!=row.model || !point(row.actor+0xc,pos)) return false;
+    } else if(!playerLine(row) || read<float>(geometry(row)+0x1c,NAN)!=row.lineHeight ||
+              !point(geometry(row),pos) || !point(geometry(row)+0x30,end) ||
+              distanceXZ(end,row.end)>.1 || std::abs(end.y-row.end.y)>.1) return false;
+    return distanceXZ(pos,row.position)<=.1 && std::abs(pos.y-row.position.y)<=.1;
+}
+std::vector<Entity> fieldEntities(const Pose& s,const Targets& targets) {
+    std::vector<Entity> rows;
+    for(unsigned i=0;i<targets.count;++i) {
+        const auto& t=targets.rows[i];Entity e;e.worker=t.worker;e.id=t.model;e.position=t.position;
+        if(t.kind!=1) {
+            if(t.kind==5) {
+                const auto label=chaseLine(t);if(!label) continue;
+                e.name=label;
+            } else {
+                const auto exit=exitNumber(t);if(!exit) continue;
+                e.name=L"Exit "+std::to_wstring(exit);
+            }
+            e.category=L"Exit";
+            e.position={(t.position.x+t.end.x)/2,(t.position.y+t.end.y)/2,(t.position.z+t.end.z)/2};
+            e.zone.shape=2;e.zone.center=t.position;e.zone.end=t.end;e.zone.crossing=true;e.zone.valid=true;e.zone.height=t.lineHeight;
+        } else {
+            e.zone.valid=true;e.zone.shape=1;e.zone.center=t.talkCenter;e.zone.worker=t.worker;
+            e.zone.range=t.talkRange;e.zone.height=t.talkHeight;e.zone.viewAngle=t.talkAngle;e.zone.talk=true;
+            e.category=(t.name[0]=='n' || t.name[0]=='c')?L"Person":L"Object";
+            e.name=e.category+L" "+(t.name[0]?std::wstring(t.name,t.name+std::strlen(t.name)):std::to_wstring(t.worker+1));
+            if(t.local==2 && t.entry==2 && scriptIs(t,"open0200",14241,26)) {
+                e.category=L"Person";e.name=std::strcmp(t.name,"c008")==0?L"Moogle":L"Chase bystander";
+            }
+        }
+        e.distance=distanceXZ(s.player,e.position);rows.push_back(std::move(e));
+    }
+    return rows;
+}
+}

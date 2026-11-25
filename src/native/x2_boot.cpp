@@ -6,6 +6,7 @@
 // Field page/choice capture additionally requires FFX2_EXPERIMENTAL_FIELD_TEXT=1.
 // The Config submenu reader additionally requires FFX2_EXPERIMENTAL_CONFIG=1.
 // The Items and Abilities list reader additionally requires FFX2_EXPERIMENTAL_LISTS=1.
+// Field destinations, route speech, assisted movement and room names share FFX2_EXPERIMENTAL_NAVIGATION.
 #include "x2_boot.hpp"
 #include "runtime.hpp"
 #include "events.hpp"
@@ -15,11 +16,12 @@
 #include "ffx2_field_text.hpp"
 #include "ffx2_config.hpp"
 #include "ffx2_lists.hpp"
+#include "ffx2_nav.hpp"
 #include <MinHook.h>
 namespace ffx {
 void announceFfx2Boot() {
     recordLog("FFX-2 boot: keyboard input, map load scopes and the top-level menu; other menus are not read yet");
-    if(!output(L"FFX-2 screen reader loaded. Only the main menu is read so far. F8 opens speech settings.",false,"x2-boot"))
+    if(!output(L"FFX-2 screen reader loaded. F8 opens accessibility settings.",false,"x2-boot"))
         recordLog("FFX-2 boot: startup line was not queued");
 }
 bool startFfx2Input(bool& initializedHooks) {
@@ -33,6 +35,9 @@ bool startFfx2Input(bool& initializedHooks) {
     const bool fieldText=installFfx2FieldText();
     const bool config=installFfx2Config();
     const bool lists=installFfx2Lists();
+#if FFX2_EXPERIMENTAL_NAVIGATION
+    if(!installFfx2Navigation()) recordLog("FFX-2 field navigation unavailable");
+#endif
     if(!enableHooks()) { recordLog("FFX-2 input hooks failed to enable"); return false; }
     recordLog("FFX-2 input enabled: PInput::Update probe, DirectInput keyboard/pad, window messages; hotkeys F8 and F11; map load scopes; top menu %s",topMenu?"read":"not hooked");
     recordLog("FFX-2 experimental field text %s",fieldText?"enabled; static-only, unverified in game":"disabled");
