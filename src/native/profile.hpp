@@ -273,6 +273,9 @@ enum class Ffx2Only : unsigned {
     GridNodePanel,    // Garment Grids node panel: node cursor +8, grid +0xe, type 2, 32 nodes
     GridNodes,        // pointer to node bytes, 32 per grid (getter 0x1eb9e0)
     ValueRecords,     // per window slot: pointer to 16-byte token 12 value records (0x399fd0)
+    FieldSave, FieldLanguageFlags, FieldMovement, FieldController, ControlledActor, FieldActors, FieldActorCount,
+    FieldCamera, FieldPadSample, DisableFieldControl, FieldAxes, FieldButtons, FieldAngleOverride, FieldAngleOffset,
+    FloorRoot, FloorTriangles, FloorCount, FloorVertices, FloorScale, CollisionGroups,
     ButtonText,       // pointer to token 12 button text offsets (set at 0x3951ac)
     BattleCommandOpen,// opens the top battle command menu for the current actor
     BattleCommandHelp,// copies the focused command's help to the info bar, every input tick
@@ -334,6 +337,26 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::GridNodePanel, 0x16c9a60},
     {Ffx2Only::GridNodes, 0x9f4fc0},
     {Ffx2Only::ValueRecords, 0x12ef5b0},
+    {Ffx2Only::FieldSave, 0x9f8510},
+    {Ffx2Only::FieldCamera, 0x16ccd78},
+    {Ffx2Only::FieldPadSample, 0x2df5f0},
+    {Ffx2Only::DisableFieldControl, 0x32c890},
+    {Ffx2Only::FieldAxes, 0x18c6644},
+    {Ffx2Only::FieldButtons, 0x18c664c},
+    {Ffx2Only::FieldAngleOverride, 0xd6e29c},
+    {Ffx2Only::FieldAngleOffset, 0xd6e25c},
+    {Ffx2Only::FieldLanguageFlags, 0x9ffce0},
+    {Ffx2Only::FieldMovement, 0x2df700},
+    {Ffx2Only::FieldController, 0xd924d8},
+    {Ffx2Only::ControlledActor, 0xd6e260},
+    {Ffx2Only::FieldActors, 0x18c9604},
+    {Ffx2Only::FieldActorCount, 0x18c9600},
+    {Ffx2Only::FloorRoot, 0xd6e5c4},
+    {Ffx2Only::FloorTriangles, 0xd6e5b4},
+    {Ffx2Only::FloorCount, 0xd6e5b8},
+    {Ffx2Only::FloorVertices, 0xd6e5bc},
+    {Ffx2Only::FloorScale, 0xd6e5c0},
+    {Ffx2Only::CollisionGroups, 0xd6e508},
     {Ffx2Only::ButtonText, 0x12d6298},
     {Ffx2Only::BattleCommandOpen, 0x350fe0},
     {Ffx2Only::BattleCommandHelp, 0x35d100},

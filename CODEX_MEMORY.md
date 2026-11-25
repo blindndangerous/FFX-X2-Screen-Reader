@@ -1,5 +1,9 @@
 # FFX current memory — November17
 
+November 25, FFX-2 main story. Default-off field navigation and room-name
+speech now have [X-2 address evidence and coverage limits](Docs/ffx2-addresses.md#november-25-main-story-field-navigation-and-arrival).
+The Luca field remains untested in game.
+
 November 21: FFX-2 work sits on master behind `FFX2_SUPPORT` (default 0;
 `build_dinput8.bat --ffx2` or `--ffx2-experimental`). Without it FFX-2.exe
 gets no game hook. See [the gate note](Docs/gameArchitecture.md).

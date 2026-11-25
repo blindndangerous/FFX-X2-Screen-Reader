@@ -5,6 +5,7 @@
 // same-poll manual priority, 250 ms stale mask, 600 ms interrupted field gap,
 // line rejoin, octant hysteresis, bounded unstick and 15 s progress cap.
 #include "auto_walk.hpp"
+#include "walk_octant.hpp"
 #include "floor_panels.hpp"
 #include "nav_audio.hpp"
 #include "settings.hpp"
@@ -642,7 +643,7 @@ void updateAutoWalk() {
     double pan=0,front=0;
     if(!relativeBearing({steer.x-player.x,0,steer.z-player.z},pan,front)) { stop("camera unavailable",L"camera unavailable"); return; }
     const auto degrees=std::atan2(pan,front)*180/3.14159265358979323846;
-    int desired=(static_cast<int>(std::round(degrees/45))+8)&7;
+    int desired=walkOctant(degrees);
     if(octant>=0 && desired!=octant && !pedestalRoute && !leg.panelRevision) {
         auto difference=degrees-octant*45; while(difference>180) difference-=360; while(difference< -180) difference+=360;
         const int gap=std::abs(desired-octant);

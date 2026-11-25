@@ -1,0 +1,233 @@
+#include "../ffx2_nav.hpp"
+#include "../ffx2_nav_walk.hpp"
+#include "../camera_direction.hpp"
+#include "../settings.hpp"
+#include "../speech_domains.hpp"
+#include <cstdio>
+#include <chrono>
+#include <cstring>
+#include <fstream>
+#include <map>
+
+#if FFX2_EXPERIMENTAL_NAVIGATION
+namespace {
+using namespace ffx;
+std::vector<uint8_t> memory(0x1960000);
+unsigned epoch=1,arrivals=0,checks=0;
+bool owner=true,automatic=false,focused=true;
+struct Site {Handler before,after;};
+std::map<unsigned,Site> sites;
+std::map<unsigned,void(*)(bool)> keys;
+speechq::DomainHandler prepare;
+speechq::Header header;
+std::wstring packet,spoken;
+uintptr_t ptr(unsigned index) {return reinterpret_cast<uintptr_t>(memory.data()+index);}
+uintptr_t target(Ffx2Only key) {return ptr(ffx2Rva(key));}
+template<class T> void put(uintptr_t p,T v) {std::memcpy(reinterpret_cast<void*>(p),&v,sizeof v);}
+void check(bool ok,const char* name) {
+    ++checks;if(!ok) {std::fprintf(stderr,"FAIL: %s\n",name);std::exit(1);}
+}
+constexpr unsigned Actors=0x10000,Workers=0x16000,Chunk=0x20000,Camera=0x26000,Root=0x28000;
+void sceneData() {
+    using Key=Ffx2Only;
+    const auto ctrl=target(Key::FieldController),w=ptr(Workers),chunk=ptr(Chunk);
+    put(ctrl,uint8_t{3});put(ctrl+0xc,uint16_t{2});put(ctrl+0x14,uint16_t{1});put(ctrl+0x1c,w);
+    put(target(Key::FieldSave),uint16_t{185});put(target(Key::ControlledActor),ptr(Actors));
+    put(target(Key::FieldActors),ptr(Actors));put(target(Key::FieldActorCount),2u);
+    put(ptr(Actors)+2,uint8_t{1});put(ptr(Actors)+0x910+2,uint8_t{1});put(ptr(Actors)+0x910+0xc,30.f);
+    put(ptr(Actors)+0x910+4,ptr(0x2a000));std::memcpy(reinterpret_cast<void*>(ptr(0x2a000)),"n303",5);
+    put(target(Key::FieldCamera),ptr(Camera));put(ptr(Camera)+0x68,1.f);
+    put(chunk,5931u);put(chunk+0x34,uint16_t{13});put(chunk+0xc,0x200u);
+    std::memcpy(reinterpret_cast<void*>(chunk+0x200),"lchb0200",9);
+    put(chunk+0x38,0x90u);put(chunk+0x90,uint8_t{1});
+    put(chunk+0x98,uint16_t{8});
+    put(chunk+0xb0,0x300u);put(chunk+0x30,0x400u);put(chunk+0x400,uint8_t{0xd8});
+    put(w,chunk+0x90);put(w+4,chunk);put(w+0x34,uint16_t{0x80});put(w+0xaa,uint8_t{1});
+    put(w+0xab,uint8_t{1});put(w+0x9c,ptr(Actors)+0x910);
+    put(w+0x558,30.f);put(w+0x558+0x40,5.f);put(w+0x558+0x2c,-1.f);put(w+0x558+0x3c,3.14f);
+    const auto line=w+0xb98;
+    put(chunk+0x38+10*4,0xc0u);put(chunk+0xc0,uint8_t{2});put(line,chunk+0xc0);put(line+4,chunk);
+    put(chunk+0xc8,uint16_t{8});
+    put(line+0x2e,uint16_t{10});put(line+0x34,uint16_t{0x80});put(line+0xab,uint8_t{0x10});
+    put(line+0x558,-4.f);put(line+0x560,12.f);put(line+0x588,4.f);put(line+0x590,12.f);
+    const auto root=ptr(Root),data=root+0x30,tri=root+0x80,vtx=root+0xc0;
+    put(target(Key::FloorRoot),root);put(root+0x1c,data);put(root+0x18,vtx);put(root+0xa,int16_t{3});
+    put(data+8,int16_t{1});put(data+0xc,tri);put(target(Key::FloorCount),1);
+    put(target(Key::FloorTriangles),tri);put(target(Key::FloorVertices),vtx);put(target(Key::FloorScale),1.f);
+    put(tri,RawNavigationTriangle{{0,1,2},{-1,-1,-1},0});
+    put(vtx,RawNavigationVertex{{-100,0,-100,0}});put(vtx+8,RawNavigationVertex{{100,0,-100,0}});
+    put(vtx+16,RawNavigationVertex{{0,0,100,0}});
+    const uint8_t move[]={0x55,0x8b,0xec,0x83,0xec,0x20},pad[]={0x6a,0,0x6a,0,0x6a,0},disable[]={0x55,0x8b,0xec,0x83,0xec,0x10};
+    std::memcpy(reinterpret_cast<void*>(target(Key::FieldMovement)),move,sizeof move);
+    std::memcpy(reinterpret_cast<void*>(target(Key::FieldPadSample)),pad,sizeof pad);
+    std::memcpy(reinterpret_cast<void*>(target(Key::DisableFieldControl)),disable,sizeof disable);
+}
+void command(unsigned vk,bool shift=false) {
+    packet.clear();spoken.clear();keys.at(vk)(shift);
+    if(!packet.empty()) {owner=false;prepare(header,packet);owner=true;}
+}
+void chaseLine(const char* script,unsigned length,uint16_t workers,uint16_t local) {
+    const auto ctrl=target(Ffx2Only::FieldController),w=ptr(0x430000),chunk=ptr(0x400000);
+    put(ctrl+0xc,uint16_t{1});put(ctrl+0x14,uint16_t{0});put(ctrl+0x18,uint16_t{1});put(ctrl+0x1c,w);
+    put(chunk,length);put(chunk+0x34,workers);put(chunk+0xc,0x240u);
+    std::memcpy(reinterpret_cast<void*>(chunk+0x240),script,std::strlen(script)+1);
+    put(chunk+0x38+4*local,0x130u);put(chunk+0x130,uint8_t{5});put(chunk+0x138,uint16_t{5});
+    put(w,chunk+0x130);put(w+4,chunk);put(w+0x2e,local);put(w+0x34,uint16_t{0x80});put(w+0xab,uint8_t{0x10});
+    put(w+0x284,-4.f);put(w+0x284+8,12.f);put(w+0x284+0x30,4.f);put(w+0x284+0x38,12.f);
+    put(w+0x284+0x28,uint16_t{0xffff});
+}
+double timedRoute() {
+    const auto start=std::chrono::steady_clock::now();
+    command(VK_OEM_5);
+    check(spoken.find(L"north")!=spoken.npos,"timed request produced connected route speech");
+    return std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
+}
+// Optional original-floor replay prepared by ffx2_luca_replay.py.
+void replayDock(const char* filename) {
+    std::ifstream file(filename,std::ios::binary);
+    const auto take=[&](void* destination,size_t length) {
+        file.read(static_cast<char*>(destination),length);check(file.good(),"complete dock replay input");
+    };
+    uint32_t dock,faces,vertices;float scale,coordinates[9];
+    take(&dock,4);take(&faces,4);take(&vertices,4);take(&scale,4);take(coordinates,sizeof coordinates);
+    check(dock>=1 && dock<=3 && faces && faces<=32767 && vertices && vertices<=32767,"dock replay bounds");
+    const char* scripts[]={"open0100","open0200","open0300"};
+    constexpr unsigned lengths[]={6549,14241,34372};constexpr uint16_t totals[]={19,26,30},locals[]={14,23,28};
+    chaseLine(scripts[dock-1],lengths[dock-1],totals[dock-1],locals[dock-1]);
+    const auto data=ptr(Root)+0x30,tri=ptr(0x500000),vtx=ptr(0x600000),g=ptr(0x430000)+0x284;
+    put(data+8,static_cast<int16_t>(faces));put(data+0xc,tri);put(ptr(Root)+0xa,static_cast<int16_t>(vertices));
+    put(ptr(Root)+0x18,vtx);put(target(Ffx2Only::FloorCount),faces);put(target(Ffx2Only::FloorTriangles),tri);
+    put(target(Ffx2Only::FloorVertices),vtx);put(target(Ffx2Only::FloorScale),scale);
+    take(reinterpret_cast<void*>(tri),16*faces);take(reinterpret_cast<void*>(vtx),8*vertices);
+    std::memcpy(reinterpret_cast<void*>(ptr(Actors)+0xc),coordinates,12);
+    put(ptr(Actors)+0x838,int16_t{-1}); // Location seeds the shared floor search.
+    std::memcpy(reinterpret_cast<void*>(g),coordinates+3,12);std::memcpy(reinterpret_cast<void*>(g+0x30),coordinates+6,12);
+    Event event;event.epoch=epoch;sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldMovement))).after(event);
+    command(VK_OEM_3);command(VK_OEM_5);
+    std::printf("Dock %u, %u faces, %u vertices: %ls\n",dock,faces,vertices,spoken.c_str());
+    check(spoken.find(dock==3?L"Boss approach. ":L"Continue chase. ")==0,"entrance to authored progression line has a route");
+    automatic=true;command(VK_OEM_5);
+    check(spoken.find(L"Auto walk. ")==0,"original dock path accepted for assisted movement");
+    const auto axis=sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldPadSample))).after;
+    const auto tick=sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldMovement))).after;
+    unsigned steps=0;
+    for(;steps<2000 && spoken!=L"Arrived.";++steps) {
+        put(target(Ffx2Only::FieldAxes),uint16_t{0x8080});tick(event);axis(event);
+        const auto stick=read<uint16_t>(target(Ffx2Only::FieldAxes));
+        // Fixed camera looks down +Z. The fixture advances only its own player record.
+        coordinates[0]+=(static_cast<int>(stick>>8)-128)*.01f;
+        coordinates[2]+=(128-static_cast<int>(stick&255))*.01f;
+        std::memcpy(reinterpret_cast<void*>(ptr(Actors)+0xc),coordinates,12);
+    }
+    check(spoken==L"Arrived.","assisted field samples cross the authored line");
+    std::printf("Dock %u crossed after %u simulated pad samples.\n",dock,steps);
+}
+}
+namespace ffx {
+unsigned generation(){return epoch;}
+uintptr_t address(unsigned rva){return ptr(rva);}
+bool copy(uintptr_t p,void* out,size_t bytes) {
+    check(owner,"worker does not access game memory");
+    if(p<ptr(0) || p-ptr(0)>memory.size() || bytes>memory.size()-(p-ptr(0))) return false;
+    std::memcpy(out,reinterpret_cast<const void*>(p),bytes);return true;
+}
+bool nativeGameThread(){return owner;}
+bool nativeReaderResourcesReady() noexcept{return true;}
+bool gameFocused(){return focused;}
+bool modMenuActive(){return false;}
+int setting(Setting s){return (s==Setting::AutoWalk && automatic) || s==Setting::AutoWalkPath;}
+std::wstring menuIndex(unsigned,unsigned){return {};}
+std::wstring direction(Point d){check(nav::ownedCamera!=nullptr,"route uses owned camera");return cameraDirectionLabel(d,nav::ownedCamera->forward,nav::ownedCamera->valid);}
+std::wstring join(const std::vector<std::wstring>& parts,const wchar_t* sep){std::wstring result;for(const auto& p:parts){if(!result.empty())result+=sep;result+=p;}return result;}
+bool output(const wchar_t* s,bool,const char*){spoken=s;return true;}
+void hotkeyWhen(unsigned k,void(*h)(bool),bool(*)()){keys[k]=h;}
+bool hookAddress(uintptr_t,unsigned id,Handler b,Handler a){sites[id]={b,a};return true;}
+void installFfx2Location(){}
+void suspendFfx2Location(){}
+void observeFfx2Location(unsigned,unsigned,bool){++arrivals;}
+namespace speechq {
+void registerDomain(unsigned,DomainHandler h,DomainReset){prepare=h;}
+void registerDomainMaintenance(unsigned,DomainMaintenance){}
+bool captureDomain(unsigned,const void* data,unsigned bytes,const wchar_t*,unsigned,unsigned e){
+    header.generation=e;packet.assign(static_cast<const wchar_t*>(data),bytes/sizeof(wchar_t));return true;
+}
+bool emitOwned(std::wstring s,const Header&,const char*,bool,bool){check(!owner,"worker emits");spoken=std::move(s);return true;}
+}
+}
+int main(int argc,char** argv) {
+    using namespace ffx;
+    nativeProfile=NativeProfile::Ffx2;sceneData();check(installFfx2Navigation(),"install");
+    if(argc==2) {replayDock(argv[1]);return 0;}
+    Event event;event.epoch=epoch;
+    auto tick=sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldMovement))).after;
+    auto axis=sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldPadSample))).after;
+    tick(event);check(arrivals==1,"controllable field arrival");
+    command('M',true);check(spoken.find(L"Field heading 0 degrees")!=spoken.npos,"field position and facing");
+    const auto line=ptr(Workers)+0xb98;
+    put(line+0x44,ptr(Chunk)+0x350);put(ptr(Chunk)+0x358,uint16_t{1});
+    command(VK_OEM_3);check(spoken.find(L"Exit 1")==spoken.npos,"alternate crossing callback suppressed");
+    put(line+0x44,uintptr_t{0});
+    command(VK_OEM_3);check(spoken.find(L"Exit 1")!=spoken.npos,"nearest confirmed exit");
+    command(VK_OEM_5);check(spoken.find(L"north")!=spoken.npos,"connected crossing has spoken directions");
+    command(VK_OEM_6);check(spoken.find(L"n303")!=spoken.npos,"next named actor");
+    automatic=true;tick(event);command(VK_OEM_5);check(spoken.find(L"Auto walk")!=spoken.npos,"offer owned route");
+    const auto axes=target(Ffx2Only::FieldAxes);put(axes,uint16_t{0x8080});
+    axis(event);check(read<uint8_t>(axes+1)>128 && read<uint8_t>(axes)==128,"walk steers east with field-only axes");
+    put(axes,uint16_t{0x8028});axis(event);check(read<uint16_t>(axes)==0x8028,"manual movement wins");
+    put(axes,uint16_t{0x8080});axis(event);check(read<uint16_t>(axes)==0x8080,"manual cancellation persists");
+    command(VK_OEM_5);put(target(Ffx2Only::ControlledActor),uintptr_t{0});
+    axis(event);check(read<uint16_t>(axes)==0x8080,"loss of control cancels walk");
+    tick(event);check(arrivals==2,"no battle or scripted-control location");
+    put(target(Ffx2Only::ControlledActor),ptr(Actors));++epoch;event.epoch=epoch;tick(event);
+    put(ptr(Workers)+0xb98+0xab,uint8_t{0});command(VK_OEM_3);
+    check(spoken.find(L"Exit 1")==spoken.npos,"disabled crossing removed");
+    put(target(Ffx2Only::LastMissionFlag),uint8_t{1});tick(event);check(arrivals==3,"Last Mission excluded");
+    put(target(Ffx2Only::LastMissionFlag),uint8_t{0});automatic=false;tick(event);
+    const auto chunk=ptr(Chunk),worker=ptr(Workers);
+    put(chunk,14241u);put(chunk+0x34,uint16_t{26});put(chunk+0x38+2*4,0x90u);put(worker+0x2e,uint16_t{2});
+    std::memcpy(reinterpret_cast<void*>(chunk+0x200),"open0200",9);
+    std::memcpy(reinterpret_cast<void*>(ptr(0x2a000)),"c008",5);command(VK_OEM_3);
+    check(spoken.find(L"Moogle")!=spoken.npos,"Dock 2 NPC uses observed script, talk entry and costume");
+    put(chunk+0x400,uint8_t{0x3c});command(VK_OEM_3);
+    check(spoken.find(L"No destinations")!=spoken.npos,"empty NPC talk callback excluded");
+    put(chunk+0x400,uint8_t{0xd8});put(chunk,5931u);put(chunk+0x34,uint16_t{13});
+    std::memcpy(reinterpret_cast<void*>(chunk+0x200),"lchb0200",9);
+    std::memcpy(reinterpret_cast<void*>(ptr(0x2a000)),"o123",5);command(VK_OEM_3);
+    check(spoken.find(L"Object o123")!=spoken.npos,"active named field object");
+    chaseLine("open0100",6549,19,14);command(VK_OEM_3);
+    check(spoken.find(L"Continue chase")!=spoken.npos,"first chase progression trigger");
+    const double cold=timedRoute(),warm=timedRoute();
+    chaseLine("open0200",14241,26,22);command(VK_OEM_3);
+    check(spoken.find(L"Return to previous dock")!=spoken.npos,"second dock return trigger");
+    chaseLine("open0200",14241,26,23);command(VK_OEM_3);
+    check(spoken.find(L"Continue chase")!=spoken.npos,"second chase progression trigger");
+    chaseLine("open0300",34372,30,28);command(VK_OEM_3);
+    check(spoken.find(L"Boss approach")!=spoken.npos,"last chase scripted contact");
+    put(ptr(0x430000)+0x284+0x28,uint16_t{3});command(VK_OEM_3);
+    check(spoken.find(L"No destinations")!=spoken.npos,"other-actor-only trigger hidden");
+    put(ptr(0x430000)+0x284+0x28,uint16_t{0xffff});
+    // 500 allocated workers and a larger floor. Only the first trigger is active.
+    const auto ctrl=target(Ffx2Only::FieldController),tri=ptr(0x500000),data=ptr(Root)+0x30;
+    put(ctrl+0xc,uint16_t{500});put(ctrl+0x18,uint16_t{500});
+    put(data+8,int16_t{2048});put(data+0xc,tri);
+    put(target(Ffx2Only::FloorCount),2048);put(target(Ffx2Only::FloorTriangles),tri);
+    for(unsigned i=0;i<2048;++i) put(tri+16*i,RawNavigationTriangle{{0,1,2},{-1,-1,-1},0});
+    command(VK_OEM_3);const double busy=timedRoute();
+    std::printf("Field route request to prepared speech (ms): cold %.3f, warm %.3f, 500 workers and 2048 faces %.3f\n",cold,warm,busy);
+    // Withdraw field control after publication and before preparation.
+    keys.at(VK_OEM_3)(false);
+    const auto pending=packet;const auto oldHeader=header;
+    sites.at(ffx2HookId(ffx2Rva(Ffx2Only::DisableFieldControl))).before(event);
+    spoken.clear();owner=false;prepare(oldHeader,pending);owner=true;
+    check(spoken.empty(),"stale field result discarded within unchanged generation");
+    tick(event);
+    std::array<std::wstring,4> burst;
+    for(auto& request:burst) {keys.at('M')(true);request=packet;}
+    keys.at('M')(true);check(spoken.find(L"busy")!=spoken.npos,"fifth pending action returns immediately");
+    owner=false;for(const auto& request:burst) prepare(header,request);owner=true;
+    command('M',true);check(spoken.find(L"Field heading")!=spoken.npos,"slots reusable after a burst");
+    std::printf("FFX-2 navigation: %u checks passed\n",checks);return 0;
+}
+#else
+int main(){return ffx::installFfx2Navigation()?1:0;}
+#endif

@@ -3,6 +3,7 @@
 // descriptions. Keep enum/page order, settings defaults, persistence and binding
 // capture synchronized. See Docs/features/runtime/index.md#input-and-settings.
 #include "mod_menu.hpp"
+#include "ffx2_nav.hpp"
 #include "zanarkand_patterns.hpp"
 #include "wakka.hpp"
 #include "puzzle_solver.hpp"
@@ -75,10 +76,14 @@ void captureSpeechStatus() {
     if(copySpeechBackendSnapshot(current)) std::memcpy(speechSnapshot.status,current.status,sizeof(speechSnapshot.status));
     else speechSnapshot.status[0]=0;
 }
-// FFX-2 has no verified scene, beacon or minigame state, so its menu keeps
-// only the speech settings.
+// X-2 exposes speech settings and, in the field experiment, its four navigation settings.
 bool ffx2() { return nativeProfile==NativeProfile::Ffx2; }
 bool visible(unsigned item) {
+#if FFX2_EXPERIMENTAL_NAVIGATION
+    if(ffx2() && (item==NavigationMenu || item==option(Setting::AutoWalk) ||
+        item==option(Setting::AutoWalkPath) || item==option(Setting::PartialSteps) ||
+        item==option(Setting::ClockDirections))) return true;
+#endif
     if(ffx2()) return item==option(Setting::Speech) || item==SpeechOptionsMenu ||
         item==option(Setting::SpeakPunctuationNames) || item==Back || item==Close;
     if(item==TrialMenu) return context.supported;
