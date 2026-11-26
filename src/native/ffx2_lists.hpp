@@ -61,7 +61,7 @@ bool listShouldSpeak(ListPane,unsigned phaseBefore,unsigned phaseAfter,bool same
 // Owned capture of one focused entry.
 struct ListSnapshot {
     std::uint32_t pane=0,quantity=0,hasQuantity=0,nameBytes=0,helpBytes=0,charsetBytes=0;
-    std::uint32_t gridNameBytes=0,cannotPlace=0;
+    std::uint32_t gridNameBytes=0,cannotPlace=0,mpCost=0;
     std::array<std::uint8_t,EnglishCharsetBytes> charset{};
     std::array<std::uint8_t,64> name{};
     std::array<std::uint8_t,64> gridName{};
@@ -70,7 +70,7 @@ struct ListSnapshot {
 
 // "Potion, 12. Restores 200 HP." Name only when the help is empty (the game
 // clears the help line for an entry it greys out). Silent without a name.
-std::wstring listSpeech(const std::string& name,bool hasQuantity,unsigned quantity,const std::string& help);
+std::wstring listSpeech(const std::string& name,bool hasQuantity,unsigned quantity,const std::string& help,bool mpCost=false);
 }
 // ffx2_list_reader.cpp: false unless built with FFX2_EXPERIMENTAL_LISTS=1 and
 // the FFX-2 profile matched every list input phase and panel callback prologue.

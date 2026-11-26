@@ -99,10 +99,11 @@ bool listShouldSpeak(ListPane pane,unsigned phaseBefore,unsigned phaseAfter,bool
     return input && phaseAfter==input && (phaseBefore!=input || !sameEntry);
 }
 
-std::wstring listSpeech(const std::string& nameUtf8,bool hasQuantity,unsigned quantity,const std::string& helpUtf8) {
+std::wstring listSpeech(const std::string& nameUtf8,bool hasQuantity,unsigned quantity,const std::string& helpUtf8,bool mpCost) {
     auto speech=menuLine(nameUtf8);
     if(speech.empty()) return {};
     if(hasQuantity) speech+=L", "+std::to_wstring(quantity);
+    if(hasQuantity && mpCost) speech+=L" MP";
     const auto help=menuLine(helpUtf8);
     if(!help.empty()) speech+=L". "+help;
     return speech;

@@ -244,6 +244,8 @@ enum class Ffx2Only : unsigned {
     ItemsInput,       // Items window input phase, installed at [win+0xc] by 0x37de37
     ItemsWindow,      // pointer to the active Items window
     ItemRows,         // mode 0 item rows, 4 bytes: word id, byte quantity, byte available
+    KeyItemWindow, AccessoryRows, FieldAbilityRows, KeyItemRows,
+    KernelAccessoryText, KernelKeyItemText,
     DressphereListInput,  // Abilities menu dressphere pane input phase (0x378d17)
     DressphereListWindow, // pointer to that pane's window (stored 0x376a07)
     DressphereRows,   // 16-byte rows in 17-entry character blocks
@@ -314,6 +316,12 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::ItemsInput, 0x37e100},
     {Ffx2Only::ItemsWindow, 0x12bf514},
     {Ffx2Only::ItemRows, 0xdb8e00},
+    {Ffx2Only::KeyItemWindow, 0x12bf518},
+    {Ffx2Only::AccessoryRows, 0xdb9400},
+    {Ffx2Only::FieldAbilityRows, 0xdb9a00},
+    {Ffx2Only::KeyItemRows, 0xdb9e00},
+    {Ffx2Only::KernelAccessoryText, 0x9f8190},
+    {Ffx2Only::KernelKeyItemText, 0xa12044},
     {Ffx2Only::DressphereListInput, 0x377190},
     {Ffx2Only::DressphereListWindow, 0x12bf268},
     {Ffx2Only::DressphereRows, 0xdba210},

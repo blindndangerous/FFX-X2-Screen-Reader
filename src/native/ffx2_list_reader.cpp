@@ -58,25 +58,53 @@ bool rowBlock(ListPane pane,unsigned& first) {
     first=block*BlockRows;return true;
 }
 
-// The focused entry of the claimed window, read the way its help refresh
-// reads it. Items claims only the active use list (mode 0, +0x84 not 1).
+// These modes share the input callback. Key Items opens a second window over
+// the primary list. Each alternate row array is cleared as 256 four-byte rows.
+struct ItemModeSite {unsigned mode,family;Ffx2Only owner,rows;};
+constexpr ItemModeSite ItemModes[]={
+    {2,9,Ffx2Only::ItemsWindow,Ffx2Only::AccessoryRows},
+    {4,3,Ffx2Only::ItemsWindow,Ffx2Only::FieldAbilityRows},
+    {6,7,Ffx2Only::KeyItemWindow,Ffx2Only::KeyItemRows},
+};
+bool alternateItem(unsigned mode,uintptr_t window,unsigned index,ListEntry& entry) {
+    for(const auto& site:ItemModes) {
+        if(site.mode!=mode) continue;
+        if(index>=256 || read<uintptr_t>(ffx2Address(site.owner),0)!=window) return false;
+        std::uint8_t row[4];
+        if(!copy(ffx2Address(site.rows)+4*index,row,sizeof row)) return false;
+        const unsigned id=row[0]+256u*row[1];
+        if((id>>12)!=site.family || (mode==6 && !row[3])) return false;
+        // 0x37f810 draws accessory stock. 0x37fa6a draws nonzero MP cost.
+        // Key items only draw a name; the help callback checks their +3 flag.
+        entry={id,row[3],mode!=2 || row[3]!=0,mode==2 || (mode==4 && row[3]!=0)};
+        return true;
+    }
+    return false;
+}
+
+// The focused entry of the claimed window, paired with its help refresh.
 bool readEntry(ListPane pane,uintptr_t window,ListEntry& entry,unsigned& row) {
     const auto& site=siteFor(pane);
-    if(!window || read<uintptr_t>(ffx2Address(site.window),0)!=window) return false;
-    if(!ffx2MainStory()) return false;
+    if(!window || !ffx2MainStory()) return false;
+    const bool primary=read<uintptr_t>(ffx2Address(site.window),0)==window;
+    if(!primary && (pane!=ListPane::Items || read<uintptr_t>(ffx2Address(Ffx2Only::KeyItemWindow),0)!=window)) return false;
     std::uint8_t bytes[ffx2menu::ListWindowBytes]{};
     if(!copy(window,bytes,sizeof bytes)) return false;
     std::uint32_t inactive=0;std::memcpy(&inactive,bytes+0x84,sizeof inactive);
-    if(pane==ListPane::Items && (bytes[0x46]!=0 || inactive==1)) return false;
+    if(pane==ListPane::Items && inactive==1) return false;
     unsigned index=0,first=0;
     if(!ffx2menu::listRowIndex(pane,bytes,sizeof bytes,index) || !rowBlock(pane,first)) return false;
     row=first+index;
+    if(pane==ListPane::Items && bytes[0x46]) return alternateItem(bytes[0x46],window,index,entry);
+    if(!primary) return false;
     const auto stride=ffx2menu::listLayout(pane).stride;
     std::uint8_t data[ffx2menu::ListRowBytes]{};
     return copy(ffx2Address(site.rows)+row*stride,data,stride) && ffx2menu::parseListEntry(pane,data,stride,entry);
 }
 
 Ffx2Only textTable(unsigned id) {
+    if((id>>12)==9) return Ffx2Only::KernelAccessoryText;
+    if((id>>12)==7) return Ffx2Only::KernelKeyItemText;
     switch(ffx2menu::kernelTextFor(id)) {
     case ffx2menu::KernelText::Abilities: return Ffx2Only::KernelAbilityText;
     case ffx2menu::KernelText::Dresspheres: return Ffx2Only::KernelDressphereText;
@@ -100,7 +128,7 @@ void prepareList(const speechq::Header& header,const std::wstring& owned) {
         if(!node.empty()) {if(!speech.empty()) speech+=L". ";speech+=node;}
         if(s.cannotPlace) {if(!speech.empty()) speech+=L". ";speech+=L"Cannot place a dressphere.";}
     } else speech=ffx2menu::listSpeech(ffx2text::decode(s.name.data(),s.nameBytes,charset),
-        s.hasQuantity!=0,s.quantity,ffx2text::decode(s.help.data(),s.helpBytes,charset));
+        s.hasQuantity!=0,s.quantity,ffx2text::decode(s.help.data(),s.helpBytes,charset),s.mpCost!=0);
     recordLog("FFX-2 list pane=%u",s.pane);
     if(header.generation==generation() && !speech.empty())
         speechq::emitOwned(speech,header,"ffx2-list",false,true);
@@ -132,6 +160,7 @@ template<ListPane Pane> void listAfter(Event& e) {
     if(!ffx2menu::listShouldSpeak(Pane,static_cast<unsigned>(e.before[0]),phase,same)) return;
     ListSnapshot s{};
     s.pane=static_cast<std::uint32_t>(Pane);s.quantity=entry.quantity;s.hasQuantity=entry.hasQuantity;
+    s.mpCost=Pane==ListPane::Items && (entry.id>>12)==3 && read<std::uint8_t>(e.args[0]+0x46,0)==4;
     // An entry the game greys out gets no help line (0x37eb80, 0x377820).
     captureText(s,read<uintptr_t>(ffx2Address(textTable(entry.id)),0),entry.id,entry.available,e.epoch);
 }

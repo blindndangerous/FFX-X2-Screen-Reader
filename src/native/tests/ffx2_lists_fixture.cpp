@@ -263,7 +263,7 @@ void itemChecks() {
     drain();check(spoken==L"Hi-Potion, 3. Restores more HP.","worker uses the owned snapshot");memory[ItemText]=text;
     // Gates: each keeps the reader silent.
     setPhase(ItemsObject,0x13);check(itemMove(0,1).empty(),"confirm phase stays silent");setPhase(ItemsObject,4);
-    memory[ItemsObject][0x46]=2;check(itemMove(0,1).empty(),"other item modes stay silent");memory[ItemsObject][0x46]=0;
+    memory[ItemsObject][0x46]=1;check(itemMove(0,1).empty(),"unbound item mode stays silent");memory[ItemsObject][0x46]=0;
     memory[ItemsObject][0x84]=1;check(itemMove(0,1).empty(),"inactive pane stays silent");memory[ItemsObject][0x84]=0;
     put(at(Ffx2Only::ItemsWindow),0x123456u);check(itemMove(0,1).empty(),"unclaimed window stays silent");
     put(at(Ffx2Only::ItemsWindow),static_cast<std::uint32_t>(ItemsObject));
@@ -277,6 +277,53 @@ void itemChecks() {
     check(itemMove(0,1)==L"Hi-Potion, 3. Restores more HP.","reader recovers after gates clear");
     setRow(ItemsObject,1);frame(Ffx2Only::ItemsInput,ItemsObject,[]{setRow(ItemsObject,0);});++epoch;spoken.clear();drain();
     check(spoken.empty(),"retired observation stays silent");
+}
+
+void otherItemChecks() {
+    constexpr uintptr_t keyWindow=0x530000, accessoryTable=0x2900000, keyTable=0x2a00000;
+    memory[accessoryTable]=kernelTable(2,0x24,{{0x9001,{"Ring","Raises defense."}}});
+    memory[keyTable]=kernelTable(2,0x10,{{0x7002,{"Pass","Opens a gate."}}});
+    put(address(0x9f8190),static_cast<uint32_t>(accessoryTable));
+    put(address(0xa12044),static_cast<uint32_t>(keyTable));
+    put(address(0x12bf518),static_cast<uint32_t>(keyWindow));
+    auto enter=[](uintptr_t object) {
+        setPhase(object,2);
+        return say(Ffx2Only::ItemsInput,object,[=]{setPhase(object,4);});
+    };
+    auto& w=memory[ItemsObject];w=window(2,256);w[0x46]=2;
+    auto& accessories=memory[address(0xdb9400)];accessories.assign(1024,0xff);
+    auto row=[](std::vector<unsigned char>& rows,unsigned i,unsigned id,unsigned flag,unsigned value) {
+        rows[i*4]=static_cast<unsigned char>(id);rows[i*4+1]=static_cast<unsigned char>(id>>8);
+        rows[i*4+2]=static_cast<unsigned char>(flag);rows[i*4+3]=static_cast<unsigned char>(value);
+    };
+    row(accessories,0,0x9001,0,7);
+    check(enter(ItemsObject)==L"Ring, 7. Raises defense.","accessory shows stock from +3 and help");
+    row(accessories,255,0x9001,1,0);w[0x45]=2;w[0x48]=1;w[0x60]=1;
+    check(itemMove(0,127)==L"Ring, 0","last accessory shows zero stock without help");
+    check(itemMove(127,128).empty(),"accessory past table end stays silent");
+    w=window(2,2);w[0x46]=4;
+    auto& abilities=memory[address(0xdb9a00)];abilities.assign(8,0);
+    row(abilities,0,0x3010,0,8);row(abilities,1,0x3011,1,0);
+    check(enter(ItemsObject)==L"Trigger Happy, 8 MP. Attack many times.","field ability cost and help even when unaffordable");
+    w[0x45]=2;w[0x60]=1;
+    check(say(Ffx2Only::ItemsInput,ItemsObject,[&]{w[0x48]=1;})==L"Cheap Shot. Hits a weak point.","zero MP cost is omitted as drawn");
+    row(abilities,1,0xff,1,8);
+    check(enter(ItemsObject).empty(),"ability placeholder stays silent");
+    row(abilities,1,0x9001,1,8);
+    check(enter(ItemsObject).empty(),"wrong ability family stays silent");
+    memory[keyWindow]=window(2,2);memory[keyWindow][0x46]=6;
+    auto& keys=memory[address(0xdb9e00)];keys.assign(8,0);
+    row(keys,0,0x7002,1,1);row(keys,1,0x7001,1,0);
+    check(enter(keyWindow)==L"Pass. Opens a gate.","secondary key-item window has no quantity");
+    memory[keyWindow][0x45]=2;memory[keyWindow][0x60]=1;
+    check(say(Ffx2Only::ItemsInput,keyWindow,[=]{memory[keyWindow][0x48]=1;}).empty(),"undrawn key stays silent");
+    w[0x46]=6;setRow(ItemsObject,0);w[0x48]=0;
+    check(enter(ItemsObject).empty(),"primary window cannot claim the key item");
+    memory[keyWindow][0x48]=0;memory[keyWindow][0x84]=1;
+    check(enter(keyWindow).empty(),"inactive secondary window stays silent");
+    memory[keyWindow][0x84]=0;
+    check(say(Ffx2Only::ItemsInput,keyWindow,[=]{setPhase(keyWindow,0x16);}).empty(),"cancel suppresses retired key item");
+    w=window(4,5);
 }
 
 void abilityChecks() {
@@ -386,6 +433,7 @@ void hookChecks() {
     prologue[3]=0x51;check(!installFfx2Lists() && !hooks && !receiver,"one prologue mismatch installs nothing");prologue[3]=0x53;
     check(installFfx2Lists() && hooks==6 && receiver,"verified prologues install six hooks and the worker");
     itemChecks();
+    otherItemChecks();
     abilityChecks();
     panelChecks();
     nodeChecks();
