@@ -12,8 +12,10 @@ Discord provenance are in [Dylan follow-up](../../dylan_reports_20261018.md).
 
 Press N on List, Input or Free search to repeat the visible help line. Inside
 the destination list, N repeats the displayed "Select destination." or "New
-location." banner. W9 installs these messages in TK slot 1. The reader checks
-the current image layers and open window before copying its localized text.
+location." banner. When the Yes/No image opens, N repeats the visible
+"Proceed?" prompt for either choice. W9 installs each banner in TK slot 1.
+The reader checks the current image layers and open window before copying
+its localized text.
 The password grid keeps its own N readback.
 
 ## Main destination list
@@ -62,8 +64,8 @@ only optional absolute indexing: primary `hiku2100`, exact length24785/
 FNVde956a03/41 workers/codeE6C, current allocation/header/declarations, phase1
 and matching selected ID/XY. If unavailable, speak the shown label without a
 guessed index. No callback hashes/parses a script, allocates a label string or
-waits for preparation. The original script hides10/rows/26 before confirmation
-and uses layer29 there; closure therefore follows actual native visibility.
+waits for preparation. Layer 29 owns the confirmation even when the destination
+background and cursor remain visible underneath.
 
 The32-byte POD packet goes through existing bounded speech domain14. Preparation
 owns string construction, optional menu indexing and central PRISM output. Native
@@ -90,9 +92,10 @@ Local gameplay and deployment are pending because the game is absent.
 The October19 user report establishes that the destination list works but the
 following Proceed? choices were silent. This is an image selector, separate from
 `confirmations.cpp`'s ordinary native window/option-pointer route. Original
-`hiku2100` W9 hides10/rows/26, displays field string6 (Proceed?), shows layer29
-at PC38C4, waits one scheduler pass, then sets its texture at39E3/39EF. Variant0
-highlights Yes and1 No;1 returns to the list,0 proceeds. PC3A7B hides29.
+`hiku2100` W9 displays field string 6 ("Proceed?") in slot 1 at PC38AC,
+shows layer 29 at PC38C4, waits one scheduler pass and sets its texture at
+39E3/39EF. Variant 0 highlights Yes and variant 1 highlights No. The prompt
+stays in slot 1 through the choice loop. PC3A7B hides layer 29 on exit.
 
 The same `airship_destinations.cpp` producer now arms a separate confirmation
 lifetime on accepted51A830 show29. It deliberately emits nothing at show: the

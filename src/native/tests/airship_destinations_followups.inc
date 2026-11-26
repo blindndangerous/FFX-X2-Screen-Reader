@@ -97,8 +97,17 @@ void airshipDestinationFixtures() {
     destFocus(30,16,19);review("New location.",L"New location.");
     constexpr auto unavailable=L"No native description is available for this selection.";
     set<uint16_t>(helpWindow+0x2c,3);review("Closed",unavailable);set<uint16_t>(helpWindow+0x2c,2);
-    set<unsigned>(destLayers+29*0xc0,0);review("Proceed?",unavailable);set<unsigned>(destLayers+29*0xc0,1);
-    set<unsigned>(destLayers+26*0xc0,1);review("Previous row",unavailable);
+    // W9 replaces TK slot 1 before showing the separate Yes/No image.
+    // The destination list can remain underneath the confirmation.
+    set<unsigned>(destLayers+29*0xc0,0);review("Proceed?",L"Proceed?");
+    set<uint16_t>(destLayers+29*0xc0+0x96,1);
+    set<unsigned>(destLayers+10*0xc0,1);set<unsigned>(destLayers+26*0xc0,1);
+    review("Proceed?",L"Proceed?");
+    set<uint16_t>(helpWindow+0x2c,3);review("Closed",unavailable);set<uint16_t>(helpWindow+0x2c,2);
+    set<unsigned>(destLayers+29*0xc0,1);set<unsigned>(destLayers+10*0xc0,0);
+    review("Previous row",unavailable);
+    set<unsigned>(destLayers+26*0xc0,0);set<uint16_t>(helpWindow+0x2c,1);
+    review("Select destination.",L"Select destination.");
     set<uintptr_t>(0x14676b0+4,previousWindow);
     resetAirshipDestinations();destLanguage=1;destFocus(0,0,2);
     auto before=said.size();destEvent(0x51a830);
