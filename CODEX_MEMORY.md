@@ -1,5 +1,7 @@
 # FFX current memory — November17
 
+November 26, FFX-2 main story. Experimental shop, Save/Load, alternate Items and Potion target changes are documented with their [static bindings and gameplay limits](Docs/ffx2-addresses.md#november-26-shop). Scan, Spherechange, dedicated tutorial pages and timed FMV subtitles still lack confirmed reveal sites.
+
 November 25, FFX-2 main story. Default-off field navigation and room-name
 speech now have [X-2 address evidence and coverage limits](Docs/ffx2-addresses.md#november-25-main-story-field-navigation-and-arrival).
 The recorded session reached Dock 2. Offline fixes and outstanding gameplay checks
