@@ -24,12 +24,15 @@ inline void parse(unsigned slot,uintptr_t source,MessagePage& page,int& row,unsi
             using Getter=uintptr_t(__cdecl*)(unsigned,uintptr_t);
             const auto resolved=reinterpret_cast<Getter>(address(0x4b6610))(slot,token);
             if(resolved && resolved!=token) {
+                const bool dictionary=code>=0x13 && code<=0x22 && !(code==0x13 && payload<=0x43);
                 const auto prefix=text.size();parse(slot,resolved,page,row,depth+1,budget);
                 auto& expanded=row<0?page.prompt:page.choices[row];
-                if(&expanded==&text && prefix && prefix<text.size() && iswalnum(text[prefix-1]) && iswalnum(text[prefix])) text.insert(prefix,1,L' ');
-                uint8_t next=0;copy(token+width,&next,1);
-                const auto literal=next>=0x2b?join(decode(token+width,1,TextMode::Literal),L""):L"";
-                if(!expanded.empty() && iswalnum(expanded.back()) && !literal.empty() && iswalnum(literal.front())) expanded+=L' ';
+                if(!dictionary) {
+                    if(&expanded==&text && prefix && prefix<text.size() && iswalnum(text[prefix-1]) && iswalnum(text[prefix])) text.insert(prefix,1,L' ');
+                    uint8_t next=0;copy(token+width,&next,1);
+                    const auto literal=next>=0x2b?join(decode(token+width,1,TextMode::Literal),L""):L"";
+                    if(!expanded.empty() && iswalnum(expanded.back()) && !literal.empty() && iswalnum(literal.front())) expanded+=L' ';
+                }
             }
         } else if(code>=0x2b) {
             const auto window=read<uintptr_t>(address(0x14676b0)+slot*4);

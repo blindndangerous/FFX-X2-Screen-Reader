@@ -2,7 +2,10 @@
 #include "../text_plan.hpp"
 namespace {
 uintptr_t __cdecl messageSubstitution(unsigned slot,uintptr_t token) {
-    check(slot==0 && read<uint8_t>(token)==0x12,"native window-local substitution context");
+    const auto code=read<uint8_t>(token);
+    check(slot==0 && (code==0x12 || code==0x19 || code==0x1a),"native window-local substitution context");
+    if(code==0x19) return address(0x2340820);
+    if(code==0x1a) return address(0x2340840);
     return address(0x2340800);
 }
 bool glyphSwap=false;
@@ -68,6 +71,11 @@ void messageFixtures() {
     event(0x4b8980,0); expect(L"Welcome to Rin!","native substitutions are resolved rather than omitted");
     encoded(0x2340800,"30"); bytes.clear(); append("Venom Tackle"); bytes.insert(bytes.end(),{0x12,0x30}); append("HP"); commit();
     check(ownedPage(0,address(stream)).prompt==L"Venom Tackle 30 HP","numeric macros retain both displayed label boundaries");
+    encoded(0x2340820,"Crusader"); encoded(0x2340840," catches the ball!");
+    bytes.clear(); append("This was constructed for the "); bytes.insert(bytes.end(),{0x19,0x83}); append("s."); commit();
+    check(ownedPage(0,address(stream)).prompt==L"This was constructed for the Crusaders.","dictionary word joins its literal suffix without generated spaces");
+    bytes.clear(); append("A "); bytes.insert(bytes.end(),{0x1a,0x83}); append(" after"); commit();
+    check(ownedPage(0,address(stream)).prompt==L"A  catches the ball! after","dictionary expansion preserves genuine spaces and punctuation at both edges");
     bytes.clear(); append("Stats"); bytes.push_back(3); append("Move effect"); commit();
     check(ownedPage(0,address(stream)).lines==std::vector<std::wstring>{L"Stats",L"Move effect"},"review buffer preserves native line ordering");
     bytes.clear(); bytes.insert(bytes.end(),{16,0x30}); append("Substituted option"); commit();
