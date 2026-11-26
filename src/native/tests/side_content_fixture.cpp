@@ -1,0 +1,43 @@
+#include "fixture_runtime.hpp"
+#include "../navigation_targets.hpp"
+#include <cstdio>
+#include <cstdlib>
+#include <string_view>
+
+namespace {
+void check(bool condition, const char* message) {
+    if (!condition) {
+        std::fprintf(stderr, "FAIL: %s\n", message);
+        std::exit(1);
+    }
+}
+
+void confirmTarget(const char* name, unsigned length, unsigned checksum,
+                   unsigned worker, const wchar_t* expected) {
+    ffx::AtelScript script;
+    script.name = name;
+    script.codeLength = length;
+    script.checksum = checksum;
+    const auto* target = ffx::navigationTarget(ffx::navigationCatalog(script), worker);
+    check(target && target->entries.contains(2), "target responds to native Confirm");
+    if (std::wstring_view(target->label) != expected) {
+        std::fwprintf(stderr, L"Expected %ls, got %ls\n", expected, target->label);
+        std::exit(1);
+    }
+    ++script.checksum;
+    check(!ffx::navigationCatalog(script), "unknown script revision has no target override");
+}
+}
+
+int main() {
+    confirmTarget("mcfr0000", 46363, 0x02f4903a, 11, L"Boy");
+    confirmTarget("mcfr0000", 46363, 0x02f4903a, 12, L"Father");
+    confirmTarget("mcfr0000", 46363, 0x02f4903a, 13, L"Mother");
+    confirmTarget("mcfr0900", 9302, 0x38ddc0e8, 7, L"Father");
+    confirmTarget("mcfr0100", 78486, 0x908ca3c3, 9, L"Boy");
+    confirmTarget("mcfr0100", 78486, 0x908ca3c3, 38, L"Shrine");
+    confirmTarget("kino0000", 73393, 0x91d50d89, 46, L"Statue");
+    confirmTarget("kino0000", 73393, 0x91d50d89, 47, L"Choice event");
+    confirmTarget("nagi0400", 23254, 0x2647b9a2, 7, L"Rusty Sword");
+    std::puts("PASS: Celestial shrine, statue and sword interaction targets.");
+}
