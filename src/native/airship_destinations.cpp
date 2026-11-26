@@ -219,6 +219,19 @@ void receive(const speechq::Header& header,const std::wstring& bytes) {
                       isConfirmation?"airship-confirmation":"airship-destination",false,!packet.opening);
 }
 }
+uintptr_t airshipRowHelpSource() {
+    Menu menu;
+    if(!context(menu) || shown(menu,ConfirmationLayer)) return 0;
+    // hiku2100 W9:6 shows bridge choices on layers 4..6. Destination rows
+    // use background 10 and cursor 26. Both install their banner in TK slot 1.
+    if(shown(menu,10)) {
+        Packet row;
+        if(!snapshot(menu,row)) return 0;
+    } else if(!shown(menu,4) || !shown(menu,5) || !shown(menu,6)) return 0;
+    const auto window=read<uintptr_t>(address(0x14676b0)+sizeof(uint32_t));
+    const auto phase=read<uint16_t>(window+0x2c);
+    return window && (phase==1 || phase==2)?read<uintptr_t>(window+0x94):0;
+}
 void resetAirshipDestinations() {
     selected={};revision.fetch_add(1,std::memory_order_acq_rel);
     confirmation={};confirmationRevision.fetch_add(1,std::memory_order_acq_rel);
