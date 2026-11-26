@@ -38,7 +38,8 @@ bool startFfx2Input(bool& initializedHooks) {
     const bool lists=installFfx2Lists();
     const bool battle=installFfx2Battle();
 #if FFX2_EXPERIMENTAL_NAVIGATION
-    if(!installFfx2Navigation()) recordLog("FFX-2 field navigation unavailable");
+    const bool navigation=installFfx2Navigation();
+    if(!navigation) recordLog("FFX-2 field navigation unavailable");
 #endif
     if(!enableHooks()) { recordLog("FFX-2 input hooks failed to enable"); return false; }
     recordLog("FFX-2 input enabled: PInput::Update probe, DirectInput keyboard/pad, window messages; hotkeys F8 and F11; map load scopes; top menu %s",topMenu?"read":"not hooked");
@@ -46,6 +47,9 @@ bool startFfx2Input(bool& initializedHooks) {
     recordLog("FFX-2 experimental Config reader %s",config?"enabled; static-only, unverified in game":"disabled");
     recordLog("FFX-2 experimental list reader %s",lists?"enabled; static-only, unverified in game":"disabled");
     recordLog("FFX-2 experimental battle reader %s",battle?"enabled; static-only, unverified in game":"disabled");
+#if FFX2_EXPERIMENTAL_NAVIGATION
+    if(navigation) recordLog("FFX-2 experimental navigation reader enabled; unverified in game");
+#endif
     return true;
 }
 }
