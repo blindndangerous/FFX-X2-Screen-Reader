@@ -7,6 +7,11 @@ struct NavigationPassageRecord {
     NavigationTarget target;
 };
 inline const NavigationPassageRecord navigationPassageTargets[] = {
+    // The shrine handles both the mirror exchange and the weapon ritual. The
+    // field interaction identifies the object before the native choice opens.
+    {"mcfr0100",78486,0x908ca3c3,38,{38,6,-1,-1,L"Shrine",EntryMask(0x4),2}},
+    {"nagi0400",23254,0x2647b9a2,7,{7,6,-1,-1,L"Rusty Sword",EntryMask(0x4),2}},
+    {"kino0000",73393,0x91d50d89,46,{46,6,-1,-1,L"Statue",EntryMask(0x4),2}},
     // City platform boarding uses touch entry4 and requests native player/map
     // motion. The ordinary text/treasure catalog misses these non-actor stops.
     // Preserve actual shape/callback enablement while a platform is moving.
@@ -39,6 +44,13 @@ inline const NavigationPassageRecord navigationPassageTargets[] = {
     {"hiku2000",13902,0x2372f284,18,{18,1,-2,-1,L"Elevator down. Confirm to ride",EntryMask(0x14),2}},
     {"bvyt0900",37649,0x97fd6083,30,{30,1,209,-1,L"Exit 1",EntryMask(0x40),2}},
     {"stbv0000",19861,0xada03b86,26,{26,1,208,-1,L"Exit 1",EntryMask(0x10),2}},
+    // These actors' Talk entries select the son's, father's and mother's own
+    // dialogue. Keep their story-controlled actor and callback visibility.
+    {"mcfr0000",46363,0x02f4903a,11,{11,5,-1,-1,L"Boy",EntryMask(0x4),2}},
+    {"mcfr0000",46363,0x02f4903a,12,{12,5,-1,-1,L"Father",EntryMask(0x4),2}},
+    {"mcfr0000",46363,0x02f4903a,13,{13,5,-1,-1,L"Mother",EntryMask(0x4),2}},
+    {"mcfr0900",9302,0x38ddc0e8,7,{7,5,-1,-1,L"Father",EntryMask(0x4),2}},
+    {"mcfr0100",78486,0x908ca3c3,9,{9,5,-1,-1,L"Boy",EntryMask(0x4),2}},
     // Yuna's dropped sphere is an interactable only after its native reveal.
     {"mtgz0800",25957,0x2bb420e0,9,{9,6,-1,-1,L"Yuna's sphere",EntryMask(0x4),2}},
     // The two staircases share a native reveal gate, but remain distinct crossings.

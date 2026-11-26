@@ -82,6 +82,10 @@ if not "%errorlevel%"=="0" goto failed
 echo PASS: puzzle generator overwrite protection
 
 :modtoggle
+cl /nologo /W4 /WX /EHsc /std:c++17 /MT /Fe:side_content_fixture.exe "%TEST_SRC%side_content_fixture.cpp" "%TEST_SRC%..\navigation_targets.cpp"
+if errorlevel 1 goto failed
+side_content_fixture.exe
+if errorlevel 1 goto failed
 cl /nologo /W4 /WX /EHsc /std:c++17 /MT /Fe:mod_toggle_fixture.exe "%TEST_SRC%mod_toggle_fixture.cpp" "%TEST_SRC%..\mod_toggle.cpp" /link user32.lib
 if not "%errorlevel%"=="0" goto failed
 mod_toggle_fixture.exe
