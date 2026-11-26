@@ -78,6 +78,7 @@ if /I "%~1"=="--ffx2-config" goto ffx2config
 if /I "%~1"=="--ffx2-lists" goto ffx2lists
 if /I "%~1"=="--ffx2-shop" goto ffx2shop
 if /I "%~1"=="--ffx2-battle" goto ffx2battle
+if /I "%~1"=="--ffx2-save" goto ffx2save
 if /I "%~1"=="--startup" goto startup
 if /I "%~1"=="--accessibility" goto accessibility
 if /I "%~1"=="--speech" goto speech
@@ -234,6 +235,16 @@ if not "%errorlevel%"=="0" goto failed
 .\ffx2_battle_fixture.exe
 if not "%errorlevel%"=="0" goto failed
 if /I "%~1"=="--ffx2-battle" goto success
+:ffx2save
+cl /nologo /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_save_off_fixture.exe "%TEST_SRC%ffx2_save_fixture.cpp" "%TEST_SRC%..\ffx2_save_reader.cpp"
+if errorlevel 1 goto failed
+.\ffx2_save_off_fixture.exe
+if not "%errorlevel%"=="0" goto failed
+cl /nologo /W4 /WX /EHa /std:c++17 /MT /DFFX2_EXPERIMENTAL_LISTS=1 /Fe:ffx2_save_fixture.exe "%TEST_SRC%ffx2_save_fixture.cpp" "%TEST_SRC%..\ffx2_save_reader.cpp"
+if errorlevel 1 goto failed
+.\ffx2_save_fixture.exe
+if not "%errorlevel%"=="0" goto failed
+if /I "%~1"=="--ffx2-save" goto success
 :ffx2fieldtext
 cl /nologo /W4 /EHsc /std:c++17 /MT /Fe:ffx2_field_text_fixture.exe "%TEST_SRC%ffx2_field_text_fixture.cpp" "%TEST_SRC%..\ffx2_field_text.cpp"
 if not "%errorlevel%"=="0" goto failed
