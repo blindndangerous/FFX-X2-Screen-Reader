@@ -60,6 +60,10 @@ The native selector at RVA146A218 is -1 for the airship password descriptor;
 ordinary character/Aeon naming uses 0–17. The read-failure sentinel is distinct.
 The password subject additionally requires the airship renderer or the
 qualified primary `hiku2100` header, preventing a change to unrelated naming.
+When Backspace removes a cell on the active password grid, speech reads the
+remaining password using the same wording as N. Removing the final cell says
+"Password is empty." Backspace on an already empty grid keeps the game's
+unavailable feedback.
 
 Original initializer `FUN_008c4230` (RVA4C4230) normalizes selectors outside the
 ordinary range to -1 and chooses native title ID200C. Ordinary naming uses
