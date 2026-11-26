@@ -313,17 +313,15 @@ reading every reference to it in FFX-2.exe.
   direct write was found among the 95 references; a data pointer at VA
   0xd6f1bc also names it. `ffx2LastMission()` in profile.hpp reads it
   and only byte 1 counts. Since November 24 the first FFX-2 map load logs
-  `FFX-2 mode: Last Mission` or `FFX-2 mode: main game`. Detection only: no
-  reader or speech depends on it yet. Whether `StoryMode` stays 0 in Last
-  Mission is not known, so the StoryMode gates do not exclude it.
+  `FFX-2 mode: Last Mission` or `FFX-2 mode: main game`. The November 25 session sampled StoryMode 0 in both modes. Main-story
+  readers check the launch flag as well.
 
 ### In game, not yet confirmed
 
 - That 0x373170 runs on the game thread that the 0x225930 probe marks
   (the hook dispatcher drops calls from other threads).
-- That the flag at VA 0x16ef654 is zero in the main story.
-- That the Last Mission flag VA 0xdc5570 is 1 in Last Mission and 0 in
-  the main game when the first map loads.
+- Which StoryMode values occur across Last Mission floors, menus and scenes.
+  The November 25 session recorded launch flags 0 (main game) and 1 (Last Mission).
 - The text of each help line on screen.
 
 Additional static instruction checks for the **UNVERIFIED** existing globals:
@@ -581,8 +579,8 @@ Static evidence only. Addresses are RVA unless marked VA.
   and refuses type other than 2 and count other than 32, so the Dresspheres
   menu child display at the same address (type 3, count 1, `0x1e5610`)
   stays silent.
-- Not read: grid record word `+4` (`0x1eb2a0`, nonzero blocks a confirm,
-  probably a locked or gate node) and the grid name.
+- November 25 added the placement refusal and localized grid name. See the
+  November 25 offline fixes below for the name field and resource chain.
 
 ### Config. UNVERIFIED
 
@@ -675,10 +673,10 @@ names the modules. All addresses are VAs in the pinned `FFX-2.exe`.
   `0x770390`, `0x770d00`, `0x7712b0`); `0x20000` slot 9 (module `0xd636a4`,
   callbacks `0x782970`, `0x7828f0`); `0x80000` slot `0xa` (module `0xd633f8`,
   callbacks `0x780d20`, `0x780f40`) unless `0x792fa0()` returns `0xb`;
-  `0x200000` and `0x800000` open the top menu (slot 2) and slot `0x12`
-  (module `0xd63290`). The flag values come from event scripts, so the
-  executable alone does not say which flag is a shop and which a save point.
-- Slot 9 area looks like a shop (medium confidence). Window input callbacks
+  `0x100000` activates Load (slot C), `0x200000` activates Save (slot B), and `0x800000`
+  activates slot 0x12 then registers the top module in slot 2. The default
+  path activates slot 2. Comparisons use exact values (RVA 0x36557a onward).
+- Slot 9 is the shop. The Buy/Sell/Done text IDs are confirmed below. Window input callbacks
   installed there: `0x783070` (help: reads list `[0x1cce804]`, entry word
   `+2+2*row`, forwards to `0x7637c0`), `0x784270` (help: reads `[0x1cce800]`,
   item rows `0x11b8e00` or `0x11b9400` by mode byte `+0x46`, getter
@@ -690,12 +688,12 @@ names the modules. All addresses are VAs in the pinned `FFX-2.exe`.
 - Slot `0xa` window callback `0x781000` (installed at `0x780dac`, `0x7820ca`):
   phase bound `0xb`, jump table `0x781758`, help from `[0x16d5d80]` through
   `0x765a50`; state words at `0x16d5d68` to `0x16d5d7c`. Role unknown.
-- Slot `0xd` area: callbacks `0x76c910`, `0x76ce10`, `0x76d1e0` (installed at
-  `0x76fa37` to `0x76fb3a`); `0x76d1e0` reads the input getters and sets help
-  through `0x76f660(word +0x2c)` then `0x3638a0` RVA. Role unknown; the
-  `0x75fcb0` call before activation fits a save screen but is not proof.
-- Next step: one live check that logs which dispatcher flag a shop and a save
-  sphere pass, then the same input-phase method used for Config.
+- Slot D activates after a 0x480-byte clear at VA 0x75fcb0. Nearby callbacks
+  installed at VA 0x76fa37..0x76fb3a belong to a different controller called
+  from 0x76bd32/48. Slot D's own callback logs treasure from events, battle
+  end and item acquisition at RVAs 0x3715fb/0x37161a/0x371621. Slot 0x12
+  requests and terminates tutorials at 0x38026e/0x3802d4. The save sphere request
+  and native focus on entering the Flash screen still need live evidence.
 
 ## Battle command menu and targets. UNVERIFIED (November 25)
 
@@ -1118,13 +1116,12 @@ are the game's own digit codes (`0x30 + d`). The reader copies the record
 without calling the getter. It writes text records as they are and numbers
 as plain digits, without padding or group separators. It keeps the token,
 so the page stays silent, for types it does not know, the placeholder, the
-offset `0xa` glyph, `0xe0` to `0xef`, and a slot without records. Medium
+offset `0xa` glyph and a slot without records. Medium
 confidence: the slot the reader passes is the window slot, the same one the
 interpreter passes to the getter.
 
 **Remaining limitations:** no FMV/event-subtitle path, dedicated tutorials,
-formatted values `12 e0..ef`, other value
-record types,
+unresolved value record types,
 native-voice qualification or T-key dialogue review. The experiment treats its
 accepted pages as unvoiced, so it can duplicate native voiced dialogue and
 does not implement the saved voiced-dialogue policy. Keep it disabled for
@@ -1268,3 +1265,69 @@ different area's index. Calls to the name getter occur while browsing menus.
 Neither is an arrival event. An FFX camera address match alone also failed
 to establish X-2 input orientation. The binding follows the X-2 movement call chain.
 Step counts use FFX's 11.13 coordinate units per step pending X-2 calibration.
+
+## November 25 offline fixes and remaining live checks
+
+Evidence uses the 12,281,600-byte US Steam executable, SHA-256
+`6ea7f142f129a43bdaea7eaabda4477a9057e60d12fdae367530c63e9a14cd69`.
+Addresses below are RVAs unless marked VA. New speech uses the existing
+experimental build flags.
+
+- Auto walk compares the controlled actor's group-13 collision bit (0x4 at
+  +0x1a4), remaps, geometry and live target on every sample. Other flag changes
+  cannot alter that floor test. Run 9's composite stop message did not record
+  which input changed. Same-room reselect uses a unique authored script/local
+  identity plus callback and model. A new room visit retires the selection.
+- Dock 2 event `open0200`, locals 20 and 22, both request room 0xb9,
+  entrance 1. The generic line initializer is at event PC 0x344c, the named
+  return at 0x3640. The generic line can move at 0x3490 in another branch.
+  The browser keeps the named crossing when the active spans overlap and
+  keeps the alternate generic crossing when separated.
+- Location text getter 0x326b20 also serves menu previews. The current-room
+  stores at 0x34c638/0x34c65c precede field readiness. The existing movement
+  callback 0x2df700 supplies the first controllable pose and current area.
+  Repeat M requests a new serial. A battle in the same room does not reset
+  an already spoken arrival. Run 8 reported Dock 1 on the first controllable
+  tick at 17:45:09.453. On a later same-room return the next name followed
+  input silence by the same millisecond at 17:47:48.145, with zero queue
+  and PRISM milliseconds. The log does not identify the input.
+- Shop flag 0x20000 activates slot 9 at 0x36563d. Its constructor references
+  menu-text IDs 0x10d9/da/db (Buy, Sell, Done) at 0x383d76/89/93. Sell
+  categories are at 0x382d87/91, quantity at 0x3839d3, total cost at
+  0x383b51 and transaction limits at 0x382e8e/9c. Dispatcher registrations
+  at 0x3652f2/0x365328 bind slots B/C to VA 0xd62bb8/0xd62bdc. Their
+  callbacks 0x3682d0/0x368370 log explicit SAVE TYPE / LOAD TYPE labels
+  from VA 0xc4ac88/0xc4acb0. The US save text table includes the area
+  selection and overwrite prompts. The X-2 save/load SWF
+  selector is 0x12acb0, reached through 0x11d294/0x11d8ab. The sphere's
+  field request, row focus, actual price and quantity snapshots remain open.
+- Field token 12 e0..e3 reads the save structure at 0x9f8510 directly.
+  Seconds are at +0x12c and frames at +0x130. Modes 0/1 at 0xd9f315 select
+  divisors 90/50. A nonzero flag at 0x9eaf7d selects speed 1, 2 or 4 from
+  0x942280. Token 12 e4..ef reads per-window integers at +0x64 and +0x74
+  through 0x12ef5b0. Formatters 0x395d00/0x395ce0 render the final component,
+  seconds and final, or minutes, seconds and final. Fields have at least two
+  digits. The worker uses the captured charset for the digits and colon.
+- Value record types 0x33 and 0x36 read kernel names via 0x396120 and
+  0x3960d0, masking the ID to 12 bits. Loader 0x208487 names `a_ability`
+  and 0x2084bf stores its buffer at 0x9f8174. The US table has 162 auto
+  ability records, including First Strike and Initiative. Types 0x13..0x23 normalize the full
+  signed value into token pages of 208 at 0x39a1e8/0x39a201. Only resolved
+  character, item and bank forms speak. Type 0x34's getter 0x23b840 returns
+  zero. Type 0x35 uses the typed lookup at 0x225130. Type 0x38 uses a
+  remap with an 0xff sentinel. Their displayed fallback text and native
+  record lifetimes still need evidence. Unknown substitutions silence the page.
+- Garment Grid name draw at 0x1f5c09 passes VA 0xdf5d78 to 0x1e4ca0.
+  Getter 0x21df60 looks up field zero in the name table at 0x9f818c.
+  In the node panel +0xe selects the grid. Resource pointer table 0x9f5c3c
+  leads through the resource-relative offset at +0x24 to a block pointer.
+  That block has a count and 32-byte records. Placement at 0x1f3539..43
+  rejects a nonzero first signed word at block+4+32*node and plays sound
+  3 at 0x1f37c8. Speech describes the placement refusal. Unlock conditions
+  are unknown. Missing resources leave the ordinary node announcement intact.
+- Last Mission uses the same executable with argument `FFX2_LASTMISSION`.
+  The recorded session saw flag 0x9c5570=1 and StoryMode 0x12ef654=0 once.
+  Top menu, Config, lists, battle and field navigation now require both
+  main-story values. Shared event dialogue remains available for testing.
+  `Docs/Scripts/Offline/last_mission_dump.py` reads the eleven US tables
+  offline. Runtime readers do not use its output.
