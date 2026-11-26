@@ -36,7 +36,7 @@ inline void parse(unsigned slot,uintptr_t source,MessagePage& page,int& row,unsi
             if(read<uint16_t>(window+0x10)==0x4000) {
                 uint8_t converted[4]{};using Convert=int(__cdecl*)(uintptr_t,uint8_t*);
                 reinterpret_cast<Convert>(address(0x506780))(token,converted);
-                text+=join(decode(reinterpret_cast<uintptr_t>(converted),sizeof(converted)),L"");
+                text+=join(decode(reinterpret_cast<uintptr_t>(converted),sizeof(converted),TextMode::Literal),L"");
             } else text+=join(decode(token,width,TextMode::Literal),L"");
         }
         offset+=width;

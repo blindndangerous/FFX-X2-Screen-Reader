@@ -99,6 +99,8 @@ void messageFixtures() {
     encoded(stream,"AB"); primerKnown=false;
     check(ownedPage(0,address(stream)).prompt==L"aa","uncollected primers retain the native cipher glyphs");
     primerKnown=true; check(ownedPage(0,address(stream)).prompt==L"AB","collected primers use the native readable glyphs");
+    encoded(stream,"A B");check(ownedPage(0,address(stream)).prompt==L"A B","converted Al Bhed words retain native whitespace");
+    encoded(stream,"AB");
     primerKnown=false; set<uint16_t>(window+0x10,0);
     check(ownedPage(0,address(stream)).prompt==L"AB","ordinary dialogue bypasses primer conversion");
     encoded(stream,"Copied message");TextPlan snapshot;prepareTextPlan(snapshot,"message-source-reuse");
