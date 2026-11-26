@@ -1,62 +1,87 @@
 namespace {
 void arenaCaptureFixtures() {
-    constexpr unsigned table=0x2450000,strings=0x2451000,selected=0x2451800,buffer=0x2452000,result=0x2453100,drawFlag=0x2453110;
-    set<uintptr_t>(0xd2a024,address(table)); set<uintptr_t>(0xd2a040,address(strings));
-    for(unsigned index=0;index<64;++index) set<unsigned>(table+index*4,index*16);
-    set<uintptr_t>(0xd2a084,address(selected));set<int16_t>(selected+0x16,8);set<int16_t>(selected+0x18,-1);
-    set<int>(0xd2a088,0);set<uint16_t>(0xd2ca90+0xba,307);scene=11;
-    bool species=false;
-    auto render=[&](bool update=false,bool outside=false) {
-        auto expand=[&](unsigned index,const char* text) {
-            encoded(buffer,text); Event e; e.rva=0x376a50;e.parentRva=outside?0:0x36f960;e.epoch=generation();
-            e.args[0]=address(buffer);e.args[1]=address(strings+index*16);e.args[3]=update?address(result):0;e.args[4]=address(drawFlag);
-            for(const auto& listener:listeners[e.rva]) if(listener.leave) listener.leave(e);
-        };
-        auto draw=[&] {
-            expand(12,"Monster Arena");expand(8,"Besaid");
-            if(species) {expand(16,"Other fiend");expand(17,"Skoll 3");}
-            expand(40,"Confirm or exit");
-        };
-        if(outside) draw(); else event(0x36f960,0,draw);
-        // All native buffers can be reused immediately after the call returns.
+    const int oldAuto=setting(Setting::AutoDetail),oldPage=read<int>(address(0xd2a088));
+    const auto oldFocus=read<uintptr_t>(address(0xd2a084));
+    constexpr unsigned entries=0x2450000,buffer=0x2456000,result=0x2457100;
+    constexpr unsigned focus=entries,title=entries+0x138,footer=title+0x138;
+    constexpr unsigned badge=footer+0x138,neighbor=badge+0x138;
+    set<uintptr_t>(0xd2a084,address(focus));set<uint16_t>(0xd2ca90+0xba,307);scene=11;
+    auto font=[&](unsigned entry,int id,int x,int y,const char* text,unsigned parent=0x36f960) {
+        set<uint8_t>(entry,0);set<int16_t>(entry+6,static_cast<int16_t>(y));set<int16_t>(entry+0x16,static_cast<int16_t>(id));
+        if(text) encoded(buffer,text);
+        Event e;e.rva=read<int>(address(0x8416b0))==8?0x4e52b0:0x4e52e0;
+        e.parentRva=parent;e.edi=address(entry);e.epoch=generation();e.args[2]=address(buffer);e.args[3]=x;e.args[4]=y;
+        for(const auto& listener:listeners[e.rva]) if(listener.leave) listener.leave(e);
+    };
+    auto draw=[&](const std::function<void()>& parts) {
+        event(0x36f960,0,parts);
         ZeroMemory(reinterpret_cast<void*>(address(buffer)),4096);
         drainCopiedTextForTest();
     };
     for(int kind:{8,11}) {
-        set<int>(0x8416b0,kind);setSetting(Setting::AutoDetail,0);event(0x375df0,0);
-        // The title can draw before the selected fiend's expanded row is ready.
-        event(0x36f960,0,[&] {
-            encoded(buffer,"Monster Arena");Event e;e.rva=0x376a50;e.parentRva=0x36f960;e.epoch=generation();
-            e.args[0]=address(buffer);e.args[1]=address(strings+12*16);e.args[4]=address(drawFlag);
-            for(const auto& listener:listeners[e.rva]) if(listener.leave) listener.leave(e);
-        });
-        drainCopiedTextForTest();
-        expect(L"Monster Arena","the visible Arena title is read on its own");
-        render();expect(L"Besaid","a title-only first draw leaves focus armed for the accepted row");
-        event(0x375df0,0);
-        auto n=said.size();render(false,true);check(said.size()==n,"unrendered Arena programs stay silent");
-        render(true);check(said.size()==n,"Arena update expansion never speaks hidden state programs");
-        render();expect(L"Monster Arena. Besaid","Arena title precedes accepted native area focus in both UI modes");
-        n=said.size();render();check(said.size()==n,"Arena animation draw does not rearm a selection event");
-        check(readSelectionDetail(),"Arena current displayed help has a manual reader");drainCopiedTextForTest();expect(L"Confirm or exit","I reads owned displayed Arena help");
-        set<int>(result,1);event(0x376220,address(result));render();expect(L"Besaid","equal labels on distinct native selection events are retained");
-        setSetting(Setting::AutoDetail,1);event(0x376220,address(result));n=said.size();render();
-        check(said.size()==n+2 && said[n].first==L"Besaid" && said.back().first==L"Confirm or exit","Arena Autodetail follows its current headline");
-        event(0x376220,address(result));event(0x36f960,0,[&] {
-            encoded(buffer,"Old focus");Event e;e.rva=0x376a50;e.parentRva=0x36f960;e.epoch=generation();e.args[0]=address(buffer);e.args[1]=address(strings+8*16);e.args[4]=address(drawFlag);
-            for(const auto& listener:listeners[e.rva]) if(listener.leave) listener.leave(e);
-        });
-        n=said.size();resetSelectionDetail();drainCopiedTextForTest();check(said.size()==n,"retired Arena selection drops an already copied frame");
+        set<int>(0x8416b0,kind);set<int>(0xd2a088,0);setSetting(Setting::AutoDetail,0);
+        set<int>(result,1);event(0x375df0,0);
+        draw([&]{font(title,12,374,9,"Monster Arena");});
+        expect(L"Monster Arena","title-only opening frame is spoken");
+        auto area=[&]{font(focus,8,71,61,"Besaid");font(footer,40,145,383,"Confirm or exit");};
+        draw(area);expect(L"Besaid","title-only frame retains pending focus");
+        auto n=said.size();draw(area);check(said.size()==n,"idle Arena draw stays silent");
+        check(readSelectionDetail(),"area footer can be reviewed");drainCopiedTextForTest();expect(L"Confirm or exit","manual footer survives buffer reuse");
+        setSetting(Setting::AutoDetail,1);event(0x376220,address(result));draw(area);
+        expect(L"Confirm or exit","Autodetail reads current footer");
         setSetting(Setting::AutoDetail,0);
-        species=true;set<int16_t>(selected+0x16,16);set<int16_t>(selected+0x18,0);
-        set<uintptr_t>(0xd2a0a4,address(result+16));set<int>(result+16,1);
-        event(0x376220,address(result));n=said.size();render();
-        check(said.size()==n+1 && said.back().first==L"Skoll 3","selected species retains its rendered count and skips neighboring rows");
-        species=false;set<int16_t>(selected+0x16,8);set<int16_t>(selected+0x18,-1);
+
+        // mon_boku pages 18/19: name and numeric badge use distinct entries.
+        auto row=[&](int page,int nameId,int y,const char* count,bool first) {
+            set<int>(0xd2a088,page);set<int16_t>(focus+0x16,static_cast<int16_t>(nameId));
+            const auto detail=page==18?"Select Up Down. Next Right. Exit X":"Select Up Down. Back Left. Exit X";
+            draw([&]{
+                font(title,12,412,20,"Monster Arena");
+                font(footer,40,-100,383,"Hidden footer");
+                font(neighbor,nameId+1,198,y+3,"8",0x36f580);
+                font(neighbor,nameId+4,198,y+45,"9");
+                if(first) font(badge,nameId+1,198,y+3,count);
+                font(focus,nameId,108,y,"Unknown");
+                if(!first) font(badge,nameId+1,198,y+3,count);
+                font(footer,page==18?11:10,145,383,detail);
+            });
+        };
+        n=said.size();row(18,1551,71,"0",true);
+        check(said.size()==n+2 && said[n].first==L"Unknown, 0" && said.back().first==L"Select Up Down. Next Right. Exit X",
+            "script transition to captured list speaks first row, zero and visible page-one footer");
+        event(0x376220,address(result));row(18,1569,323,"10",false);
+        expect(L"Unknown, 10","last row speaks only its submitted two-digit badge");
+        n=said.size();event(0x376220,address(result),[&]{set<int>(0xd2a088,19);});row(19,1572,71,"1",true);
+        check(said.size()==n+2 && said[n].first==L"Unknown, 1" && said.back().first==L"Select Up Down. Back Left. Exit X",
+            "right speaks the second page's first badge and Back footer with Autodetail off");
+        event(0x376220,address(result));row(19,1575,113,"0",false);
+        expect(L"Unknown, 0","last row on page two");
+        check(readSelectionDetail(),"page two footer can be reviewed");drainCopiedTextForTest();
+        expect(L"Select Up Down. Back Left. Exit X","manual footer follows page and row");
+        event(0x376220,address(result));
+        draw([&]{
+            font(focus,1575,108,113,"Unknown");
+            const uint8_t controls[]={0x0b,0x41,0x0b,0x44,0};
+            std::memcpy(reinterpret_cast<void*>(address(buffer)),controls,sizeof(controls));
+            font(footer,10,145,383,nullptr);
+        });
+        CopiedControls bindings;prepareCopiedControlSnapshot(bindings);
+        const auto names=copiedControlContext(bindings);
+        check(readSelectionDetail(),"rendered native button glyphs remain reviewable");drainCopiedTextForTest();
+        check(said.back().first==names.glyphs[0x41]+L" "+names.glyphs[0x44],
+              "adjacent Up and Down button glyphs have an audible word boundary");
+        setSetting(Setting::AutoDetail,1);n=said.size();row(18,1569,323,"2",false);
+        check(said.size()==n+2 && said[n].first==L"Unknown, 2" && said.back().first==L"Select Up Down. Next Right. Exit X",
+            "returning to page one announces its footer exactly once");
+        event(0x376220,address(result));
+        event(0x36f960,0,[&]{font(focus,1569,108,323,"Old focus");});
+        n=said.size();resetSelectionDetail();drainCopiedTextForTest();check(said.size()==n,"retirement rejects queued focus");
+        set<int>(result,2);event(0x376220,address(result));draw(area);check(said.size()==n,"closed list stays silent");
     }
-    set<uint16_t>(0xd2ca90+0xba,35);set<int>(0x8416b0,8);event(0x375df0,0);auto n=said.size();render();
-    check(said.size()==n,"generic menus outside Monster Arena remain with their own producers");
-    resetSelectionDetail();set<uint16_t>(0xd2ca90+0xba,0);set<int>(0x8416b0,0);scene=0;
-    std::puts("PASS: owned Monster Arena renderer snapshots, both UI modes, hidden/update guards, Autodetail and cancellation.");
+    set<uint16_t>(0xd2ca90+0xba,35);event(0x375df0,0);auto n=said.size();
+    draw([&]{font(focus,8,71,61,"Unrelated");});check(said.size()==n,"ordinary Help has its own producer");
+    set<int>(0xd2a088,oldPage);set<uintptr_t>(0xd2a084,oldFocus);
+    setSetting(Setting::AutoDetail,oldAuto);resetSelectionDetail();set<uint16_t>(0xd2ca90+0xba,0);set<int>(0x8416b0,0);scene=0;
+    std::puts("PASS: Arena focused badge, both captured pages, drawn footers, title-only opening, manual review and close.");
 }
 }

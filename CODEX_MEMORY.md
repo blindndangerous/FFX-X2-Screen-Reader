@@ -1,7 +1,7 @@
 # FFX current memory — November24
 
 The [optional field content record](Docs/side_content_plan.md#optional-field-content)
-tracks the Celestial quest, Arena focus, Al Bhed text and numeric chests, the
+tracks the Celestial quest, Arena row badges and page controls, Al Bhed text and numeric chests, the
 Cactuar altar and other optional interactions. It lists the remaining gameplay
 checks for those readers.
 

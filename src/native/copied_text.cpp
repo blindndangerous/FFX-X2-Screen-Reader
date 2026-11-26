@@ -40,12 +40,14 @@ void process(const CopiedTextPacket& p) {
     const auto c=copiedControlContext(p);
     std::array<std::wstring,3> lines;
     for(unsigned i=0;i<3;++i) if(p.length[i] && p.length[i]<=p.text[i].size())
-        lines[i]=join(decodeOwnedBytes(p.text[i].data(),p.length[i],OwnedTextMode::Terminated,c),L" ");
+        lines[i]=join(decodeOwnedBytes(p.text[i].data(),p.length[i],OwnedTextMode::Terminated,c,i==2),L" ");
     if(p.epoch!=generation() || p.revision!=revision.load()) return;
+    const auto badge=join(decodeOwnedBytes(p.badge.data(),p.badge.size(),OwnedTextMode::Terminated,c),L" ");
+    if(!lines[1].empty() && !badge.empty()) lines[1]+=L", "+badge;
     std::wstring headline=lines[0];
     if(!lines[1].empty()) { if(!headline.empty()) headline+=L". "; headline+=lines[1]; }
     if(!headline.empty()) outputAt(headline,p.interrupt,"monster-arena",p.epoch);
-    state().detail=lines[2]; state().revision=p.revision; state().epoch=p.epoch;
+    state().detail=lines[1].empty()?std::wstring{}:lines[2]; state().revision=p.revision; state().epoch=p.epoch;
     if(p.automatic && !state().detail.empty()) outputAt(state().detail,false,"selection-description",p.epoch);
 }
 void processHelp(const CopiedHelpPacket& p) {
