@@ -63,6 +63,24 @@ were changed. The previous console/lightning/HP build remains included. Release
 ZIPs were not refreshed. No game launch, runtime probe or Tester Logs access was
 performed for this work.
 
+## North course target changes after a catch
+
+The North starter always activates W13 blue. Above story value 2875 it
+also activates W10 blue. Catching W13 disables its body and starts its
+fade before the counter increases. The catch handler updates the reward
+chest's opacity. It does not start a timer to spawn the next blue.
+
+Walking across the course's native boundaries changes the layout.
+For example, W32 entry 4 requests entry 8 or 11 according to the crossing
+direction. In the entry-8 layout, W11 turns blue when its pickup flag is
+clear. At story 2875 or earlier, W13 can represent a second pickup there
+with a different flag. The same worker can become collectible again.
+
+F1 reports the nearest currently collectible blue on each fresh press.
+After the only blue is caught, standing still in that layout can leave
+the player with no blue target until timeout. Timer updates and movement
+refresh the observed actors without requesting another F1 announcement.
+
 ## Offline evidence before implementation
 
 The two Butterfly Hunt fields are mcfr0100 (Makalania Woods Central, area189)
