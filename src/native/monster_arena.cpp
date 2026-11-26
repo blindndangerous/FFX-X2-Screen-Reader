@@ -75,7 +75,12 @@ void expanded(Event& e) {
 void drawn(Event& e) {
     if(drawDepth) --drawDepth;
     if(e.before[0]!=1 || !e.before[1] || !frame.captured || !monsterArenaContext()) return;
-    if(commitCopiedText(frame.packet)) { pending=false; opening=false; }
+    if(commitCopiedText(frame.packet)) {
+        opening=false;
+        // A title-only opening frame has no accepted species/area yet.
+        // Keep listening for focus without repeating the opening title.
+        pending=frame.packet.length[1]==0;
+    }
 }
 }
 void installMonsterArena() {
