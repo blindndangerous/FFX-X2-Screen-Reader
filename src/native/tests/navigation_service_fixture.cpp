@@ -253,6 +253,13 @@ int main() {try {
         std::puts("PASS: periodic no-op panel scripts keep facts fresh; state changes and incomplete observations fence movement until settled.");
     }
     {
+        // Central's Exit 2 uses North entrance 0 in normal play.
+        prepare("mcfr0100");
+        const std::vector<unsigned> crossingEntry{4};
+        const auto crossing=scanWorker(readScript(chunk),40,&crossingEntry);
+        check(std::any_of(crossing.warps.begin(),crossing.warps.end(),[](const Warp& warp) {
+            return warp.room==242 && warp.spawn==0;
+        }),"Macalania Central's native exit reaches North entrance zero");
         // Same two-triangle floor, with North's real starter script and a visible actor.
         prepare("mcfr0200");setScene();resetNavigation();huntFixture=true;scalar=0;
         put(savedData.data(),uint16_t{242});
