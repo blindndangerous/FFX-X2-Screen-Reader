@@ -172,7 +172,12 @@ int main(int argc,char** argv) {
     command(VK_OEM_6);check(spoken.find(L"n303")!=spoken.npos,"next named actor");
     automatic=true;tick(event);command(VK_OEM_5);check(spoken.find(L"Auto walk")!=spoken.npos,"offer owned route");
     const auto axes=target(Ffx2Only::FieldAxes);put(axes,uint16_t{0x8080});
+    put(ptr(Actors)+0x1a4,0x80u);
     axis(event);check(read<uint8_t>(axes+1)>128 && read<uint8_t>(axes)==128,"walk steers east with field-only axes");
+    put(axes,uint16_t{0x8080});put(ptr(Actors)+0x1a4,0x84u);
+    axis(event);check(read<uint16_t>(axes)==0x8080 && spoken.find(L"floor changed")!=spoken.npos,
+        "changed group 13 collision rule cancels before steering");
+    command(VK_OEM_5);
     put(axes,uint16_t{0x8028});axis(event);check(read<uint16_t>(axes)==0x8028,"manual movement wins");
     put(axes,uint16_t{0x8080});axis(event);check(read<uint16_t>(axes)==0x8080,"manual cancellation persists");
     command(VK_OEM_5);put(target(Ffx2Only::ControlledActor),uintptr_t{0});

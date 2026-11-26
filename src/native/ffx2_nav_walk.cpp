@@ -41,7 +41,8 @@ bool sameFloor(const Plan& walk) {
         read<float>(fieldAddress(Ffx2Only::FloorScale))==walk.scale &&
         copy(fieldAddress(Ffx2Only::CollisionGroups)+48*4,remaps.data(),sizeof remaps) &&
         remaps==walk.collision.remaps &&
-        read<unsigned>(walk.actor+0x1a4,~walk.collision.actorFlags)==walk.collision.actorFlags;
+        ((read<unsigned>(walk.actor+0x1a4,~walk.collision.actorFlags) ^ walk.collision.actorFlags)
+            & nav::Group13BlockedFlag)==0;
 }
 }
 bool recentField(unsigned epoch) {
