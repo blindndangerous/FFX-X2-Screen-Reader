@@ -7,6 +7,10 @@ connected approaches. The retained mesh supports entrances 0, 1 and 4.
 Passage fixtures use synthetic floors. See
 [route behavior and gameplay limits](Docs/features/navigation/index.md#routes-and-validity).
 
+In Bikanel Central, projecting talk-zone anchors onto distant floor triangles
+delayed Auto walk to a Primer. Route diagnostics now skip those triangles.
+The captured route starts in offline replay under the existing 250 ms age limit.
+
 November 17, step 4. Zanarkand guide Path can submit a requested walk around
 qualified active floor rectangles. A changed or unavailable panel observation
 stops steering. Touching only the chosen panel counts as arrival. From rest,

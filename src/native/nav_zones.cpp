@@ -66,6 +66,15 @@ Point onFloor(const Triangle& t,Point p) {
     }
     return best;
 }
+double zoneSearchRadius(const InteractionZone& zone) {
+    const double extent=zone.shape==2?distanceXZ(zone.center,zone.end):zone.shape==3?std::hypot(zone.width,zone.depth):0;
+    // Include the line endpoint tolerance (1.01 units) and boundary rounding.
+    return extent+std::max(0.0,zone.range)+2;
+}
+bool canMeetZone(const Triangle& triangle,const InteractionZone& zone,double radius) {
+    // A contact stand can lie outside the regular interaction shape.
+    return zone.contactRadius>0 || distanceXZ(onFloor(triangle,zone.center),zone.center)<=radius;
+}
 bool insideShape(const InteractionShape& zone,Point p,bool target=true,bool horizontal=false) {
     if(!zone.valid) return false;
     const auto closest=onShape(zone,p);
@@ -402,20 +411,24 @@ std::vector<std::string> interactionRouteDiagnostics(const Mesh& mesh,Point play
         target.worker,floor,id(floor),mesh.playerTriangle,player.x,player.y,player.z,mesh.triangles.size(),component,mesh.events.ready,mesh.events.count);rows.emplace_back(line);
     std::snprintf(line,sizeof(line),"interaction-zone shape=%u center=%.3f,%.3f,%.3f range=%.3f height=%.3f width=%.3f depth=%.3f angle=%.3f competitors=%zu active-obstacles=%u obstacle=%.3f,%.3f,%.3f radius=%.3f",
         zone.shape,zone.center.x,zone.center.y,zone.center.z,zone.range,zone.height,zone.width,zone.depth,zone.angle,zone.competing.size(),zone.obstacleRadius>0?1u:0u,zone.obstacle.x,zone.obstacle.y,zone.obstacle.z,zone.obstacleRadius);rows.emplace_back(line);
-    const auto anchors=interactionAnchors(zone,player);unsigned goals=0,shown=0;
+    const auto anchors=interactionAnchors(zone,player);
+    const auto radius=zoneSearchRadius(zone);unsigned goals=0,shown=0,tested=0;
     for(unsigned i=0;i<mesh.triangles.size();++i) {
-        nav::checkComputation();const auto& triangle=mesh.triangles[i];if(!triangle.valid) continue;
+        nav::checkComputation();const auto& triangle=mesh.triangles[i];
+        if(!triangle.valid || !canMeetZone(triangle,zone,radius)) continue;
+        ++tested;
         bool intersects=false,eligible=false;
         for(const auto anchor:anchors) {
             auto p=onFloor(triangle,anchor);if(mesh.fixedHeight) p.y=player.y;
             if(zone.crossing && zone.shape==2?lineEndpoint(zone,p,mesh.fixedHeight):insideShape(zone,p,true,mesh.fixedHeight)) intersects=true;
             if(zone.crossing && zone.shape==2?lineEndpoint(zone,p,mesh.fixedHeight):interactionEndpoint(zone,p,mesh.fixedHeight)) eligible=true;
+            if(intersects && eligible) break;
         }
         if(!intersects) continue;++goals;if(shown++>=64) continue;
         std::snprintf(line,sizeof(line),"zone-polygon=%u component=%d collision=%u group=%u eligible=%u player-component=%u",
             i,components[i],triangle.collision,triangle.collisionGroup,eligible?1u:0u,id(floor)>=0 && components[i]==id(floor)?1u:0u);rows.emplace_back(line);
     }
-    std::snprintf(line,sizeof(line),"zone-polygons=%u shown=%u",goals,std::min(goals,64u));rows.emplace_back(line);
+    std::snprintf(line,sizeof(line),"zone-polygons=%u shown=%u tested=%u",goals,std::min(goals,64u),tested);rows.emplace_back(line);
     for(size_t i=0;i<zone.competing.size() && i<32;++i) {
         nav::checkComputation();const auto& other=zone.competing[i];
         std::snprintf(line,sizeof(line),"competing-zone worker=%d shape=%u center=%.3f,%.3f,%.3f range=%.3f width=%.3f depth=%.3f height=%.3f",
@@ -467,17 +480,14 @@ static std::vector<Point> zoneRoute(const Mesh& mesh,Point player,const Interact
     using Entry=std::pair<double,int>;
     std::priority_queue<Entry,std::vector<Entry>,std::greater<Entry>> pending; pending.push({0,start});
     const auto anchors=interactionAnchors(zone,player);
-    // Skip endpoint tests on distant triangles, but still traverse their neighbours.
-    // Two extra units cover the 1.01-unit line tolerance and boundary rounding.
-    const double extent=zone.shape==2?distanceXZ(zone.center,zone.end):zone.shape==3?std::hypot(zone.width,zone.depth):0;
-    const double radius=extent+std::max(0.0,zone.range)+2;
+    const auto radius=zoneSearchRadius(zone);
     struct Goal { double cost; Point position; int triangle; };
     std::vector<Goal> goals;
     while(!pending.empty()) {
         nav::checkComputation();
         const auto [value,at]=pending.top(); pending.pop(); if(value!=cost[at]) continue;
         const auto& triangle=mesh.triangles[at];
-        if(zone.contactRadius>0 || distanceXZ(onFloor(triangle,zone.center),zone.center)<=radius) for(const auto anchor:anchors) {
+        if(canMeetZone(triangle,zone,radius)) for(const auto anchor:anchors) {
             auto p=onFloor(triangle,anchor); if(mesh.fixedHeight) p.y=player.y;
             if(zone.crossing && zone.shape==2?!lineEndpoint(zone,p,horizontal):!interactionEndpoint(zone,p,horizontal)) continue;
             const double candidate=value+(at==start?distanceXZ(player,p):distanceXZ(triangle.center,p));

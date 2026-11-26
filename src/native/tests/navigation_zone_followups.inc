@@ -127,7 +127,28 @@ void contactPedestalFixtures(const Mesh& room) {
     check(list[2].zone.obstacleRadius==5,
         "resetting the pedestal restores its active contact keep-out");
 }
+void largePrimerDiagnosticFixture() {
+    // Room 137 has 9,249 floor triangles. A competing talk zone adds 128
+    // candidate approaches. Only the near floor needs those projections.
+    Mesh mesh;
+    mesh.triangles.push_back(triangle({0,0,0},{20,0,0},{0,0,20}));
+    for(unsigned i=1;i<9249;++i) {
+        const double x=100.0+i;
+        mesh.triangles.push_back(triangle({x,0,0},{x+1,0,0},{x,0,1}));
+    }
+    Entity primer;primer.position=primer.zone.center={8,0,5};
+    auto& zone=primer.zone;zone.valid=zone.talk=true;zone.shape=1;
+    zone.height=4;zone.range=2;zone.viewAngle=3.14;
+    InteractionShape other=zone;other.center.x+=3;zone.competing.push_back(other);
+    const Point start{1,0,1};
+    const auto route=interactionRoute(mesh,start,zone);
+    check(!route.empty() && inInteractionZone(zone,route.back()),"large-floor Primer route reaches its talk zone");
+    const auto rows=interactionRouteDiagnostics(mesh,start,primer,{}, {start,{1,0,17},route.back()});
+    check(std::find(rows.begin(),rows.end(),"zone-polygons=1 shown=1 tested=1")!=rows.end(),
+        "a detour on the 9249-floor Primer map tests anchors only on the near polygon");
+}
 void zoneFixtures() {
+    largePrimerDiagnosticFixture();
     Mesh counter;
     counter.triangles={triangle({0,0,0},{8,0,0},{0,0,10}),triangle({8,0,0},{8,0,10},{0,0,10}),
         triangle({10,0,0},{20,0,0},{10,0,10}),triangle({20,0,0},{20,0,10},{10,0,10})};

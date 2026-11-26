@@ -1075,6 +1075,12 @@ arrival. Repeated genuine arrivals are preserved.
 
 ## Routes and validity
 
+In Bikanel Central, the 9,249-triangle floor and overlapping talk zones made
+the detour diagnostic slow enough to expire a Primer walk request. Diagnostics
+now use the route solver's distance bound before projecting approach points
+onto a triangle. Nearby floors still receive the full interaction test. Native
+movement still checks the original observation against its 250 ms age limit.
+
 At the Mushroom Rock Plateau, selecting the Statue routes to the lift's Up
 control when the Statue is on the other floor. Press Confirm at the lift.
 After the ride, select the Statue again for the walk to its talk zone.
