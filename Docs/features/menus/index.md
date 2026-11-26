@@ -108,12 +108,16 @@ saves or invent undisplayed items.
 `monster_arena.cpp` is a separate conditional-menu reader for scene11, native
 menu kinds8/11 and room307. Initializers arm an opening announcement; the input
 return arms changed focus. A new page seen by the outer native draw at RVA36F960
-also arms the reader. Font submissions at RVAs 4E52B0 and 4E52E0 carry the
-selected entry, title and visible footer. On captured-list pages 18 and 19 the
-label and numeric badge have separate entries. The worker joins their copied
-glyphs and reads the new page's footer even with Autodetail off. This avoids speaking raw conditional script text
-or treating the prompt as a selectable monster. Closing/result2, context or epoch
-changes prevent a pending frame from committing. Native `drawDepth` and the frame
+also arms the reader. The font draws at RVAs 4E52B0 and 4E52E0 supply
+the selected name, title and footer. On captured-list pages 18 and 19 the
+SPS2 numeric program selects draw mode 1. RVA 4F3300 (kind 8) or 4F3280
+(kind 11) receives the badge as its second argument. Its entry ID follows
+the selected name's ID. The worker appends the copied integer, including zero.
+Page 18 draws footer entry 11 (Next) and page 19 draws entry 10 (Back).
+These IDs are shared by the layouts with footer baselines 355 and 383.
+On opening or changing pages, the reader speaks the focused row and footer
+even with Autodetail off. Closing/result2, context or epoch changes prevent
+a pending frame from committing. Native `drawDepth` and the frame
 are thread-local; the worker receives bytes, not native source permissions.
 The normal copied-text output/detail path remains authoritative. Monster Arena
 render/focus cases are in the reader fixture; they are not an automatic battle
