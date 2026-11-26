@@ -47,4 +47,6 @@ int main() {
     check(ffx::decodeOwnedMessage(converted, sizeof(converted), {}).prompt == L"X Q",
           "Primer conversion preserves word spacing between the displayed glyphs");
     std::puts("PASS: Al Bhed converted text preserves displayed words.");
+    confirmTarget("bika0300", 59797, 0x3e3a902d, 62, L"Stone altar");
+    std::puts("PASS: the West Desert altar uses its enabled Confirm interaction.");
 }

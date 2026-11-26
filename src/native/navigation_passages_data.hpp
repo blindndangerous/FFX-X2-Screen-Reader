@@ -19,6 +19,8 @@ inline const NavigationPassageRecord navigationPassageTargets[] = {
     // field interaction identifies the object before the native choice opens.
     {"mcfr0100",78486,0x908ca3c3,38,{38,6,-1,-1,L"Shrine",EntryMask(0x4),2}},
     {"nagi0400",23254,0x2647b9a2,7,{7,6,-1,-1,L"Rusty Sword",EntryMask(0x4),2}},
+    // W62:2 operates the altar and requests the current gatekeeper's clue.
+    {"bika0300",59797,0x3e3a902d,62,{62,6,-1,-1,L"Stone altar",EntryMask(0x4),2}},
     // City platform boarding uses touch entry4 and requests native player/map
     // motion. The ordinary text/treasure catalog misses these non-actor stops.
     // Preserve actual shape/callback enablement while a platform is moving.
