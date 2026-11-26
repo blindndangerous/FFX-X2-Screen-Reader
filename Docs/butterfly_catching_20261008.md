@@ -17,7 +17,9 @@ body contact zones. Targets, layouts and hazard bounds are revalidated by the
 existing movement/actor hooks. Unknown red bounds stop guidance. Butterfly
 routes always speak and require manual steering, including hunt starters:
 ordinary Auto walk's octant input and hysteresis cannot prove narrow detours
-safe. Arrival uses actual physical contact bounds. Entity distances remain
+safe. With Auto walk enabled, the route command speaks the directions and
+manual instruction together. It publishes the route cues without queuing a
+native walk. Arrival uses actual physical contact bounds. Entity distances remain
 native units throughout discovery/sorting; only speech converts to steps.
 
 Sol (gpt-6.1-sol) investigated and implemented the hunt state, timer, renderer

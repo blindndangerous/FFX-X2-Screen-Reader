@@ -203,8 +203,29 @@ int main() {try {
         };
         check(domeStarts(false),"unchanged Dome floor starts a guide route");
         check(domeStarts(true),"a newer capture of the unchanged Dome floor keeps the queued start");
-        triangleCount=0;trianglesPointer=verticesPointer=rootPointer=0;
         std::puts("PASS: periodic no-op panel scripts keep facts fresh; state changes and incomplete observations fence movement until settled.");
+    }
+    {
+        // Same two-triangle floor, with North's real starter script and a visible actor.
+        prepare("mcfr0200");setScene();resetNavigation();huntFixture=true;scalar=0;
+        put(savedData.data(),uint16_t{242});
+        auto& starter=actorBodies[10].bytes; // The fixture binds W9 to actor 10.
+        put(starter.data(),uint16_t{0x5008});put(starter.data()+0x354,1.f);put(starter.data()+0x358,1.f);
+        key(VK_OEM_3);fresh();
+        auto target=selected();
+        for(unsigned i=0;i<64 && !target.butterflyStart;++i) {key(VK_OEM_6);fresh(1);target=selected();}
+        check(target.butterflyStart && !target.inactive,"North butterfly starter is selectable");
+        const auto before=navigationSaid.size();const auto beforeActions=actions,beforeRefusals=refusals;
+        key(VK_OEM_5);ownerEvent();work();
+        put(workers[target.worker].data()+0x558,123.f); // Geometry changes before native dispatch.
+        ownerEvent();work();
+        NavLeg leg;
+        check(navLeg(leg) && leg.target.butterfly && navigationSaid.size()==before+1 &&
+            navigationSaid.back().find(L". Follow the butterfly route manually")!=std::wstring::npos &&
+            actions==beforeActions && refusals==beforeRefusals,
+            "Backslash keeps the butterfly route and manual directions without a native movement request");
+        huntFixture=false;triangleCount=0;trianglesPointer=verticesPointer=rootPointer=0;
+        resetNavigation();
     }
     // Native encoded title getter: all requested IDs share a controlled ready
     // game-format string; exact getter bounds, copying and decoder are real.

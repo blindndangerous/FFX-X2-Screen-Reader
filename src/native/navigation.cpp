@@ -303,8 +303,11 @@ void pathfind(const Pending& event,bool assist=false) {
         for(const auto& row:diagnostic) recordLog("%s",row.c_str());
     }
     const bool moving=!assist && target.actor>=0 && static_cast<unsigned>(target.actor)<nav::SceneActors && s.moving[target.actor];
-    routeNavAudio(points,target,setting(Setting::AutoWalk) && !target.inactive && !moving);
-    if(moving && setting(Setting::AutoWalk)) {
+    // Butterfly routes guide manual movement. Their touch zones can move
+    // between the route observation and a native movement request.
+    const bool walk=setting(Setting::AutoWalk) && !target.butterfly;
+    routeNavAudio(points,target,walk && !target.inactive && !moving);
+    if(moving && walk) {
         recordLog("auto walk refused: destination moving worker=%d id=%u",target.worker,target.id);
         emit(event,nav::movingRouteText(label(target),routeDirectionsText(points,UnitsPerStep,setting(Setting::PartialSteps)!=0)),"navigation-action-refused");return;
     }
@@ -312,9 +315,14 @@ void pathfind(const Pending& event,bool assist=false) {
         recordLog("auto walk refused: destination inactive worker=%d id=%u",target.worker,target.id);
         emit(event,nav::inactiveRouteText(label(target),routeDirectionsText(points,UnitsPerStep,setting(Setting::PartialSteps)!=0)),"navigation-action-refused");return;
     }
-    if(!assist && (target.butterfly || !setting(Setting::AutoWalk) || setting(Setting::AutoWalkPath))) {auto directions=routeDirectionsText(points,UnitsPerStep,setting(Setting::PartialSteps)!=0);
-        if(setting(Setting::AutoWalk) && !target.butterfly) directions=nav::capRouteText(directions);emit(event,directions.empty()?L"Inside the trigger zone":directions,"navigation-path");}
-    if(setting(Setting::AutoWalk)) intent(event,target,assist?nav::Intent::AssistStart:target.pushControl?nav::Intent::ArmAndStart:nav::Intent::Start);
+    if(!assist && (!walk || setting(Setting::AutoWalkPath))) {
+        auto directions=routeDirectionsText(points,UnitsPerStep,setting(Setting::PartialSteps)!=0);
+        if(walk) directions=nav::capRouteText(directions);
+        if(directions.empty()) directions=L"Inside the trigger zone";
+        if(target.butterfly && setting(Setting::AutoWalk)) directions+=L". Follow the butterfly route manually";
+        emit(event,std::move(directions),"navigation-path");
+    }
+    if(walk) intent(event,target,assist?nav::Intent::AssistStart:target.pushControl?nav::Intent::ArmAndStart:nav::Intent::Start);
 }
 void execute(const Pending& event) {
     auto& s=owned();const auto query=event.query.query;
