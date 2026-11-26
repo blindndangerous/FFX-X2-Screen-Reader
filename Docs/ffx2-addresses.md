@@ -1331,3 +1331,13 @@ experimental build flags.
   main-story values. Shared event dialogue remains available for testing.
   `Docs/Scripts/Offline/last_mission_dump.py` reads the eleven US tables
   offline. Runtime readers do not use its output.
+
+## November 26 shop
+
+All addresses in the November 26 sections are RVAs for the pinned main-story executable unless marked VA. Offline evidence only. The shop, save and alternate item readers use `FFX2_EXPERIMENTAL_LISTS`. Battle uses `FFX2_EXPERIMENTAL_BATTLE`. Both flags default to zero.
+
+Slot 9 (dispatcher 0x365280, flag 0x20000) owns Buy and Sell. Input wrappers 0x383070 and 0x384270 require a positive signed parent byte at +0x48. The active list object comes from 0x12d5e20 or 0x12d5e24. Shared input 0x3830c0 uses phase 5, visible byte +0x42, cursor +0x4c and count +0x30. The buy builder at 0x383cc0 accepts up to 16 item IDs from a ranged stock record at +2, selected by 0x12d5e0c from the table pointer at 0x12d5e18. Sell uses up to 256 four-byte rows at 0xdb8e00 or 0xdb9400. The active item/accessory table pointers are 0x9f8170 and 0x9f8190. Both names and prices use the selected record.
+
+A buy price uses the unsigned item +0x88 or accessory +0x20 value, times the multiplier at 0xd934a0 divided by 100 (0x383be0, 0x384e5c). A sell price is a quarter of the base price (0x3851fd, 0x385353). The stock panel uses two bytes per low-byte ID at 0xdb9200 or 0xdb9800. The second accessory byte is equipped count. Sell gates the stock panel on row byte +2 at 0x38479c and drawing the name/price on +3 at 0x3852d1.
+
+Quantity owners 0x383fd0 and 0x3842e0 render phase 3, signed amount +0x4c and unit price +0x64. The displayed total uses their product at 0x383b9d. Accept enters phase 4 and directly changes gil and inventory (0x3841cc, 0x3844c1). Cancel enters phase 6. The two shop limit messages share the return address 0x382eb3 at message constructor 0x38a6f0. IDs 0x10dc and 0x10dd supply capacity and insufficient-gil text. No separate purchase-confirmation text or success popup was established.

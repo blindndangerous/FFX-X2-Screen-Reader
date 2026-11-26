@@ -7,20 +7,29 @@
 #include <cstring>
 
 namespace ffx {
-// The range header and the record are copied from the loaded table, then the
-// string by its terminator.
-unsigned captureFfx2TableText(uintptr_t table,unsigned id,unsigned field,std::uint8_t* out,unsigned capacity) {
-    if(!table || field>6) return 0;
+// Validate the loaded range before an owner reads any record fields.
+bool ffx2TableRecord(uintptr_t table,unsigned id,unsigned requiredBytes,uintptr_t& record,uintptr_t& strings) {
+    if(!table || table>UINTPTR_MAX-ffx2menu::TextHeaderBytes) return false;
     std::uint8_t header[ffx2menu::TextHeaderBytes]{};
-    if(!copy(table,header,0xc)) return 0;
+    if(!copy(table,header,0xc)) return false;
     std::uint32_t count=0;std::memcpy(&count,header,sizeof count);
-    if(!count || count>ffx2menu::MaxTextRanges || !copy(table+0xc,header+0xc,count*20)) return 0;
-    ffx2menu::TextRange range;std::uint32_t record=0;
-    if(!ffx2menu::findTextRange(header,0xc+count*20,id,range) || !ffx2menu::textRecordOffset(range,id,record)) return 0;
+    if(!count || count>ffx2menu::MaxTextRanges || !copy(table+0xc,header+0xc,count*20)) return false;
+    ffx2menu::TextRange range;std::uint32_t offset=0;
+    if(!ffx2menu::findTextRange(header,0xc+count*20,id,range) || !ffx2menu::textRecordOffset(range,id,offset) ||
+        requiredBytes>range.stride) return false;
+    const auto end=std::uint64_t{table}+range.records+range.strings;
+    if(end>UINTPTR_MAX || std::uint64_t{table}+offset+requiredBytes>end) return false;
+    record=table+offset;strings=static_cast<uintptr_t>(end);return true;
+}
+
+unsigned captureFfx2TableText(uintptr_t table,unsigned id,unsigned field,std::uint8_t* out,unsigned capacity) {
+    uintptr_t record=0,strings=0;
+    if(field>6 || !ffx2TableRecord(table,id,8,record,strings)) return 0;
     std::uint8_t fields[8]{};
-    if(!copy(table+record,fields,sizeof fields)) return 0;
+    if(!copy(record,fields,sizeof fields)) return 0;
     const unsigned offset=fields[field]|(unsigned{fields[field+1]}<<8);
-    return captureFfx2Encoded(table+ffx2menu::textStringsOffset(range)+offset,out,capacity);
+    if(strings>UINTPTR_MAX-offset) return 0;
+    return captureFfx2Encoded(strings+offset,out,capacity);
 }
 
 uintptr_t ffx2MenuTextTable(unsigned space) {

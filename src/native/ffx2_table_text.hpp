@@ -10,6 +10,8 @@
 #include <cstdint>
 
 namespace ffx {
+// Native owner only. Resolve a bounded kernel-table record and its string base.
+bool ffx2TableRecord(uintptr_t table,unsigned id,unsigned requiredBytes,uintptr_t& record,uintptr_t& strings);
 // Native owner only. Copies the encoded name (ffx2menu::TextNameField) or help
 // (ffx2menu::TextHelpField) of `id` from a loaded table. 0 when the table, its
 // range or the string is unreadable, or the id is outside every range (the

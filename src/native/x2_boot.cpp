@@ -16,6 +16,7 @@
 #include "ffx2_field_text.hpp"
 #include "ffx2_config.hpp"
 #include "ffx2_lists.hpp"
+#include "ffx2_shop_reader.hpp"
 #include "ffx2_battle.hpp"
 #include "ffx2_nav.hpp"
 #include <MinHook.h>
@@ -36,6 +37,7 @@ bool startFfx2Input(bool& initializedHooks) {
     const bool fieldText=installFfx2FieldText();
     const bool config=installFfx2Config();
     const bool lists=installFfx2Lists();
+    const bool shop=installFfx2Shop();
     const bool battle=installFfx2Battle();
 #if FFX2_EXPERIMENTAL_NAVIGATION
     const bool navigation=installFfx2Navigation();
@@ -46,6 +48,7 @@ bool startFfx2Input(bool& initializedHooks) {
     recordLog("FFX-2 experimental field text %s",fieldText?"enabled; static-only, unverified in game":"disabled");
     recordLog("FFX-2 experimental Config reader %s",config?"enabled; static-only, unverified in game":"disabled");
     recordLog("FFX-2 experimental list reader %s",lists?"enabled; static-only, unverified in game":"disabled");
+    recordLog("FFX-2 experimental shop reader %s",shop?"enabled; static-only, unverified in game":"disabled");
     recordLog("FFX-2 experimental battle reader %s",battle?"enabled; static-only, unverified in game":"disabled");
 #if FFX2_EXPERIMENTAL_NAVIGATION
     if(navigation) recordLog("FFX-2 experimental navigation reader enabled; unverified in game");
