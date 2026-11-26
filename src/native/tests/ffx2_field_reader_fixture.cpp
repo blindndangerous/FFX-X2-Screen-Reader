@@ -128,12 +128,51 @@ void valueChecks() {
     expect(spoken==std::vector<std::wstring>{L"BA AA AB BB"},"value numbers, value text and button text replace their tokens");
     memory[Text]={0x31,0x12,0x33,0};invoke(Open,0);invoke(Ready,Window);drain();
     expect(spoken.size()==2 && spoken.back()==L"A","negative value shows 0 (glyph 0 is a space here)");
-    for(const auto parameter:std::vector<uint8_t>{0x34,0x35,0x51,0xe4,0x2f}) {
+    for(const auto parameter:std::vector<uint8_t>{0x34,0x35,0x51,0x2f}) {
         memory[Text]={0x31,0x12,parameter,0};invoke(Open,0);invoke(Ready,Window);drain();
     }
-    expect(spoken.size()==2,"placeholder, lookup, device placeholder and formatted tokens keep the page silent");
+    expect(spoken.size()==2,"placeholder, lookup, device placeholder and invalid parameters keep the page silent");
+    macroImage();memory[Base+0x9f8174].resize(4);put<uint32_t>(Base+0x9f8174,0,ItemTable);
+    memory[Records][1]=0x33;put<uint32_t>(Records,4,0x80001002);
+    memory[Records][17]=0x36;put<uint32_t>(Records,20,0x1002);
+    memory[Text]={0x12,0x30,0x03,0x12,0x31,0};invoke(Open,0);invoke(Ready,Window);drain();
+    expect(spoken.size()==3 && spoken.back()==L"BA BA","both kernel record names use their low twelve-bit id");
+    memory[Records].resize(4);memory[Records][1]=1;
+    memory[Text]={0x31,0x12,0x30,0};invoke(Open,0);invoke(Ready,Window);drain();
+    expect(spoken.size()==3,"unreadable numeric record never speaks a default zero");
     put<uint32_t>(Base+0x12ef5b0,0,0);memory[Text]={0x31,0x12,0x30,0};invoke(Open,0);invoke(Ready,Window);drain();
-    expect(spoken.size()==2,"slot without value records stays silent");
+    expect(spoken.size()==3,"slot without value records stays silent");
+}
+void timeChecks() {
+    using namespace ffx;
+    spoken.clear();image();
+    for(unsigned i=0;i<10;++i) memory[Charset][i]=static_cast<uint8_t>('0'+i);
+    memory[Charset][0x1a]=':';
+    constexpr uintptr_t Save=Base+0x9f8510;
+    memory[Save].resize(0x134);put<int32_t>(Save,0x12c,61);put<int32_t>(Save,0x130,27);
+    memory[Base+0xd9f315]={0};
+    memory[Base+0x9eaf7d]={0};
+    memory[Base+0x9eaf74].resize(4);put<uint32_t>(Base+0x9eaf74,0,0);
+    memory[Base+0x942280].resize(12);const float speeds[]={1.0f,2.0f,4.0f};std::memcpy(memory[Base+0x942280].data(),speeds,sizeof speeds);
+    constexpr uintptr_t SlotValues=0x2b000000;
+    memory[Base+0x12ef5b0].resize(32);put<uint32_t>(Base+0x12ef5b0,0,SlotValues);
+    memory[SlotValues].resize(0x78);put<int32_t>(SlotValues,0x64,125);put<int32_t>(SlotValues,0x74,7);
+    memory[Text]={0x12,0xe2,0x03,0x12,0xe6,0x10,0xff,0};
+    invoke(Open,0);invoke(Ready,Window);
+    put<int32_t>(Save,0x12c,999);put<int32_t>(SlotValues,0x64,999);
+    drain();
+    expect(spoken.size()==1 && spoken.back()==L"01:01:30 02:05:07","global and slot time fields are copied on owner and formatted on worker");
+    memory[Base+0xd9f315]={1};memory[Base+0x9eaf7d]={1};put<uint32_t>(Base+0x9eaf74,0,2);
+    memory[Text]={0x12,0xe0,0};invoke(Open,0);invoke(Ready,Window);drain();
+    expect(spoken.size()==2 && spoken.back()==L"216","native mode 1, 4x speed preserves all final digits");
+    memory.erase(Base+0x9eaf7d);invoke(Open,0);invoke(Ready,Window);drain();
+    expect(spoken.size()==2,"unreadable time source suppresses the page");
+    for(const auto mode:{2,static_cast<int>(-1)}) {
+        spoken.clear();image();memory[Base+0xd9f315]={static_cast<uint8_t>(mode)};
+        memory[Save].resize(0x134);put<int32_t>(Save,0x12c,1);put<int32_t>(Save,0x130,1);
+        memory[Text]={0x31,0x12,0xe0,0};invoke(Open,0);invoke(Ready,Window);drain();
+        expect(spoken.empty(),"unsupported global time mode suppresses the page");
+    }
 }
 // Numeric entry: digit count +0x14a, cursor +0x148, value +0x150, callback +0x130.
 void numberImage(uint32_t value,uint8_t cursor) {
@@ -204,6 +243,7 @@ int main() {
     expect(spoken.empty(),"confirm retires speech still awaiting preparation");
     macroChecks();
     valueChecks();
+    timeChecks();
     numberChecks();
 #endif
     if(failures) return 1;

@@ -66,8 +66,22 @@ int main() {
     m=fieldMacro(0x12,0x50);expect(m.source==MacroSource::Button && m.index==0,"token 12 from 0x50 is button text");
     m=fieldMacro(0x12,0xf5);expect(m.source==MacroSource::Button && m.index==0xa5,"token 12 from 0xf0 is button text");
     expect(fieldMacro(0x12,0xe0).source==MacroSource::None && fieldMacro(0x12,0xef).source==MacroSource::None,
-        "token 12 0xe0 to 0xef formatted values stay unresolved");
+        "token 12 0xe0 to 0xef time tokens use the separate clock snapshots");
     expect(fieldMacro(0x12,0x2f).source==MacroSource::None,"token 12 parameter below 0x30 is refused");
+    expect(formatFieldTime({0,3},0)==std::vector<std::uint8_t>{'0','3'},"time selector zero emits final component only");
+    expect(formatFieldTime({61,4},1)==std::vector<std::uint8_t>({'0','1',0x4a,'0','4'}),"selector one emits seconds remainder and final component");
+    expect(formatFieldTime({3601,9},2)==std::vector<std::uint8_t>({'6','0',0x4a,'0','1',0x4a,'0','9'}),"selector two emits minutes, seconds and final component");
+    expect(formatFieldTime({3601,9},11)==formatFieldTime({3601,9},2),"higher selectors keep the same three components");
+    expect(formatFieldTime({-1,0},1).empty() && formatFieldTime({0,-1},1).empty(),"negative native time components are rejected");
+    auto valueMacro=fieldValueMacro(0x33,0x80001005);
+    expect(valueMacro.source==MacroSource::Item && valueMacro.index==5,"item value record uses low twelve-bit id");
+    valueMacro=fieldValueMacro(0x36,5);
+    expect(valueMacro.source==MacroSource::AutoAbility && valueMacro.index==5,"auto-ability record keeps its name-field id");
+    expect(fieldValueMacro(0x16,0x1005).source==MacroSource::None,"normalized records never mask high bits");
+    const auto bank=fieldValueMacro(0x1c,208);
+    expect(bank.source==MacroSource::Bank && bank.index==208,"normalized record crosses a native token page");
+    expect(fieldValueMacro(0x13,0xffffffff).source==MacroSource::None,"negative normalized value is refused");
+    expect(fieldValueMacro(0x12,5).source==MacroSource::None,"value record type gate is enforced");
     expect(fieldValueKind(0)==ValueKind::Text && fieldValueKind(1)==ValueKind::Number && fieldValueKind(2)==ValueKind::Number &&
         fieldValueKind(0x2b)==ValueKind::Number && fieldValueKind(0x32)==ValueKind::Number,"value record text and number types");
     for(const auto type:{0x03,0x13,0x2a,0x33,0x38,0xff})

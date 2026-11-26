@@ -277,6 +277,11 @@ enum class Ffx2Only : unsigned {
     FieldCamera, FieldPadSample, DisableFieldControl, FieldAxes, FieldButtons, FieldAngleOverride, FieldAngleOffset,
     FloorRoot, FloorTriangles, FloorCount, FloorVertices, FloorScale, CollisionGroups,
     ButtonText,       // pointer to token 12 button text offsets (set at 0x3951ac)
+    FieldTimeMode,    // signed mode byte for global field time (0xd9f315)
+    FieldTimeSpeedFlag, // speed override enabled byte (0x9eaf7d)
+    FieldTimeSpeedIndex, // selected speed index (0x9eaf74)
+    FieldTimeSpeeds,  // three speed multipliers (0x942280)
+    KernelAutoAbilityText,// a_ability name table for value type 0x36 (0x9f8174)
     BattleCommandOpen,// opens the top battle command menu for the current actor
     BattleCommandHelp,// copies the focused command's help to the info bar, every input tick
     BattleTargetInit, // (actor, command) builds the target groups, clears the mask
@@ -358,6 +363,11 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::FloorScale, 0xd6e5c0},
     {Ffx2Only::CollisionGroups, 0xd6e508},
     {Ffx2Only::ButtonText, 0x12d6298},
+    {Ffx2Only::FieldTimeMode, 0xd9f315},
+    {Ffx2Only::FieldTimeSpeedFlag, 0x9eaf7d},
+    {Ffx2Only::FieldTimeSpeedIndex, 0x9eaf74},
+    {Ffx2Only::FieldTimeSpeeds, 0x942280},
+    {Ffx2Only::KernelAutoAbilityText, 0x9f8174},
     {Ffx2Only::BattleCommandOpen, 0x350fe0},
     {Ffx2Only::BattleCommandHelp, 0x35d100},
     {Ffx2Only::BattleTargetInit, 0x35cc10},

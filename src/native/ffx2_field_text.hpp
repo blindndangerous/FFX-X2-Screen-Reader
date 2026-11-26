@@ -1,6 +1,7 @@
 #pragma once
 #include "ffx2_text.hpp"
 #include <array>
+#include <vector>
 
 // Static-only experiment. Enable explicitly for a separately authorized live check.
 #ifndef FFX2_EXPERIMENTAL_FIELD_TEXT
@@ -17,14 +18,23 @@ struct FieldPage {
 };
 // One current page only: 00/01/02 terminate. Unsupported substitutions fail
 // closed rather than silently deleting names, values or button instructions.
-FieldPage decodeFieldPage(const std::uint8_t*,std::size_t,const Charset&);
+struct FieldTime {std::int32_t seconds=-1,final=-1;};
+struct FieldTimes {FieldTime global,slot;};
+FieldPage decodeFieldPage(const std::uint8_t*,std::size_t,const Charset&,const FieldTimes& times={});
 
 // Table-backed tokens of getter 0x399fd0: names, token 12 value records and
 // token 12 button text. Other formatted tokens stay unresolved, so the
 // decoder refuses their page.
-enum class MacroSource {None,Character,Item,Bank,Value,Button};
+enum class MacroSource {None,Character,Item,Bank,Value,Button,AutoAbility};
 struct FieldMacro {MacroSource source=MacroSource::None;unsigned bankOffset=0,index=0;};
 FieldMacro fieldMacro(std::uint8_t code,std::uint8_t parameter);
+// Native time token snapshot. Components are validated seconds/final units;
+// formatting is preparation-worker work and returns native glyph codes.
+bool validFieldTime(FieldTime value);
+std::vector<std::uint8_t> formatFieldTime(FieldTime value,unsigned selector);
+// Value-record types 0x13..0x23 use the same normalized macro dispatch as
+// encoded text tokens. Only table types 0x33 and 0x36 mask the ID.
+FieldMacro fieldValueMacro(std::uint8_t type,std::uint32_t value);
 // Token 12 value records are 16 bytes: type byte +1, value or string +4.
 // Type 0 points at text; 1, 2 and 0x2b..0x32 are numbers (0x39b660).
 enum class ValueKind {None,Text,Number};

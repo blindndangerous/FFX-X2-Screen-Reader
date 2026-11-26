@@ -12,7 +12,7 @@ void flatten(std::string& text) {
     text=std::move(result);
 }
 }
-FieldPage decodeFieldPage(const std::uint8_t* bytes,std::size_t length,const Charset& charset) {
+FieldPage decodeFieldPage(const std::uint8_t* bytes,std::size_t length,const Charset& charset,const FieldTimes& times) {
     FieldPage page;
     if(!bytes || !length || length>4096) return page;
     int row=-1;
@@ -38,6 +38,20 @@ FieldPage decodeFieldPage(const std::uint8_t* bytes,std::size_t length,const Cha
             else if(marker>=0x30 && marker<0x30+ChoiceLimit) {row=marker-0x30;page.selector=true;}
             else if(marker>=0x50 && marker<=0x56) page.numberDigits=marker-0x4f; // 0x39ae67
             else return {};
+            continue;
+        }
+        if(code==0x12) {
+            if(at==length) return {};
+            const auto parameter=bytes[at++];
+            if(parameter<0xe0 || parameter>0xef) return {};
+            const bool global=parameter<0xe4;
+            const auto digits=formatFieldTime(global?times.global:times.slot,parameter-(global?0xe0:0xe4));
+            if(digits.empty()) return {};
+            for(const auto glyph:digits) {
+                const unsigned index=glyph-0x30;
+                if(index>=charset.glyphs.size()) return {};
+                text()+=charset.glyphs[index];
+            }
             continue;
         }
         unsigned index=0;
@@ -72,6 +86,34 @@ FieldMacro fieldMacro(std::uint8_t code,std::uint8_t parameter) {
         return {};
     default: return {};
     }
+}
+bool validFieldTime(FieldTime value) {
+    return value.seconds>=0 && value.final>=0;
+}
+std::vector<std::uint8_t> formatFieldTime(FieldTime value,unsigned selector) {
+    if(!validFieldTime(value) || selector>11) return {};
+    std::vector<std::uint8_t> out;
+    const auto append=[&](std::int32_t part) {
+        std::uint8_t digits[10];
+        const auto count=fieldValueDigits(part,digits,sizeof digits);
+        if(count==1) out.push_back(0x30);
+        out.insert(out.end(),digits,digits+count);
+    };
+    const auto seconds=value.seconds;
+    if(selector>=2) {append(seconds/60);out.push_back(0x4a);}
+    if(selector>=1) {append(seconds%60);out.push_back(0x4a);}
+    append(value.final);
+    return out;
+}
+FieldMacro fieldValueMacro(std::uint8_t type,std::uint32_t value) {
+    if(type==0x33) return {MacroSource::Item,0,value&0xfffu};
+    if(type==0x36) return {MacroSource::AutoAbility,0,value&0xfffu};
+    if(type<0x13 || type>0x23) return {};
+    if(value/208u>0x24u-type) return {};
+    const auto id=value;
+    const auto token=static_cast<std::uint8_t>(type+id/208u);
+    const auto parameter=static_cast<std::uint8_t>(0x30u+id%208u);
+    return fieldMacro(token,parameter);
 }
 ValueKind fieldValueKind(std::uint8_t type) {
     if(!type) return ValueKind::Text;

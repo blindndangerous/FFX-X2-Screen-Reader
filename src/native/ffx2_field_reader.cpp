@@ -32,6 +32,7 @@ struct Packet {
     // Numeric entry packets carry no text.
     bool number=false,digitOnly=false;
     uint32_t value=0;unsigned digits=0,cursor=0;
+    ffx2text::FieldTimes times{};
 };
 struct Number {uintptr_t window=0;unsigned lifetime=0,value=0,cursor=0;bool set=false;};
 struct Seen {
@@ -57,15 +58,47 @@ unsigned copyCharset(uintptr_t source,uint8_t* out,unsigned capacity) {
     }
     return 0;
 }
+unsigned nameText(const ffx2text::FieldMacro& macro,uint8_t* text);
+bool captureFieldTime(unsigned slot,bool global,ffx2text::FieldTime& value) {
+    if(ffx2text::validFieldTime(value)) return true;
+    if(global) {
+        const auto mode=read<uint8_t>(target(Ffx2Only::FieldTimeMode),0xff);
+        uint8_t boosted=0;
+        if(mode>1 || !copy(target(Ffx2Only::FieldTimeSpeedFlag),&boosted,sizeof boosted)) return false;
+        const auto save=target(Ffx2Only::FieldSave);
+        value.seconds=read<int32_t>(save+0x12c,-1);
+        const auto frames=read<int32_t>(save+0x130,-1);
+        if(value.seconds<0 || frames<0 || frames>INT32_MAX/100) return false;
+        unsigned speed=1;
+        if(boosted) {
+            const auto choice=read<uint32_t>(target(Ffx2Only::FieldTimeSpeedIndex),~0u);
+            if(choice>2) return false;
+            speed=1u<<choice;
+            if(read<float>(target(Ffx2Only::FieldTimeSpeeds)+choice*4)!=static_cast<float>(speed)) return false;
+        }
+        value.final=static_cast<int32_t>(static_cast<int64_t>(frames)*100*speed/(mode?50:90));
+    } else {
+        const auto records=read<uintptr_t>(target(Ffx2Only::ValueRecords)+slot*4);
+        if(!records) return false;
+        value.seconds=read<int32_t>(records+0x64,-1);
+        value.final=read<int32_t>(records+0x74,-1);
+    }
+    return ffx2text::validFieldTime(value);
+}
 // Token 12 value record of the window slot: text, or a number's digits.
 unsigned valueText(unsigned slot,unsigned index,uint8_t* text) {
     const auto records=read<uintptr_t>(target(Ffx2Only::ValueRecords)+slot*4);
     if(!records) return 0;
     const auto record=records+index*ValueRecordBytes;
-    const auto kind=ffx2text::fieldValueKind(read<uint8_t>(record+1,0xff));
-    if(kind==ffx2text::ValueKind::Text) return captureFfx2Encoded(read<uintptr_t>(record+4),text,MacroBytes);
+    const auto type=read<uint8_t>(record+1,0xff);
+    int32_t raw=0;
+    if(!copy(record+4,&raw,sizeof raw)) return 0;
+    if(type==0x33 || type==0x36 || (type>=0x13 && type<=0x23))
+        return nameText(ffx2text::fieldValueMacro(type,static_cast<uint32_t>(raw)),text);
+    const auto kind=ffx2text::fieldValueKind(type);
+    if(kind==ffx2text::ValueKind::Text) return captureFfx2Encoded(static_cast<uint32_t>(raw),text,MacroBytes);
     if(kind!=ffx2text::ValueKind::Number) return 0;
-    const auto digits=ffx2text::fieldValueDigits(read<int32_t>(record+4),text,MacroBytes-1);
+    const auto digits=ffx2text::fieldValueDigits(raw,text,MacroBytes-1);
     if(digits) text[digits]=0;
     return digits?digits+1:0;
 }
@@ -77,10 +110,8 @@ unsigned buttonText(unsigned index,uint8_t* text) {
 }
 // Copies the string a table-backed token shows, as getter 0x399fd0 finds
 // it. Returns the length with the terminator, or 0.
-unsigned macroText(const ffx2text::FieldMacro& macro,unsigned slot,uint8_t* text) {
+unsigned nameText(const ffx2text::FieldMacro& macro,uint8_t* text) {
     using ffx2text::MacroSource;
-    if(macro.source==MacroSource::Value) return valueText(slot,macro.index,text);
-    if(macro.source==MacroSource::Button) return buttonText(macro.index,text);
     if(macro.source==MacroSource::Character) {
         const auto index=read<int>(target(Ffx2Only::NameTableIndex),-1);
         if(index<0 || index>static_cast<int>(NameTableLimit)) return 0;
@@ -90,6 +121,8 @@ unsigned macroText(const ffx2text::FieldMacro& macro,unsigned slot,uint8_t* text
     }
     if(macro.source==MacroSource::Item)
         return captureFfx2TableText(read<uintptr_t>(target(Ffx2Only::KernelItemText)),macro.index,ffx2menu::TextNameField,text,MacroBytes);
+    if(macro.source==MacroSource::AutoAbility)
+        return captureFfx2TableText(read<uintptr_t>(target(Ffx2Only::KernelAutoAbilityText)),macro.index,ffx2menu::TextNameField,text,MacroBytes);
     if(macro.source!=MacroSource::Bank) return 0;
     const auto bank=read<uintptr_t>(target(Ffx2Only::TextBanks));
     const auto table=bank?read<uintptr_t>(bank+macro.bankOffset):0;
@@ -103,12 +136,15 @@ unsigned resolveMacro(uint8_t code,uint8_t parameter,unsigned slot,uint8_t* out,
     const auto macro=ffx2text::fieldMacro(code,parameter);
     if(macro.source==ffx2text::MacroSource::None) return NoMacro;
     uint8_t text[MacroBytes]{};
-    const auto length=macroText(macro,slot,text);
+    unsigned length=0;
+    if(macro.source==ffx2text::MacroSource::Value) length=valueText(slot,macro.index,text);
+    else if(macro.source==ffx2text::MacroSource::Button) length=buttonText(macro.index,text);
+    else length=nameText(macro,text);
     if(!length || length-1>capacity) return NoMacro;
     std::memcpy(out,text,length-1);
     return length-1;
 }
-unsigned copyPage(uintptr_t source,unsigned slot,uint8_t* out,unsigned capacity) {
+unsigned copyPage(uintptr_t source,unsigned slot,Packet& packet,uint8_t* out,unsigned capacity) {
     if(!source) return 0;
     for(unsigned at=0,from=0;at<capacity && from<capacity;) {
         if(!copy(source+from,out+at,1)) return 0;
@@ -121,6 +157,12 @@ unsigned copyPage(uintptr_t source,unsigned slot,uint8_t* out,unsigned capacity)
         }
         if(width>capacity-at || (width==3 && !copy(source+from+2,out+at+2,1))) return 0;
         from+=width;
+        if(code==0x12 && out[at+1]>=0xe0 && out[at+1]<=0xef) {
+            const bool global=out[at+1]<0xe4;
+            if(!captureFieldTime(slot,global,global?packet.times.global:packet.times.slot)) return 0;
+            at+=width;
+            continue;
+        }
         const auto resolved=width==2?resolveMacro(code,out[at+1],slot,out+at,capacity-at):NoMacro;
         at+=resolved==NoMacro?width:resolved;
     }
@@ -161,7 +203,7 @@ void capturePage(unsigned slot,uintptr_t window,unsigned epoch,bool choice) {
     p.version=++versions[slot];p.page=same?previous.page:++pageSerial[slot];
     p.interrupt=same && previous.row!=~0u && focus;
     p.copiedAt=started;
-    p.textLength=copyPage(source,slot,p.text.data(),static_cast<unsigned>(p.text.size()));
+    p.textLength=copyPage(source,slot,p,p.text.data(),static_cast<unsigned>(p.text.size()));
     p.charsetLength=copyCharset(read<uintptr_t>(target(Ffx2Only::Charset)),p.charset.data(),static_cast<unsigned>(p.charset.size()));
     if(!p.textLength || !p.charsetLength) return;
     p.captureMs=GetTickCount64()-started;
@@ -210,7 +252,7 @@ void process(const speechq::Header& header,const std::wstring& owned) {
     if(!p.textLength || p.textLength>p.text.size() || !p.charsetLength || p.charsetLength>p.charset.size()) return;
     ffx2text::Charset charset;
     if(!ffx2text::parseLoadedCharset(p.charset.data(),p.charsetLength,charset)) return;
-    const auto page=ffx2text::decodeFieldPage(p.text.data(),p.textLength,charset);
+    const auto page=ffx2text::decodeFieldPage(p.text.data(),p.textLength,charset,p.times);
     recordLog("FFX-2 field text slot=%u valid=%d capture-ms=%llu preparation-age-ms=%llu",p.slot,page.valid,p.captureMs,GetTickCount64()-p.copiedAt);
     if(!page.valid || header.generation!=generation() || p.version!=versions[p.slot].load()) return;
     if(workerEpoch!=header.generation) {promptPages={};workerEpoch=header.generation;}
