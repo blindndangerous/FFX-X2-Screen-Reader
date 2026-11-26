@@ -685,6 +685,10 @@ focus/console transitions and held repeats. Plain F1 passes through.
 and [Shift+M/F-key/Password controls](Docs/features/puzzles/airship_keys_20261020.md)
 remain deployed. Exact audible producer and fresh gameplay remain unconfirmed.
 
+Free Search M now reads world X, Z, Y in the panel's X, Y, Z order and
+truncates each magnitude to three decimal places. See the
+[Free Search coordinate contract](Docs/features/puzzles/index.md#airship).
+
 [Repository/source boundary](Docs/features/repository_content_20261020.md): original
 archives,32 replay bodies and pre-cleanup history are outside every Git tree.
 Guarded tools/tests use `FFX_EVIDENCE_ROOT`; mod adapters retain no original
