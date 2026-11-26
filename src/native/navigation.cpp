@@ -45,7 +45,7 @@
 #include <optional>
 namespace ffx {
 namespace nav {
-void stageAirshipPassages(const Scene& copiedScene,const Mesh& mesh,std::vector<Entity>& entities) {
+void stageFieldPassages(const Scene& copiedScene,const Mesh& mesh,std::vector<Entity>& entities) {
     if(nativeGameThread() || copiedScene.epoch!=generation() || copiedScene.count>SceneWorkers || copiedScene.partCount>SceneParts ||
         !copiedScene.allowed || !copiedScene.control || !copiedScene.controlled || (mesh.triangles.empty() && !mesh.openPlane)) return;
     struct Context {const Scene& scene;const Mesh& mesh;std::vector<Entity>& entities;unsigned part;};
@@ -53,23 +53,29 @@ void stageAirshipPassages(const Scene& copiedScene,const Mesh& mesh,std::vector<
         Context context{copiedScene,mesh,entities,part};
         visitReadyAtelScript(copiedScene.parts[part].span,[](const AtelScript& script,void* opaque) {
             auto& c=*static_cast<Context*>(opaque);if(!navigationCatalog(script)) return;
-            const unsigned deckLocal=script.name=="hiku0000"?25:script.name=="hiku2000"?13:~0u;
-            if(deckLocal==~0u) return;
-            int deck=-1,up=-1;
-            for(unsigned i=0;i<c.scene.count;++i) {const auto& worker=c.scene.workers[i];if(worker.valid && worker.global==i && worker.part==c.part) {
-                if(worker.local==deckLocal) deck=worker.global;
-                if(worker.local==deckLocal+4) up=worker.global;
-            }}
             auto& rows=c.entities;
-            const auto door=std::find_if(rows.begin(),rows.end(),[&](const Entity& e){return e.worker==deck && e.category==L"Exit" && !e.inactive && e.zone.valid;});
-            const auto lift=std::find_if(rows.begin(),rows.end(),[&](const Entity& e){return e.worker==up && e.category==L"Exit" && !e.inactive && e.zone.valid;});
-            if(door==rows.end() || lift==rows.end()) return;
-            // Stage only when the copied floor actually reaches the live lift
-            // but cannot reach the deck trigger. No inferred floor/height or
-            // synthetic cross-floor path; every consumer gets the same lift.
+            const bool feather=script.name=="nagi0000";
+            unsigned exitLocal,viaLocal;
+            if(feather) {exitLocal=101;viaLocal=26;}
+            else if(script.name=="hiku0000") {exitLocal=25;viaLocal=29;}
+            else if(script.name=="hiku2000") {exitLocal=13;viaLocal=17;}
+            else return;
+            const auto findRow=[&](unsigned local,const wchar_t* category) {
+                return std::find_if(rows.begin(),rows.end(),[&](const Entity& e) {
+                    if(e.worker<0 || static_cast<unsigned>(e.worker)>=c.scene.count || e.inactive || !e.zone.valid || e.category!=category) return false;
+                    const auto& w=c.scene.workers[e.worker];
+                    return w.valid && w.global==static_cast<unsigned>(e.worker) && w.part==c.part && w.local==local;
+                });
+            };
+            const auto door=findRow(exitLocal,L"Exit"),via=findRow(viaLocal,feather?L"Object":L"Exit");
+            if(door==rows.end() || via==rows.end() || (feather && !via->zone.talk)) return;
+            // Keep the direct crossing whenever it is reachable. Otherwise
+            // route every consumer to the actual, reachable boarding action.
             if(!navigationRouteOwned(c.mesh,c.scene.player,*door,rows).empty() ||
-                navigationRouteOwned(c.mesh,c.scene.player,*lift,rows).empty()) return;
-            lift->name=L"Elevator up toward the deck. Confirm to ride, then select the deck exit again";
+                navigationRouteOwned(c.mesh,c.scene.player,*via,rows).empty()) return;
+            via->category=L"Exit";
+            via->name=feather?door->name+L" via chocobo feather. Confirm to jump, then select the temple exit again":
+                L"Elevator up toward the deck. Confirm to ride, then select the deck exit again";
             rows.erase(door);
         },&context);
     }
@@ -511,7 +517,7 @@ void receiveScene(const speechq::Header& header,const nav::SceneObservation& cap
     if(!sameMesh) {s.mesh=nav::decodeNavigationSceneMesh(observation);s.haveMesh=true;}
     s.mesh.panels=readFloorPanels(observation);
     s.mesh.player=geometry.player;s.mesh.playerTriangle=geometry.floor;
-    nav::stageAirshipPassages(observation,s.mesh,found);nav::collapseInactiveDuplicates(found);
+    nav::stageFieldPassages(observation,s.mesh,found);nav::collapseInactiveDuplicates(found);
     nav::orderEntities(found,s.entities,key,s.selection.valid);nav::keepVerdicts(found,s.entities,key,s.meshContext.roomState==geometry.roomState);
     s.entities=std::move(found);s.selected=0;s.list.observe(generation(),s.entities.size(),GetTickCount64());
     s.meshContext=geometry;

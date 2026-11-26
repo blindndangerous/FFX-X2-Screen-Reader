@@ -7,6 +7,9 @@ struct NavigationPassageRecord {
     NavigationTarget target;
 };
 inline const NavigationPassageRecord navigationPassageTargets[] = {
+    // W26 talk entry 2 requests the outbound chocobo jump, W72:10.
+    {"nagi0000",225132,0x6722a493,26,{26,6,-1,-1,L"Chocobo feather",EntryMask(0x4),2}},
+    {"nagi0000",225368,0x42b3fc26,26,{26,6,-1,-1,L"Chocobo feather",EntryMask(0x4),2}},
     // City platform boarding uses touch entry4 and requests native player/map
     // motion. The ordinary text/treasure catalog misses these non-actor stops.
     // Preserve actual shape/callback enablement while a platform is moving.

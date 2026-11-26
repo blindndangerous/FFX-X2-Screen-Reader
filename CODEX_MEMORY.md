@@ -1,5 +1,10 @@
 # FFX current memory — November17
 
+Field navigation now speaks the butterfly route and manual-steering instruction
+together. A mounted Calm Lands route to Remiem can use the live feather as
+its first stop. The offline fixture uses synthetic floors. See
+[route behavior and gameplay limits](Docs/features/navigation/index.md#routes-and-validity).
+
 November 17, step 4. Zanarkand guide Path can submit a requested walk around
 qualified active floor rectangles. A changed or unavailable panel observation
 stops steering. Touching only the chosen panel counts as arrival. From rest,

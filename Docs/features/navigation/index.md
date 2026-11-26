@@ -1075,6 +1075,15 @@ arrival. Repeated genuine arrivals are preserved.
 
 ## Routes and validity
 
+In the Calm Lands, Exit 4 to Remiem Temple lies beyond a scripted chocobo
+jump. In both verified `nagi0000` variants, W26 talk entry 2 checks the
+mounted bit (saved byte 0x80, bit 0) and requests W72 entry 10. The game
+moves the player to the landing. W101 entry 4 then crosses to room 290.
+When the exit has no walking route and the live feather does, the Exit row
+routes to the feather's Confirm zone. After the jump, request Exit 4 again
+for the crossing. The navigation service fixture covers both sides on a
+synthetic floor. Mounted approach, jump and temple entry await gameplay confirmation.
+
 October23 clarification accepted by the user: list distance/bearing points to
 the stored exit reference position; the route instead chooses a reachable
 crossing of its native trigger area. These endpoints can produce different
