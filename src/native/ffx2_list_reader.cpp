@@ -16,6 +16,7 @@
 #include "ffx2_config.hpp"
 #include "ffx2_submenus.hpp"
 #include "ffx2_table_text.hpp"
+#include "ffx2_top_menu.hpp"
 #include "x2_boot.hpp"
 #include "speech_domains.hpp"
 #include "events.hpp"
@@ -86,12 +87,19 @@ Ffx2Only textTable(unsigned id) {
 void prepareList(const speechq::Header& header,const std::wstring& owned) {
     if(header.generation!=generation() || owned.size()*sizeof(wchar_t)!=sizeof(ListSnapshot)) return;
     ListSnapshot s;std::memcpy(&s,owned.data(),sizeof s);
-    if(s.nameBytes>s.name.size() || s.helpBytes>s.help.size()) return;
+    if(s.nameBytes>s.name.size() || s.helpBytes>s.help.size() || s.gridNameBytes>s.gridName.size()) return;
     ffx2text::Charset charset;
     // Only an empty grid node is queued without a name (nodeAfter).
-    const bool empty=s.pane==static_cast<std::uint32_t>(ListPane::GridNode) && !s.nameBytes;
-    if(!empty && !parseFfx2Charset(s.charset,s.charsetBytes,charset)) return;
-    const auto speech=empty?std::wstring(L"Empty"):ffx2menu::listSpeech(ffx2text::decode(s.name.data(),s.nameBytes,charset),
+    const bool gridNode=s.pane==static_cast<std::uint32_t>(ListPane::GridNode);
+    const bool empty=gridNode && !s.nameBytes;
+    if((!empty || s.gridNameBytes) && !parseFfx2Charset(s.charset,s.charsetBytes,charset)) return;
+    std::wstring speech;
+    if(gridNode) {
+        if(s.gridNameBytes) speech=ffx2menu::wideFromUtf8(ffx2text::decode(s.gridName.data(),s.gridNameBytes,charset));
+        const auto node=empty?std::wstring(L"Empty"):ffx2menu::wideFromUtf8(ffx2text::decode(s.name.data(),s.nameBytes,charset));
+        if(!node.empty()) {if(!speech.empty()) speech+=L". ";speech+=node;}
+        if(s.cannotPlace) {if(!speech.empty()) speech+=L". ";speech+=L"Cannot place a dressphere.";}
+    } else speech=ffx2menu::listSpeech(ffx2text::decode(s.name.data(),s.nameBytes,charset),
         s.hasQuantity!=0,s.quantity,ffx2text::decode(s.help.data(),s.helpBytes,charset));
     recordLog("FFX-2 list pane=%u",s.pane);
     if(header.generation==generation() && !speech.empty())
@@ -167,6 +175,22 @@ bool readNode(uintptr_t panel,ffx2menu::GridSelection& node,unsigned& active) {
 }
 intptr_t nodeKey(const ffx2menu::GridSelection& n) {return static_cast<intptr_t>((n.grid<<16)|(n.node<<8)|n.dressphere);}
 
+bool nodeUnplaceable(unsigned grid,unsigned node) {
+    if(grid>=64 || node>=32) return false;
+    const auto base=ffx2Address(Ffx2Only::GridResources);
+    if(grid>(UINTPTR_MAX-base)/4) return false;
+    const auto resource=read<uintptr_t>(base+grid*4,0);
+    if(!resource || resource>UINTPTR_MAX-0x24) return false;
+    std::uint32_t offset=0;
+    if(!copy(resource+0x24,&offset,sizeof offset) || offset>UINTPTR_MAX-resource) return false;
+    const auto block=read<uintptr_t>(resource+offset,0);
+    if(!block || block>UINTPTR_MAX-4-32*node-2) return false;
+    const auto count=read<std::uint32_t>(block,0);
+    if(count<1 || count>32 || node>=count) return false;
+    std::int16_t status=0;
+    return copy(block+4+32*node,&status,sizeof status) && status!=0;
+}
+
 // 0x1f0870 runs for every registered panel each frame; other panels leave at
 // the first compare. +4 is nonzero while a panel is inactive; the update sets
 // +5 on the first active frame, after calling the (null) selection callback.
@@ -182,10 +206,20 @@ void nodeAfter(Event& e) {
     ffx2menu::GridSelection node;unsigned active=0;
     if(!readNode(e.args[0],node,active) || !active || (e.before[1] && e.before[2]==nodeKey(node))) return;
     ListSnapshot s{};s.pane=static_cast<std::uint32_t>(ListPane::GridNode);
-    if(!node.populated) {speechq::captureDomain(speechq::Ffx2ListDomain,s,e.epoch);return;}
-    unsigned textId=0;
-    if(dressphereText(node.dressphere,textId))
-        captureText(s,read<uintptr_t>(ffx2Address(Ffx2Only::KernelDressphereText),0),textId,false,e.epoch);
+    const bool gridChanged=!e.before[1] || ((static_cast<unsigned>(e.before[2])>>16)!=node.grid);
+    if(gridChanged) s.gridNameBytes=captureFfx2TableText(
+        read<uintptr_t>(ffx2Address(Ffx2Only::KernelGridText),0),node.grid,
+        ffx2menu::TextNameField,s.gridName.data(),static_cast<unsigned>(s.gridName.size()));
+    if(node.populated) {
+        unsigned textId=0;
+        if(dressphereText(node.dressphere,textId))
+            s.nameBytes=captureFfx2TableText(read<uintptr_t>(ffx2Address(Ffx2Only::KernelDressphereText),0),
+                textId,ffx2menu::TextNameField,s.name.data(),static_cast<unsigned>(s.name.size()));
+        if(!s.nameBytes) return;
+    }
+    s.cannotPlace=nodeUnplaceable(node.grid,node.node);
+    s.charsetBytes=captureFfx2Charset(s.charset);
+    speechq::captureDomain(speechq::Ffx2ListDomain,s,e.epoch);
 }
 
 struct ListHook {Ffx2Only input;const std::uint8_t* prologue;std::size_t size;Handler before,after;};

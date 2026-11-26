@@ -272,6 +272,7 @@ enum class Ffx2Only : unsigned {
     PanelUpdate,      // per-panel update (0x1f0d06): activation call to +0x3c, then input 0x1ee590
     GridNodePanel,    // Garment Grids node panel: node cursor +8, grid +0xe, type 2, 32 nodes
     GridNodes,        // pointer to node bytes, 32 per grid (getter 0x1eb9e0)
+    GridResources, KernelGridText, // layout resources (0x1ecc70) and grid text (0x21df60)
     ValueRecords,     // per window slot: pointer to 16-byte token 12 value records (0x399fd0)
     FieldSave, FieldLanguageFlags, FieldMovement, FieldController, ControlledActor, FieldActors, FieldActorCount,
     FieldCamera, FieldPadSample, DisableFieldControl, FieldAxes, FieldButtons, FieldAngleOverride, FieldAngleOffset,
@@ -341,6 +342,8 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::PanelUpdate, 0x1f0870},
     {Ffx2Only::GridNodePanel, 0x16c9a60},
     {Ffx2Only::GridNodes, 0x9f4fc0},
+    {Ffx2Only::GridResources, 0x9f5c3c},
+    {Ffx2Only::KernelGridText, 0x9f818c},
     {Ffx2Only::ValueRecords, 0x12ef5b0},
     {Ffx2Only::FieldSave, 0x9f8510},
     {Ffx2Only::FieldCamera, 0x16ccd78},

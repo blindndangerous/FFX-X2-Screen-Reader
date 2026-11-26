@@ -93,6 +93,9 @@ std::vector<unsigned char> kernelTable(unsigned last,unsigned stride,const std::
     return table;
 }
 uintptr_t at(Ffx2Only key) {return address(ffx2Rva(key));}
+void setGridResource(unsigned grid,std::uint32_t resource) {
+    std::memcpy(memory[at(Ffx2Only::GridResources)].data()+grid*4,&resource,4);
+}
 constexpr uintptr_t ItemsObject=0x500000,DressphereObject=0x510000,AbilityObject=0x520000;
 // Item records span 0x11800 bytes, so the tables sit 1 MiB apart.
 constexpr uintptr_t ItemText=0x2000000,AbilityText=0x2100000,DressphereText=0x2200000;
@@ -131,16 +134,25 @@ std::vector<unsigned char> remapTable() {
     }
     return remap;
 }
-constexpr uintptr_t MenuText=0x2300000,GridNodeBytes=0x2400000;
+constexpr uintptr_t MenuText=0x2300000,GridNodeBytes=0x2400000,GridResourceBytes=0x2500000,GridBlocks=0x2600000;
 // Node panel: +4 inactive, +5 activated, node +8, grid +0xe, type 2, 32 nodes.
 // Grid 1 holds Gunner, an empty node, remapped id 0xd and an id past the table.
 void setupNodes() {
     memory[at(Ffx2Only::PanelUpdate)]={0x55,0x8b,0xec,0x83,0xec,0x08,0x53,0x8b,0x5d,0x08,0x56,0x80};
     auto& p=memory[at(Ffx2Only::GridNodePanel)];p.assign(PanelBytes,0);
     p[0xe]=1;p[0x18]=2;p[0x1e]=32;
-    memory[GridNodeBytes].assign(64,0);
+    memory[GridNodeBytes].assign(96,0);
     const unsigned char nodes[]={4,0,0xd,0x30};std::memcpy(memory[GridNodeBytes].data()+32,nodes,sizeof nodes);
+    memory[GridNodeBytes][64]=0xc;
     put(at(Ffx2Only::GridNodes),static_cast<std::uint32_t>(GridNodeBytes));
+    memory[GridResourceBytes].assign(0x28,0);
+    const std::uint32_t blockOffset=0x80;std::memcpy(memory[GridResourceBytes].data()+0x24,&blockOffset,4);
+    put(GridResourceBytes+blockOffset,static_cast<std::uint32_t>(GridBlocks));
+    auto& blocks=memory[GridBlocks];blocks.assign(4+32*32,0);const std::uint32_t count=32;std::memcpy(blocks.data(),&count,4);
+    const std::int16_t locked=1;std::memcpy(blocks.data()+4+32*2,&locked,2);
+    memory[at(Ffx2Only::GridResources)].assign(64*4,0);setGridResource(1,static_cast<std::uint32_t>(GridResourceBytes));
+    put(at(Ffx2Only::KernelGridText),static_cast<std::uint32_t>(0x2700000));
+    memory[0x2700000]=kernelTable(63,8,{{1,{"Floral Fallal Grid",""}},{2,{"Standard Grid",""}}});
 }
 void setupPanels() {
     setupNodes();
@@ -327,21 +339,41 @@ std::wstring nodeSay(int node) {
 }
 void nodeChecks() {
     const auto panel=at(Ffx2Only::GridNodePanel);auto& p=memory[panel];
-    check(say(Ffx2Only::PanelUpdate,panel,[&]{p[5]=1;})==L"Gunner","node panel activation speaks the node");
+    check(say(Ffx2Only::PanelUpdate,panel,[&]{p[5]=1;})==L"Floral Fallal Grid. Gunner","activation speaks grid then node");
+    check(say(Ffx2Only::PanelUpdate,panel,[&]{}) .empty(),"active idle frame does not repeat grid or node");
     check(nodeSay(0).empty(),"idle node frame stays silent");
     check(nodeSay(1)==L"Empty","empty node says Empty");
-    put(at(Ffx2Only::MenuCharacter),1u);check(nodeSay(2)==L"Machina Maw","node id uses the menu character remap");
+    put(at(Ffx2Only::MenuCharacter),1u);check(nodeSay(2)==L"Machina Maw. Cannot place a dressphere.","locked node names dressphere then placement restriction");
+    const std::int16_t placeable=0;std::memcpy(memory[GridBlocks].data()+4+32*2,&placeable,2);
+    setCursor(Ffx2Only::GridNodePanel,0);
+    check(nodeSay(2)==L"Machina Maw","zero status on the same node allows placement");
+    const std::int16_t locked=1;std::memcpy(memory[GridBlocks].data()+4+32*2,&locked,2);
     put(at(Ffx2Only::MenuCharacter),0u);
-    check(say(Ffx2Only::PanelUpdate,panel,[&]{memory[GridNodeBytes][34]=5;})==L"Thief","placing a dressphere on the node speaks it");
+    check(say(Ffx2Only::PanelUpdate,panel,[&]{memory[GridNodeBytes][34]=5;})==L"Thief. Cannot place a dressphere.","locked node keeps placement restriction after content changes");
     check(nodeSay(3).empty(),"id past the dressphere table stays silent");
     // Gates: each keeps the reader silent.
     check(say(Ffx2Only::PanelUpdate,at(Ffx2Only::GridListPanel),[]{}).empty(),"other panels pass through");
     p[4]=1;check(nodeSay(0).empty(),"inactive node panel stays silent");p[4]=0;
     put(at(Ffx2Only::StoryMode),1u);check(nodeSay(1).empty(),"other story mode stays silent");put(at(Ffx2Only::StoryMode),0u);
     p[0x18]=3;check(nodeSay(0).empty(),"Dresspheres child display at the same address is not a node panel");p[0x18]=2;
-    p[0xe]=2;check(nodeSay(1).empty(),"grid past the node bytes stays silent");p[0xe]=1;
+    p[0xe]=3;check(nodeSay(1).empty(),"grid past the node bytes stays silent");p[0xe]=1;
     check(nodeSay(32).empty(),"node past capacity stays silent");
-    p[5]=0;check(say(Ffx2Only::PanelUpdate,panel,[&]{p[5]=1;setCursor(Ffx2Only::GridNodePanel,0);})==L"Gunner","reactivation speaks again");
+    // Resource status is optional; missing or malformed data never invents a lock.
+    setCursor(Ffx2Only::GridNodePanel,0);
+    setGridResource(1,0u);
+    check(nodeSay(2)==L"Thief","missing grid resource omits status");
+    const std::uint32_t badResource=0x2800000;setGridResource(1,badResource);
+    memory[badResource].assign(0x28,0);const std::uint32_t badOffset=0xfffffff0;std::memcpy(memory[badResource].data()+0x24,&badOffset,4);
+    setCursor(Ffx2Only::GridNodePanel,0);
+    check(nodeSay(2)==L"Thief","malformed resource omits status");
+    setGridResource(1,static_cast<std::uint32_t>(GridResourceBytes));
+    check(say(Ffx2Only::PanelUpdate,panel,[&]{p[0xe]=2;setCursor(Ffx2Only::GridNodePanel,0);})==
+        L"Standard Grid. Floral Fallal","grid change speaks localized grid then current node");
+    check(nodeSay(1)==L"Empty","same-grid move omits repeated grid name");
+    check(say(Ffx2Only::PanelUpdate,panel,[&]{p[0xe]=1;setCursor(Ffx2Only::GridNodePanel,0);})==
+        L"Floral Fallal Grid. Gunner","returning to a grid announces it again");
+    p[5]=0;check(say(Ffx2Only::PanelUpdate,panel,[&]{p[5]=1;setCursor(Ffx2Only::GridNodePanel,0);})==
+        L"Floral Fallal Grid. Gunner","reactivation announces the grid again");
 }
 
 void hookChecks() {
