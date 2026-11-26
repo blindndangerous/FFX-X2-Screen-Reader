@@ -8,6 +8,14 @@ October17 save remains unmodified in the parent workspace's
 `Saves/Dylan/Airship_20261017/ffx_071`. The original silent-list report and its
 Discord provenance are in [Dylan follow-up](../../dylan_reports_20261018.md).
 
+## Current row help
+
+Press N on List, Input or Free search to repeat the visible help line. Inside
+the destination list, N repeats the displayed "Select destination." or "New
+location." banner. W9 installs these messages in TK slot 1. The reader checks
+the current image layers and open window before copying its localized text.
+The password grid keeps its own N readback.
+
 ## Main destination list
 
 `airship_destinations.cpp` is the single image-row producer. It is installed and
