@@ -21,7 +21,7 @@ struct Frame {
     Floor floor;
     Query query{};
     ULONGLONG at=0;
-    unsigned epoch=0,revision=0,walk=0;
+    unsigned epoch=0,revision=0,visit=0,walk=0;
 };
 struct Ticket {unsigned slot,serial;};
 constexpr unsigned SlotCount=4;
@@ -32,12 +32,34 @@ bool installed=false;
 constexpr unsigned Writing=~0u;
 constexpr const wchar_t* categories[]={L"All destinations",L"Exit",L"Person",L"Object"};
 struct Browser {
-    unsigned epoch=0,room=0,category=0,revision=0;
-    uintptr_t actor=0,header=0;
+    unsigned epoch=0,room=0,visit=0,category=0,revision=0;
+    Target selected{};
     int worker=-1;
     std::vector<Entity> previous;
 };
 ProcessStorage<Browser> browser;
+int selectedWorker(const Browser& b,const Frame& f) {
+    if(b.worker<0) return -1;
+    const auto& old=b.selected;
+    int found=-1;
+    for(unsigned i=0;i<f.targets.count;++i) {
+        const auto& t=f.targets.rows[i];
+        if(t.kind!=old.kind || t.model!=old.model || t.local!=old.local || t.entry!=old.entry ||
+           t.scriptLength!=old.scriptLength || t.scriptWorkers!=old.scriptWorkers ||
+           std::strncmp(t.script,old.script,sizeof t.script) || std::strcmp(t.name,old.name)) continue;
+        if(b.revision==f.revision) {
+            if(static_cast<int>(t.worker)==b.worker && t.actor==old.actor && t.header==old.header)
+                return b.worker;
+            continue;
+        }
+        if(!t.scriptLength || !t.script[0]) continue;
+        // On control return native storage can be rebuilt. Only a unique
+        // matching script/local and model may take over the old selection.
+        if(found>=0) return -1;
+        found=static_cast<int>(t.worker);
+    }
+    return found;
+}
 void say(const Frame& f,const speechq::Header& h,std::wstring text) {
     if(h.generation==generation() && f.revision==fieldRevision()) speechq::emitOwned(std::move(text),h,"ffx2-navigation",false,true);
 }
@@ -88,9 +110,10 @@ void prepare(const speechq::Header& h,const std::wstring& bytes) {
         say(f,h,text);return;
     }
     auto& b=browser.get();
-    if(b.epoch!=f.epoch || b.room!=f.pose.room || b.revision!=f.revision) {
-        b={};b.epoch=f.epoch;b.room=f.pose.room;b.revision=f.revision;
+    if(b.epoch!=f.epoch || b.room!=f.pose.room || b.visit!=f.visit) {
+        b={};b.epoch=f.epoch;b.room=f.pose.room;b.visit=f.visit;
     }
+    if(b.revision!=f.revision) b.previous.clear();
     auto rows=fieldEntities(f.pose,f.targets);
     const auto key=[](const Entity& e){return std::make_pair(e.worker,e.id);};
     nav::orderEntities(rows,b.previous,key,b.worker>=0 && f.query!=Query::List);
@@ -106,19 +129,18 @@ void prepare(const speechq::Header& h,const std::wstring& bytes) {
         return std::find_if(f.targets.rows.begin(),f.targets.rows.begin()+f.targets.count,
             [&](const Target& target){return static_cast<int>(target.worker)==worker;});
     };
-    const auto selected=targetOf(b.worker);
-    auto found=rows.end();
-    if(selected!=f.targets.rows.begin()+f.targets.count && selected->actor==b.actor && selected->header==b.header)
-        found=std::find_if(rows.begin(),rows.end(),[&](const Entity& e){return e.worker==b.worker;});
+    const auto selected=selectedWorker(b,f);
+    b.revision=f.revision;
+    auto found=std::find_if(rows.begin(),rows.end(),[&](const Entity& e){return e.worker==selected;});
     if(f.query==Query::Route && found==rows.end()) {
-        rejectWalk(f.walk);say(f,h,L"Select a destination first.");return;
+        b.worker=-1;rejectWalk(f.walk);say(f,h,L"Select a destination first.");return;
     }
     unsigned index=found==rows.end()?0:static_cast<unsigned>(found-rows.begin());
     if(f.query==Query::List) index=0;
     else if(found!=rows.end() && f.query==Query::Next) index=(index+1)%count;
     else if(f.query==Query::Previous) index=(index+count-1)%count;
     const auto& row=rows[index];b.worker=row.worker;
-    const auto chosen=targetOf(row.worker);b.actor=chosen->actor;b.header=chosen->header;
+    b.selected=*targetOf(row.worker);
     const auto forward=f.pose.forward;
     nav::CameraScope camera(forward,{forward.z,0,-forward.x},f.pose.camera);
     if(f.query==Query::Route) {route(f,row,b.previous,h);return;}
@@ -141,6 +163,7 @@ void submit(Query q) {
         unsigned empty=0;
         if(!tickets[slot].compare_exchange_strong(empty,Writing)) continue;
         auto& f=frames.get()[slot];f.at=GetTickCount64();f.epoch=generation();f.pose=pose;f.query=q;f.walk=0;f.revision=fieldRevision();
+        f.visit=fieldRoomVisit();
         if(q!=Query::Position && !fieldTargets(pose,f.targets)) {
             tickets[slot].store(0);output(L"Field destinations unavailable.",false,"ffx2-navigation");return;
         }

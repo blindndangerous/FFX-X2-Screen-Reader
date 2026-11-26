@@ -24,7 +24,7 @@ async::AtomicSnapshot<Plan> offered;
 std::atomic<unsigned> wanted{0};
 std::atomic<unsigned> revision{1};
 // Serial, active plan and progress belong exclusively to the field/input owner.
-unsigned serial=0,fieldEpoch=0,leg=0,fieldRoom=0;
+unsigned serial=0,fieldEpoch=0,leg=0,fieldRoom=0,roomVisit=0;
 uintptr_t fieldActor=0;
 ULONGLONG lastField=0,lastGain=0;
 Plan active;
@@ -49,12 +49,16 @@ bool recentField(unsigned epoch) {
     return lastField && fieldEpoch==epoch && GetTickCount64()-lastField<=250;
 }
 unsigned fieldRevision() {return revision.load();}
+unsigned fieldRoomVisit() {return roomVisit;} // Native owner only.
 void observeFieldTick(const Pose* pose,unsigned epoch) {
     if(!pose || (lastField && (!recentField(epoch) || pose->room!=fieldRoom || pose->actor!=fieldActor))) {
         if(lastField) ++revision;
         stop(L"Auto walk stopped. Field control changed.");lastField=0;
     }
-    if(pose) {fieldEpoch=epoch;fieldRoom=pose->room;fieldActor=pose->actor;lastField=GetTickCount64();}
+    if(pose) {
+        if(fieldEpoch!=epoch || fieldRoom!=pose->room) ++roomVisit;
+        fieldEpoch=epoch;fieldRoom=pose->room;fieldActor=pose->actor;lastField=GetTickCount64();
+    }
 }
 unsigned requestWalk() {
     if(!++serial) ++serial;

@@ -10,4 +10,5 @@ void sampleWalkAxis(Event&);
 void observeFieldTick(const Pose*,unsigned epoch);
 bool recentField(unsigned epoch);
 unsigned fieldRevision();
+unsigned fieldRoomVisit();
 }
