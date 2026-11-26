@@ -49,4 +49,8 @@ int main() {
     std::puts("PASS: Al Bhed converted text preserves displayed words.");
     confirmTarget("bika0300", 59797, 0x3e3a902d, 62, L"Stone altar");
     std::puts("PASS: the West Desert altar uses its enabled Confirm interaction.");
+    confirmTarget("lmyt0100", 24123, 0xb845f24b, 19, L"Temple doors");
+    confirmTarget("omeg0000", 40338, 0x133f4720, 36, L"Glyph");
+    confirmTarget("omeg0000", 40338, 0x133f4720, 38, L"Glyph");
+    std::puts("PASS: Remiem seal and both Omega glyph interactions.");
 }
