@@ -1,5 +1,10 @@
 # FFX current memory — November17
 
+The [optional field content record](Docs/side_content_plan.md#optional-field-content)
+tracks the Celestial quest, Arena focus, Al Bhed text and numeric chests, the
+Cactuar altar and other optional interactions. It lists the remaining gameplay
+checks for those readers.
+
 November 17, step 4. Zanarkand guide Path can submit a requested walk around
 qualified active floor rectangles. A changed or unavailable panel observation
 stops steering. Touching only the chosen panel counts as arrival. From rest,

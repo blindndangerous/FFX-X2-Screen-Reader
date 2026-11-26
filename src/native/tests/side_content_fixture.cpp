@@ -53,4 +53,6 @@ int main() {
     confirmTarget("omeg0000", 40338, 0x133f4720, 36, L"Glyph");
     confirmTarget("omeg0000", 40338, 0x133f4720, 38, L"Glyph");
     std::puts("PASS: Remiem seal and both Omega glyph interactions.");
+    confirmTarget("kami0300", 56818, 0x36d996be, 67, L"Inscription");
+    std::puts("PASS: the airship clue is discoverable without revealing its password.");
 }

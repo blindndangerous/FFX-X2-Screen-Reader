@@ -58,13 +58,32 @@ timing and playability remain user-side acceptance.
 
 ## Optional field content
 
-Cover Monster Arena capture/registration/battle selection/results, Celestial
-Weapon upgrade/shrine confirmations, Cactuar searches, treasure puzzles,
-Remiem races, Al Bhed collection/rewards and other optional menus as separate
-native owners. Reuse entity identity and collision routes for fixed targets;
-special transports require their original interaction and completion events.
-Compare inventory/stat/ability changes through actual getters before/after
-rewards. Confirm localization and native failed-action messages.
+The field scanner uses the native Confirm interaction for the Macalania
+family and shrine, Rusty Sword, Mushroom Rock statue, West Desert stone altar,
+Remiem temple doors and the Thunder Plains North password inscription. Each
+label requires a matching script checksum. The usual scan and Path controls
+lead to the interaction. The game supplies its choices and results through
+TK. The player can inspect acquired items in Key Items.
+
+The Arena reader retains pending focus when an opening frame has drawn only
+its title. It speaks the selected expanded row when it appears. A displayed
+count in that row stays with the fiend. I reads the displayed help. Wild
+capture notifications, fees rendered separately from the row, reward quantities
+and training refusals still need gameplay checks.
+
+TK preserves spaces in converted Al Bhed words. On a numeric TK window the
+existing draw callback captures the visible width, highlighted position and
+value. Speech reads the focused digit first, followed by its position and the
+full entry, including leading zeroes. A stationary cursor is quiet and closing
+the window retires a pending edit. Home's arithmetic chest uses this editor.
+Yojimbo's field offer uses a seven-digit TK marker. Its script calls Common
+0139 with slot 3 and message 5, and the handler reads the same TK value. The
+offer-to-bid transition needs a gameplay check. The password keyboard on
+the airship retains its N readback.
+
+The Cactuar altar supplies the current clue after Confirm. Timing the
+move/freeze judge, checking false turns and verifying sphere grading remain
+gameplay tasks. The existing Remiem race option remains under F8, Miscellaneous.
 
 ## FFX-2 and Last Mission
 
