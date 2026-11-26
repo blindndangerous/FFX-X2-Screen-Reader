@@ -41,6 +41,25 @@ const wchar_t* chaseLine(const Target& t) {
     if(t.local==28 && scriptIs(t,"open0300",34372,30)) return L"Boss approach";
     return nullptr;
 }
+bool sharesDoorway(const Target& jump,const Target& named) {
+    // Both return callbacks in open0200 request Dock 1, entrance 1. The
+    // alternate kind-2 line serves a different route. Compare live spans too.
+    if(jump.local!=20 || named.local!=22 || named.kind!=5 || jump.chunk!=named.chunk ||
+        !scriptIs(jump,"open0200",14241,26) || !scriptIs(named,"open0200",14241,26)) return false;
+    // Compare the spans themselves. Two nearby midpoints alone could belong
+    // to perpendicular exits, a different level, or non-overlapping doors.
+    const auto dx=jump.end.x-jump.position.x,dz=jump.end.z-jump.position.z;
+    const double length=std::hypot(dx,dz),other=distanceXZ(named.position,named.end);
+    if(length==0 || other==0) return false;
+    const auto along=[&](Point p){return ((p.x-jump.position.x)*dx+(p.z-jump.position.z)*dz)/length;};
+    const auto across=[&](Point p){return std::abs((p.x-jump.position.x)*dz-(p.z-jump.position.z)*dx)/length;};
+    const double a=along(named.position),b=along(named.end);
+    const double overlap=std::min(length,std::max(a,b))-std::max(0.,std::min(a,b));
+    constexpr double depth=2*11.13; // Return endpoints lie 6.4 and 13.0 units from this line; alternate exceeds two steps.
+    return std::abs(a-b)>=.9*other && overlap>=.5*std::min(length,other) &&
+        std::max(across(named.position),across(named.end))<=depth &&
+        std::abs(jump.position.y+jump.end.y-named.position.y-named.end.y)<=2.;
+}
 // 0x324f30 resolves the first four groups from the controller's live counts.
 // Only these groups can hold a talk actor or a Luca crossing line.
 struct Layout {
@@ -206,6 +225,8 @@ std::vector<Entity> fieldEntities(const Pose& s,const Targets& targets) {
                 e.name=label;
             } else {
                 const auto exit=exitNumber(t);if(!exit) continue;
+                if(std::any_of(targets.rows.begin(),targets.rows.begin()+targets.count,
+                    [&](const Target& named){return sharesDoorway(t,named);})) continue;
                 e.name=L"Exit "+std::to_wstring(exit);
             }
             e.category=L"Exit";

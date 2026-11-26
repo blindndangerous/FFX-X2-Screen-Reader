@@ -82,6 +82,36 @@ double timedRoute() {
     check(spoken.find(L"north")!=spoken.npos,"timed request produced connected route speech");
     return std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
 }
+void dockDoorways() {
+    using namespace x2nav;
+    Pose pose{};
+    Targets targets{};
+    targets.count=2;
+    auto& jump=targets.rows[0];
+    jump.kind=2;jump.local=20;jump.scriptLength=14241;jump.scriptWorkers=26;
+    strcpy_s(jump.script,"open0200");
+    jump.position={-53.628f,-3.682f,369.381f};jump.end={-42.924f,-3.682f,248.851f};
+    auto& named=targets.rows[1];named=jump;
+    named.worker=1;named.kind=5;named.local=22;
+    named.position={-45.619f,-3.681f,351.612f};named.end={-32.352f,-3.681f,276.684f};
+    auto rows=fieldEntities(pose,targets);
+    check(rows.size()==1 && rows.front().worker==1 && rows.front().name==L"Return to previous dock",
+        "overlapping dock doorway keeps the named crossing and its route");
+    std::swap(targets.rows[0],targets.rows[1]);
+    check(fieldEntities(pose,targets).size()==1,"doorway suppression is independent of worker order");
+    std::swap(targets.rows[0].position,targets.rows[0].end);
+    check(fieldEntities(pose,targets).size()==1,"endpoints may be reversed");
+    targets.rows[1].position={0.557f,-3.682f,394.658f};targets.rows[1].end={13.030f,-3.682f,254.205f};
+    check(fieldEntities(pose,targets).size()==2,"adjacent distinct exit stays listed");
+    targets.count=1;
+    std::swap(targets.rows[0],targets.rows[1]);
+    check(fieldEntities(pose,targets).front().name==L"Exit 1","generic return remains when no named trigger is active");
+    targets.count=2;
+    std::swap(targets.rows[0],targets.rows[1]);
+    targets.rows[0].local=24;
+    check(fieldEntities(pose,targets).size()==1 && fieldEntities(pose,targets).front().name==L"Exit 1",
+        "unnamed trigger cannot hide a generic exit");
+}
 // Optional original-floor replay prepared by ffx2_luca_replay.py.
 void replayDock(const char* filename) {
     std::ifstream file(filename,std::ios::binary);
@@ -158,6 +188,7 @@ int main(int argc,char** argv) {
     using namespace ffx;
     nativeProfile=NativeProfile::Ffx2;sceneData();check(installFfx2Navigation(),"install");
     if(argc==2) {replayDock(argv[1]);return 0;}
+    dockDoorways();
     Event event;event.epoch=epoch;
     auto tick=sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldMovement))).after;
     auto axis=sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldPadSample))).after;
