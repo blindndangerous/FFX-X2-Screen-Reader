@@ -791,7 +791,7 @@ actual call context. The detailed audit at the end records evidence and gaps.
 |------|------|---------|
 | FFX.exe | ~37MB (0x237d000) | Final Fantasy X |
 | FFX-2.exe | 12281600 bytes, SHA-256 6ea7f142…cd69 (Steam manifest 1235377778411650212) | Final Fantasy X-2; Last Mission is this exe started with argument `FFX2_LASTMISSION` (flag byte RVA `0x9c5570`, set once at startup by VA `0x4526a0`) |
-| FFX&X-2_Will.exe | TBD | Post-game audio drama |
+| FFX&X-2_Will.exe | TBD | Credits and Bonus Audio |
 | FFX&X-2_LAUNCHER.exe | TBD | Game selector UI — **.NET assembly** (NOT native) |
 
 FFX.exe base address: 0xa80000

@@ -31,7 +31,7 @@ std::uint32_t readPhase(const Event& e) {return read<std::uint32_t>(e.args[0]+Ph
 // 2 to 5) at 0x3889c0; this reader does not claim them.
 bool readSelection(const Event& e,ConfigRecordSelection& out) {
     if(readPhase(e)!=ffx2menu::ConfigInputPhase) return false;
-    if(read<std::uint32_t>(ffx2Address(Ffx2Only::StoryMode),0xffffffffu)!=0) return false;
+    if(!ffx2MainStory()) return false;
     const auto table=read<uintptr_t>(ffx2Address(Ffx2Only::ConfigTable),0);
     if(table!=ffx2Address(Ffx2Only::ConfigMainTable)) return false;
     if(read<std::uint8_t>(ffx2Address(Ffx2Only::ConfigCount),0)!=MainRows) return false;

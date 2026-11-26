@@ -174,6 +174,7 @@ void setupMemory() {
     memory[at(Ffx2Only::DressphereListInput)]={0x55,0x8b,0xec,0x51,0x53,0x56,0x57,0xe8};
     memory[at(Ffx2Only::AbilityListInput)]={0x55,0x8b,0xec,0x53,0x56,0xe8};
     put(at(Ffx2Only::StoryMode),0u);
+    put(at(Ffx2Only::LastMissionFlag),uint8_t{0});
     memory[ItemsObject]=window(4,5);put(at(Ffx2Only::ItemsWindow),static_cast<std::uint32_t>(ItemsObject));
     itemRow(0,0x2000,12,true);itemRow(2,0x2001,3,true);itemRow(4,0x2002,5,false);
     memory[DressphereObject]=window(5,3);put(at(Ffx2Only::DressphereListWindow),static_cast<std::uint32_t>(DressphereObject));
@@ -267,6 +268,8 @@ void itemChecks() {
     put(at(Ffx2Only::ItemsWindow),0x123456u);check(itemMove(0,1).empty(),"unclaimed window stays silent");
     put(at(Ffx2Only::ItemsWindow),static_cast<std::uint32_t>(ItemsObject));
     put(at(Ffx2Only::StoryMode),1u);check(itemMove(0,1).empty(),"other story mode stays silent");put(at(Ffx2Only::StoryMode),0u);
+    put(at(Ffx2Only::LastMissionFlag),uint8_t{1});check(itemMove(0,1).empty(),"Last Mission item menu stays silent");
+    put(at(Ffx2Only::LastMissionFlag),uint8_t{0});
     memory[ItemsObject][0x48]=0xff;check(itemMove(0,1).empty(),"no focus stays silent");memory[ItemsObject][0x48]=0;
     put(at(Ffx2Only::KernelItemText),0u);check(itemMove(0,1).empty(),"missing text table stays silent");
     put(at(Ffx2Only::KernelItemText),static_cast<std::uint32_t>(ItemText));

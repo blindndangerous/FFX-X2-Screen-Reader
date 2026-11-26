@@ -63,7 +63,7 @@ bool rowBlock(ListPane pane,unsigned& first) {
 bool readEntry(ListPane pane,uintptr_t window,ListEntry& entry,unsigned& row) {
     const auto& site=siteFor(pane);
     if(!window || read<uintptr_t>(ffx2Address(site.window),0)!=window) return false;
-    if(read<std::uint32_t>(ffx2Address(Ffx2Only::StoryMode),0xffffffffu)!=0) return false;
+    if(!ffx2MainStory()) return false;
     std::uint8_t bytes[ffx2menu::ListWindowBytes]{};
     if(!copy(window,bytes,sizeof bytes)) return false;
     std::uint32_t inactive=0;std::memcpy(&inactive,bytes+0x84,sizeof inactive);
@@ -148,7 +148,7 @@ bool dressphereText(unsigned id,unsigned& textId) {
 // because the cursor moved or the panel activated, and it read the same id.
 template<ListPane Pane,Ffx2Only Panel> void panelAfter(Event& e) {
     const auto panel=e.args[0];
-    if(panel!=ffx2Address(Panel) || read<std::uint32_t>(ffx2Address(Ffx2Only::StoryMode),0xffffffffu)!=0) return;
+    if(panel!=ffx2Address(Panel) || !ffx2MainStory()) return;
     std::uint8_t bytes[ffx2menu::PanelBytes]{},ids[ffx2menu::PanelIdBytes]{};
     const auto count=read<std::uint32_t>(ffx2Address(Ffx2Only::PanelIdCount),0xffffffffu);
     ffx2menu::PanelRow row;
@@ -195,14 +195,14 @@ bool nodeUnplaceable(unsigned grid,unsigned node) {
 // the first compare. +4 is nonzero while a panel is inactive; the update sets
 // +5 on the first active frame, after calling the (null) selection callback.
 void nodeBefore(Event& e) {
-    if(e.args[0]!=ffx2Address(Ffx2Only::GridNodePanel)) return;
+    if(e.args[0]!=ffx2Address(Ffx2Only::GridNodePanel) || !ffx2MainStory()) return;
     ffx2menu::GridSelection node;unsigned active=0;
     const bool ok=readNode(e.args[0],node,active);
     e.before[0]=1;e.before[1]=ok && active;e.before[2]=ok?nodeKey(node):-1;
 }
 void nodeAfter(Event& e) {
     if(e.before[0]!=1 || e.args[0]!=ffx2Address(Ffx2Only::GridNodePanel) ||
-        read<std::uint32_t>(ffx2Address(Ffx2Only::StoryMode),0xffffffffu)!=0) return;
+        !ffx2MainStory()) return;
     ffx2menu::GridSelection node;unsigned active=0;
     if(!readNode(e.args[0],node,active) || !active || (e.before[1] && e.before[2]==nodeKey(node))) return;
     ListSnapshot s{};s.pane=static_cast<std::uint32_t>(ListPane::GridNode);

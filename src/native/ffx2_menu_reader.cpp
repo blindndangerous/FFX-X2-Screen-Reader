@@ -102,8 +102,7 @@ void topMenuAfter(Event& e) {
     if(!ffx2menu::cursorMoved(before,after)) return;
     // 0x379050 maps ids to names differently when this flag is not zero; the
     // name table covers only the zero (main story) mapping.
-    const auto mode=read<std::uint32_t>(ffx2Address(Ffx2Only::StoryMode),0xffffffffu);
-    if(mode!=0) return;
+    if(!ffx2MainStory()) return;
     unsigned id=0;
     if(!ffx2menu::focusedId(after,id)) return;
     ffx2menu::MenuSnapshot snapshot{};snapshot.id=id;

@@ -147,9 +147,7 @@ bool readActorTarget(const Pose& s,Target& row) {
 }
 }
 bool fieldPose(Pose& s) {
-    if(!nativeGameThread() || !nativeReaderResourcesReady() ||
-       read<uint8_t>(fieldAddress(Ffx2Only::LastMissionFlag),1)!=0 ||
-       read<unsigned>(fieldAddress(Ffx2Only::StoryMode),~0u)!=0) return false;
+    if(!nativeGameThread() || !nativeReaderResourcesReady() || !ffx2MainStory()) return false;
     const auto ctrl=fieldAddress(Ffx2Only::FieldController);
     if((read<uint8_t>(ctrl)&3)!=3 || read<uint16_t>(ctrl+0x1a,0xffff)!=0) return false;
     s.actors=read<uintptr_t>(fieldAddress(Ffx2Only::FieldActors));

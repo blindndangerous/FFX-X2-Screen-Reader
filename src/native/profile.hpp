@@ -385,9 +385,14 @@ inline unsigned ffx2Rva(Ffx2Only name) {
     throw std::out_of_range("Unknown FFX-2-only address");
 }
 // Last Mission runs the same FFX-2.exe with argument FFX2_LASTMISSION. The
-// byte is written before the first map load. Detection only: no reader uses it.
+// byte is written before the first map load. Last Mission can also have StoryMode 0.
 inline bool ffx2LastMission() {
     return read<uint8_t>(address(0)+ffx2Rva(Ffx2Only::LastMissionFlag),0)==1;
+}
+inline bool ffx2MainStory() {
+    const auto base=address(0);
+    return read<uint8_t>(base+ffx2Rva(Ffx2Only::LastMissionFlag),0xff)==0 &&
+           read<uint32_t>(base+ffx2Rva(Ffx2Only::StoryMode),~0u)==0;
 }
 // Hook ids for FFX-2-only functions, outside the FFX RVA space that handlers
 // and resource scopes compare against.

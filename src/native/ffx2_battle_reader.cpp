@@ -36,7 +36,6 @@ bool turnPending=false;
 std::uint32_t lastMask=NoMask;
 
 uintptr_t ffx2Address(Ffx2Only name) {return address(0)+ffx2Rva(name);}
-bool mainStory() {return read<std::uint32_t>(ffx2Address(Ffx2Only::StoryMode),0xffffffffu)==0;}
 
 uintptr_t character(unsigned index) {
     if(index>=CharacterSlots) return 0;
@@ -89,7 +88,7 @@ void capture(Snapshot& s,unsigned epoch) {
 void openBefore(Event&) {turnPending=true;focus.reset();}
 
 void helpBefore(Event& e) {
-    if(!mainStory()) return;
+    if(!ffx2MainStory()) return;
     const unsigned id=static_cast<unsigned>(e.args[0]&0xffff);
     const bool turn=turnPending,moved=focus.changed(id);
     if(!moved && !turn) return;
@@ -108,7 +107,7 @@ void helpBefore(Event& e) {
 void targetInitBefore(Event&) {lastMask=NoMask;focus.reset();}
 
 void targetAfter(Event& e) {
-    if(!mainStory()) return;
+    if(!ffx2MainStory()) return;
     const auto mask=read<std::uint32_t>(ffx2Address(Ffx2Only::BattleTargetMask),0);
     if(!mask || mask==lastMask) return;
     lastMask=mask;

@@ -123,6 +123,7 @@ void setupMemory() {
     memory[at(Ffx2Only::BattleTargetInit)]={0x55,0x8b,0xec,0x66,0x8b,0x45,0x08};
     memory[at(Ffx2Only::BattleTargetInput)]={0x55,0x8b,0xec,0x83,0xec,0x08,0x80,0x3d};
     put(at(Ffx2Only::StoryMode),0u);
+    put(at(Ffx2Only::LastMissionFlag),uint8_t{0});
     memory[ItemText]=kernelTable(0x10,0x14,{{0x2000,{"Potion","Restores HP."}}});
     put(at(Ffx2Only::KernelItemText),static_cast<std::uint32_t>(ItemText));
     memory[AbilityText]=kernelTable(0x20,0x18,{{0x3000,{"Attack","Attacks one enemy."}},{0x3001,{"Item",""}}});
@@ -167,6 +168,9 @@ void commandChecks() {
     check(help(0x5022)==L"Yuna","turn with an unnamed command still speaks the actor");
     put(at(Ffx2Only::StoryMode),1u);call(Ffx2Only::BattleCommandOpen,0x11b6aec);
     check(help(0x3000).empty(),"other story mode stays silent");put(at(Ffx2Only::StoryMode),0u);
+    put(at(Ffx2Only::LastMissionFlag),uint8_t{1});call(Ffx2Only::BattleCommandOpen,0x11b6aec);
+    check(help(0x3000).empty(),"Last Mission with story mode zero has no main-story turn cue");
+    put(at(Ffx2Only::LastMissionFlag),uint8_t{0});
     put(at(Ffx2Only::Charset),0u);check(help(0x3001).empty(),"missing charset stays silent");put(at(Ffx2Only::Charset),0x600000u);
     call(Ffx2Only::BattleCommandHelp,0x2000);++epoch;check(drain().empty(),"retired observation stays silent");
 }

@@ -65,6 +65,7 @@ int main() {
     nativeProfile=NativeProfile::Ffx2;
     memory[address(ffx2Rva(Ffx2Only::TopMenuUpdate))]={0x55,0x8b,0xec,0x51,0x53,0xe8};
     global(Ffx2Only::TopMenuCount,2);global(Ffx2Only::StoryMode,0);
+    global(Ffx2Only::LastMissionFlag,0);
     std::vector<unsigned> entries(24);entries[2]=9;
     auto& rows=memory[address(ffx2Rva(Ffx2Only::TopMenuItems))];rows.resize(entries.size()*4);
     std::memcpy(rows.data(),entries.data(),rows.size());put(0x50001c,5u);
@@ -95,6 +96,9 @@ int main() {
     check(spoken==L"Config","unterminated help is not spoken as a truncated string");
     memory[0x610000]={0x30,0};
     spoken.clear();move(0,0);drain();check(spoken.empty(),"idle cursor stays silent");
+    global(Ffx2Only::LastMissionFlag,1);move(0,1);drain();
+    check(spoken.empty(),"Last Mission with story mode zero cannot announce the main menu");
+    global(Ffx2Only::LastMissionFlag,0);
     global(Ffx2Only::StoryMode,1);move(0,1);drain();check(spoken.empty(),"non-story mode stays silent");
     global(Ffx2Only::StoryMode,0);put(0x50001c,6u);move(0,1);drain();
     check(spoken.empty(),"other module phases stay silent");put(0x50001c,5u);
