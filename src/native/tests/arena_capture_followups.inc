@@ -5,13 +5,18 @@ void arenaCaptureFixtures() {
     for(unsigned index=0;index<64;++index) set<unsigned>(table+index*4,index*16);
     set<uintptr_t>(0xd2a084,address(selected));set<int16_t>(selected+0x16,8);set<int16_t>(selected+0x18,-1);
     set<int>(0xd2a088,0);set<uint16_t>(0xd2ca90+0xba,307);scene=11;
+    bool species=false;
     auto render=[&](bool update=false,bool outside=false) {
         auto expand=[&](unsigned index,const char* text) {
             encoded(buffer,text); Event e; e.rva=0x376a50;e.parentRva=outside?0:0x36f960;e.epoch=generation();
             e.args[0]=address(buffer);e.args[1]=address(strings+index*16);e.args[3]=update?address(result):0;e.args[4]=address(drawFlag);
             for(const auto& listener:listeners[e.rva]) if(listener.leave) listener.leave(e);
         };
-        auto draw=[&] { expand(12,"Monster Arena");expand(8,"Besaid");expand(40,"Confirm or exit"); };
+        auto draw=[&] {
+            expand(12,"Monster Arena");expand(8,"Besaid");
+            if(species) {expand(16,"Other fiend");expand(17,"Skoll 3");}
+            expand(40,"Confirm or exit");
+        };
         if(outside) draw(); else event(0x36f960,0,draw);
         // All native buffers can be reused immediately after the call returns.
         ZeroMemory(reinterpret_cast<void*>(address(buffer)),4096);
@@ -19,6 +24,16 @@ void arenaCaptureFixtures() {
     };
     for(int kind:{8,11}) {
         set<int>(0x8416b0,kind);setSetting(Setting::AutoDetail,0);event(0x375df0,0);
+        // The title can draw before the selected fiend's expanded row is ready.
+        event(0x36f960,0,[&] {
+            encoded(buffer,"Monster Arena");Event e;e.rva=0x376a50;e.parentRva=0x36f960;e.epoch=generation();
+            e.args[0]=address(buffer);e.args[1]=address(strings+12*16);e.args[4]=address(drawFlag);
+            for(const auto& listener:listeners[e.rva]) if(listener.leave) listener.leave(e);
+        });
+        drainCopiedTextForTest();
+        expect(L"Monster Arena","the visible Arena title is read on its own");
+        render();expect(L"Besaid","a title-only first draw leaves focus armed for the accepted row");
+        event(0x375df0,0);
         auto n=said.size();render(false,true);check(said.size()==n,"unrendered Arena programs stay silent");
         render(true);check(said.size()==n,"Arena update expansion never speaks hidden state programs");
         render();expect(L"Monster Arena. Besaid","Arena title precedes accepted native area focus in both UI modes");
@@ -33,6 +48,11 @@ void arenaCaptureFixtures() {
         });
         n=said.size();resetSelectionDetail();drainCopiedTextForTest();check(said.size()==n,"retired Arena selection drops an already copied frame");
         setSetting(Setting::AutoDetail,0);
+        species=true;set<int16_t>(selected+0x16,16);set<int16_t>(selected+0x18,0);
+        set<uintptr_t>(0xd2a0a4,address(result+16));set<int>(result+16,1);
+        event(0x376220,address(result));n=said.size();render();
+        check(said.size()==n+1 && said.back().first==L"Skoll 3","selected species retains its rendered count and skips neighboring rows");
+        species=false;set<int16_t>(selected+0x16,8);set<int16_t>(selected+0x18,-1);
     }
     set<uint16_t>(0xd2ca90+0xba,35);set<int>(0x8416b0,8);event(0x375df0,0);auto n=said.size();render();
     check(said.size()==n,"generic menus outside Monster Arena remain with their own producers");
