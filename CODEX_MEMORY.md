@@ -1,8 +1,10 @@
 # FFX current memory — November17
 
-Field navigation now speaks the butterfly route and manual-steering instruction
-together. A mounted Calm Lands route to Remiem can use the live feather as
-its first stop. Mushroom Rock routes to the Statue via the native lift from
+Field navigation speaks the butterfly route and manual-steering instruction
+together. Starter contact lets the hunt announce its own start. A starter
+that disappears without a hunt still reports route loss. A mounted Calm Lands
+route to Remiem can use the live feather as its first stop. Mushroom Rock
+routes to the Statue via the native lift from
 connected approaches. The retained mesh supports entrances 0, 1 and 4.
 Passage fixtures use synthetic floors. See
 [route behavior and gameplay limits](Docs/features/navigation/index.md#routes-and-validity).

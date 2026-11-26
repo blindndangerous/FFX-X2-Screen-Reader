@@ -185,7 +185,15 @@ int main(){
         foreign.epoch=epoch; foreign.args[0]=worker(0); foreign.args[1]=active;
         for(const auto& listener:listeners.at(foreign.rva)) if(listener.before) listener.before(foreign);
         put(workers[0],4,chunkPtr());
-        change(0,active,1);refreshButterflyStarter(starter);check(starter.inactive && !starter.zone.valid,"actual hunt activation cancels starter after touch");check(butterflyActive(),"actual archived script identity activates hunt");check(spoken.back()==L"Butterfly hunt started","native active transition starts hunt");
+        const auto beforeWalk=spoken.size();
+        put(actors,0xc,-25.f);commit(); // Walk into the starter without requesting navigation.
+        put(actors,start*0x880+0x194,0x100u);commit();
+        change(start,active,1);commit();
+        check(spoken.size()==beforeWalk+1 && spoken.back()==L"Butterfly hunt started",
+            "manual walk and repeated movement observations announce the hunt start once");
+        std::printf("PASS: %s butterfly hunt starts once after a manual walk without a route.\n",north?"North":"Central");
+        refreshButterflyStarter(starter);check(starter.inactive && !starter.zone.valid,"actual hunt activation cancels starter after touch");check(butterflyActive(),"actual archived script identity activates hunt");
+        put(actors,0xc,0.f);commit();
         auto list=butterflyTargets();check(list.size()==2 && list[0].name==L"Blue butterfly" && list[1].name==L"Red butterfly","fresh renderer classifies authored actors");check(list[0].zone.range==4 && list[0].zone.contactRadius==0,"native combined physical contact radius");
         check(list[0].distance==distanceXZ(playerPosition(),list[0].position) && list[1].distance==distanceXZ(playerPosition(),list[1].position),"blue and red distances retain native navigation units");
         check(cue.active && cue.hazard,"near red hazard overrides blue pickup cue");

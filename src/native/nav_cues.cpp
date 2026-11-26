@@ -189,7 +189,8 @@ void advance() {
             s.nextLeg+1==s.legs.size() && (s.target.swimDepth?navigationTargetReached(s.target,s.player):
             (s.target.zone.valid?navigationTargetReached(s.target,s.player):distanceXZ(s.player,goal)<=pointRange) && (horizontal || std::abs(s.player.y-goal.y)<=8));
         if(reached) {
-            s.arrived=true;
+            // Starter contact belongs to the hunt's own start announcement.
+            s.arrived=!s.target.butterflyStart;
         } else if(!s.target.swimDepth || distanceXZ(s.player,goal)>.1) {
             double pan=0,front=1;
             if(relativeBearing({goal.x-s.player.x,0,goal.z-s.player.z},pan,front)) {audio.beacon=true;audio.pan=static_cast<float>(pan);audio.front=static_cast<float>(front);audio.steps=static_cast<float>(steps);}
@@ -362,7 +363,7 @@ void updateNavTarget(const Entity& target) {
     else setRoute(route,target);
 }
 void updateNavAudio(Point,bool) {nav::requestNavigationScene();captureWallCues();}
-void updateOwnedNavAudio(const nav::Scene& observation,const Mesh& mesh,const std::vector<Entity>& targets,const speechq::Header& header,const std::wstring& pedestal) {
+void updateOwnedNavAudio(const nav::Scene& observation,const Mesh& mesh,const std::vector<Entity>& targets,const speechq::Header& header,const std::wstring& pedestal,int activeHuntStarter) {
     if(observation.collisionSerial!=navCollisionSerial()) {nav::requestNavigationScene();return;}
     if(nativeGameThread()) return;preparationOwner.store(GetCurrentThreadId(),std::memory_order_release);reconcile();auto& s=owned();s.epoch=observation.epoch;s.revision=clearRevision.load(std::memory_order_acquire);s.player=observation.player;s.audioContext=observation.audioContext;s.allowed=observation.allowed;s.ready=true;s.header=header;s.pedestal=pedestal;
     s.collisionSerial=observation.collisionSerial;s.copiedCollision=observation.geometry.collision;
@@ -392,6 +393,14 @@ void updateOwnedNavAudio(const nav::Scene& observation,const Mesh& mesh,const st
     finishConfirmedArrival();
     if(s.routeEpoch==s.epoch && !(s.target.panelLocal && s.arrived)) {
         const auto target=std::find_if(targets.begin(),targets.end(),[&](const Entity& e) {return e.actor==s.target.actor && e.worker==s.target.worker && e.id==s.target.id && e.pushControl==s.target.pushControl && e.pushLocal==s.target.pushLocal;});
+        if(s.target.butterflyStart) {
+            if(activeHuntStarter>=0 && s.target.worker==activeHuntStarter) {clearNavRoute();return;}
+            // Both starters take field control and disable collision before the hunt flag is set.
+            // Drop the leg now. Resolve the outcome on the next active or player-controlled scene.
+            if(!observation.control && (target==targets.end() || target->inactive)) {
+                publishEmpty();pauseNavRouteAudio();return;
+            }
+        }
         // Guide point routes have no entity owner; they retain their copied goal.
         // The field list rebuilt after a battle or scene can lack the destination
         // for a frame. Lose the route only after two observations spanning half a second.

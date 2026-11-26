@@ -108,6 +108,7 @@ struct Owned {
     nav::ListStability list;EntityKey selection;unsigned epoch=0,revision=0,requested=0,category=0,selected=0;int step=1;bool ready=false,haveMesh=false;
     nav::NativeGeometryContext meshContext;
     std::array<bool,nav::SceneActors> moving{};
+    int activeHuntStarter=-1;
     bool unavailable=false,announceReady=false;
 };
 ProcessStorage<Owned> storage;
@@ -470,6 +471,7 @@ void reportWaiting() {
 void resetOwned(unsigned) {
     releaseOwnedGuideRefresh();
     if(!storage.ready()) return;auto& s=owned();s.entities.clear();s.pending.erase(std::remove_if(s.pending.begin(),s.pending.end(),[&](const Pending& event) {return event.query.epoch!=generation() || event.query.revision!=nav::navigationObservationRevision();}),s.pending.end());s.areas.clear();s.names={};s.selection={};s.epoch=0;s.revision=0;s.ready=s.haveMesh=false;s.unavailable=s.announceReady=false;s.selected=0;s.mesh={};interested=false;retireOwnedReachability();
+    s.activeHuntStarter=-1;
 }
 void receiveQuery(const speechq::Header& header,const nav::QueryObservation& query) {
     if((owned().epoch && owned().epoch!=query.epoch) || (owned().revision && owned().revision!=query.revision)) resetOwned(query.epoch);
@@ -502,12 +504,12 @@ void receiveScene(const speechq::Header& header,const nav::SceneObservation& cap
     nav::CameraScope camera(observation.forward,observation.right,observation.cameraValid);const auto controls=copiedControlContext(observation.controls);
     for(unsigned i=0;i<observation.areaNameCount;++i) {const auto& name=observation.areaNames[i];const auto text=decodeOwnedBytes(name.bytes.data(),name.length,OwnedTextMode::Terminated,controls);s.areas[name.index]=text.empty()?std::wstring{}:text.front();}
     bool missing=false,overflow=false;auto names=s.names;names.epoch=s.epoch;names.revision=s.revision;
-    std::vector<Entity> found;
+    std::vector<Entity> found;int activeHuntStarter=-1;
     const bool ready=nav::scanNavigationScene(observation,found,[&](int index) {
         if(index<0) return std::wstring{};const auto present=s.areas.find(index);if(present!=s.areas.end()) return present->second;
         missing=true;for(unsigned i=0;i<names.count;++i) if(names.indices[i]==index) return std::wstring{};
         if(names.count<names.indices.size()) names.indices[names.count++]=index;else overflow=true;return std::wstring{};
-    },[&](int index) {return nav::scenePersonName(observation,index,controls);});
+    },[&](int index) {return nav::scenePersonName(observation,index,controls);},&activeHuntStarter);
     if(!ready) {reportWaiting();return;}
     if(overflow) {for(const auto& event:s.pending) emit(event,L"Navigation names exceed the supported observation capacity. The command is unavailable.","navigation-data-unavailable",false);s.pending.clear();nav::navigationWaitingForData(false);return;}
     if(missing) {if(names.count!=s.names.count) {s.names=names;nav::requestNavigationAreaNames(names);}nav::navigationWaitingForData(true);return;}
@@ -522,6 +524,8 @@ void receiveScene(const speechq::Header& header,const nav::SceneObservation& cap
     s.mesh.panels=readFloorPanels(observation);
     s.mesh.player=geometry.player;s.mesh.playerTriangle=geometry.floor;
     nav::stageFieldPassages(observation,s.mesh,found);nav::collapseInactiveDuplicates(found);
+    if(activeHuntStarter!=s.activeHuntStarter && activeHuntStarter>=0 && s.selection.workerKind && s.selection.index==activeHuntStarter) s.selection={};
+    s.activeHuntStarter=activeHuntStarter;
     nav::orderEntities(found,s.entities,key,s.selection.valid);nav::keepVerdicts(found,s.entities,key,s.meshContext.roomState==geometry.roomState);
     s.entities=std::move(found);s.selected=0;s.list.observe(generation(),s.entities.size(),GetTickCount64());
     s.meshContext=geometry;
@@ -539,7 +543,7 @@ void receiveScene(const speechq::Header& header,const nav::SceneObservation& cap
     serviceSceneDump(observation,s.entities);
 #endif
     const std::wstring pedestal=s.selected<rows.size() && rows[s.selected]->pushControl?instruction(*rows[s.selected]):std::wstring{};
-    const bool hadRoute=navRouteKnown();updateOwnedNavAudio(observation,s.mesh,s.entities,header,pedestal);
+    const bool hadRoute=navRouteKnown();updateOwnedNavAudio(observation,s.mesh,s.entities,header,pedestal,activeHuntStarter);
     if(lostSelection && lostId>=0xb100u && lostId<=0xb1ffu) {
         // A Bevelle boarding stop leaves with its pedestal; the ride is the outcome.
         if(hadRoute) loseNavRoute(L"boarding stop left");

@@ -1075,6 +1075,15 @@ arrival. Repeated genuine arrivals are preserved.
 
 ## Routes and validity
 
+In Macalania Woods, walk into the starter butterfly to begin the hunt.
+On both courses the game takes field control and disables the starter's
+collision before it sets the hunt-active flag. During that interval the
+reader pauses the starter beacon. The active flag retires the route silently,
+and the hunt announces “Butterfly hunt started”. If control returns with the
+hunt inactive and the starter still unavailable, navigation reports the loss.
+An explicit Backslash request can answer “within start range” while a copied
+observation still shows an enabled starter overlapping the player.
+
 In Bikanel Central, the 9,249-triangle floor and overlapping talk zones made
 the detour diagnostic slow enough to expire a Primer walk request. Diagnostics
 now use the route solver's distance bound before projecting approach points

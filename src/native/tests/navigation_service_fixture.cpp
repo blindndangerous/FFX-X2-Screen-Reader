@@ -278,6 +278,40 @@ int main() {try {
             navigationSaid.back().find(L". Follow the butterfly route manually")!=std::wstring::npos &&
             actions==beforeActions && refusals==beforeRefusals,
             "Backslash keeps the butterfly route and manual directions without a native movement request");
+        const auto sample=[] {nav::requestNavigationScene();fresh(1);};
+        const auto routed=navigationSaid.size();
+        const auto origin=playerPosition();
+        auto& player=actorBodies[0].bytes;
+        put(player.data()+0xc,static_cast<float>(target.position.x));
+        put(player.data()+0x14,static_cast<float>(target.position.z));sample();
+        check(navigationSaid.size()==routed,"entering starter range on a route has no separate arrival line");
+        // W9 takes field control and disables its collision before setting the hunt flag.
+        put(controller.data(),uint8_t{0});put(starter.data()+0x194,0x100u);
+        sample();sample();
+        check(navigationSaid.size()==routed && !navLeg(leg),
+            "starter contact retires the audible leg silently while the start script holds control");
+        scalar=1;put(starter.data()+2,uint16_t{0});put(controller.data(),uint8_t{2});sample();sample();
+        check(!navRouteKnown() && navigationSaid.size()==routed,
+            "confirmed hunt activation has no navigation loss or arrival announcement");
+
+        put(player.data()+0xc,static_cast<float>(origin.x));put(player.data()+0x14,static_cast<float>(origin.z));
+        scalar=0;put(starter.data()+2,uint16_t{1});put(starter.data()+0x194,0u);sample();
+        for(unsigned i=0;i<64 && !selected().butterflyStart;++i) {key(VK_OEM_6);fresh(1);}
+        key(VK_OEM_5);fresh();
+        check(navLeg(leg) && leg.target.worker==target.worker,"second request routes to the available starter");
+        const auto second=navigationSaid.size();
+        put(controller.data(),uint8_t{0});put(starter.data()+0x194,0x100u);sample();
+        put(controller.data(),uint8_t{2});sample();sample();
+        check(!navRouteKnown() && navigationSaid.size()==second+1 && navigationSaid.back()==L"Route lost: destination inactive",
+            "a disabled starter without a hunt still reports the real route loss once");
+
+        // An explicit Path request can see an overlapping body before its contact callback runs.
+        put(starter.data()+0x194,0u);put(starter.data()+0xc,static_cast<float>(playerPosition().x));
+        put(starter.data()+0x14,static_cast<float>(playerPosition().z));sample();
+        key(VK_OEM_5);fresh();
+        check(navigationSaid.back()==L"Butterfly hunt start: within start range",
+            "an in-range request on a still-enabled starter has a reachable reply");
+        std::puts("PASS: routed butterfly contact, genuine starter loss and explicit in-range Path.");
         huntFixture=false;triangleCount=0;trianglesPointer=verticesPointer=rootPointer=0;
         resetNavigation();
     }
