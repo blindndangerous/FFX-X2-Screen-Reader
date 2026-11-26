@@ -30,7 +30,7 @@ namespace ffx {
 #if FFX2_EXPERIMENTAL_BATTLE
 namespace {
 using namespace ffx2battle;
-constexpr std::uint32_t NoMask=0xffffffffu;
+constexpr std::uint32_t NoMask=0;
 CommandFocus focus;
 bool turnPending=false;
 std::uint32_t lastMask=NoMask;
@@ -80,9 +80,9 @@ void prepareBattle(const speechq::Header& header,const std::wstring& owned) {
         speechq::emitOwned(speech,header,"ffx2-battle",false,true);
 }
 
-void capture(Snapshot& s,unsigned epoch) {
+bool capture(Snapshot& s,unsigned epoch) {
     s.charsetBytes=captureFfx2Charset(s.charset);
-    if(s.charsetBytes) speechq::captureDomain(speechq::Ffx2BattleDomain,s,epoch);
+    return s.charsetBytes && speechq::captureDomain(speechq::Ffx2BattleDomain,s,epoch);
 }
 
 void openBefore(Event&) {turnPending=true;focus.reset();}
@@ -109,20 +109,26 @@ void targetInitBefore(Event&) {lastMask=NoMask;focus.reset();}
 void targetAfter(Event& e) {
     if(!ffx2MainStory()) return;
     const auto mask=read<std::uint32_t>(ffx2Address(Ffx2Only::BattleTargetMask),0);
-    if(!mask || mask==lastMask) return;
-    lastMask=mask;
+    if(!mask) {lastMask=NoMask;return;}
+    if(mask==lastMask) return;
+    lastMask=NoMask;
     Snapshot s;s.kind=static_cast<std::uint32_t>(Kind::Target);
-    for(const unsigned index:targetIndices(mask)) {
+    std::array<unsigned,MaxTargets> indices{};
+    const auto count=targetIndices(mask,indices);
+    for(unsigned i=0;i<count;++i) {
+        const auto index=indices[i];
         auto& t=s.targets[s.targetCount];
-        t.nameBytes=characterName(index,t.name.data());
-        if(!t.nameBytes) continue;
         const auto chr=character(index);
-        t.ally=(read<std::uint16_t>(chr+IdOffset,0xffff)>>12)==0;
-        t.hp=read<std::uint32_t>(chr+HpOffset,0);
-        t.maxHp=read<std::uint32_t>(chr+MaxHpOffset,0);
+        if(!chr) continue;
+        t.nameBytes=captureFfx2Encoded(chr+NameOffset,t.name.data(),NameBytes);
+        if(!t.nameBytes) continue;
+        std::uint16_t id=0;
+        if(!copy(chr+IdOffset,&id,sizeof id)) continue;
+        t.ally=(id>>12)==0;
+        if(t.ally && (!copy(chr+HpOffset,&t.hp,sizeof t.hp) || !copy(chr+MaxHpOffset,&t.maxHp,sizeof t.maxHp))) continue;
         ++s.targetCount;
     }
-    if(s.targetCount) capture(s,e.epoch);
+    if(s.targetCount && capture(s,e.epoch)) lastMask=mask;
 }
 
 struct BattleHook {Ffx2Only site;const std::uint8_t* prologue;std::size_t size;Handler before,after;};

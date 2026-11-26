@@ -20,7 +20,7 @@
 
 namespace {
 int checks=0,failures=0;
-bool nativeOwner=true;
+bool nativeOwner=true,queueReady=true;
 unsigned nativeOutputs=0,epoch=7,hooks=0;
 std::map<uintptr_t,std::pair<ffx::Handler,ffx::Handler>> installed;
 ffx::speechq::DomainHandler receiver=nullptr;
@@ -52,6 +52,7 @@ void registerDomain(unsigned domain,DomainHandler fn,DomainReset){check(domain==
 bool captureDomain(unsigned domain,const void* data,unsigned bytes,const wchar_t*,unsigned,unsigned current) {
     check(nativeOwner,"snapshot enqueued by native owner");
     check(domain==Ffx2BattleDomain,"battle snapshot domain");
+    if(!queueReady) return false;
     packet.assign(static_cast<const wchar_t*>(data),bytes/sizeof(wchar_t));anchor.generation=current;return true;
 }
 bool emitOwned(std::wstring text,const Header&,const char*,bool,bool interrupt) {
@@ -65,10 +66,11 @@ using namespace ffx;
 using namespace ffx::ffx2battle;
 
 void pureChecks() {
-    check(targetIndices(0).empty(),"empty mask has no targets");
-    check(targetIndices(0x5)==std::vector<unsigned>({0,2}),"mask bits become indices, lowest first");
-    check(targetIndices(0x80000000u).empty(),"bit 31 is not a character");
-    check(targetIndices(0x7fffffffu).size()==MaxTargets,"targets capped");
+    std::array<unsigned,MaxTargets> indices{};
+    check(targetIndices(0,indices)==0,"empty mask has no targets");
+    check(targetIndices(0x5,indices)==2 && indices[0]==0 && indices[1]==2,"mask bits become indices, lowest first");
+    check(targetIndices(0x80000000u,indices)==0,"bit 31 is not a character");
+    check(targetIndices(0x7fffffffu,indices)==MaxTargets,"targets capped");
     CommandFocus f;
     check(f.changed(0x3000) && !f.changed(0x3000) && f.changed(0x3001),"focus speaks on change only");
     f.reset();check(f.changed(0x3001),"reset re-speaks the same command");
@@ -194,6 +196,33 @@ void targetChecks() {
     put(at(Ffx2Only::BattleCharacters),0u);check(target(1u<<0).empty(),"missing character table stays silent");
 }
 
+void potionChecks() {
+    put(at(Ffx2Only::BattleCharacters),static_cast<std::uint32_t>(Characters));
+    call(Ffx2Only::BattleTargetInit,1,0x2000);
+    put(at(Ffx2Only::Charset),0u);
+    check(target(1u<<1).empty(),"Potion waits for a readable ally snapshot");
+    put(at(Ffx2Only::Charset),0x600000u);
+    check(target(1u<<1)==L"Rikku, HP 95 of 300","same first Potion target speaks when charset becomes ready");
+    check(target(1u<<1).empty(),"idle Potion target only speaks once");
+    check(target(1u<<0x14)==L"Paine, HP 200 of 410","next Potion ally");
+    check(target(1u<<1)==L"Rikku, HP 95 of 300","previous Potion ally");
+    check(help(0x2000)==L"Potion. Restores HP.","cancel returns to item focus");
+    call(Ffx2Only::BattleTargetInit,1,0x2000);
+    put(at(Ffx2Only::BattleCharacters),0u);
+    check(target(1u<<0).empty(),"missing first ally record stays silent");
+    put(at(Ffx2Only::BattleCharacters),static_cast<std::uint32_t>(Characters));
+    check(target(1u<<0)==L"Yuna, HP 120 of 340","first ally recovers before any movement");
+    queueReady=false;
+    check(target(1u<<1).empty(),"busy queue misses one sample");
+    queueReady=true;
+    check(target(1u<<1)==L"Rikku, HP 95 of 300","busy queue recovers at the same focus");
+    memory.erase(chr(0x14)+MaxHpOffset);
+    check(target(1u<<0x14).empty(),"unreadable maximum HP cannot become a spoken zero");
+    put(chr(0x14)+MaxHpOffset,410u);
+    check(target(1u<<0x14)==L"Paine, HP 200 of 410","late maximum HP re-enables the same ally");
+    check(target(1u<<31).empty(),"out-of-range mask stays silent");
+}
+
 void hookChecks() {
     nativeProfile=NativeProfile::Ffx2;
     setupMemory();
@@ -202,6 +231,7 @@ void hookChecks() {
     prologue[7]=0x00;check(installFfx2Battle() && hooks==4 && receiver,"relocated compare operand is not checked; four hooks install");
     commandChecks();
     targetChecks();
+    potionChecks();
 }
 #endif
 }

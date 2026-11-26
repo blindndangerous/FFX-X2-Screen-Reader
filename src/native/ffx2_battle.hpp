@@ -46,7 +46,7 @@ private:
 
 // Battle character indices set in the target mask, lowest first, at most
 // MaxTargets of them. Bits 31 and up are not characters.
-std::vector<unsigned> targetIndices(std::uint32_t mask);
+unsigned targetIndices(std::uint32_t mask,std::array<unsigned,MaxTargets>& indices);
 
 // "Yuna. Attack. Attacks one enemy." The actor only when the menu just
 // opened (the turn cue); the help only when the game has one. The actor

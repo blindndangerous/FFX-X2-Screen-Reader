@@ -2,11 +2,11 @@
 #include "ffx2_config.hpp"
 
 namespace ffx::ffx2battle {
-std::vector<unsigned> targetIndices(std::uint32_t mask) {
-    std::vector<unsigned> out;
-    for(unsigned i=0;i<CharacterSlots && out.size()<MaxTargets;++i)
-        if(mask&(1u<<i)) out.push_back(i);
-    return out;
+unsigned targetIndices(std::uint32_t mask,std::array<unsigned,MaxTargets>& indices) {
+    unsigned count=0;
+    for(unsigned i=0;i<CharacterSlots && count<indices.size();++i)
+        if(mask&(1u<<i)) indices[count++]=i;
+    return count;
 }
 
 std::wstring commandSpeech(const std::string& actor,const std::string& name,const std::string& help) {
