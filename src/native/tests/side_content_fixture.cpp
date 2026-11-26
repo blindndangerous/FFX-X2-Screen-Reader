@@ -1,5 +1,6 @@
 #include "fixture_runtime.hpp"
 #include "../navigation_targets.hpp"
+#include "../owned_message_decoder.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <string_view>
@@ -40,4 +41,10 @@ int main() {
     confirmTarget("kino0000", 73393, 0x91d50d89, 47, L"Choice event");
     confirmTarget("nagi0400", 23254, 0x2647b9a2, 7, L"Rusty Sword");
     std::puts("PASS: Celestial shrine, statue and sword interaction targets.");
+    // The native converter returns one terminated glyph per call, including
+    // the ordinary space between words in partially translated Al Bhed text.
+    const uint8_t converted[] = {4,4,0x67,0,0,0, 4,4,0x3a,0,0,0, 4,4,0x60,0,0,0};
+    check(ffx::decodeOwnedMessage(converted, sizeof(converted), {}).prompt == L"X Q",
+          "Primer conversion preserves word spacing between the displayed glyphs");
+    std::puts("PASS: Al Bhed converted text preserves displayed words.");
 }
