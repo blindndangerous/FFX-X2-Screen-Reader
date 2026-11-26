@@ -20,6 +20,7 @@
 #include "../text_plan.hpp"
 #include "../mod_state.hpp"
 #include "../input_device.hpp"
+#include "../navigation_order.hpp"
 namespace {
 unsigned starts=0,faces=0,arms=0,actions=0,refusals=0;
 bool entranceCrossing=false,armedWithWalk=false;
@@ -120,12 +121,14 @@ void remiemPassageFixture() {
     nativeOwner=true;
     std::puts("PASS: mounted Remiem passage uses the live feather until the crossing is reachable.");
 }
+#include "mushroom_rock_passage_fixture.inc"
 }
 int main() {try {
     check(ffx::address(0x46c840)!=0x46c840,"message-mode getter must resolve to a fixture callback, never raw game RVA");
     std::setvbuf(stdout,nullptr,_IONBF,0);
     using namespace ffx;check(startAtelResources(),"pipeline resource bootstrap");installAtelResources();installNavigation();
     remiemPassageFixture();
+    statuePassageFixture();
     {
         prepare("dome0700");setScene();put(savedData.data(),uint16_t{320});
         for(unsigned local=57;local<=83;++local) {

@@ -55,10 +55,12 @@ void stageFieldPassages(const Scene& copiedScene,const Mesh& mesh,std::vector<En
             auto& c=*static_cast<Context*>(opaque);if(!navigationCatalog(script)) return;
             auto& rows=c.entities;
             const bool feather=script.name=="nagi0000";
-            unsigned exitLocal,viaLocal;
-            if(feather) {exitLocal=101;viaLocal=26;}
-            else if(script.name=="hiku0000") {exitLocal=25;viaLocal=29;}
-            else if(script.name=="hiku2000") {exitLocal=13;viaLocal=17;}
+            const bool statue=script.name=="kino0000";
+            unsigned destinationLocal,viaLocal;
+            if(feather) {destinationLocal=101;viaLocal=26;}
+            else if(statue) {destinationLocal=46;viaLocal=44;}
+            else if(script.name=="hiku0000") {destinationLocal=25;viaLocal=29;}
+            else if(script.name=="hiku2000") {destinationLocal=13;viaLocal=17;}
             else return;
             const auto findRow=[&](unsigned local,const wchar_t* category) {
                 return std::find_if(rows.begin(),rows.end(),[&](const Entity& e) {
@@ -67,16 +69,18 @@ void stageFieldPassages(const Scene& copiedScene,const Mesh& mesh,std::vector<En
                     return w.valid && w.global==static_cast<unsigned>(e.worker) && w.part==c.part && w.local==local;
                 });
             };
-            const auto door=findRow(exitLocal,L"Exit"),via=findRow(viaLocal,feather?L"Object":L"Exit");
-            if(door==rows.end() || via==rows.end() || (feather && !via->zone.talk)) return;
-            // Keep the direct crossing whenever it is reachable. Otherwise
+            const auto destination=findRow(destinationLocal,statue?L"Object":L"Exit");
+            const auto via=findRow(viaLocal,statue?L"Event":feather?L"Object":L"Exit");
+            if(destination==rows.end() || via==rows.end() || (feather && !via->zone.talk)) return;
+            // Keep the direct target whenever it is reachable. Otherwise
             // route every consumer to the actual, reachable boarding action.
-            if(!navigationRouteOwned(c.mesh,c.scene.player,*door,rows).empty() ||
+            if(!navigationRouteOwned(c.mesh,c.scene.player,*destination,rows).empty() ||
                 navigationRouteOwned(c.mesh,c.scene.player,*via,rows).empty()) return;
-            via->category=L"Exit";
-            via->name=feather?door->name+L" via chocobo feather. Confirm to jump, then select the temple exit again":
-                L"Elevator up toward the deck. Confirm to ride, then select the deck exit again";
-            rows.erase(door);
+            via->category=destination->category;
+            if(statue) via->name=L"Statue via lift. Confirm to ride up, then select the Statue again";
+            else if(feather) via->name=destination->name+L" via chocobo feather. Confirm to jump, then select the temple exit again";
+            else via->name=L"Elevator up toward the deck. Confirm to ride, then select the deck exit again";
+            rows.erase(destination);
         },&context);
     }
 }

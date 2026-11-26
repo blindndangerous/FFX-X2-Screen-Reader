@@ -2,7 +2,9 @@
 
 Field navigation now speaks the butterfly route and manual-steering instruction
 together. A mounted Calm Lands route to Remiem can use the live feather as
-its first stop. The offline fixture uses synthetic floors. See
+its first stop. Mushroom Rock routes to the Statue via the native lift from
+connected approaches. The retained mesh supports entrances 0, 1 and 4.
+Passage fixtures use synthetic floors. See
 [route behavior and gameplay limits](Docs/features/navigation/index.md#routes-and-validity).
 
 November 17, step 4. Zanarkand guide Path can submit a requested walk around

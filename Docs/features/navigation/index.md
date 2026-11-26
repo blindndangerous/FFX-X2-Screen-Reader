@@ -1075,6 +1075,19 @@ arrival. Repeated genuine arrivals are preserved.
 
 ## Routes and validity
 
+At the Mushroom Rock Plateau, selecting the Statue routes to the lift's Up
+control when the Statue is on the other floor. Press Confirm at the lift.
+After the ride, select the Statue again for the walk to its talk zone.
+The return control is named Lift down. The game calls the outbound ride
+Up even though its destination has a more negative Y coordinate.
+
+The retained `kino0000` scene has walking routes to the lift from entrance
+positions 0, 1 and 4. Positions 2 and 3 reach the Precipice and Ridge exits
+on a separate component. With Hide unreachable destinations on, the Statue
+stays hidden there. Only entrance 0 has a captured player and floor state.
+The other positions were replayed on that same mesh. The ride, arrival and
+speech still need gameplay confirmation.
+
 In the Calm Lands, Exit 4 to Remiem Temple lies beyond a scripted chocobo
 jump. In both verified `nagi0000` variants, W26 talk entry 2 checks the
 mounted bit (saved byte 0x80, bit 0) and requests W72 entry 10. The game
