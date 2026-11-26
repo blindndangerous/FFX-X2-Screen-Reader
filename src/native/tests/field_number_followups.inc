@@ -28,6 +28,16 @@ void fieldNumberFixture() {
     check(said.size()==count,"closed password drops its pending digits");
     write<uint8_t>(c+1,2);render();check(said.size()==count,"submitted number is silent");
     write<uintptr_t>(address(0x14676b0)+slot*4,0);write<uintptr_t>(address(0x1468a50)+slot*4,0);
+    // Yojimbo's field offer uses TK slot 3 and the seven-digit marker 0x56.
+    constexpr unsigned offer=3;
+    write<uintptr_t>(address(0x14676b0)+offer*4,w);write<uintptr_t>(address(0x1468a50)+offer*4,c);
+    write<uintptr_t>(w+0x94,caption(L"How much will you pay?"));
+    write<uint8_t>(c+1,0);write<uint8_t>(c+2,2);write<uint8_t>(c+5,7);write<int>(c+0xc,250000);
+    open.args[0]=draw.args[0]=offer;enter(open);leave(open);
+    enter(draw);write<uint8_t>(c+1,1);leave(draw);
+    check(said.back()==L"5, digit 3 of 7. 0 2 5 0 0 0 0","seven-digit field offer uses the same displayed cursor and amount");
+    close.args[0]=offer;leave(close);
+    write<uintptr_t>(address(0x14676b0)+offer*4,0);write<uintptr_t>(address(0x1468a50)+offer*4,0);
     resetMessages();
     std::puts("PASS: field password prompt, leading zeroes, digit focus, edits and close retirement.");
 }
