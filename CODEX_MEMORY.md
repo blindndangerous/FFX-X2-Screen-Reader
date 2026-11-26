@@ -1,9 +1,10 @@
 # FFX current memory — November24
 
 The [optional field content record](Docs/side_content_plan.md#optional-field-content)
-tracks the Celestial quest, Arena row badges and page controls, Al Bhed text and numeric chests, the
-Cactuar altar and other optional interactions. It lists the remaining gameplay
-checks for those readers.
+tracks the Celestial quest, Al Bhed text and numeric chests, the Cactuar altar
+and other optional interactions. The [Arena reader](Docs/features/menus/index.md)
+pairs a native integer draw with the focused row and reads the footer by entry
+ID. Its count and footer still need a gameplay check.
 
 [Pull request review hold](Docs/plan.md#november24-pull-request-review-hold).
 Review each PR with the user, record the decision, and close it when work on

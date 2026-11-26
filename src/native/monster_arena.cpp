@@ -1,5 +1,4 @@
-// Read only ready glyph runs submitted by the outer Monster Arena renderer.
-// EDI identifies the SPS2 entry until the native font call returns.
+// EDI identifies the SPS2 entry at each text or number submission.
 #include "events.hpp"
 #include "copied_text.hpp"
 namespace ffx {
@@ -20,6 +19,11 @@ struct Frame {
 thread_local Frame frame;
 thread_local unsigned drawDepth=0;
 bool capturedList(int number) {return number==18 || number==19;}
+bool footerEntry(int id) {
+    if(page==18) return id==11;
+    if(page==19) return id==10;
+    return id>=39 && id<=42;
+}
 void initialized(Event&) {
     if(!monsterArenaContext()) return;
     watching=pending=opening=true;pageCue=false;page=-1;armedEpoch=generation();
@@ -57,20 +61,23 @@ void drawing(Event& e) {
 }
 void rendered(Event& e) {
     if(drawDepth!=1 || !frame.active || e.parentRva!=0x36f960 || e.epoch!=armedEpoch ||
-       !e.edi || !read<uint8_t>(e.args[2]) || read<uint8_t>(e.edi,255)!=0) return;
-    const int x=static_cast<int>(e.args[3]),y=static_cast<int>(e.args[4]);
-    if(x<0 || y<0 || x>=512 || y>=416) return;
+       !e.edi || read<uint8_t>(e.edi,255)!=0) return;
+    const bool number=e.rva==0x4f3300 || e.rva==0x4f3280;
+    const unsigned position=number?2:3;
+    if(e.args[position]>=512 || e.args[position+1]>=416) return;
     const int id=read<int16_t>(e.edi+0x16,-1);
     auto& packet=frame.packet;
-    if(frame.badgeId>=0 && id==frame.badgeId) {
-        copy(e.args[2],packet.badge.data(),packet.badge.size());return;
+    if(number) {
+        // Mode 1 passes the resolved integer by value, even for a zero badge.
+        if(frame.badgeId>=0 && id==frame.badgeId) packet.captureCount=static_cast<int>(e.args[1]);
+        return;
     }
     unsigned part;
     if(e.edi==frame.focus) part=1;
     else if(opening && id==12) part=0;
-    else if(read<int16_t>(e.edi+6,-1)==383) part=2; // Common footer baseline on both Arena layouts.
+    else if(footerEntry(id)) part=2;
     else return;
-    if(!packet.length[part] && copy(e.args[2],packet.text[part].data(),packet.text[part].size()))
+    if(!packet.length[part] && read<uint8_t>(e.args[2]) && copy(e.args[2],packet.text[part].data(),packet.text[part].size()))
         packet.length[part]=static_cast<unsigned>(packet.text[part].size());
 }
 void drawn(Event& e) {
@@ -93,6 +100,7 @@ void installMonsterArena() {
     hook(0x375df0,nullptr,initialized);hook(0x375ef0,nullptr,initialized);
     hook(0x376220,nullptr,inputAfter);
     hook(0x4e52b0,nullptr,rendered);hook(0x4e52e0,nullptr,rendered);
+    hook(0x4f3300,nullptr,rendered);hook(0x4f3280,nullptr,rendered);
     hook(0x36f960,drawing,drawn);
 }
 }

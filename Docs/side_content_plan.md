@@ -66,9 +66,11 @@ lead to the interaction. The game supplies its choices and results through
 TK. The player can inspect acquired items in Key Items.
 
 The Arena reader retains pending focus when an opening frame has drawn only
-its title. On the captured list it pairs the focused name with its drawn count,
-including zero. Right and Left read the new page's displayed Next or Back
-instructions. I repeats the current footer. Wild
+its title. On the captured list it pairs the focused name with the integer
+submitted to the native number renderer, including zero. Right and Left read
+the new page's displayed Next or Back instructions. I repeats the current
+footer. The round 9 gameplay check found both the number and footer missing
+in the previous build. The corrected paths still need an in-game check. Wild
 capture notifications, fees rendered separately from the row, reward quantities
 and training refusals still need gameplay checks.
 
