@@ -745,9 +745,13 @@ Read:
   `[0xe10394]` with stride `0x2c0`. Name at +0x358 (`0x625bf0`), current HP
   +0x3b4 (`0x625ae0`, alive test at `0x624c66`), max HP +0x384
   (`0x625b00`), MP +0x3b8, max MP +0x388.
-- Ally rule, medium: `0x610470(idx)` treats `idx <= 0x16` as the player side.
-  The reader speaks HP only for those; enemies speak the name only, as the
-  game shows no enemy HP without Scan.
+- Ally rule, high (live 2026-11-25): `0x6103b0(idx)` returns the character
+  id word +0xe shifted right by 12: 0 for player characters, 1 for monsters.
+  Prologue battle: party ids 0 to 8 at indices 0 to 8, Goons id `0x1085` at
+  indices 0x10 and 0x11. `0x610470(idx <= 0x16)` is not a side test; the
+  first build used it and spoke Goon HP. The reader speaks HP only for player
+  characters; enemies speak the name only, as the game shows no enemy HP
+  without Scan.
 
 Not found (dead ends recorded):
 

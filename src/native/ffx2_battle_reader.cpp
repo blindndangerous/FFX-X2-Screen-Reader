@@ -118,7 +118,7 @@ void targetAfter(Event& e) {
         t.nameBytes=characterName(index,t.name.data());
         if(!t.nameBytes) continue;
         const auto chr=character(index);
-        t.ally=index<PartySlots;
+        t.ally=(read<std::uint16_t>(chr+IdOffset,0xffff)>>12)==0;
         t.hp=read<std::uint32_t>(chr+HpOffset,0);
         t.maxHp=read<std::uint32_t>(chr+MaxHpOffset,0);
         ++s.targetCount;

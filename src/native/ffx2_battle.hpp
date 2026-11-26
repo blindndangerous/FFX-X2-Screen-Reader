@@ -16,8 +16,10 @@ constexpr unsigned CharacterSlots=0x1f,CharacterStride=0x17e0;
 // Name +0x358 (0x625bf0), maximum HP +0x384 (0x625b00), HP +0x3b4 (0x625ae0).
 constexpr unsigned NameOffset=0x358,MaxHpOffset=0x384,HpOffset=0x3b4,NameBytes=40;
 constexpr unsigned MaxTargets=8;
-// 0x610470: indices 0..0x16 are party-side characters, the rest monsters.
-constexpr unsigned PartySlots=0x17;
+// Character id word +0xe; 0x6103b0 returns id >> 12, 0 for player characters
+// and 1 for monsters. Live 2026-11-25: party ids 0..8, Goons 0x1085 at index
+// 0x10 and 0x11. (0x610470, idx <= 0x16, is not a side test.)
+constexpr unsigned IdOffset=0xe;
 
 enum class Kind : std::uint32_t {Command=1,Target=2};
 struct Target {std::uint32_t hp=0,maxHp=0,ally=0,nameBytes=0;std::array<std::uint8_t,NameBytes> name{};};
