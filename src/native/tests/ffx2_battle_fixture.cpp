@@ -113,7 +113,8 @@ std::vector<unsigned char> kernelTable(unsigned last,unsigned stride,const std::
 uintptr_t at(Ffx2Only key) {return address(ffx2Rva(key));}
 constexpr uintptr_t ItemText=0x2000000,AbilityText=0x2100000,Characters=0x3000000;
 uintptr_t chr(unsigned index) {return Characters+index*CharacterStride;}
-void setCharacter(unsigned index,const std::string& name,std::uint32_t hp,std::uint32_t maxHp) {
+void setCharacter(unsigned index,std::uint16_t id,const std::string& name,std::uint32_t hp,std::uint32_t maxHp) {
+    put(chr(index)+IdOffset,id);
     auto e=encode(name);memory[chr(index)+NameOffset]=e;
     put(chr(index)+HpOffset,hp);put(chr(index)+MaxHpOffset,maxHp);
 }
@@ -129,8 +130,8 @@ void setupMemory() {
     memory[AbilityText]=kernelTable(0x20,0x18,{{0x3000,{"Attack","Attacks one enemy."}},{0x3001,{"Item",""}}});
     put(at(Ffx2Only::KernelAbilityText),static_cast<std::uint32_t>(AbilityText));
     put(at(Ffx2Only::BattleCharacters),static_cast<std::uint32_t>(Characters));
-    setCharacter(0,"Yuna",120,340);setCharacter(1,"Rikku",95,300);setCharacter(0x14,"Paine",200,410);
-    setCharacter(0x17,"Goon",600,600);setCharacter(0x18,"Thug",500,500);
+    setCharacter(0,0,"Yuna",120,340);setCharacter(1,1,"Rikku",95,300);setCharacter(0x14,2,"Paine",200,410);
+    setCharacter(0x10,0x1001,"Goon",600,600);setCharacter(0x18,0x1002,"Thug",500,500);
     put(at(Ffx2Only::BattleActor),std::uint16_t{1});
     put(at(Ffx2Only::BattleTargetMask),0u);
     memory[0x600000]=charset();put(at(Ffx2Only::Charset),0x600000u);
@@ -179,10 +180,10 @@ void targetChecks() {
     help(0x3000);
     call(Ffx2Only::BattleTargetInit,1,0x3000);
     check(target(0).empty(),"cleared mask stays silent");
-    check(target(1u<<0x17)==L"Goon","enemy target speaks its name only");
-    check(target(1u<<0x17).empty(),"unchanged mask stays silent");
+    check(target(1u<<0x10)==L"Goon","enemy target speaks its name only");
+    check(target(1u<<0x10).empty(),"unchanged mask stays silent");
     check(target(1u<<0x18)==L"Thug","target move");
-    check(target((1u<<0x17)|(1u<<0x18))==L"Goon, Thug","all enemies");
+    check(target((1u<<0x10)|(1u<<0x18))==L"Goon, Thug","all enemies");
     check(target(1u<<1)==L"Rikku, HP 95 of 300","ally target speaks HP");
     check(target(1u<<0x14)==L"Paine, HP 200 of 410","party slot 0x14 is an ally");
     check(target((1u<<1)|(1u<<5))==L"Rikku, HP 95 of 300","unnamed slot skipped");
