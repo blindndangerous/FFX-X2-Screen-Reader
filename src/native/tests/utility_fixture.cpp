@@ -252,6 +252,10 @@ void cancelPedestal() {}
 void clearNavRoute() {}
 std::atomic<int> scene{0};
 bool minigameActive() { return minigame; }
+#ifdef FFX_DEV_UTILITIES
+bool butterflyActive() { return false; }
+bool activeField() { return false; }
+#endif
 // Native control/animation is modeled here; utility_control_fixture exercises
 // the real continuation hook's restore timing and ownership guards.
 void __cdecl fixtureRestoreControl() {}

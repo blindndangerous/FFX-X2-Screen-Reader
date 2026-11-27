@@ -41,6 +41,7 @@
 #include "settings.hpp"
 #include "log_capture.hpp"
 #include "navigation.hpp"
+#include "butterfly.hpp"
 #include "nonblocking_snapshots.hpp"
 #include <windows.h>
 #include <sddl.h>
@@ -145,7 +146,9 @@ PipeCommand retained;bool haveRetained=false;PipeReply unsent;bool haveUnsent=fa
 Block blockFor(const PipeCommand& command) {
     if(utilityConsoleActive()) return Block::Console;
     if(modMenuActive()) return Block::Menu;
-    if(!utilityFieldReady()) return Block::Field;
+    // The hunt owns the utility context while the player steers on the field.
+    if(!utilityFieldReady() && !(std::wstring_view(command.text.data())==L"pos" &&
+        butterflyActive() && activeField())) return Block::Field;
     if(command.mutating) {
         if(!command.force && utilityFieldMode()!=0) return Block::Mode;
         if(!gameFocused() && !devFocusHeld()) return Block::Focus;

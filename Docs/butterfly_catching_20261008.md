@@ -81,6 +81,10 @@ After the only blue is caught, standing still in that layout can leave
 the player with no blue target until timeout. Timer updates and movement
 refresh the observed actors without requesting another F1 announcement.
 
+During a player-controlled hunt, the development pipe accepts `pos` to read
+the player's coordinates, facing, room and script. This lets a tester locate
+W32 while steering. The field-control exception applies only to `pos`.
+
 ## Offline evidence before implementation
 
 The two Butterfly Hunt fields are mcfr0100 (Makalania Woods Central, area189)

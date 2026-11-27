@@ -24,6 +24,7 @@ DWORD mainThread=GetCurrentThreadId();
 std::atomic<bool> consoleOpen{false},menuOpen{false},fieldReady{true},focused{true},busy{false};
 std::atomic<int> mode{0};
 std::atomic<bool> pending{false};
+bool huntActive=false,controlledField=false;
 std::wstring lastNative;
 unsigned nativeRuns=0,checks=0;
 void check(bool ok,const char* why) {++checks;if(!ok) {std::fprintf(stderr,"FAIL: %s\n",why);std::exit(1);}}
@@ -38,6 +39,8 @@ bool nativeGameThread() {return GetCurrentThreadId()==mainThread;}
 bool utilityConsoleActive() {return consoleOpen;}
 bool modMenuActive() {return menuOpen;}
 bool utilityFieldReady() {return fieldReady;}
+bool butterflyActive() {return huntActive;}
+bool activeField() {return controlledField;}
 int utilityFieldMode() {return mode;}
 void setDevFocusHold(bool on) noexcept {devFocusHoldFlag=on;}
 bool gameFocused() {return focused;}
@@ -158,6 +161,19 @@ void nativeCrossing() {
     consoleOpen=false;pending=true;
     checkText(pumped("pos",6000),"err busy: field script still loading","pending preparation blocks");
     pending=false;
+    fieldReady=false;huntActive=true;controlledField=true;
+    checkText(pumped("POS"),"ok Position 1, 2, 3.","player-controlled butterfly hunt permits position reads");
+    checkText(pumped("pos extra",6000),"err busy: not in field control","a pos prefix cannot bypass the field gate");
+    pending=true;
+    checkText(pumped("pos",6000),"err busy: field script still loading","hunt position still waits for preparation");
+    pending=false;
+    checkText(pumped("trial status",6000),"err busy: not in field control","other read-only commands stay blocked");
+    checkText(pumped("trial on",6000),"err busy: not in field control","mutating commands stay blocked");
+    controlledField=false;
+    checkText(pumped("pos",6000),"err busy: not in field control","hunt position waits during scripted control takeover");
+    controlledField=true;huntActive=false;
+    checkText(pumped("pos",6000),"err busy: not in field control","another minigame with control cannot use the hunt exception");
+    fieldReady=true;controlledField=false;
     checkText(devPipeHandleLine("pos"),"err timeout: game thread not pumping","no native pump times out");
     runs=nativeRuns;for(unsigned i=0;i<5;++i) pumpDevPipe();
     check(nativeRuns==runs,"timed-out command is dropped");
