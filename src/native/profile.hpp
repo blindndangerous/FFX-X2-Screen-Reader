@@ -284,6 +284,7 @@ enum class Ffx2Only : unsigned {
     FieldTimeSpeedFlag, // speed override enabled byte (0x9eaf7d)
     FieldTimeSpeedIndex, // selected speed index (0x9eaf74)
     FieldTimeSpeeds,  // three speed multipliers (0x942280)
+    IconDevice, BindingLayout, InputConfig, KeyNames, PadNames,
     KernelAutoAbilityText,// a_ability name table for value type 0x36 (0x9f8174)
     BattleCommandOpen,// opens the top battle command menu for the current actor
     BattleCommandHelp,// copies the focused command's help to the info bar, every input tick
@@ -378,6 +379,11 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::FieldTimeSpeedFlag, 0x9eaf7d},
     {Ffx2Only::FieldTimeSpeedIndex, 0x9eaf74},
     {Ffx2Only::FieldTimeSpeeds, 0x942280},
+    {Ffx2Only::IconDevice, 0x9c59ec},
+    {Ffx2Only::BindingLayout, 0x9c5570},
+    {Ffx2Only::InputConfig, 0x16bbec0},
+    {Ffx2Only::KeyNames, 0x9c0600},
+    {Ffx2Only::PadNames, 0x9c00a0},
     {Ffx2Only::KernelAutoAbilityText, 0x9f8174},
     {Ffx2Only::BattleCommandOpen, 0x350fe0},
     {Ffx2Only::BattleCommandHelp, 0x35d100},

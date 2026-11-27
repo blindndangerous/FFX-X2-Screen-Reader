@@ -12,7 +12,15 @@ void flatten(std::string& text) {
     text=std::move(result);
 }
 }
-FieldPage decodeFieldPage(const std::uint8_t* bytes,std::size_t length,const Charset& charset,const FieldTimes& times) {
+// X-2 HD atlas initializer 0x10ceb0. The renderer searches token/action
+// pairs at 0x10dab0. Multi-direction and non-button artwork use other paths.
+int fieldIconAction(std::uint8_t icon) {
+    constexpr std::uint8_t tokens[]={0x41,0x44,0x48,0x42,0x35,0x36,0x34,
+                                     0x37,0x32,0x30,0x33,0x31,0x3b,0x38};
+    for(unsigned i=0;i<sizeof tokens;++i) if(tokens[i]==icon) return static_cast<int>(i);
+    return -1;
+}
+FieldPage decodeFieldPage(const std::uint8_t* bytes,std::size_t length,const Charset& charset,const FieldTimes& times,const FieldIconNames& icons) {
     FieldPage page;
     if(!bytes || !length || length>4096) return page;
     int row=-1;
@@ -27,9 +35,19 @@ FieldPage decodeFieldPage(const std::uint8_t* bytes,std::size_t length,const Cha
         if(code==3) {text()+=' ';continue;}
         if(code==5) continue;
         // The 39A7B0 control branch changes presentation, not text content.
-        if(code==0x09 || code==0x0c || code==0x0e) {
+        if(code==0x07 || code==0x09 || code==0x0a || code==0x0c || code==0x0e) {
             if(at==length) return {};
             ++at;continue;
+        }
+        if(code==0x0b) {
+            if(at==length) return {};
+            const int action=fieldIconAction(bytes[at++]);
+            if(action<0) return {};
+            const auto& name=icons[action];
+            if(!name.front() || name.back()) return {};
+            text()+=name.data();
+            if(at<length && bytes[at]==0x0b) text()+=' ';
+            continue;
         }
         if(code==0x10) {
             if(at==length) return {};

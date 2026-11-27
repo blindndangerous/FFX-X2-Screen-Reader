@@ -20,7 +20,10 @@ struct FieldPage {
 // closed rather than silently deleting names, values or button instructions.
 struct FieldTime {std::int32_t seconds=-1,final=-1;};
 struct FieldTimes {FieldTime global,slot;};
-FieldPage decodeFieldPage(const std::uint8_t*,std::size_t,const Charset&,const FieldTimes& times={});
+using FieldIconNames=std::array<std::array<char,64>,14>;
+int fieldIconAction(std::uint8_t icon);
+FieldPage decodeFieldPage(const std::uint8_t*,std::size_t,const Charset&,const FieldTimes& times={},
+                          const FieldIconNames& icons={});
 
 // Table-backed tokens of getter 0x399fd0: names, token 12 value records and
 // token 12 button text. Other formatted tokens stay unresolved, so the

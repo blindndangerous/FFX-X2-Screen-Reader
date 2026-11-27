@@ -42,11 +42,25 @@ int main() {
     expect(!page({0x04,0x40,0}).valid,"unsupported Japanese escape is not silently erased");
     p=page({0x31,0x09,0,0x0c,0x40,0x0e,0x40,0x32,0});
     expect(p.valid && p.prompt=="AB","verified visual controls consume their parameter, including zero");
+    p=page({0x31,0x07,0x00,0x0a,0xff,0x32,0});
+    expect(p.valid && p.prompt=="AB","highlight and colour controls each skip exactly one operand, including zero and large values");
+    p=page({0x07,0x31,0x0a,0x43,0x0a,0x41,0x07,0xec,0x0b,0x36,0});
+    expect(!p.valid,"button icon remains unresolved without captured key labels");
     expect(!page({0x31,0x10}).valid && !page({0x31,0x2c}).valid,"truncated controls fail closed");
+    expect(!page({0x31,0x07}).valid && !page({0x31,0x0a}).valid,"truncated highlight and colour controls fail closed");
     expect(!page({0x31}).valid,"unterminated input fails closed");
     expect(!ffx::ffx2text::decodeFieldPage(nullptr,4,{}).valid,"null input fails closed");
     expect(page({0}).valid && page({0}).prompt.empty(),"empty native page remains silent");
     using namespace ffx::ffx2text;
+    // Selector suffix captured from the Creature Creator question on Celsius.
+    const std::uint8_t selector[]={3,7,0x31,0x10,0x30,0x68,0x74,0x82,
+        3,7,0x31,0x10,0x31,0x5d,0x7e,7,0xe8,0};
+    Charset choiceCharset;choiceCharset.glyphs.resize(0x53);
+    choiceCharset.glyphs[0x38]="Y";choiceCharset.glyphs[0x44]="e";choiceCharset.glyphs[0x52]="s";
+    choiceCharset.glyphs[0x2d]="N";choiceCharset.glyphs[0x4e]="o";
+    p=decodeFieldPage(selector,sizeof selector,choiceCharset);
+    expect(p.valid && p.selector && p.choices[0]=="Yes" && p.choices[1]=="No",
+        "captured indent and row markers preserve the two displayed choices");
     expect(numberText(125,4)==L"0125" && numberText(123456,3)==L"456","numbers show their digit count");
     expect(numberText(1,0).empty() && numberText(1,9).empty(),"digit count outside 1 to 8 is refused");
     expect(numberDigit(125,4,3)==L"5" && numberDigit(125,4,0)==L"0" && numberDigit(125,4,4).empty(),"focused digit");

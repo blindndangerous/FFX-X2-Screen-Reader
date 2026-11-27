@@ -79,6 +79,62 @@ bool emitOwned(std::wstring text,const Header&,const char*,bool,bool interrupt) 
 #if FFX2_EXPERIMENTAL_FIELD_TEXT
 // Name tokens: character records 0xa04ffc, item text 0x9f8170, text bank 0x12d6200.
 constexpr uintptr_t ItemTable=0x23000000,Bank=0x24000000,BankTable=0x25000000,AltNames=0x26000000;
+constexpr uintptr_t IconConfig=0x2c000000,IconName=0x2f000000,SecondIconName=0x2f001000;
+void macroImage();
+void iconBindings(bool pad,bool alternate,unsigned action,unsigned nativeIndex,const char* label) {
+    memory[Base+0x16bbec0].assign(4,0);put<uint32_t>(Base+0x16bbec0,0,IconConfig);
+    memory[IconConfig].assign(0x400,0);
+    put<uint32_t>(IconConfig,(alternate?0x2e8:0x1a4)+4*(action+(pad?14:0)),nativeIndex);
+    memory[Base+0x9c59ec].assign(4,0);put<uint32_t>(Base+0x9c59ec,0,pad?1u:0u);
+    memory[Base+0x9c5570].assign(1,0);memory[Base+0x9c5570][0]=alternate?1:0;
+    const uintptr_t table=Base+(pad?0x9c00a0:0x9c0600);
+    memory[table].assign((nativeIndex+1)*4,0);
+    put<uint32_t>(table,4*nativeIndex,IconName);
+    memory[IconName].assign(label,label+std::strlen(label));memory[IconName].push_back(0);
+}
+void iconChecks() {
+    using namespace ffx;
+    spoken.clear();image();macroImage();
+    // Jumping tutorial live bytes. The captured action/name must survive native-memory mutation.
+    iconBindings(false,false,5,51,"X");
+    // Use the captured title and layout operands, followed by an icon instruction.
+    const char* title="Jumping Tutorial";
+    for(const char* c=title;*c;++c) {
+        const auto code=*c==' '?0x3a:(*c>='a'?0x70+*c-'a':0x50+*c-'A');
+        memory[Charset][code-0x30]=*c;
+    }
+    memory[Text]={0x09,0x30,3,7,0x31,0x0a,0x43,0x59,0x84,0x7c,0x7f,0x78,0x7d,0x76,
+        0x3a,0x63,0x84,0x83,0x7e,0x81,0x78,0x70,0x7b,0x0a,0x41,3,7,0xec,0x0b,0x36,0};
+    invoke(Open,0);invoke(Ready,Window);
+    memory[IconName]={'Z',0};drain();
+    expect(spoken==std::vector<std::wstring>{L"Jumping Tutorial X"},"jump tutorial controls skip one operand and use captured live key label");
+
+    spoken.clear();image();macroImage();iconBindings(true,true,8,12,"D-pad Up");
+    memory[Text]={0x0b,0x32,0};invoke(Open,0);invoke(Ready,Window);drain();
+    expect(spoken==std::vector<std::wstring>{L"D-pad Up"},"alternate pad layout and remapped action select the pad label snapshot");
+    spoken.clear();image();macroImage();iconBindings(false,false,10,7,"Confirm");
+    memory[Text]={0x0b,0x33,0};invoke(Open,0);invoke(Ready,Window);drain();
+    expect(spoken==std::vector<std::wstring>{L"Confirm"},"icon 33 resolves through action 10 and its active key binding");
+
+    spoken.clear();image();macroImage();iconBindings(false,false,8,12,"Up");
+    put<uint32_t>(IconConfig,0x1a4+4*10,7);
+    put<uint32_t>(Base+0x9c0600,4*7,SecondIconName);
+    memory[SecondIconName]={'R','i','g','h','t',0};memory[Text]={0x0b,0x32,0x0b,0x33,0};
+    invoke(Open,0);invoke(Ready,Window);drain();
+    expect(spoken==std::vector<std::wstring>{L"Up Right"},"adjacent action icons have separate captured labels");
+
+    spoken.clear();image();macroImage();iconBindings(false,false,5,36,"");
+    memory[Text]={0x0b,0x36,0};invoke(Open,0);invoke(Ready,Window);drain();
+    expect(spoken.empty(),"missing key label keeps icon page silent");
+    memory[IconName]={'X',0};invoke(Ready,Window);drain();
+    expect(spoken==std::vector<std::wstring>{L"X"},"a newly ready binding speaks the same open page");
+    spoken.clear();image();macroImage();iconBindings(false,false,5,36,"Enter");
+    memory[Text]={0x0b};invoke(Open,0);invoke(Ready,Window);drain();
+    expect(spoken.empty(),"truncated icon operand keeps page silent");
+    spoken.clear();image();macroImage();iconBindings(false,false,5,36,"Enter");
+    memory[Text]={0x31,0x07};invoke(Open,0);invoke(Ready,Window);drain();
+    expect(spoken.empty(),"truncated visual-control operand keeps page silent");
+}
 void macroImage() {
     memory[Base+0x12bf6d4].assign(4,0);memory[Base+0xa0eb74].assign(4,0);
     memory[Base+0xa04ffc].assign(0x17*40,0);memory[Base+0xa04ffc][40]=0x31;memory[Base+0xa04ffc][41]=0x32;
@@ -241,6 +297,7 @@ int main() {
     expect(spoken.empty(),"new same-generation lifetime retires queued old text");
     invoke(Ready,Window);put<uint16_t>(Window,0x144,2);invoke(Choice,0);drain();
     expect(spoken.empty(),"confirm retires speech still awaiting preparation");
+    iconChecks();
     macroChecks();
     valueChecks();
     timeChecks();

@@ -33,6 +33,7 @@ struct Packet {
     bool number=false,digitOnly=false;
     uint32_t value=0;unsigned digits=0,cursor=0;
     ffx2text::FieldTimes times{};
+    ffx2text::FieldIconNames icons{};
 };
 struct Number {uintptr_t window=0;unsigned lifetime=0,value=0,cursor=0;bool set=false;};
 struct Seen {
@@ -135,6 +136,31 @@ unsigned resolveMacro(uint8_t code,uint8_t parameter,unsigned slot,uint8_t* out,
     std::memcpy(out,text,length-1);
     return length-1;
 }
+// Copy just the labels used by this page. HD chooses the device at 0x10dc54,
+// keyboard layout at 0x10cdd4, and controller action +14 at 0x10cbd1.
+bool captureIcon(uint8_t token,ffx2text::FieldIconNames& icons) {
+    const int action=ffx2text::fieldIconAction(token);
+    if(action<0 || icons[action][0]) return true; // The decoder rejects unknown artwork.
+    unsigned device=0;
+    uint8_t layout=0;
+    const auto config=read<uintptr_t>(target(Ffx2Only::InputConfig),0);
+    if(!config || !copy(target(Ffx2Only::IconDevice),&device,sizeof device) ||
+       !copy(target(Ffx2Only::BindingLayout),&layout,sizeof layout)) return false;
+    const unsigned offset=(layout?0x2e8:0x1a4)+4*(action+(device?14:0));
+    if(config>UINTPTR_MAX-offset) return false;
+    const auto binding=read<unsigned>(config+offset,128);
+    if(binding>=128) return false;
+    const auto table=target(device?Ffx2Only::PadNames:Ffx2Only::KeyNames);
+    const auto source=read<uintptr_t>(table+4*binding,0);
+    auto& label=icons[action];
+    if(!source || source>UINTPTR_MAX-label.size()) return false;
+    for(unsigned i=0;i<label.size();++i) {
+        if(!copy(source+i,&label[i],1)) break;
+        if(!label[i]) return label[0]!=0;
+    }
+    label.fill(0);
+    return false;
+}
 unsigned copyPage(uintptr_t source,unsigned slot,Packet& packet,uint8_t* out,unsigned capacity) {
     if(!source) return 0;
     for(unsigned at=0,from=0;at<capacity && from<capacity;) {
@@ -154,6 +180,7 @@ unsigned copyPage(uintptr_t source,unsigned slot,Packet& packet,uint8_t* out,uns
             at+=width;
             continue;
         }
+        if(code==0x0b && !captureIcon(out[at+1],packet.icons)) return 0;
         const auto resolved=width==2?resolveMacro(code,out[at+1],slot,out+at,capacity-at):NoMacro;
         at+=resolved==NoMacro?width:resolved;
     }
@@ -243,7 +270,7 @@ void process(const speechq::Header& header,const std::wstring& owned) {
     if(!p.textLength || p.textLength>p.text.size() || !p.charsetLength || p.charsetLength>p.charset.size()) return;
     ffx2text::Charset charset;
     if(!ffx2text::parseLoadedCharset(p.charset.data(),p.charsetLength,charset)) return;
-    const auto page=ffx2text::decodeFieldPage(p.text.data(),p.textLength,charset,p.times);
+    const auto page=ffx2text::decodeFieldPage(p.text.data(),p.textLength,charset,p.times,p.icons);
     recordLog("FFX-2 field text slot=%u valid=%d capture-ms=%llu preparation-age-ms=%llu",p.slot,page.valid,p.captureMs,GetTickCount64()-p.copiedAt);
     if(!page.valid || header.generation!=generation() || p.version!=versions[p.slot].load()) return;
     if(workerEpoch!=header.generation) {promptPages={};workerEpoch=header.generation;}
