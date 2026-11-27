@@ -50,6 +50,11 @@ void messageFixtures() {
     before=said.size(); event(0x4b6490,0); check(said.size()==before,"unchanged menu event is silent");
     event(0x4b6490,0,[&]{set<uint8_t>(cursor+2,0);}); expect(L"Read","returning to same option speaks again");
     keys['I'](false); expect(L"A history book","menu detail contains prompt only");
+    event(0x4b8510,0);
+    before=said.size();event(0x4b8980,0);
+    check(said.size()==before+2 && said[before].first==L"A history book" && said.back().first==L"Read",
+          "reopening the same book with its selector already visible repeats the prompt and focused choice once");
+    event(0x4b5f60,0);check(said.size()==before+2,"redrawing the reopened book is silent");
     resetMessages(); bytes.clear();
     const char* options[]={"Rest","Buy weapons","Buy items","Leave"};
     for(unsigned i=0;i<4;++i) { bytes.insert(bytes.end(),{16,static_cast<uint8_t>(0x30+i)}); append(options[i]); bytes.push_back(3); }
@@ -64,6 +69,9 @@ void messageFixtures() {
     event(0x4b8980,0); expect(L"We have a wide selection of quality goods","all current dialogue lines, no future page");
     event(0x4de350,address(window),[&]{set<uintptr_t>(window+0x94,address(stream)+next);}); expect(L"Second page","native page advance is spoken without a reinstall");
     before=said.size(); event(0x4de350,address(window)); check(said.size()==before,"unchanged page initializer is silent");
+    encoded(0x2341400,"Second page");
+    event(0x4de350,address(window),[&]{set<uintptr_t>(window+0x94,address(0x2341400));});
+    check(said.size()==before+1 && said.back().first==L"Second page","distinct native page with the same wording speaks once");
     // Both page initializers use native window identity and reject other objects.
     event(0x4de5b0,address(window),[&]{set<uintptr_t>(window+0x94,address(stream));}); expect(L"We have a wide selection of quality goods","second native page initializer");
     encoded(0x2340800,"Rin"); stub(0x4b6610,reinterpret_cast<void*>(messageSubstitution));
@@ -115,6 +123,8 @@ void messageFixtures() {
     snapshot.headline=planMessage(snapshot,0,address(stream));encoded(stream,"Overwritten source");
     check(renderTextPlan(snapshot,snapshot.headline,copiedControlContext(snapshot.controls))==L"Copied message","message plan owns bytes after source reuse");
     set<uint16_t>(window+0x2c,2); encoded(stream,"Current dialogue"); event(0x4b8980,0);
+    Event showReset;showReset.rva=0x4b8510;showReset.parentRva=0x4589f0;showReset.epoch=generation();
+    for(const auto& listener:listeners[showReset.rva]) if(listener.leave) listener.leave(showReset);
     check(chords['T'].second(),"T is active within the current dialogue window");
     output(L"Unrelated screen reader status",true,"navigation-selection"); chords['T'].first(false);
     expect(L"Current dialogue","T repeats the current dialogue instead of last mod speech");
