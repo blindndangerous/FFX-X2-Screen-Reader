@@ -114,7 +114,7 @@ void setup() {
     memory[at(HideResult)]=memory[at(PopupClose)];memory[at(Destroy)]={0x56,0x8b,0x35,0x50,0xee,0xde,0x00};
     relocate(HideResult,2,0x9eee50);relocate(Destroy,3,0x9eee50);
     relocate(NewRow,3,0x9ef668);relocate(Refresh,2,0x9eee50);
-    relocate(Result,3,0x9ef068);relocate(Question,3,0x9ef2a8);
+    relocate(Result,4,0x9ef068);relocate(Question,4,0x9ef2a8);
     relocate(Button,2,0x9eee50);relocate(PopupClose,2,0x9eee50);
     put(at(ffx2Rva(Ffx2Only::StoryMode)),0u);
     put(at(ffx2Rva(Ffx2Only::LastMissionFlag)),std::uint8_t{0});
@@ -125,7 +125,7 @@ void hookChecks() {
     auto& prologue=memory[at(Populate)];prologue[0]=0;
     check(!installFfx2SaveReader()&&!hooks&&!receiver,"prologue mismatch refuses reader as a unit");
     prologue[0]=0x55;
-    const std::pair<unsigned,unsigned> relocations[]={{NewRow,3},{Refresh,2},{Result,3},{Question,3},{Button,2},{PopupClose,2},{Destroy,3},{HideResult,2}};
+    const std::pair<unsigned,unsigned> relocations[]={{NewRow,3},{Refresh,2},{Result,4},{Question,4},{Button,2},{PopupClose,2},{Destroy,3},{HideResult,2}};
     for(const auto& relocation:relocations) {
         setup();memory[at(relocation.first)][relocation.second]^=0x01;
         check(!installFfx2SaveReader()&&!hooks&&!receiver,"relocated operand mismatch refuses reader");
