@@ -179,10 +179,18 @@ does not establish every localized image page or physical reader output.
 `messages.cpp::installMessages` observes native TK windows/pages and subtitles,
 preserving prompt, option and current focus as separate facts. `message_text.cpp`
 decodes copied native tokens; `copied_controls.cpp` retains only displayed footer
-actions. T repeats the current dialogue when its context is active. Repeated
-native events with the same wording still have separate output. Native tutorial
-protection and cancellation anchors prevent reader input from erasing a pending
-page; those are lifecycle guards, not content deduplication.
+actions. T repeats the current dialogue when its context is active. Each TK
+slot tracks its own opening. A script show or a close followed by reuse lets
+the same page speak again. Repeated captures of that page in the open box
+stay quiet. The reset inside Common 006A belongs to the opening, so T can
+still review its text. Event subtitle redraws share one announcement until
+the event ends or the line changes. Both Jecht caption producers use the same
+native voice request to identify a taunt. Native tutorial protection and
+cancellation anchors prevent reader input from erasing a pending page.
+
+The two Omega Ruins glyph workers both show text row 26 in slot 0. Each
+opening should say “A glyph appears.” once. The second opening still needs
+a post-fix gameplay check.
 
 `dialogue_voice.cpp` ties suppression to actual native voice playback, including
 failed/muted/unvoiced paths. The Voiced dialogue setting offers suppression,
