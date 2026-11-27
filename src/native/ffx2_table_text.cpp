@@ -32,6 +32,21 @@ unsigned captureFfx2TableText(uintptr_t table,unsigned id,unsigned field,std::ui
     return captureFfx2Encoded(strings+offset,out,capacity);
 }
 
+bool ffx2GridNodeType(unsigned grid,unsigned node,std::int16_t& type) {
+    if(grid>=64 || node>=32) return false;
+    const auto base=address(0)+ffx2Rva(Ffx2Only::GridResources);
+    if(grid>(UINTPTR_MAX-base)/4) return false;
+    const auto resource=read<uintptr_t>(base+grid*4,0);
+    if(!resource || resource>UINTPTR_MAX-0x24) return false;
+    std::uint32_t offset=0;
+    if(!copy(resource+0x24,&offset,sizeof offset) || offset>UINTPTR_MAX-resource) return false;
+    const auto block=read<uintptr_t>(resource+offset,0);
+    if(!block || block>UINTPTR_MAX-4-32*node-2) return false;
+    const auto count=read<std::uint32_t>(block,0);
+    if(count<1 || count>32 || node>=count) return false;
+    return copy(block+4+32*node,&type,sizeof type);
+}
+
 uintptr_t ffx2MenuTextTable(unsigned space) {
     constexpr unsigned SpaceEntryBytes=12;
     const auto entry=address(0)+ffx2Rva(Ffx2Only::MenuTextSpaces)+space*SpaceEntryBytes;

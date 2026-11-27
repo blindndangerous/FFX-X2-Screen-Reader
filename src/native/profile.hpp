@@ -286,6 +286,8 @@ enum class Ffx2Only : unsigned {
     FieldTimeSpeeds,  // three speed multipliers (0x942280)
     IconDevice, BindingLayout, InputConfig, KeyNames, PadNames,
     KernelAutoAbilityText,// a_ability name table for value type 0x36 (0x9f8174)
+    BattleGridTitle, BattleGridTick, BattleGridActive, BattleGridPhase, BattleGridCharacter,
+    BattleGridDress, BattleGridPanel, BattleGridSpecial, BattleGridOverride,
     BattleCommandOpen,// opens the top battle command menu for the current actor
     BattleCommandHelp,// copies the focused command's help to the info bar, every input tick
     BattleTargetInit, // (actor, command) builds the target groups, clears the mask
@@ -385,6 +387,15 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::KeyNames, 0x9c0600},
     {Ffx2Only::PadNames, 0x9c00a0},
     {Ffx2Only::KernelAutoAbilityText, 0x9f8174},
+    {Ffx2Only::BattleGridTitle, 0x1e4ca0},
+    {Ffx2Only::BattleGridTick, 0x1f4460},
+    {Ffx2Only::BattleGridActive, 0x9f6000},
+    {Ffx2Only::BattleGridPhase, 0x9f6008},
+    {Ffx2Only::BattleGridCharacter, 0x9f5d80},
+    {Ffx2Only::BattleGridDress, 0x9f5d84},
+    {Ffx2Only::BattleGridPanel, 0x16c9ac0},
+    {Ffx2Only::BattleGridSpecial, 0x9f5ea9},
+    {Ffx2Only::BattleGridOverride, 0x9f5eab},
     {Ffx2Only::BattleCommandOpen, 0x350fe0},
     {Ffx2Only::BattleCommandHelp, 0x35d100},
     {Ffx2Only::BattleTargetInit, 0x35cc10},

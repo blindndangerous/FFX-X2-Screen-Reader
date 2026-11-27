@@ -20,6 +20,8 @@ unsigned captureFfx2TableText(uintptr_t table,unsigned id,unsigned field,std::ui
 // Native field text getters 0x20c470 and 0x399fd0. Copy the selected record.
 unsigned captureFfx2CharacterName(unsigned index,std::uint8_t* out,unsigned capacity);
 unsigned captureFfx2BankText(unsigned bankOffset,unsigned index,std::uint8_t* out,unsigned capacity);
+// Read the signed type for one node from resource block 9 (0x1eb2a0).
+bool ffx2GridNodeType(unsigned grid,unsigned node,std::int16_t& type);
 // Native owner only. The loaded table of menu text space `space` (entries of
 // 12 bytes at MenuTextSpaces: byte busy +0, table +8; 0x21d7c0). 0 while the
 // space is busy or empty.

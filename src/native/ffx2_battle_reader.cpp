@@ -1,5 +1,5 @@
 // FFX-2 battle command menu and target reader (EXPERIMENTAL, static evidence
-// only). Four hooks:
+// only). The command and target hooks are listed below.
 // - 0x350fe0 opens the top command menu for the actor whose turn it is. The
 //   next command line starts with that actor's name: the turn cue.
 // - 0x35d100 copies the focused command's help into the info bar. Every
@@ -8,12 +8,14 @@
 // - 0x35cc10 builds the target groups for (actor, command).
 // - 0x3604c0 handles target input and rewrites the target mask each tick;
 //   after it, a changed mask speaks the targeted names, with HP for allies.
+// - 0x1e4ca0 from 0x1f5c18 draws the battle grid title; 0x1f4460 retires a closed grid.
 // Built only with FFX2_EXPERIMENTAL_BATTLE=1 until a live test confirms the
 // hooks and offsets. See Docs/ffx2-addresses.md (Battle command menu and targets).
 #include "ffx2_battle.hpp"
 #include "ffx2_config.hpp"
 #include "ffx2_lists.hpp"
 #include "ffx2_table_text.hpp"
+#include "ffx2_top_menu.hpp"
 #include "x2_boot.hpp"
 #include "speech_domains.hpp"
 #include "events.hpp"
@@ -56,6 +58,15 @@ uintptr_t commandTable(unsigned id) {
     }
 }
 
+// The active battle grid owns these samples. Only the preparation worker
+// remembers which heading it has delivered. A close retires queued nodes.
+struct GridFocus {
+    unsigned epoch=0,grid=64,character=3,equipped=0,node=32,dress=0;
+    bool locked=false;
+};
+GridFocus lastGrid;
+std::atomic<unsigned> gridVersion{0};
+unsigned gridVisit=0,spokenVisit=0,spokenEpoch=0;
 void prepareBattle(const speechq::Header& header,const std::wstring& owned) {
     if(header.generation!=generation() || owned.size()*sizeof(wchar_t)!=sizeof(Snapshot)) return;
     Snapshot s;std::memcpy(&s,owned.data(),sizeof s);
@@ -74,6 +85,28 @@ void prepareBattle(const speechq::Header& header,const std::wstring& owned) {
             targets.push_back({ffx2text::decode(t.name.data(),t.nameBytes,charset),t.ally!=0,t.hp,t.maxHp});
         }
         speech=targetSpeech(targets);
+    }
+    if(s.kind==static_cast<unsigned>(Kind::Grid)) {
+        if(s.gridVersion!=gridVersion.load()) return;
+        const auto decode=[&](const auto& bytes,unsigned length) {
+            return ffx2menu::wideFromUtf8(ffx2text::decode(bytes.data(),length,charset));
+        };
+        if(s.gridVisit!=spokenVisit || header.generation!=spokenEpoch) {
+            const auto heading=decode(s.name,s.nameBytes),equipped=decode(s.actor,s.actorBytes);
+            if(heading.empty() || equipped.empty()) return;
+            speech=heading+L". Current dressphere: "+equipped;
+        }
+        if(s.node<32) {
+            auto label=s.locked?std::wstring(L"Locked"):s.helpBytes?decode(s.help,s.helpBytes):std::wstring(L"Empty");
+            if(label.empty()) return;
+            if(!speech.empty()) speech+=L". ";
+            speech+=L"Node "+std::to_wstring(s.node+1)+L". "+label;
+        }
+        if(header.generation==generation() && s.gridVersion==gridVersion.load() && !speech.empty() &&
+           speechq::emitOwned(speech,header,"ffx2-battle-grid",false,true)) {
+            spokenVisit=s.gridVisit;spokenEpoch=header.generation;
+        }
+        return;
     }
     recordLog("FFX-2 battle kind=%u",s.kind);
     if(header.generation==generation() && !speech.empty())
@@ -131,13 +164,76 @@ void targetAfter(Event& e) {
     if(s.targetCount && capture(s,e.epoch)) lastMask=mask;
 }
 
+bool gridInteractive() {
+    return read<unsigned>(ffx2Address(Ffx2Only::BattleGridActive))==1 &&
+           read<unsigned>(ffx2Address(Ffx2Only::BattleGridPhase))==1 && ffx2MainStory();
+}
+void gridTickAfter(Event&) {
+    if(lastGrid.grid<64 && !gridInteractive()) {lastGrid={};++gridVersion;}
+}
+unsigned gridDressName(unsigned character,unsigned dress,uint8_t* out,unsigned capacity) {
+    if(character>=3 || dress>0x21) return 0;
+    const auto remap=ffx2Address(Ffx2Only::DressphereTextRemap)+2*(3*dress+character);
+    const unsigned id=read<uint16_t>(remap,0xffff)&0xfff;
+    if(id>0x21) return 0;
+    return captureFfx2TableText(read<uintptr_t>(ffx2Address(Ffx2Only::KernelDressphereText)),
+        id,ffx2menu::TextNameField,out,capacity);
+}
+void gridTitleBefore(Event& e) {
+    // 0x1f5c09 pushes the grid ID only after the title's opening animation.
+    if(e.caller!=address(0)+0x1f5c18 || !gridInteractive()) return;
+    GridFocus next;
+    next.epoch=e.epoch;next.grid=static_cast<unsigned>(e.args[2]);
+    next.character=read<unsigned>(ffx2Address(Ffx2Only::BattleGridCharacter),3);
+    next.equipped=read<unsigned>(ffx2Address(Ffx2Only::BattleGridDress),~0u);
+    if(next.grid>=64 || next.character>=3 || next.equipped<0x5000 || next.equipped>0x5021) return;
+    const auto panel=ffx2Address(Ffx2Only::BattleGridPanel);
+    if(read<uint16_t>(panel+0xe,0xffff)!=next.grid) return;
+    if(read<uint8_t>(ffx2Address(Ffx2Only::BattleGridSpecial),1)==0 &&
+       read<uint8_t>(ffx2Address(Ffx2Only::BattleGridOverride),1)==0) {
+        const unsigned node=read<uint16_t>(panel+8,32);
+        int16_t type=0;
+        if(node<32 && ffx2GridNodeType(next.grid,node,type)) {
+            next.locked=type!=0; // 0x1f579f routes this node to the refusal sound.
+            if(next.locked) next.node=node;
+            else {
+                const auto nodes=read<uintptr_t>(ffx2Address(Ffx2Only::GridNodes));
+                const unsigned offset=32*next.grid+node;
+                if(nodes && nodes<=UINTPTR_MAX-offset) {
+                    next.dress=read<uint8_t>(nodes+offset,0xff);
+                    if(next.dress<=0x21) next.node=node;
+                }
+            }
+        }
+    }
+    const bool opening=next.epoch!=lastGrid.epoch || next.grid!=lastGrid.grid ||
+        next.character!=lastGrid.character || next.equipped!=lastGrid.equipped;
+    if(!opening && next.node==lastGrid.node && next.dress==lastGrid.dress && next.locked==lastGrid.locked) return;
+    Snapshot s;s.kind=static_cast<unsigned>(Kind::Grid);
+    s.nameBytes=captureFfx2TableText(read<uintptr_t>(ffx2Address(Ffx2Only::KernelGridText)),
+        next.grid,ffx2menu::TextNameField,s.name.data(),static_cast<unsigned>(s.name.size()));
+    s.actorBytes=gridDressName(next.character,next.equipped&0xfff,s.actor.data(),static_cast<unsigned>(s.actor.size()));
+    if(!s.nameBytes || !s.actorBytes) return;
+    s.node=next.node;s.locked=next.locked;
+    if(next.node<32 && next.dress) {
+        s.helpBytes=gridDressName(next.character,next.dress,s.help.data(),static_cast<unsigned>(s.help.size()));
+        if(!s.helpBytes) return;
+    }
+    s.gridVisit=gridVisit+opening;s.gridVersion=++gridVersion;
+    if(capture(s,e.epoch)) {lastGrid=next;gridVisit=s.gridVisit;}
+}
+
 struct BattleHook {Ffx2Only site;const std::uint8_t* prologue;std::size_t size;Handler before,after;};
 constexpr std::uint8_t OpenPrologue[]={0x55,0x8b,0xec,0x56,0x8b,0x75,0x08};
 constexpr std::uint8_t HelpPrologue[]={0x55,0x8b,0xec,0x51,0x56,0x68,0x00,0x01,0x00,0x00};
 constexpr std::uint8_t TargetInitPrologue[]={0x55,0x8b,0xec,0x66,0x8b,0x45,0x08};
 // The next instruction compares an absolute address that moves with the image.
 constexpr std::uint8_t TargetInputPrologue[]={0x55,0x8b,0xec,0x83,0xec,0x08};
+constexpr std::uint8_t GridTitlePrologue[]={0x55,0x8b,0xec,0x83,0xec,0x08,0x56,0x57};
+constexpr std::uint8_t GridTickOpcode[]={0x83,0x3d};
 const BattleHook Hooks[]={
+    {Ffx2Only::BattleGridTitle,GridTitlePrologue,sizeof GridTitlePrologue,gridTitleBefore,nullptr},
+    {Ffx2Only::BattleGridTick,GridTickOpcode,sizeof GridTickOpcode,nullptr,gridTickAfter},
     {Ffx2Only::BattleCommandOpen,OpenPrologue,sizeof OpenPrologue,openBefore,nullptr},
     {Ffx2Only::BattleCommandHelp,HelpPrologue,sizeof HelpPrologue,helpBefore,nullptr},
     {Ffx2Only::BattleTargetInit,TargetInitPrologue,sizeof TargetInitPrologue,targetInitBefore,nullptr},
@@ -156,6 +252,8 @@ bool installFfx2Battle() {
             recordLog("FFX-2 battle hooks refused: prologue mismatch at rva=%x",rva);return false;
         }
     }
+    const auto tick=ffx2Address(Ffx2Only::BattleGridTick);
+    if(read<uintptr_t>(tick+2)!=ffx2Address(Ffx2Only::BattleGridActive) || read<uint8_t>(tick+6,1)!=0) return false;
     speechq::registerDomain(speechq::Ffx2BattleDomain,prepareBattle,nullptr);
     bool installed=true;
     for(const auto& hook:Hooks) {

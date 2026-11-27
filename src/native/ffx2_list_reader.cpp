@@ -227,22 +227,6 @@ bool readNode(uintptr_t panel,ffx2menu::GridSelection& node,unsigned& active) {
 }
 intptr_t nodeKey(const ffx2menu::GridSelection& n) {return static_cast<intptr_t>((n.grid<<16)|(n.node<<8)|n.dressphere);}
 
-bool nodeUnplaceable(unsigned grid,unsigned node) {
-    if(grid>=64 || node>=32) return false;
-    const auto base=ffx2Address(Ffx2Only::GridResources);
-    if(grid>(UINTPTR_MAX-base)/4) return false;
-    const auto resource=read<uintptr_t>(base+grid*4,0);
-    if(!resource || resource>UINTPTR_MAX-0x24) return false;
-    std::uint32_t offset=0;
-    if(!copy(resource+0x24,&offset,sizeof offset) || offset>UINTPTR_MAX-resource) return false;
-    const auto block=read<uintptr_t>(resource+offset,0);
-    if(!block || block>UINTPTR_MAX-4-32*node-2) return false;
-    const auto count=read<std::uint32_t>(block,0);
-    if(count<1 || count>32 || node>=count) return false;
-    std::int16_t status=0;
-    return copy(block+4+32*node,&status,sizeof status) && status!=0;
-}
-
 // 0x1f0870 runs for every registered panel each frame; other panels leave at
 // the first compare. +4 is nonzero while a panel is inactive; the update sets
 // +5 on the first active frame, after calling the (null) selection callback.
@@ -269,7 +253,8 @@ void nodeAfter(Event& e) {
                 textId,ffx2menu::TextNameField,s.name.data(),static_cast<unsigned>(s.name.size()));
         if(!s.nameBytes) return;
     }
-    s.cannotPlace=nodeUnplaceable(node.grid,node.node);
+    std::int16_t type=0;
+    s.cannotPlace=ffx2GridNodeType(node.grid,node.node,type) && type!=0;
     s.charsetBytes=captureFfx2Charset(s.charset);
     speechq::captureDomain(speechq::Ffx2ListDomain,s,e.epoch);
 }

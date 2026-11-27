@@ -125,6 +125,8 @@ void setupMemory() {
     memory[at(Ffx2Only::BattleCommandHelp)]={0x55,0x8b,0xec,0x51,0x56,0x68,0x00,0x01,0x00,0x00};
     memory[at(Ffx2Only::BattleTargetInit)]={0x55,0x8b,0xec,0x66,0x8b,0x45,0x08};
     memory[at(Ffx2Only::BattleTargetInput)]={0x55,0x8b,0xec,0x83,0xec,0x08,0x80,0x3d};
+    memory[at(Ffx2Only::BattleGridTitle)]={0x55,0x8b,0xec,0x83,0xec,0x08,0x56,0x57};
+    memory[at(Ffx2Only::BattleGridTick)]={0x83,0x3d,0x00,0x60,0xdf,0x00,0x00};
     put(at(Ffx2Only::StoryMode),0u);
     put(at(Ffx2Only::LastMissionFlag),uint8_t{0});
     memory[ItemText]=kernelTable(0x10,0x14,{{0x2000,{"Potion","Restores HP."}}});
@@ -142,6 +144,12 @@ void setupMemory() {
 void call(Ffx2Only key,uintptr_t arg0=0,uintptr_t arg1=0) {
     const auto& hook=installed[at(key)];
     Event e;e.epoch=epoch;e.args[0]=arg0;e.args[1]=arg1;
+    if(hook.first) hook.first(e);
+    if(hook.second) hook.second(e);
+}
+void callGridTitle(unsigned grid,uintptr_t caller=0) {
+    const auto& hook=installed[at(Ffx2Only::BattleGridTitle)];
+    Event e;e.epoch=epoch;e.caller=caller;e.args[2]=grid;
     if(hook.first) hook.first(e);
     if(hook.second) hook.second(e);
 }
@@ -223,15 +231,91 @@ void potionChecks() {
     check(target(1u<<31).empty(),"out-of-range mask stays silent");
 }
 
+constexpr uintptr_t GridNodeBytes=0x3100000,GridResource=0x3200000,
+    GridBlock=0x3300000,GridTitleText=0x3400000,DressphereNameText=0x3500000;
+void gridMemory() {
+    put(at(Ffx2Only::BattleGridActive),1u);put(at(Ffx2Only::BattleGridPhase),1u);
+    put(at(Ffx2Only::BattleGridCharacter),uint32_t{0});put(at(Ffx2Only::BattleGridDress),uint32_t{0x5004});
+    auto& panel=memory[at(Ffx2Only::BattleGridPanel)];panel.assign(0x20,0);
+    const std::int16_t node=0;std::memcpy(panel.data()+8,&node,sizeof node);
+    const std::uint16_t grid=1;std::memcpy(panel.data()+0xe,&grid,sizeof grid);
+    memory[GridNodeBytes].assign(64,0);
+    memory[GridNodeBytes][32]=4; // Gunner
+    memory[GridNodeBytes][33]=5; // locked
+    memory[GridNodeBytes][34]=0; // empty
+    memory[GridNodeBytes][35]=9; // remapped dressphere
+    put(at(Ffx2Only::GridNodes),static_cast<std::uint32_t>(GridNodeBytes));
+    memory[GridResource].assign(0x28,0);
+    const std::uint32_t blockOffset=0x80;std::memcpy(memory[GridResource].data()+0x24,&blockOffset,4);
+    put(GridResource+blockOffset,static_cast<std::uint32_t>(GridBlock));
+    memory[GridBlock].assign(4+32*32,0);const std::uint32_t count=32;
+    std::memcpy(memory[GridBlock].data(),&count,4);
+    const std::int16_t locked=1;std::memcpy(memory[GridBlock].data()+4+32*1,&locked,2);
+    memory[at(Ffx2Only::GridResources)].assign(64*4,0);
+    const auto resource=static_cast<std::uint32_t>(GridResource);
+    std::memcpy(memory[at(Ffx2Only::GridResources)].data()+4,&resource,4);
+    memory[GridTitleText]=kernelTable(63,8,{{1,{"First Steps",""}}});
+    put(at(Ffx2Only::KernelGridText),static_cast<std::uint32_t>(GridTitleText));
+    memory[DressphereNameText]=kernelTable(0x40,8,{{4,{"Gunner",""}},{0x1a,{"Dark Knight",""}}});
+    put(at(Ffx2Only::KernelDressphereText),static_cast<std::uint32_t>(DressphereNameText));
+    auto& remap=memory[at(Ffx2Only::DressphereTextRemap)];remap.assign(0x40*3*2,0);
+    for(unsigned id=0;id<0x40;++id) for(unsigned character=0;character<3;++character) {
+        const std::uint16_t value=static_cast<std::uint16_t>(0x5000|id);
+        std::memcpy(remap.data()+(id*3+character)*2,&value,2);
+    }
+    const std::uint16_t mapped=0x501a;std::memcpy(remap.data()+(9*3)*2,&mapped,2);
+    memory[at(Ffx2Only::BattleGridSpecial)]={0};memory[at(Ffx2Only::BattleGridOverride)]={0};
+}
+void gridChecks() {
+    gridMemory();
+    callGridTitle(1);call(Ffx2Only::BattleGridTick);
+    check(drain().empty(),"unqualified grid-title caller does not produce speech");
+    callGridTitle(1,address(0x1f5c18));call(Ffx2Only::BattleGridTick);
+    check(drain()==L"First Steps. Current dressphere: Gunner. Node 1. Gunner","opening battle grid speaks its name, current dressphere and focused node");
+    callGridTitle(1,address(0x1f5c18));check(drain().empty(),"idle grid tick stays silent");
+    const std::int16_t second=1;std::memcpy(memory[at(Ffx2Only::BattleGridPanel)].data()+8,&second,2);
+    callGridTitle(1,address(0x1f5c18));check(drain()==L"Node 2. Locked","locked node is announced without inventing a dressphere");
+    const std::int16_t third=2;std::memcpy(memory[at(Ffx2Only::BattleGridPanel)].data()+8,&third,2);
+    callGridTitle(1,address(0x1f5c18));check(drain()==L"Node 3. Empty","empty node is announced");
+    const std::int16_t fourth=3;std::memcpy(memory[at(Ffx2Only::BattleGridPanel)].data()+8,&fourth,2);
+    callGridTitle(1,address(0x1f5c18));check(drain()==L"Node 4. Dark Knight","node dressphere follows the character remap table");
+
+    put(at(Ffx2Only::BattleGridActive),0u);call(Ffx2Only::BattleGridTick);
+    check(drain().empty(),"inactive grid invalidates focus and stays silent");
+    put(at(Ffx2Only::BattleGridActive),1u);callGridTitle(1,address(0x1f5c18));call(Ffx2Only::BattleGridTick);
+    check(drain()==L"First Steps. Current dressphere: Gunner. Node 4. Dark Knight","reopened grid reannounces title and focus");
+
+    // A close arriving before the worker drains retires the queued title/node packet.
+    const std::int16_t first=0;std::memcpy(memory[at(Ffx2Only::BattleGridPanel)].data()+8,&first,2);
+    callGridTitle(1,address(0x1f5c18));call(Ffx2Only::BattleGridTick);
+    put(at(Ffx2Only::BattleGridPhase),0u);call(Ffx2Only::BattleGridTick);
+    check(drain().empty(),"closed-phase tick cancels stale queued grid speech");
+    put(at(Ffx2Only::BattleGridPhase),1u);memory.erase(GridResource);
+    callGridTitle(1,address(0x1f5c18));
+    check(drain()==L"First Steps. Current dressphere: Gunner","missing node block leaves the confirmed title available");
+    memory[GridResource].assign(0x28,0);const std::uint32_t offset=0x80;
+    std::memcpy(memory[GridResource].data()+0x24,&offset,4);
+    callGridTitle(1,address(0x1f5c18));
+    check(drain()==L"Node 1. Gunner","repaired resource can retry the same focus");
+    memory[at(Ffx2Only::BattleGridOverride)]={1};
+    callGridTitle(1,address(0x1f5c18));
+    check(drain().empty(),"special-change mode does not classify ordinary locks");
+}
+
 void hookChecks() {
     nativeProfile=NativeProfile::Ffx2;
     setupMemory();
     auto& prologue=memory[at(Ffx2Only::BattleTargetInput)];
     prologue[3]=0x81;check(!installFfx2Battle() && !hooks && !receiver,"one prologue mismatch installs nothing");prologue[3]=0x83;
-    prologue[7]=0x00;check(installFfx2Battle() && hooks==4 && receiver,"relocated compare operand is not checked; four hooks install");
+    auto& title=memory[at(Ffx2Only::BattleGridTitle)];title[0]=0x90;
+    check(!installFfx2Battle() && !hooks && !receiver,"grid title signature mismatch installs nothing");title[0]=0x55;
+    auto& tick=memory[at(Ffx2Only::BattleGridTick)];tick[0]=0x90;
+    check(!installFfx2Battle() && !hooks && !receiver,"grid tick signature mismatch installs nothing");tick[0]=0x83;
+    prologue[7]=0x00;check(installFfx2Battle() && hooks==6 && receiver,"six guarded battle hooks install");
     commandChecks();
     targetChecks();
     potionChecks();
+    gridChecks();
 }
 #endif
 }
