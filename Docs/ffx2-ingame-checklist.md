@@ -283,6 +283,30 @@ cannot resolve stays silent on purpose.
     wrong, and any such page that stays silent. A button shown only as an
     icon may stay silent; report the page.
 
+## Field destination names
+
+These checks need the experimental navigation build and ordinary main-story
+field control. Start with Auto walk off. A keyboard with a US layout uses
+the grave accent key to list, brackets to browse, and Shift plus a bracket
+to change category. Record the room, category, actual words and any delay.
+
+45. At the first controllable dock, list destinations. Browse forward and
+    backward, move a few steps, and list again. Expect short names such as
+    “Person 3” for unnamed people. Two unnamed people should have different
+    numbers. Report any model key, duplicated fallback number or silent row.
+46. On Dock 2, browse NPCs. The talkable Moogle costume should say “Moogle.”
+    After reaching Dock 3, browse Events for “Boss approach.” Press backslash
+    for directions. Reaching the line can start the encounter.
+47. Later, when a regular shop, save sphere or unopened chest becomes
+    reachable, compare its row and category with the interaction it opens.
+    Check NPCs in the same room against names in their spoken dialogue.
+    A plain “Object” or “Person” with a number records a coverage gap.
+    Report a wrong proper name separately. Buying, saving and opening a chest
+    are unnecessary to check the spoken list.
+48. Return from a battle or enter another room, then repeat the list.
+    Expect current targets and names. A removed chest, a former shop or an NPC
+    from the previous room should never lend a name to the next destination.
+
 ## Last Mission detection (any build)
 
 42. Mode log line. Start the main game, load a save, then quit. Start Last

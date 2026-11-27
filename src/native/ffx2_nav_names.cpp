@@ -1,0 +1,123 @@
+#include "ffx2_nav_names.hpp"
+#include "ffx2_table_text.hpp"
+#include "ffx2_top_menu.hpp"
+#include <algorithm>
+#include <cstring>
+
+namespace ffx::x2nav {
+namespace {
+bool personModel(const Target& t) {return t.modelKey[0]=='c' || t.modelKey[0]=='n';}
+
+// 0x326610 selects a primary field message using an eight-byte table entry.
+// This build's language selector (0x20c660) returns zero. Copy only the title
+// before the first line break. Never turn the contents of a conversation into a name.
+void captureHeading(Target& t,unsigned id) {
+    const auto table=read<uintptr_t>(fieldAddress(Ffx2Only::FieldController)+0x34);
+    if(!table || table>UINTPTR_MAX-0x40000) return;
+    const auto offset=[](uint32_t v){return (v&0xffffu)|((v>>4)&0x30000u);};
+    const auto first=offset(read<uint32_t>(table));
+    if(first%8 || id>=first/8) return;
+    const auto at=offset(read<uint32_t>(table+id*8));
+    if(at<first) return;
+    const auto source=table+at;
+    if(source>UINTPTR_MAX-t.label.size()) return;
+    uint8_t head[3]{};
+    if(!copy(source,head,sizeof head)) return;
+    // A dictionary token occupying the entire speaker line. The three
+    // playable leads can answer an NPC and need an independent party ID.
+    if(head[0]==0x13 && head[1]>=0x33 && head[1]<=0x46 && head[2]==3 && personModel(t)) {
+        t.labelBytes=captureFfx2CharacterName(head[1]-0x30u,t.label.data(),static_cast<unsigned>(t.label.size()));
+        t.speaker=true;
+        return;
+    }
+    if((head[0]==0x19 || head[0]==0x24) && head[1]>=0x30 && head[2]==3) {
+        const unsigned index=head[1]-0x30u+(head[0]==0x24?0xcfu:0u);
+        t.labelBytes=captureFfx2BankText(0x18,index,t.label.data(),static_cast<unsigned>(t.label.size()));
+        t.speaker=true;
+        return;
+    }
+    // 0x39ba32 measures the prefix ending at 03 for the Subtitle Names
+    // display. A page without that separator supplies no literal identity.
+    for(unsigned i=0;i<t.label.size();++i) {
+        uint8_t c=0;
+        if(!copy(source+i,&c,1)) return;
+        if(c==3) {t.label[i]=0;t.labelBytes=i+1;t.speaker=true;return;}
+        if(c<0x30) return;
+        t.label[i]=c;
+    }
+}
+
+unsigned word(const uint8_t* p) {return p[0]|(unsigned{p[1]}<<8);}
+void captureDirectTalk(Target& t,uintptr_t code,unsigned length) {
+    // Inspect a fixed prefix of the selected entry. Refuse jumps, requests,
+    // computed operands and other calls before the interaction. Never
+    // follow another worker's dialogue or search a script for menu bytes.
+    uint8_t bytes[72];
+    const auto size=std::min(length,static_cast<unsigned>(sizeof bytes));
+    if(!copy(code,bytes,size)) return;
+    unsigned args[6]{},argc=0,message=0,slot=8;
+    for(unsigned i=0;i+3<=size;i+=3) {
+        const auto op=bytes[i];
+        const unsigned value=word(bytes+i+1);
+        if(op==0xae || op==0xad) {
+            if(argc==_countof(args)) return;
+            unsigned literal=value;
+            if(op==0xad) {
+                const auto pool=read<unsigned>(t.header+0x18);
+                if(value>=read<uint16_t>(t.header+4) || !pool || pool>0x800000-4*(value+1) ||
+                   t.chunk>UINTPTR_MAX-pool-4*(value+1) || !copy(t.chunk+pool+4*value,&literal,4)) return;
+            }
+            args[argc++]=literal;
+            continue;
+        }
+        if((op==0xd8 || op==0xb5) && value==0x401d && argc==1 && slot==8) {
+            // 0x365b11 strips the two high flags. 0x3645ea splits the low
+            // argument from the module selector; 0x36563d selects the shop.
+            t.shop=(args[0]&0x3fff0000)==0x20000;
+            return;
+        }
+        if(op!=0xd8) return;
+        if(value==0x64 && argc==2 && args[0]<8 && slot==8) {
+            slot=args[0];message=args[1];
+        } else if(value==0x6a && argc==2 && slot<8 && args[0]==slot) {
+            // Only a self-contained utterance can supply a speaker identity.
+            if(i+3<size && bytes[i+3]==0x3c) captureHeading(t,message);
+            return;
+        } else if(!((value==0x65 && argc==4) || ((value==0x66 || value==0x9d) && argc==2)) || args[0]>=8) return;
+        argc=0;
+    }
+}
+std::wstring decoded(const Target& t,const ffx2text::Charset& charset) {
+    if(t.labelBytes<2 || t.labelBytes>t.label.size() || t.label[t.labelBytes-1]) return {};
+    for(unsigned i=0;i+1<t.labelBytes;++i)
+        if(t.label[i]<0x30 || t.label[i]-0x30u>=charset.glyphs.size()) return {};
+    return ffx2menu::wideFromUtf8(ffx2text::decode(t.label.data(),t.labelBytes,charset));
+}
+}
+
+void captureTalkName(Target& t,uintptr_t code,unsigned length) {
+    captureDirectTalk(t,code,length);
+    if(!personModel(t)) return;
+    // 0x319b18 sets the worker's party ID. 0x32d290 mirrors it on its
+    // bound actor at +0x198. The SET display at 0x3386c0 identifies 0..2.
+    const int party=read<int>(t.record+0x40,-1);
+    if(party<0 || party>2 || read<int>(t.actor+0x198,-1)!=party) return;
+    t.party=party;
+    t.labelBytes=captureFfx2CharacterName(party,t.label.data(),static_cast<unsigned>(t.label.size()));
+}
+
+void nameTalkEntity(const Target& t,const ffx2text::Charset& charset,Entity& e) {
+    const bool person=personModel(t);
+    auto label=decoded(t,charset);
+    const wchar_t* kind=person?L"Person":L"Object";
+    e.category=person?L"NPC":kind;
+    if(t.shop || (!person && label==L"Shop")) kind=L"Shop";
+    else if(!person && (label==L"Save Sphere" || label==L"Save sphere")) kind=L"Save Sphere";
+    else if(!person && (label==L"Treasure Chest" || label==L"Treasure chest")) kind=L"Treasure Chest";
+    if(!person || t.shop) e.category=kind;
+    const bool modelKey=std::equal(label.begin(),label.end(),t.modelKey,t.modelKey+std::strlen(t.modelKey));
+    if(person && !modelKey && (t.party>=0 || t.speaker) && label.find_first_not_of(L" ?")!=label.npos)
+        e.name=std::move(label);
+    else e.name=std::wstring(kind)+L" "+std::to_wstring(t.worker+1);
+}
+}

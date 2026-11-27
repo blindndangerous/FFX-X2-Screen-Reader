@@ -276,7 +276,7 @@ cl /nologo /W4 /WX /EHa /Gy /std:c++17 /MT  /Fe:ffx2_nav_off.exe "%TEST_SRC%ffx2
 if errorlevel 1 goto failed
 .\ffx2_nav_off.exe
 if errorlevel 1 goto failed
-cl /nologo /W4 /WX /EHa /Gy /std:c++17 /MT /DFFX2_EXPERIMENTAL_NAVIGATION=1 /Fe:ffx2_nav.exe "%TEST_SRC%ffx2_nav_fixture.cpp" "%TEST_SRC%..\ffx2_nav.cpp" "%TEST_SRC%..\ffx2_nav_scene.cpp" "%TEST_SRC%..\ffx2_nav_walk.cpp" "%TEST_SRC%..\ffx2_nav_mesh.cpp" "%TEST_SRC%..\nav_geometry.cpp" "%TEST_SRC%..\nav_zones.cpp" /link /OPT:REF
+cl /nologo /W4 /WX /EHa /Gy /std:c++17 /MT /DFFX2_EXPERIMENTAL_NAVIGATION=1 /Fe:ffx2_nav.exe "%TEST_SRC%ffx2_nav_fixture.cpp" "%TEST_SRC%..\ffx2_nav.cpp" "%TEST_SRC%..\ffx2_nav_scene.cpp" "%TEST_SRC%..\ffx2_nav_names.cpp" "%TEST_SRC%..\ffx2_nav_walk.cpp" "%TEST_SRC%..\ffx2_nav_mesh.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\nav_geometry.cpp" "%TEST_SRC%..\nav_zones.cpp" /link /OPT:REF
 if errorlevel 1 goto failed
 .\ffx2_nav.exe
 if errorlevel 1 goto failed

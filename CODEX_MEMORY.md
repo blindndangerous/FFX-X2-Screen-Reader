@@ -1,5 +1,7 @@
 # FFX current memory — November17
 
+FFX-2 navigation uses actor-bound names, supported single-speaker field headings and numbered fallbacks. The [field naming record](Docs/ffx2-addresses.md#field-destination-names) gives the X-2 sources, category coverage and gameplay limits.
+
 November 26, FFX-2 main story. Experimental shop, Save/Load, alternate Items and Potion target changes are documented with their [static bindings and gameplay limits](Docs/ffx2-addresses.md#november-26-shop). Scan, Spherechange, dedicated tutorial pages and timed FMV subtitles still lack confirmed reveal sites.
 
 November 25, FFX-2 main story. Default-off field navigation and room-name

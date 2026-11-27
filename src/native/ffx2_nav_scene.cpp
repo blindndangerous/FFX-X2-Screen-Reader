@@ -1,4 +1,7 @@
 #include "ffx2_nav_scene.hpp"
+#include "ffx2_nav_names.hpp"
+#include "ffx2_table_text.hpp"
+#include "x2_boot.hpp"
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -113,14 +116,16 @@ bool playerLine(const Target& t) {
 uintptr_t geometry(const Target& target) {
     return target.record+(target.kind==5?0x284:0x558);
 }
-bool hasTalkBody(const Target& row) {
+bool talkBody(const Target& row,uintptr_t& start,unsigned& remaining) {
     const auto entries=read<unsigned>(row.header+0x20),code=read<unsigned>(row.chunk+0x30);
     const auto length=read<unsigned>(row.chunk);
     if(!entries || entries>0x800000-(row.entry+1)*4 || !code || code>0x800000 ||
-       !length || length>0x800000-code) return false;
+       !length || length>0x800000-code || row.chunk>UINTPTR_MAX-0x800000) return false;
     const auto pc=read<unsigned>(row.chunk+entries+row.entry*4,length);
     // Empty Luca talk callbacks consist solely of ATEL return (0x3c).
-    return pc<length && read<uint8_t>(row.chunk+code+pc,0x3c)!=0x3c;
+    if(pc>=length) return false;
+    start=row.chunk+code+pc;remaining=length-pc;
+    return read<uint8_t>(start,0x3c)!=0x3c;
 }
 bool talkShape(Target& row) {
     // 0x3210ff..0x321149 tests range squared, height and the worker's talk gates.
@@ -137,11 +142,11 @@ bool readActorTarget(const Pose& s,Target& row) {
     const auto name=read<uintptr_t>(row.actor+4);
     // Model keys are short ASCII identifiers (e.g. n303 in Ch_SetRot).
     // Stop at NUL, including for keys adjacent to an inaccessible page.
-    for(unsigned i=0;name && i<sizeof(row.name)-1;++i) {
+    for(unsigned i=0;name && i<sizeof(row.modelKey)-1;++i) {
         char c=0;
         if(!copy(name+i,&c,1) || !c) break;
         if(!((c>='a' && c<='z') || (c>='A' && c<='Z') || (c>='0' && c<='9') || c=='_')) break;
-        row.name[i]=c;
+        row.modelKey[i]=c;
     }
     return true;
 }
@@ -166,7 +171,7 @@ bool fieldPose(Pose& s) {
     return s.room!=0xffff;
 }
 bool fieldTargets(const Pose& s,Targets& out) {
-    Layout layout;out.count=0;
+    Layout layout;out.count=0;out.charsetBytes=0;bool needsCharset=false;
     if(!nativeGameThread() || !workers(layout)) return false;
     for(unsigned i=0;i<layout.total;++i) {
         const auto w=workerAt(layout,i),header=read<uintptr_t>(w),chunk=read<uintptr_t>(w+4);
@@ -183,7 +188,10 @@ bool fieldTargets(const Pose& s,Targets& out) {
         if(off && off<=0x800000 && chunk<=UINTPTR_MAX-off-sizeof row.script &&
            copy(chunk+off,row.script,sizeof row.script)) row.scriptLength=read<unsigned>(chunk);
         if(row.kind==1) {
-            if(!hasTalkBody(row) || !readActorTarget(s,row) || !talkShape(row)) continue;
+            uintptr_t talk=0;unsigned remaining=0;
+            if(!talkBody(row,talk,remaining) || !readActorTarget(s,row) || !talkShape(row)) continue;
+            captureTalkName(row,talk,remaining);
+            needsCharset|=row.labelBytes>1;
         } else {
             const auto g=geometry(row);
             row.lineHeight=read<float>(g+0x1c,NAN);
@@ -192,6 +200,7 @@ bool fieldTargets(const Pose& s,Targets& out) {
         }
         out.rows[out.count++]=row;
     }
+    if(needsCharset) out.charsetBytes=captureFfx2Charset(out.charset);
     return true;
 }
 bool currentTarget(const Pose& s,const Target& row) {
@@ -208,6 +217,8 @@ bool currentTarget(const Pose& s,const Target& row) {
            shape.talkHeight!=row.talkHeight || shape.talkAngle!=row.talkAngle) return false;
         if(read<uintptr_t>(row.record+0x9c)!=row.actor || !liveActor(s,row.actor) ||
            read<uint16_t>(row.actor)!=row.model || !point(row.actor+0xc,pos)) return false;
+        if(row.party>=0 && (read<int>(row.record+0x40,-1)!=row.party ||
+            read<int>(row.actor+0x198,-1)!=row.party)) return false;
     } else if(!playerLine(row) || read<float>(geometry(row)+0x1c,NAN)!=row.lineHeight ||
               !point(geometry(row),pos) || !point(geometry(row)+0x30,end) ||
               distanceXZ(end,row.end)>.1 || std::abs(end.y-row.end.y)>.1) return false;
@@ -215,6 +226,8 @@ bool currentTarget(const Pose& s,const Target& row) {
 }
 std::vector<Entity> fieldEntities(const Pose& s,const Targets& targets) {
     std::vector<Entity> rows;
+    ffx2text::Charset charset;
+    if(targets.charsetBytes) parseFfx2Charset(targets.charset,targets.charsetBytes,charset);
     for(unsigned i=0;i<targets.count;++i) {
         const auto& t=targets.rows[i];Entity e;e.worker=t.worker;e.id=t.model;e.position=t.position;
         if(t.kind!=1) {
@@ -227,16 +240,15 @@ std::vector<Entity> fieldEntities(const Pose& s,const Targets& targets) {
                     [&](const Target& named){return sharesDoorway(t,named);})) continue;
                 e.name=L"Exit "+std::to_wstring(exit);
             }
-            e.category=L"Exit";
+            e.category=t.kind==5 && t.local==28 && scriptIs(t,"open0300",34372,30)?L"Event":L"Exit";
             e.position={(t.position.x+t.end.x)/2,(t.position.y+t.end.y)/2,(t.position.z+t.end.z)/2};
             e.zone.shape=2;e.zone.center=t.position;e.zone.end=t.end;e.zone.crossing=true;e.zone.valid=true;e.zone.height=t.lineHeight;
         } else {
             e.zone.valid=true;e.zone.shape=1;e.zone.center=t.talkCenter;e.zone.worker=t.worker;
             e.zone.range=t.talkRange;e.zone.height=t.talkHeight;e.zone.viewAngle=t.talkAngle;e.zone.talk=true;
-            e.category=(t.name[0]=='n' || t.name[0]=='c')?L"Person":L"Object";
-            e.name=e.category+L" "+(t.name[0]?std::wstring(t.name,t.name+std::strlen(t.name)):std::to_wstring(t.worker+1));
-            if(t.local==2 && t.entry==2 && scriptIs(t,"open0200",14241,26)) {
-                e.category=L"Person";e.name=std::strcmp(t.name,"c008")==0?L"Moogle":L"Chase bystander";
+            nameTalkEntity(t,charset,e);
+            if(t.local==2 && t.entry==2 && scriptIs(t,"open0200",14241,26) && std::strcmp(t.modelKey,"c008")==0) {
+                e.category=L"NPC";e.name=L"Moogle";
             }
         }
         e.distance=distanceXZ(s.player,e.position);rows.push_back(std::move(e));

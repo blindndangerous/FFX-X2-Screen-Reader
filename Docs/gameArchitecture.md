@@ -17,6 +17,12 @@ control, physical input, target and floor before supplying the next field
 stick sample. Room changes reuse the localized area table and speech queue.
 See [address evidence and boundaries](ffx2-addresses.md#november-25-main-story-field-navigation-and-arrival).
 
+For Talk targets the native owner copies the bound party identity or the heading
+from a supported direct field message. It also recognizes a direct shop request.
+The preparation worker decodes names using the captured charset, classifies rows
+and numbers unnamed destinations. Model keys stay internal. Coverage and the
+speaker-name boundary are in the [field naming record](ffx2-addresses.md#field-destination-names).
+
 November 15. The existing FFX-2 input/top-menu scope captures the 310-byte English charset
 and terminated help bytes on the native owner. The speech preparation worker
 owns charset parsing, decoding, formatting and logging; capture refusal drops

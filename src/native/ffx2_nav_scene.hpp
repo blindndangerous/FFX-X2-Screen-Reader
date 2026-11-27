@@ -1,6 +1,7 @@
 #pragma once
 #include "navigation.hpp"
 #include "profile.hpp"
+#include "ffx2_menu_snapshot.hpp"
 
 namespace ffx::x2nav {
 inline uintptr_t fieldAddress(Ffx2Only id) { return address(0)+ffx2Rva(id); }
@@ -19,13 +20,19 @@ struct Target {
     Point position,end;
     Point talkCenter;
     float talkRange=0,talkHeight=0,talkAngle=0,lineHeight=0;
-    char name[16]{};
+    char modelKey[16]{};
+    int party=-1;
+    bool shop=false,speaker=false;
+    std::array<uint8_t,40> label{};
+    unsigned labelBytes=0;
     unsigned scriptLength=0,scriptWorkers=0;
     char script[16]{};
 };
 struct Targets {
     unsigned count=0;
     std::array<Target,500> rows;
+    std::array<uint8_t,ffx2menu::EnglishCharsetBytes> charset{};
+    unsigned charsetBytes=0;
 };
 bool fieldPose(Pose&);
 bool fieldTargets(const Pose&,Targets&);

@@ -39,6 +39,27 @@ uintptr_t ffx2MenuTextTable(unsigned space) {
     return read<uintptr_t>(entry+8,0);
 }
 
+unsigned captureFfx2CharacterName(unsigned index,std::uint8_t* out,unsigned capacity) {
+    if(index>0x16) return 0;
+    const auto selection=read<int>(address(0)+ffx2Rva(Ffx2Only::NameTableIndex),-1);
+    if(selection<0 || selection>16) return 0;
+    auto table=selection?read<uintptr_t>(address(0)+ffx2Rva(Ffx2Only::NameTables)+(selection-1)/2*4):0;
+    if(!table) table=address(0)+ffx2Rva(Ffx2Only::CharacterNames);
+    if(table>UINTPTR_MAX-index*40) return 0;
+    return captureFfx2Encoded(table+index*40,out,std::min(capacity,40u));
+}
+
+unsigned captureFfx2BankText(unsigned bankOffset,unsigned index,std::uint8_t* out,unsigned capacity) {
+    const auto bank=read<uintptr_t>(address(0)+ffx2Rva(Ffx2Only::TextBanks));
+    if(!bank || bank>UINTPTR_MAX-bankOffset) return 0;
+    const auto table=read<uintptr_t>(bank+bankOffset);
+    const auto first=table?read<uint16_t>(table):0;
+    if(index>=static_cast<unsigned>(first)/4 || table>UINTPTR_MAX-index*4) return 0;
+    const auto offset=read<uint16_t>(table+index*4);
+    if(offset<first || table>UINTPTR_MAX-offset) return 0;
+    return captureFfx2Encoded(table+offset,out,capacity);
+}
+
 bool parseFfx2Charset(const std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes>& bytes,unsigned size,ffx2text::Charset& out) {
     out={};
     return size==ffx2menu::EnglishCharsetBytes && std::find(bytes.begin(),bytes.end(),0)==bytes.end() &&

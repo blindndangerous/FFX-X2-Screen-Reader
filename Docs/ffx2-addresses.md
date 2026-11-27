@@ -1183,7 +1183,8 @@ Every executable address in this section is an RVA. Add the current module base.
   worker eligibility flags. `0x2e6540` compares actor +4 with a model key.
   The preparation worker orders named actors and labeled exits and builds routes.
   **Medium**, classification of model keys beginning with n/c as people.
-  Other model keys are spoken as objects. Model keys can identify multiple actors.
+  Other model keys default to objects. Multiple actors can share a model key.
+  Current speech uses the [field destination naming rules](#field-destination-names).
 - **High, room and localized area name.** `0x20c810` returns the save at
   `0x9f8510`. The map jump at `0x34c5b0` preserves the former room at
   +2 and writes the new room at +0 (`0x34c638`, `0x34c65c`).
@@ -1224,8 +1225,42 @@ the encounter.
 dock scripts. Its initializer requests model 8, and the original `c008`
 texture contains the stitched Moogle costume and pom-pom. The reader says
 “Moogle” only for this script identity, talk entry and current model key
-`c008`. Other model variants say “Chase bystander.” Other Luca NPCs without
-a verified name retain their model keys.
+`c008`. Other model variants use the ordinary actor naming rules.
+
+### Field destination names
+
+Addresses here are RVAs in the hash-locked main-story X-2 executable.
+Worker +0x40 starts at -1 (0x3275cc). The type-1 setter at 0x319b18 and
+the binding at 0x32d290 copy the assigned ID to actor +0x198 (0x2e6049).
+The game's SET display at 0x3386c0 identifies IDs 0, 1 and 2 as Yuna,
+Rikku and Paine. Navigation requires agreement on both records before using
+the current 40-byte character name from 0x20c470. The Dock 2 costume keeps
+its visible Moogle identity.
+
+Field call 0x64 assigns a message to a window at 0x313a30. Getter 0x326610
+reads the primary bank at controller +0x34 and reconstructs an offset from
+an eight-byte message record. Call 0x6a opens the window and supplies those
+bytes to the setter at 0x314dd2. The page preparer measures the text before
+control 0x03 at 0x39ba32 and stores the result at window +0xb8. The Subtitle
+Names option reads bit 5 at 0x20c640 and the renderer tests this width at
+0x398aff. Opening-script examples include an empty heading, literal question
+marks and a dictionary token at the start of `open0300` message 12.
+
+The experimental reader accepts a direct Talk entry with literal operands,
+a set and an open on the same window, followed by return. Its fixed prefix
+also admits the supported window configuration calls. A person can use a
+literal speaker, a nonparty character-name token or a dictionary-name token
+in that heading. A prop with an exact Save Sphere, Treasure Chest or Shop
+heading gets that category. A direct 0x401d request with selector 0x20000
+also identifies a shop (0x328179, 0x778a22, 0x365b11, 0x3645ea, 0x36563d).
+The Dock 3 encounter line is an Event. The lines that change docks are Exits.
+
+An unmatched row uses its kind and one-based worker slot. This number is unique
+in the current field snapshot and survives distance sorting. Compound scripts,
+unmarked props and unsupported text can therefore still say “Object” or
+“Person” followed by a number. The retained opening scripts contain no working
+shop, save sphere or treasure chest Talk sample. Physical models for unlabeled
+spheres and chests remain unverified. See the [nonvisual checks](ffx2-ingame-checklist.md#field-destination-names).
 
 To replay the three forward chase lines, build the navigation fixtures, then
 run `python src/native/tests/ffx2_luca_replay.py <FFX2_Data.vbf> <ffx2_nav.exe>`.

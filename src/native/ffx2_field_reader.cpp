@@ -19,7 +19,7 @@ constexpr unsigned SlotLimit=8,PageOffset=0xf4,CursorState=0x144,CursorEnabled=0
 // Numeric entry 0x392490: callback +0x130, value +0x150, digit cursor +0x148,
 // digit count +0x14a.
 constexpr unsigned InputCallback=0x130,NumberValue=0x150,NumberDigits=0x14a,NumberView=0x158;
-constexpr unsigned NoMacro=~0u,MacroBytes=256,NameRecordBytes=40,NameTableLimit=16;
+constexpr unsigned NoMacro=~0u,MacroBytes=256;
 // Token 12: 16-byte value records per slot; button entries with offset 0xa
 // show a device placeholder (VA 0xd63f68 or 0xd63f78) instead of text.
 constexpr unsigned ValueRecordBytes=16,ButtonPlaceholder=0xa;
@@ -112,23 +112,14 @@ unsigned buttonText(unsigned index,uint8_t* text) {
 // it. Returns the length with the terminator, or 0.
 unsigned nameText(const ffx2text::FieldMacro& macro,uint8_t* text) {
     using ffx2text::MacroSource;
-    if(macro.source==MacroSource::Character) {
-        const auto index=read<int>(target(Ffx2Only::NameTableIndex),-1);
-        if(index<0 || index>static_cast<int>(NameTableLimit)) return 0;
-        auto table=index?read<uintptr_t>(target(Ffx2Only::NameTables)+(index-1)/2*4):0;
-        if(!table) table=target(Ffx2Only::CharacterNames);
-        return captureFfx2Encoded(table+macro.index*NameRecordBytes,text,NameRecordBytes);
-    }
+    if(macro.source==MacroSource::Character)
+        return captureFfx2CharacterName(macro.index,text,MacroBytes);
     if(macro.source==MacroSource::Item)
         return captureFfx2TableText(read<uintptr_t>(target(Ffx2Only::KernelItemText)),macro.index,ffx2menu::TextNameField,text,MacroBytes);
     if(macro.source==MacroSource::AutoAbility)
         return captureFfx2TableText(read<uintptr_t>(target(Ffx2Only::KernelAutoAbilityText)),macro.index,ffx2menu::TextNameField,text,MacroBytes);
-    if(macro.source!=MacroSource::Bank) return 0;
-    const auto bank=read<uintptr_t>(target(Ffx2Only::TextBanks));
-    const auto table=bank?read<uintptr_t>(bank+macro.bankOffset):0;
     // The location getter bounds its index by the first offset; do the same.
-    if(!table || macro.index>=read<uint16_t>(table)/4u) return 0;
-    return captureFfx2Encoded(table+read<uint16_t>(table+macro.index*4),text,MacroBytes);
+    return macro.source==MacroSource::Bank?captureFfx2BankText(macro.bankOffset,macro.index,text,MacroBytes):0;
 }
 // Writes the resolved text over the token. NoMacro keeps the token, which
 // the decoder then refuses.

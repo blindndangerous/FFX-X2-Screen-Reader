@@ -17,6 +17,9 @@ bool ffx2TableRecord(uintptr_t table,unsigned id,unsigned requiredBytes,uintptr_
 // range or the string is unreadable, or the id is outside every range (the
 // game falls back to the first range; this refuses it instead).
 unsigned captureFfx2TableText(uintptr_t table,unsigned id,unsigned field,std::uint8_t* out,unsigned capacity);
+// Native field text getters 0x20c470 and 0x399fd0. Copy the selected record.
+unsigned captureFfx2CharacterName(unsigned index,std::uint8_t* out,unsigned capacity);
+unsigned captureFfx2BankText(unsigned bankOffset,unsigned index,std::uint8_t* out,unsigned capacity);
 // Native owner only. The loaded table of menu text space `space` (entries of
 // 12 bytes at MenuTextSpaces: byte busy +0, table +8; 0x21d7c0). 0 while the
 // space is busy or empty.

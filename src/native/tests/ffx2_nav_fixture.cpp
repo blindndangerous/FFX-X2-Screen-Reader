@@ -44,6 +44,7 @@ void sceneData() {
     put(chunk+0xb0,0x300u);put(chunk+0x30,0x400u);put(chunk+0x400,uint8_t{0xd8});
     put(w,chunk+0x90);put(w+4,chunk);put(w+0x34,uint16_t{0x80});put(w+0xaa,uint8_t{1});
     put(w+0xab,uint8_t{1});put(w+0x9c,ptr(Actors)+0x910);
+    put(w+0x40,-1);put(ptr(Actors)+0x910+0x198,255);
     put(w+0x558,30.f);put(w+0x558+0x40,5.f);put(w+0x558+0x2c,-1.f);put(w+0x558+0x3c,3.14f);
     const auto line=w+0xb98;
     put(chunk+0x38+10*4,0xc0u);put(chunk+0xc0,uint8_t{2});put(line,chunk+0xc0);put(line+4,chunk);
@@ -81,6 +82,137 @@ double timedRoute() {
     command(VK_OEM_5);
     check(spoken.find(L"north")!=spoken.npos,"timed request produced connected route speech");
     return std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
+}
+void destinationNames() {
+    // Synthetic strings use a different character order from the retail font.
+    const std::string alphabet=" ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!?,/:.()-@_";
+    std::string font=alphabet;
+    for(unsigned i=0;i<118;++i) font+="\xc3\xa9";
+    check(font.size()==ffx2menu::EnglishCharsetBytes,"synthetic field charset size");
+    std::memcpy(reinterpret_cast<void*>(ptr(0x30000)),font.data(),font.size());
+    put(target(Ffx2Only::Charset),ptr(0x30000));
+    const auto writeText=[&](uintptr_t p,const char* value,uint8_t end) {
+        while(*value) put(p++,static_cast<uint8_t>(0x30+alphabet.find(*value++)));
+        put(p,end);
+    };
+    const auto actor=ptr(Actors)+0x910,worker=ptr(Workers),code=ptr(Chunk)+0x400;
+    const auto ctrl=target(Ffx2Only::FieldController),messages=ptr(0x31000),bank=ptr(0x32000);
+    put(ctrl+0x34,messages);put(messages,8u);put(messages+4,8u);
+    put(target(Ffx2Only::TextBanks),bank);put(bank+0x18,bank+0x100);
+    put(bank+0x100,uint16_t{4});
+    writeText(bank+0x104,"Lian",0);
+    put(ptr(Workers)+0xb98+0xab,uint8_t{0}); // Only the talk actor.
+    const uint8_t message[]={0xae,0,0,0xae,0,0,0xd8,0x64,0,0xae,0,0,0xae,0,0,0xd8,0x6a,0,0x3c};
+    std::memcpy(reinterpret_cast<void*>(code),message,sizeof message);
+    put(messages+8,uint8_t{0x19});put(messages+9,uint8_t{0x30});put(messages+10,uint8_t{3});
+    command(VK_OEM_3);check(spoken.find(L"Lian,")!=spoken.npos,"direct actor's dictionary speaker heading");
+    writeText(bank+0x104,"n303",0);command(VK_OEM_3);
+    check(spoken.find(L"Person 1,")!=spoken.npos,"an internal key in a name slot never reaches speech");
+    writeText(bank+0x104,"Lian",0);
+    put(messages+8,uint8_t{0x13});put(messages+9,uint8_t{0x33});
+    writeText(target(Ffx2Only::CharacterNames)+3*40,"Sera",0);command(VK_OEM_3);
+    check(spoken.find(L"Sera,")!=spoken.npos,"a named nonparty speaker uses the character-name record");
+    put(messages+9,uint8_t{0x30});command(VK_OEM_3);
+    check(spoken.find(L"Person 1,")!=spoken.npos,"a protagonist speaking to a stranger cannot name the stranger");
+    writeText(messages+8,"Lian",3);command(VK_OEM_3);
+    check(spoken.find(L"Lian,")!=spoken.npos,"literal first-line speaker in a direct talk window");
+    writeText(messages+8,"Lian",0);command(VK_OEM_3);
+    check(spoken.find(L"Person 1,")!=spoken.npos,"a line with no speaker delimiter is never a literal identity");
+    put(messages+8,uint8_t{0x19});put(messages+9,uint8_t{0x30});
+    put(messages+10,uint8_t{0});command(VK_OEM_3);
+    check(spoken.find(L"Person 1,")!=spoken.npos,"name mentioned in body never identifies actor");
+    put(messages+10,uint8_t{3});put(code+18,uint8_t{0x36});command(VK_OEM_3);
+    check(spoken.find(L"Person 1,")!=spoken.npos,"scripted sequence cannot lend another speaker's name");
+    put(code+18,uint8_t{0x3c});
+    put(worker+0x40,1);put(actor+0x198,1);put(target(Ffx2Only::NameTableIndex),1);
+    put(target(Ffx2Only::NameTables),bank+0x200);
+    writeText(bank+0x200+40,"Rikku",0);command(VK_OEM_3);
+    check(spoken.find(L"Rikku,")!=spoken.npos,"bound party member uses selected character name table");
+    x2nav::Pose pose; x2nav::Targets captured{};
+    check(x2nav::fieldPose(pose) && x2nav::fieldTargets(pose,captured) && captured.count==1 &&
+        x2nav::currentTarget(pose,captured.rows[0]),"party target bound before movement");
+    put(actor+0x198,2);put(messages+8,uint8_t{3});command(VK_OEM_3);
+    check(spoken.find(L"Person 1,")!=spoken.npos,"disagreeing actor party identity rejected");
+    check(!x2nav::currentTarget(pose,captured.rows[0]),"changed party identity retires a pending walk");
+    put(worker+0x40,-1);put(actor+0x198,255);
+    std::memcpy(reinterpret_cast<void*>(ptr(0x2a000)),"f000",5);
+    writeText(messages+8,"Save Sphere",3);command(VK_OEM_3);
+    check(spoken.find(L"Save Sphere 1,")!=spoken.npos,"authored save sphere title");
+    writeText(messages+8,"Treasure chest",3);command(VK_OEM_3);
+    check(spoken.find(L"Treasure Chest 1,")!=spoken.npos,"authored chest title");
+    writeText(messages+8,"Find the Save Sphere",3);command(VK_OEM_3);
+    check(spoken.find(L"Object 1,")!=spoken.npos,"mention of an object never assigns its kind");
+    put(target(Ffx2Only::Charset),uintptr_t{0});writeText(messages+8,"Treasure chest",3);command(VK_OEM_3);
+    check(spoken.find(L"Object 1,")!=spoken.npos,"unloaded charset clears previous name");
+    put(target(Ffx2Only::Charset),ptr(0x30000));
+    put(ptr(Chunk)+0x94,uint16_t{1});put(ptr(Chunk)+0xa8,0x350u);put(ptr(Chunk)+0x350,0x40020007u);
+    const uint8_t menu[]={0xad,0,0,0xd8,0x1d,0x40,0x3c};
+    std::memcpy(reinterpret_cast<void*>(code),menu,sizeof menu);
+    command(VK_OEM_3);check(spoken.find(L"Shop 1,")!=spoken.npos,"direct shop request with inventory argument");
+    for(unsigned i=0;i<5;++i) command(VK_OEM_6,true);
+    check(spoken.find(L"Shop, 1. Shop 1,")==0,"shop category selects its own target");
+    for(unsigned i=0;i<5;++i) command(VK_OEM_4,true);
+    command(VK_OEM_4,true);check(spoken==L"Object. No destinations.","previous category wraps to Object");
+    command(VK_OEM_6,true);check(spoken.find(L"All destinations,")==0,"next category wraps to All");
+    put(ptr(Chunk)+0x350,0x40200000u);command(VK_OEM_3);
+    check(spoken.find(L"Object 1,")!=spoken.npos,"a save menu alone does not identify a sphere");
+    put(ptr(Chunk)+0x350,0x40020007u);put(code,uint8_t{0xb0});command(VK_OEM_3);
+    check(spoken.find(L"Object 1,")!=spoken.npos,"menu bytes following a branch do not identify a shop");
+    std::memset(reinterpret_cast<void*>(code),0,sizeof message);
+    put(code,uint8_t{0xd8});put(ptr(Workers)+0xb98+0xab,uint8_t{0x10});
+    std::memcpy(reinterpret_cast<void*>(ptr(0x2a000)),"n303",5);
+}
+void unnamedPeople() {
+    x2nav::Targets targets{};targets.count=2;
+    for(unsigned i=0;i<targets.count;++i) {
+        auto& t=targets.rows[i];t.kind=1;t.worker=i+2;t.position.x=10-i*5;
+        std::memcpy(t.modelKey,"n012",5);
+    }
+    const auto rows=x2nav::fieldEntities({},targets);
+    check(rows.size()==2 && rows[0].category==L"NPC" && rows[0].name==L"Person 3" &&
+        rows[1].name==L"Person 4","same model on two people has distinct spoken names");
+    std::swap(targets.rows[0],targets.rows[1]);
+    check(x2nav::fieldEntities({},targets).front().name==L"Person 4","names survive enumeration and distance order");
+}
+void timeNamedRows(Event event) {
+    const auto ctrl=target(Ffx2Only::FieldController),chunk=ptr(0x690000);
+    const auto actors=ptr(0x700000),workers=ptr(0x800000),headerAddress=chunk+0x900;
+    sceneData();put(ctrl+0x14,0u);put(ctrl+0x18,uint16_t{0});put(ctrl+0x1c,workers);
+    put(target(Ffx2Only::ControlledActor),actors);put(target(Ffx2Only::FieldActors),actors);
+    put(actors+2,uint8_t{1});put(target(Ffx2Only::FieldActorCount),128u);
+    put(chunk,16u);put(chunk+0x34,uint16_t{127});put(chunk+0x30,0x4000u);
+    put(chunk+0x4000,uint8_t{0xd8});put(headerAddress,uint8_t{1});
+    put(headerAddress+8,uint16_t{3});put(headerAddress+0x20,0x4100u);
+    for(unsigned i=0;i<127;++i) {
+        const auto w=workers+0xb98*i,a=actors+0x910*(i+1);
+        std::memcpy(reinterpret_cast<void*>(w),reinterpret_cast<void*>(ptr(Workers)),0xb98);
+        put(chunk+0x38+4*i,0x900u);put(w,headerAddress);put(w+4,chunk);put(w+0x2e,static_cast<uint16_t>(i));
+        put(w+0x9c,a);put(w+0x40,1);put(a+2,uint8_t{1});put(a+4,ptr(0x2a000));put(a+0x198,1);
+    }
+    sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldMovement))).after(event);
+    using Clock=std::chrono::steady_clock;
+    const auto timed=[&](uint16_t slots,const wchar_t* expected) {
+        put(ctrl+0xc,slots);
+        const auto start=Clock::now();command(VK_OEM_3);
+        check(spoken.find(expected)==0,"named list includes all current talk actors");
+        return std::chrono::duration<double,std::milli>(Clock::now()-start).count();
+    };
+    const auto cold=timed(1,L"All destinations, 1. Rikku,"),warm=timed(1,L"All destinations, 1. Rikku,");
+    const auto busy=timed(500,L"All destinations, 127. Rikku,");
+    std::array<std::wstring,4> batch;
+    const auto start=Clock::now();
+    for(auto& request:batch) {keys.at(VK_OEM_3)(false);request=packet;}
+    const auto queued=Clock::now();double first=0;
+    owner=false;
+    for(const auto& request:batch) {
+        spoken.clear();prepare(header,request);check(spoken.find(L"All destinations, 127. Rikku,")==0,"burst name list ready");
+        if(!first) first=std::chrono::duration<double,std::milli>(Clock::now()-start).count();
+    }
+    owner=true;
+    std::printf("Named list request to prepared speech (ms): first %.3f, warm %.3f, 500 slots/127 actors %.3f. "
+        "Four busy requests: capture %.3f, first output %.3f, last output %.3f.\n",cold,warm,busy,
+        std::chrono::duration<double,std::milli>(queued-start).count(),first,
+        std::chrono::duration<double,std::milli>(Clock::now()-start).count());
 }
 void dockDoorways() {
     using namespace x2nav;
@@ -189,10 +321,12 @@ int main(int argc,char** argv) {
     nativeProfile=NativeProfile::Ffx2;sceneData();check(installFfx2Navigation(),"install");
     if(argc==2) {replayDock(argv[1]);return 0;}
     dockDoorways();
+    unnamedPeople();
     Event event;event.epoch=epoch;
     auto tick=sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldMovement))).after;
     auto axis=sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldPadSample))).after;
     tick(event);check(arrivals==1,"controllable field arrival");
+    destinationNames();
     command('M',true);check(spoken.find(L"Field heading 0 degrees")!=spoken.npos,"field position and facing");
     const auto line=ptr(Workers)+0xb98;
     put(line+0x44,ptr(Chunk)+0x350);put(ptr(Chunk)+0x358,uint16_t{1});
@@ -200,7 +334,7 @@ int main(int argc,char** argv) {
     put(line+0x44,uintptr_t{0});
     command(VK_OEM_3);check(spoken.find(L"Exit 1")!=spoken.npos,"nearest confirmed exit");
     command(VK_OEM_5);check(spoken.find(L"north")!=spoken.npos,"connected crossing has spoken directions");
-    command(VK_OEM_6);check(spoken.find(L"n303")!=spoken.npos,"next named actor");
+    command(VK_OEM_6);check(spoken.find(L"Person 1,")!=spoken.npos,"unnamed actor has a spoken kind and number");
     automatic=true;tick(event);command(VK_OEM_5);check(spoken.find(L"Auto walk")!=spoken.npos,"offer owned route");
     const auto axes=target(Ffx2Only::FieldAxes);put(axes,uint16_t{0x8080});
     put(ptr(Actors)+0x1a4,0x80u);
@@ -229,10 +363,10 @@ int main(int argc,char** argv) {
     put(chunk+0x400,uint8_t{0xd8});put(chunk,5931u);put(chunk+0x34,uint16_t{13});
     std::memcpy(reinterpret_cast<void*>(chunk+0x200),"lchb0200",9);
     std::memcpy(reinterpret_cast<void*>(ptr(0x2a000)),"o123",5);command(VK_OEM_3);
-    check(spoken.find(L"Object o123")!=spoken.npos,"active named field object");
+    check(spoken.find(L"Object 1,")!=spoken.npos,"active field object has a numbered fallback");
     auto disable=sites.at(ffx2HookId(ffx2Rva(Ffx2Only::DisableFieldControl))).before;
     put(chunk+0xc,0u);command(VK_OEM_3);
-    check(spoken.find(L"Object o123")!=spoken.npos,"unnamed script still exposes its current talk target");
+    check(spoken.find(L"Object 1,")!=spoken.npos,"unnamed script still exposes its current talk target");
     disable(event);tick(event);command(VK_OEM_5);
     check(spoken==L"Select a destination first.","reused pointers cannot identify an unauthored target across a battle");
     chaseLine("open0100",6549,19,14);command(VK_OEM_3);
@@ -256,6 +390,9 @@ int main(int argc,char** argv) {
     check(spoken.find(L"Continue chase")!=spoken.npos,"second chase progression trigger");
     chaseLine("open0300",34372,30,28);command(VK_OEM_3);
     check(spoken.find(L"Boss approach")!=spoken.npos,"last chase scripted contact");
+    command(VK_OEM_6,true);check(spoken==L"Exit. No destinations.","boss contact is not a door");
+    command(VK_OEM_6,true);check(spoken.find(L"Event, 1. Boss approach")==0,"boss contact in Event category");
+    command(VK_OEM_4,true);command(VK_OEM_4,true);
     put(ptr(0x430000)+0x284+0x28,uint16_t{3});command(VK_OEM_3);
     check(spoken.find(L"No destinations")!=spoken.npos,"other-actor-only trigger hidden");
     put(ptr(0x430000)+0x284+0x28,uint16_t{0xffff});
@@ -279,6 +416,7 @@ int main(int argc,char** argv) {
     keys.at('M')(true);check(spoken.find(L"busy")!=spoken.npos,"fifth pending action returns immediately");
     owner=false;for(const auto& request:burst) prepare(header,request);owner=true;
     command('M',true);check(spoken.find(L"Field heading")!=spoken.npos,"slots reusable after a burst");
+    timeNamedRows(event);
     std::printf("FFX-2 navigation: %u checks passed\n",checks);return 0;
 }
 #else

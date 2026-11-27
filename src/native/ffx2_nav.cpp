@@ -30,7 +30,7 @@ std::array<std::atomic<unsigned>,SlotCount> tickets{};
 unsigned serial=0; // Native owner, distinct from selection state on preparation.
 bool installed=false;
 constexpr unsigned Writing=~0u;
-constexpr const wchar_t* categories[]={L"All destinations",L"Exit",L"Person",L"Object"};
+constexpr const wchar_t* categories[]={L"All destinations",L"Exit",L"Event",L"Save Sphere",L"Treasure Chest",L"Shop",L"NPC",L"Object"};
 struct Browser {
     unsigned epoch=0,room=0,visit=0,category=0,revision=0;
     Target selected{};
@@ -46,7 +46,7 @@ int selectedWorker(const Browser& b,const Frame& f) {
         const auto& t=f.targets.rows[i];
         if(t.kind!=old.kind || t.model!=old.model || t.local!=old.local || t.entry!=old.entry ||
            t.scriptLength!=old.scriptLength || t.scriptWorkers!=old.scriptWorkers ||
-           std::strncmp(t.script,old.script,sizeof t.script) || std::strcmp(t.name,old.name)) continue;
+           t.party!=old.party || std::strncmp(t.script,old.script,sizeof t.script) || std::strcmp(t.modelKey,old.modelKey)) continue;
         if(b.revision==f.revision) {
             if(static_cast<int>(t.worker)==b.worker && t.actor==old.actor && t.header==old.header)
                 return b.worker;
@@ -119,7 +119,8 @@ void prepare(const speechq::Header& h,const std::wstring& bytes) {
     nav::orderEntities(rows,b.previous,key,b.worker>=0 && f.query!=Query::List);
     b.previous=rows;
     if(f.query==Query::CategoryNext || f.query==Query::CategoryPrevious) {
-        b.category=(b.category+(f.query==Query::CategoryNext?1:3))%4;b.worker=-1;
+        constexpr unsigned count=_countof(categories);
+        b.category=(b.category+(f.query==Query::CategoryNext?1:count-1))%count;b.worker=-1;
     }
     if(b.category) rows.erase(std::remove_if(rows.begin(),rows.end(),
         [&](const Entity& e){return e.category!=categories[b.category];}),rows.end());
