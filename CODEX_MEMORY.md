@@ -13,6 +13,10 @@ In Bikanel Central, projecting talk-zone anchors onto distant floor triangles
 delayed Auto walk to a Primer. Route diagnostics now skip those triangles.
 The captured route starts in offline replay under the existing 250 ms age limit.
 
+Large field walks now spend less time checking shared floor edges. Synthetic
+Calm Lands feather walks pass native start qualification on 12,307 and 32,259
+triangles. The 250 ms limit still runs from the original position capture.
+
 November 17, step 4. Zanarkand guide Path can submit a requested walk around
 qualified active floor rectangles. A changed or unavailable panel observation
 stops steering. Touching only the chosen panel counts as arrival. From rest,

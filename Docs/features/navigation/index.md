@@ -1090,6 +1090,13 @@ now use the route solver's distance bound before projecting approach points
 onto a triangle. Nearby floors still receive the full interaction test. Native
 movement still checks the original observation against its 250 ms age limit.
 
+Calm Lands South has 12,307 floor triangles. A mounted route to the Remiem
+feather can traverse the main field several times while checking the exit,
+choosing the approach and diagnosing the detour. The interaction search now
+checks whether a neighbour could improve the route before testing its shared
+edge. Edge matching uses the original radial tolerance for close diagonal
+seams. The native owner still rejects a position older than 250 ms.
+
 At the Mushroom Rock Plateau, selecting the Statue routes to the lift's Up
 control when the Statue is on the other floor. Press Confirm at the lift.
 After the ride, select the Statue again for the walk to its talk zone.

@@ -498,10 +498,14 @@ static std::vector<Point> zoneRoute(const Mesh& mesh,Point player,const Interact
         for(int next:triangle.neighbours) {
             if(next<0 || static_cast<size_t>(next)>=mesh.triangles.size()) continue;
             const auto& t=mesh.triangles[next]; if(!t.valid || (t.collision!=0 && t.collision!=2)) continue;
+            // Edge costs are nonnegative. Only prove a portal and its event
+            // direction when this edge can improve the route to its neighbour.
+            if(cost[next]<=value) continue;
+            const double candidate=value+distanceXZ(triangle.center,t.center);
+            if(!(candidate<cost[next])) continue;
             Point portal; if(!floorPortal(triangle,t,portal)) continue;
             if(!routeEdgeAllowed(mesh,at,next,portal,at==start?&player:nullptr)) continue;
-            const double candidate=value+distanceXZ(triangle.center,t.center);
-            if(candidate<cost[next]) { cost[next]=candidate; pending.push({candidate,next}); }
+            cost[next]=candidate; pending.push({candidate,next});
         }
     }
     std::stable_sort(goals.begin(),goals.end(),[](const Goal& a,const Goal& b) { nav::checkComputation();return a.cost<b.cost; });
