@@ -43,12 +43,18 @@ bool parseListEntry(ListPane pane,const std::uint8_t* row,std::size_t size,ListE
     if(!row) return false;
     if(pane==ListPane::Items) {
         if(size<4) return false;
-        out={word(row,0),row[3],row[2]!=0,true};
+        out.id=word(row,0);out.quantity=row[3];out.available=row[2]!=0;out.hasQuantity=true;
     } else if(pane==ListPane::Dresspheres || pane==ListPane::Abilities) {
-        if(size<8) return false;
-        out={dword(row,4),0,row[0]!=0,false};
+        if(size<ListRowBytes) return false;
+        out.id=dword(row,4);out.available=row[0]==1;
+        if(pane==ListPane::Dresspheres && ((out.id>>12)==3 || (out.id>>12)==8)) {
+            out.hasProgress=true;out.mastered=row[2]==1;
+            out.currentAp=dword(row,8);out.maxAp=dword(row,12);
+        }
     } else return false;
-    return kernelTextFor(out.id)!=KernelText::None;
+    const auto text=kernelTextFor(out.id);
+    if(pane==ListPane::Items) return text==KernelText::Items;
+    return text==KernelText::Abilities || text==KernelText::Dresspheres || text==KernelText::AutoAbilities;
 }
 
 KernelText kernelTextFor(unsigned id) {
@@ -57,6 +63,7 @@ KernelText kernelTextFor(unsigned id) {
     case 2: return KernelText::Items;
     case 3: return KernelText::Abilities;
     case 5: return (id&0xfff)<=0x21?KernelText::Dresspheres:KernelText::None;
+    case 8: return KernelText::AutoAbilities;
     default: return KernelText::None;
     }
 }
@@ -99,11 +106,16 @@ bool listShouldSpeak(ListPane pane,unsigned phaseBefore,unsigned phaseAfter,bool
     return input && phaseAfter==input && (phaseBefore!=input || !sameEntry);
 }
 
-std::wstring listSpeech(const std::string& nameUtf8,bool hasQuantity,unsigned quantity,const std::string& helpUtf8,bool mpCost) {
+std::wstring listSpeech(const std::string& nameUtf8,bool hasQuantity,unsigned quantity,const std::string& helpUtf8,bool mpCost,
+    bool hasProgress,unsigned currentAp,unsigned maxAp,bool mastered) {
     auto speech=menuLine(nameUtf8);
     if(speech.empty()) return {};
     if(hasQuantity) speech+=L", "+std::to_wstring(quantity);
     if(hasQuantity && mpCost) speech+=L" MP";
+    if(hasProgress) {
+        if(mastered) speech+=L". Master";
+        else speech+=L". "+std::to_wstring(currentAp)+L"/"+std::to_wstring(maxAp)+L" AP";
+    }
     const auto help=menuLine(helpUtf8);
     if(!help.empty()) speech+=L". "+help;
     return speech;

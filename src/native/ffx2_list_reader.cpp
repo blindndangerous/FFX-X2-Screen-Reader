@@ -76,7 +76,8 @@ bool alternateItem(unsigned mode,uintptr_t window,unsigned index,ListEntry& entr
         if((id>>12)!=site.family || (mode==6 && !row[3])) return false;
         // 0x37f810 draws accessory stock. 0x37fa6a draws nonzero MP cost.
         // Key items only draw a name; the help callback checks their +3 flag.
-        entry={id,row[3],mode!=2 || row[3]!=0,mode==2 || (mode==4 && row[3]!=0)};
+        entry.id=id;entry.quantity=row[3];entry.available=mode!=2 || row[3]!=0;
+        entry.hasQuantity=mode==2 || (mode==4 && row[3]!=0);
         return true;
     }
     return false;
@@ -99,7 +100,8 @@ bool readEntry(ListPane pane,uintptr_t window,ListEntry& entry,unsigned& row) {
     if(!primary) return false;
     const auto stride=ffx2menu::listLayout(pane).stride;
     std::uint8_t data[ffx2menu::ListRowBytes]{};
-    return copy(ffx2Address(site.rows)+row*stride,data,stride) && ffx2menu::parseListEntry(pane,data,stride,entry);
+    return copy(ffx2Address(site.rows)+row*stride,data,stride) && ffx2menu::parseListEntry(pane,data,stride,entry) &&
+        (pane==ListPane::Items || entry.available);
 }
 
 Ffx2Only textTable(unsigned id) {
@@ -108,6 +110,7 @@ Ffx2Only textTable(unsigned id) {
     switch(ffx2menu::kernelTextFor(id)) {
     case ffx2menu::KernelText::Abilities: return Ffx2Only::KernelAbilityText;
     case ffx2menu::KernelText::Dresspheres: return Ffx2Only::KernelDressphereText;
+    case ffx2menu::KernelText::AutoAbilities: return Ffx2Only::KernelAutoAbilityText;
     default: return Ffx2Only::KernelItemText;
     }
 }
@@ -128,7 +131,8 @@ void prepareList(const speechq::Header& header,const std::wstring& owned) {
         if(!node.empty()) {if(!speech.empty()) speech+=L". ";speech+=node;}
         if(s.cannotPlace) {if(!speech.empty()) speech+=L". ";speech+=L"Cannot place a dressphere.";}
     } else speech=ffx2menu::listSpeech(ffx2text::decode(s.name.data(),s.nameBytes,charset),
-        s.hasQuantity!=0,s.quantity,ffx2text::decode(s.help.data(),s.helpBytes,charset),s.mpCost!=0);
+        s.hasQuantity!=0,s.quantity,ffx2text::decode(s.help.data(),s.helpBytes,charset),s.mpCost!=0,
+        s.hasProgress!=0,s.currentAp,s.maxAp,s.mastered!=0);
     recordLog("FFX-2 list pane=%u",s.pane);
     if(header.generation==generation() && !speech.empty())
         speechq::emitOwned(speech,header,"ffx2-list",false,true);
@@ -160,6 +164,7 @@ template<ListPane Pane> void listAfter(Event& e) {
     if(!ffx2menu::listShouldSpeak(Pane,static_cast<unsigned>(e.before[0]),phase,same)) return;
     ListSnapshot s{};
     s.pane=static_cast<std::uint32_t>(Pane);s.quantity=entry.quantity;s.hasQuantity=entry.hasQuantity;
+    s.hasProgress=entry.hasProgress;s.currentAp=entry.currentAp;s.maxAp=entry.maxAp;s.mastered=entry.mastered;
     s.mpCost=Pane==ListPane::Items && (entry.id>>12)==3 && read<std::uint8_t>(e.args[0]+0x46,0)==4;
     // An entry the game greys out gets no help line (0x37eb80, 0x377820).
     captureText(s,read<uintptr_t>(ffx2Address(textTable(entry.id)),0),entry.id,entry.available,e.epoch);

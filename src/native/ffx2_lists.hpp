@@ -26,15 +26,16 @@ constexpr unsigned ListWindowBytes=0x9c,ListRowBytes=16;
 // the count or the pane's known row array.
 bool listRowIndex(ListPane,const std::uint8_t* window,std::size_t size,unsigned& index);
 
-struct ListEntry {unsigned id=0,quantity=0;bool available=false,hasQuantity=false;};
+struct ListEntry {unsigned id=0,quantity=0,currentAp=0,maxAp=0;bool available=false,hasQuantity=false,hasProgress=false,mastered=false;};
 // Items rows are 4 bytes: word id, byte available +2, byte quantity +3.
-// Dressphere and ability rows are 16 bytes: byte available +0, dword id +4.
+// Wide rows are 16 bytes: byte visible +0, byte Master +2, dword id +4,
+// and AP current/max dwords +8/+12 (the latter only used on pane 2).
 bool parseListEntry(ListPane,const std::uint8_t* row,std::size_t size,ListEntry&);
 
 // Kernel text table of an id (0x79b2a0 dispatches on id >> 12): items 2
-// (0x61de70), abilities 3 (0x61dfc0), dresspheres 5 (0x61de90, only ids up
-// to 0x21). 0 for any other kind.
-enum class KernelText : unsigned {None,Items,Abilities,Dresspheres};
+// (0x61de70), abilities 3 (0x61dfc0), dresspheres 5 (0x61de90, ids through
+// 0x21), auto abilities 8 (0x61de30). Pane parsing narrows these families.
+enum class KernelText : unsigned {None,Items,Abilities,Dresspheres,AutoAbilities};
 KernelText kernelTextFor(unsigned id);
 
 // Panel lists of the shared panel framework, read from the panel's selection
@@ -62,6 +63,7 @@ bool listShouldSpeak(ListPane,unsigned phaseBefore,unsigned phaseAfter,bool same
 struct ListSnapshot {
     std::uint32_t pane=0,quantity=0,hasQuantity=0,nameBytes=0,helpBytes=0,charsetBytes=0;
     std::uint32_t gridNameBytes=0,cannotPlace=0,mpCost=0;
+    std::uint32_t currentAp=0,maxAp=0,hasProgress=0,mastered=0;
     std::array<std::uint8_t,EnglishCharsetBytes> charset{};
     std::array<std::uint8_t,64> name{};
     std::array<std::uint8_t,64> gridName{};
@@ -70,7 +72,8 @@ struct ListSnapshot {
 
 // "Potion, 12. Restores 200 HP." Name only when the help is empty (the game
 // clears the help line for an entry it greys out). Silent without a name.
-std::wstring listSpeech(const std::string& name,bool hasQuantity,unsigned quantity,const std::string& help,bool mpCost=false);
+std::wstring listSpeech(const std::string& name,bool hasQuantity,unsigned quantity,const std::string& help,bool mpCost=false,
+    bool hasProgress=false,unsigned currentAp=0,unsigned maxAp=0,bool mastered=false);
 }
 // ffx2_list_reader.cpp: false unless built with FFX2_EXPERIMENTAL_LISTS=1 and
 // the FFX-2 profile matched every list input phase and panel callback prologue.

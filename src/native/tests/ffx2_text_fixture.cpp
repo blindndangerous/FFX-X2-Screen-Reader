@@ -51,6 +51,7 @@ int main() {
     expectText({0x3b,0x03,0x3c},charset,"A\nB","0x03 is a line break");
     // 0x01, 0x02 and 0x05 are one-byte controls with no output.
     expectText({0x3b,0x01,0x02,0x05,0x3c},charset,"AB","one-byte controls skipped");
+    expectText({0x3b,0x0b,0x89,0x3c},charset,"ALv.2B","verified ability-level token decodes to Lv.2");
     // 0x06..0x2b take one parameter byte and produce no output.
     expectText({0x3b,0x06,0x99,0x3c},charset,"AB","0x06 control skips its parameter");
     expectText({0x3b,0x2b,0x31,0x3c},charset,"AB","0x2b control skips its parameter");

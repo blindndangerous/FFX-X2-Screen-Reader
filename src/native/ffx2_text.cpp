@@ -63,6 +63,11 @@ std::string decode(const std::uint8_t* source, std::size_t length, const Charset
         if(byte>=0x30) { append(out,byte-0x30,charset); at+=1; continue; }
         if(byte==0x03) { out+='\n'; at+=1; continue; }
         if(byte==0x01 || byte==0x02 || byte==0x05) { at+=1; continue; }
+        if(byte==0x0b) {
+            if(at+1>=length) break;
+            if(source[at+1]==0x89) out+="Lv.2";
+            at+=2;continue;
+        }
         if(byte==0x04) {
             // Japanese-table escape: three bytes when the next byte is a page byte.
             at+=(at+1<length && source[at+1]<=0x2f) ? 3 : 2; continue;

@@ -22,6 +22,7 @@ namespace {
 int checks=0,failures=0;
 bool nativeOwner=true;
 unsigned nativeOutputs=0,epoch=7,hooks=0;
+unsigned abilityTextReads=0,autoTextReads=0;
 std::map<uintptr_t,std::pair<ffx::Handler,ffx::Handler>> installed;
 ffx::speechq::DomainHandler receiver=nullptr;
 ffx::speechq::Header anchor{};
@@ -38,6 +39,12 @@ uintptr_t address(unsigned rva) {return 0x400000+rva;}
 unsigned generation(){return epoch;}
 bool copy(uintptr_t source,void* out,size_t count) {
     check(nativeOwner,"worker never reads game memory");
+    const uintptr_t autoText=0x2800000;
+    const auto autoEnd=autoText+memory[autoText].size();
+    if(source<autoEnd && source+count>autoText) ++autoTextReads;
+    const uintptr_t abilityText=0x2100000;
+    const auto abilityEnd=abilityText+memory[abilityText].size();
+    if(source<abilityEnd && source+count>abilityText) ++abilityTextReads;
     for(const auto& entry:memory) if(source>=entry.first && source-entry.first<=entry.second.size() &&
         count<=entry.second.size()-(source-entry.first)) {
         std::memcpy(out,entry.second.data()+source-entry.first,count);return true;
@@ -73,7 +80,10 @@ std::vector<unsigned char> charset() {
 }
 std::vector<unsigned char> encode(const std::string& text) {
     std::vector<unsigned char> out;
-    for(char c:text) out.push_back(static_cast<unsigned char>(0x30+Ascii.find(c)));
+    for(char c:text) {
+        if(c=='\x1b') {out.push_back(0x0b);out.push_back(0x89);continue;}
+        out.push_back(static_cast<unsigned char>(0x30+Ascii.find(c)));
+    }
     out.push_back(0);return out;
 }
 // One-range kernel table read by 0x61e3a0, with a record stride longer than
@@ -98,7 +108,7 @@ void setGridResource(unsigned grid,std::uint32_t resource) {
 }
 constexpr uintptr_t ItemsObject=0x500000,DressphereObject=0x510000,AbilityObject=0x520000;
 // Item records span 0x11800 bytes, so the tables sit 1 MiB apart.
-constexpr uintptr_t ItemText=0x2000000,AbilityText=0x2100000,DressphereText=0x2200000;
+constexpr uintptr_t ItemText=0x2000000,AbilityText=0x2100000,DressphereText=0x2200000,AutoAbilityText=0x2800000;
 std::vector<unsigned char> window(unsigned phase,unsigned count) {
     std::vector<unsigned char> w(0x9c,0);
     std::memcpy(w.data()+0x28,&phase,4);w[0x45]=1;std::memcpy(w.data()+0x98,&count,4);
@@ -186,13 +196,17 @@ void setupMemory() {
     wideRow(Ffx2Only::AbilityRows,0x400,0,0x3010,true);wideRow(Ffx2Only::AbilityRows,0x400,2,0x3011,false);
     memory[ItemText]=kernelTable(0x1ff,0x8c,{{0x2000,{"Potion","Restores HP."}},{0x2001,{"Hi-Potion","Restores more HP."}},
         {0x2002,{"Phoenix Down","Revives one ally."}}});
-    memory[AbilityText]=kernelTable(0x1ff,0x30,{{0x3010,{"Trigger Happy","Attack many times."}},{0x3011,{"Cheap Shot","Hits a weak point."}}});
+    memory[AbilityText]=kernelTable(0x1ff,0x30,{{0x3010,{"Trigger Happy","Attack many times."}},{0x3011,{"Cheap Shot","Hits a weak point."}},
+        {0x3012,{"Quarter Pounder","Hidden help."}},{0x3013,{"Scattershot","Hidden help."}}});
     memory[DressphereText]=kernelTable(0x21,0x14,{{0x5004,{"Gunner","Ranged attacks."}},{0x5005,{"Thief","Steals items."}},
         {0x5006,{"Songstress","Dances and songs."}},{0x500c,{"Floral Fallal","Yuna only."}},
         {0x501a,{"Machina Maw","Rikku only."}},{0x500d,{"Dark Knight","Unmapped id."}},{0x501b,{"Full Throttle","Paine only."}}});
+    memory[AutoAbilityText]=kernelTable(0xfff,8,{{0x8018,{"Trigger Happy \x1b","Fires multiple shots."}},
+        {0x8052,{"Darkproof","Protects from darkness."}}});
     put(at(Ffx2Only::KernelItemText),static_cast<std::uint32_t>(ItemText));
     put(at(Ffx2Only::KernelAbilityText),static_cast<std::uint32_t>(AbilityText));
     put(at(Ffx2Only::KernelDressphereText),static_cast<std::uint32_t>(DressphereText));
+    put(at(Ffx2Only::KernelAutoAbilityText),static_cast<std::uint32_t>(AutoAbilityText));
     memory[0x600000]=charset();put(at(Ffx2Only::Charset),0x600000u);
     setupPanels();
 }
@@ -211,9 +225,20 @@ void pureChecks() {
     const unsigned char item[]={0x01,0x20,0,7};ListEntry entry;
     check(parseListEntry(ListPane::Items,item,4,entry) && entry.id==0x2001 && entry.quantity==7 && !entry.available && entry.hasQuantity,
         "item row: id, quantity, greyed");
-    const unsigned char wide[]={1,0,0,0,0x10,0x30,0,0};
-    check(parseListEntry(ListPane::Abilities,wide,8,entry) && entry.id==0x3010 && entry.available && !entry.hasQuantity,"ability row");
-    const unsigned char other[]={1,0,0,0,0x10,0x70,0,0};check(!parseListEntry(ListPane::Abilities,other,8,entry),"unknown text kind refused");
+    const unsigned char wide[]={1,0,0,0,0x10,0x30,0,0,0,0,0,0,80,0,0,0};
+    check(parseListEntry(ListPane::Abilities,wide,sizeof wide,entry) && entry.id==0x3010 && entry.available && !entry.hasQuantity,"ability row");
+    const unsigned char autoAbility[]={1,0,0,0,0x52,0x80,0,0,0,0,0,0,30,0,0,0};
+    check(parseListEntry(ListPane::Dresspheres,autoAbility,sizeof autoAbility,entry) && entry.id==0x8052 && entry.available && entry.hasProgress && entry.maxAp==30,
+        "wide auto-ability row has pane-two progress");
+    check(parseListEntry(ListPane::Abilities,autoAbility,sizeof autoAbility,entry) && !entry.hasProgress,
+        "opposite wide pane accepts auto abilities without pane-two progress");
+    unsigned char dressphereRow[16]={1,0,1,0,4,0x50,0,0,0,0,0,0,0x7b,0,0,0};
+    check(parseListEntry(ListPane::Dresspheres,dressphereRow,sizeof dressphereRow,entry) && entry.id==0x5004 && !entry.hasProgress,
+        "dressphere ids keep their existing name/help behavior without AP progress");
+    check(parseListEntry(ListPane::Abilities,dressphereRow,sizeof dressphereRow,entry) && entry.id==0x5004 && !entry.hasProgress,
+        "opposite pane keeps family-five dressphere names");
+    check(!parseListEntry(ListPane::Items,autoAbility,sizeof autoAbility,entry),"auto-ability family is not accepted as an item");
+    const unsigned char other[]={1,0,0,0,0x10,0x70,0,0,0,0,0,0,0,0,0,0};check(!parseListEntry(ListPane::Abilities,other,sizeof other,entry),"unknown text kind refused");
     check(kernelTextFor(0x5021)==KernelText::Dresspheres && kernelTextFor(0x5022)==KernelText::None,"dressphere ids end at 0x21");
     check(listShouldSpeak(ListPane::Items,2,4,true) && listShouldSpeak(ListPane::Items,3,4,true),"entry and return speak");
     check(listShouldSpeak(ListPane::Items,4,4,false) && !listShouldSpeak(ListPane::Items,4,4,true),"moves speak, idle does not");
@@ -340,9 +365,39 @@ void abilityChecks() {
     setPhase(AbilityObject,4);
     check(say(Ffx2Only::AbilityListInput,AbilityObject,[]{setPhase(AbilityObject,5);})==L"Trigger Happy. Attack many times.",
         "opening the ability list speaks the first ability");
-    check(say(Ffx2Only::AbilityListInput,AbilityObject,[]{setRow(AbilityObject,1);})==L"Cheap Shot","greyed ability has no help line");
+    abilityTextReads=autoTextReads=0;
+    check(say(Ffx2Only::AbilityListInput,AbilityObject,[]{setRow(AbilityObject,1);}).empty() && abilityTextReads==0,
+        "unavailable opposite-pane ability is hidden before name or help reads");
+    wideRow(Ffx2Only::AbilityRows,0x400,2,0x8052,true);setRow(AbilityObject,0);
+    check(say(Ffx2Only::AbilityListInput,AbilityObject,[]{setRow(AbilityObject,1);})==L"Darkproof. Protects from darkness.",
+        "opposite wide pane reads an available auto ability without AP progress");
     wideRow(Ffx2Only::AbilityRows,0x400,0,0x7010,true);setRow(AbilityObject,1);
     check(say(Ffx2Only::AbilityListInput,AbilityObject,[]{setRow(AbilityObject,0);}).empty(),"id outside known text kinds stays silent");
+    // Replace the pane-two dressphere records with the reported mixed ability rows.
+    auto& rows=memory[at(Ffx2Only::DressphereRows)];
+    auto progressRow=[&](unsigned index,unsigned id,bool available,bool mastered,unsigned current,unsigned maximum) {
+        const auto offset=index*16;rows[offset]=available;rows[offset+2]=mastered;
+        std::memcpy(rows.data()+offset+4,&id,4);std::memcpy(rows.data()+offset+8,&current,4);
+        std::memcpy(rows.data()+offset+12,&maximum,4);
+    };
+    progressRow(17,0x3012,false,false,0,30);progressRow(19,0x3013,false,false,0,30);
+    progressRow(21,0x8052,true,false,0,30);progressRow(23,0x8018,true,false,0,80);
+    progressRow(25,0x3011,true,true,80,80);
+    auto& dressWindow=memory[DressphereObject];dressWindow=window(4,9);
+    abilityTextReads=autoTextReads=0;
+    setRow(DressphereObject,0);
+    check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setPhase(DressphereObject,5);}).empty() && abilityTextReads==0,
+        "hidden Quarter Pounder has no name or help read");
+    check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setRow(DressphereObject,1);}).empty() && abilityTextReads==0,
+        "hidden Scattershot has no name or help read");
+    check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setRow(DressphereObject,2);})==L"Darkproof. 0/30 AP. Protects from darkness.",
+        "pane two reports Darkproof AP progress");
+    check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setRow(DressphereObject,3);})==L"Trigger Happy Lv.2. 0/80 AP. Fires multiple shots.",
+        "pane two decodes the 0x8018 level token and reports AP progress");
+    check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setRow(DressphereObject,4);})==L"Cheap Shot. Master. Hits a weak point.",
+        "mastered pane-two ability speaks Master instead of AP progress");
+    check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setRow(DressphereObject,3);})==L"Trigger Happy Lv.2. 0/80 AP. Fires multiple shots.",
+        "moving back restores pane-two progress speech");
     check(say(Ffx2Only::ItemsInput,AbilityObject,[]{setRow(AbilityObject,1);}).empty(),"a pane never reads another pane's window");
 }
 
