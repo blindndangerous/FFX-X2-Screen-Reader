@@ -243,7 +243,7 @@ enum class Ffx2Only : unsigned {
     MenuTextSpaces,   // 12-byte text space entries: byte busy +0, table pointer +8
     ItemsInput,       // Items window input phase, installed at [win+0xc] by 0x37de37
     ItemsWindow,      // pointer to the active Items window
-    ItemRows,         // mode 0 item rows, 4 bytes: word id, byte quantity, byte available
+    ItemRows,         // mode 0 item rows, 4 bytes: word id, byte available, byte quantity
     KeyItemWindow, AccessoryRows, FieldAbilityRows, KeyItemRows,
     KernelAccessoryText, KernelKeyItemText,
     DressphereListInput,  // Abilities menu dressphere pane input phase (0x378d17)

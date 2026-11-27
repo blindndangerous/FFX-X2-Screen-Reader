@@ -109,7 +109,7 @@ void setPhase(uintptr_t object,unsigned phase) {std::memcpy(memory[object].data(
 void itemRow(unsigned index,unsigned id,unsigned quantity,bool available) {
     auto& rows=memory[at(Ffx2Only::ItemRows)];rows.resize(0x600);
     rows[index*4]=static_cast<unsigned char>(id);rows[index*4+1]=static_cast<unsigned char>(id>>8);
-    rows[index*4+2]=static_cast<unsigned char>(quantity);rows[index*4+3]=available;
+    rows[index*4+2]=available;rows[index*4+3]=static_cast<unsigned char>(quantity);
 }
 void wideRow(Ffx2Only key,std::size_t bytes,unsigned index,unsigned id,bool available) {
     auto& rows=memory[at(key)];rows.resize(bytes);
@@ -176,7 +176,7 @@ void setupMemory() {
     put(at(Ffx2Only::StoryMode),0u);
     put(at(Ffx2Only::LastMissionFlag),uint8_t{0});
     memory[ItemsObject]=window(4,5);put(at(Ffx2Only::ItemsWindow),static_cast<std::uint32_t>(ItemsObject));
-    itemRow(0,0x2000,12,true);itemRow(2,0x2001,3,true);itemRow(4,0x2002,5,false);
+    itemRow(0,0x2000,41,true);itemRow(2,0x2001,1,true);itemRow(4,0x2002,6,false);
     memory[DressphereObject]=window(5,3);put(at(Ffx2Only::DressphereListWindow),static_cast<std::uint32_t>(DressphereObject));
     put(at(Ffx2Only::AbilityCharacter),std::uint8_t{1});
     memory[at(Ffx2Only::CharacterBlocks)]={0,0x50,1,0x50,2,0x50};
@@ -208,7 +208,7 @@ void pureChecks() {
     w=window(5,40);w[0x4c]=9;check(!listRowIndex(ListPane::Dresspheres,w.data(),w.size(),index),"dressphere block holds 17 rows");
     w=window(4,0);check(!listRowIndex(ListPane::Items,w.data(),w.size(),index),"empty list refused");
     check(!listRowIndex(ListPane::None,w.data(),w.size(),index),"unknown pane refused");
-    const unsigned char item[]={0x01,0x20,7,0};ListEntry entry;
+    const unsigned char item[]={0x01,0x20,0,7};ListEntry entry;
     check(parseListEntry(ListPane::Items,item,4,entry) && entry.id==0x2001 && entry.quantity==7 && !entry.available && entry.hasQuantity,
         "item row: id, quantity, greyed");
     const unsigned char wide[]={1,0,0,0,0x10,0x30,0,0};
@@ -251,16 +251,16 @@ std::wstring itemMove(unsigned from,unsigned to) {
 
 void itemChecks() {
     setPhase(ItemsObject,2);
-    check(say(Ffx2Only::ItemsInput,ItemsObject,[]{setPhase(ItemsObject,4);})==L"Potion, 12. Restores HP.","opening Items speaks the first item");
+    check(say(Ffx2Only::ItemsInput,ItemsObject,[]{setPhase(ItemsObject,4);})==L"Potion, 41. Restores HP.","opening Items speaks Potion quantity 41 from byte +3");
     check(nativeOutputs==0 && interrupted,"hook emits nothing itself; navigation interrupts");
     check(say(Ffx2Only::ItemsInput,ItemsObject,[]{}).empty(),"idle frame stays silent");
-    check(itemMove(0,1)==L"Hi-Potion, 3. Restores more HP.","row move speaks name, quantity and help");
-    check(itemMove(1,2)==L"Phoenix Down, 5","greyed item has no help line");
+    check(itemMove(0,1)==L"Hi-Potion, 1. Restores more HP.","row move speaks name, quantity and help");
+    check(itemMove(1,2)==L"Phoenix Down, 6","greyed item has no help line");
     setPhase(ItemsObject,3);
-    check(say(Ffx2Only::ItemsInput,ItemsObject,[]{setPhase(ItemsObject,4);})==L"Phoenix Down, 5","return from a sub-pane repeats the item");
+    check(say(Ffx2Only::ItemsInput,ItemsObject,[]{setPhase(ItemsObject,4);})==L"Phoenix Down, 6","return from a sub-pane repeats the item");
     setRow(ItemsObject,0);frame(Ffx2Only::ItemsInput,ItemsObject,[]{setRow(ItemsObject,1);});
     const auto text=memory[ItemText];memory[ItemText].assign(text.size(),0);
-    drain();check(spoken==L"Hi-Potion, 3. Restores more HP.","worker uses the owned snapshot");memory[ItemText]=text;
+    drain();check(spoken==L"Hi-Potion, 1. Restores more HP.","worker uses the owned snapshot");memory[ItemText]=text;
     // Gates: each keeps the reader silent.
     setPhase(ItemsObject,0x13);check(itemMove(0,1).empty(),"confirm phase stays silent");setPhase(ItemsObject,4);
     memory[ItemsObject][0x46]=1;check(itemMove(0,1).empty(),"unbound item mode stays silent");memory[ItemsObject][0x46]=0;
@@ -274,7 +274,7 @@ void itemChecks() {
     put(at(Ffx2Only::KernelItemText),0u);check(itemMove(0,1).empty(),"missing text table stays silent");
     put(at(Ffx2Only::KernelItemText),static_cast<std::uint32_t>(ItemText));
     put(at(Ffx2Only::Charset),0u);check(itemMove(0,1).empty(),"missing charset stays silent");put(at(Ffx2Only::Charset),0x600000u);
-    check(itemMove(0,1)==L"Hi-Potion, 3. Restores more HP.","reader recovers after gates clear");
+    check(itemMove(0,1)==L"Hi-Potion, 1. Restores more HP.","reader recovers after gates clear");
     setRow(ItemsObject,1);frame(Ffx2Only::ItemsInput,ItemsObject,[]{setRow(ItemsObject,0);});++epoch;spoken.clear();drain();
     check(spoken.empty(),"retired observation stays silent");
 }

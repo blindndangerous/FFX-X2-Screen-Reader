@@ -27,7 +27,7 @@ constexpr unsigned ListWindowBytes=0x9c,ListRowBytes=16;
 bool listRowIndex(ListPane,const std::uint8_t* window,std::size_t size,unsigned& index);
 
 struct ListEntry {unsigned id=0,quantity=0;bool available=false,hasQuantity=false;};
-// Items rows are 4 bytes: word id, byte quantity +2, byte available +3.
+// Items rows are 4 bytes: word id, byte available +2, byte quantity +3.
 // Dressphere and ability rows are 16 bytes: byte available +0, dword id +4.
 bool parseListEntry(ListPane,const std::uint8_t* row,std::size_t size,ListEntry&);
 

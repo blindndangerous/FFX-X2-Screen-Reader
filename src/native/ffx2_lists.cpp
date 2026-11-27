@@ -43,7 +43,7 @@ bool parseListEntry(ListPane pane,const std::uint8_t* row,std::size_t size,ListE
     if(!row) return false;
     if(pane==ListPane::Items) {
         if(size<4) return false;
-        out={word(row,0),row[2],row[3]!=0,true};
+        out={word(row,0),row[3],row[2]!=0,true};
     } else if(pane==ListPane::Dresspheres || pane==ListPane::Abilities) {
         if(size<8) return false;
         out={dword(row,4),0,row[0]!=0,false};
