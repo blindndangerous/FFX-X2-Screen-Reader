@@ -362,8 +362,9 @@ from the pinned executable only; none has been seen in a running game.
   Help refresh `0x37eb30` uses list mode byte `+0x46` (jump table VA
   `0x77ec00`): mode 0 reads the main rows at RVA `0xdb8e00`, modes 2, 4
   and 6 read other arrays (`0xdb9400`, `0xdb9a00`, `0xdb9e00`), modes 1,
-  3 and 5 show no help. The reader claims only mode 0. The quantity is
-  row byte `+2` (`0x37cc20` reads `[4*i+0x11b8e02]`).
+  3 and 5 show no row help. In mode 0 the stock count is byte `+3`, drawn
+  at `0x37f80a`. Byte `+2` is the availability flag. See the November 26
+  alternate Items section for modes 2, 4 and 6.
 - The Abilities screen has two panes, not one:
   - Dressphere pane: window RVA `0x12bf268`, input callback RVA
     `0x377190` (prologue `55 8b ec 51 53 56 57 e8`), installed by RVA
@@ -388,8 +389,10 @@ from the pinned executable only; none has been seen in a running game.
   name, word `+4` the help. Item records reach `+0x88`, so the shared
   range check allows strides up to `0x200`. Kind 5 maps some ids through
   VA `0xd48288`; the reader speaks only ids up to `0x21` in that kind.
-- A greyed entry (availability byte zero) gets no help line from the
-  game, so the reader speaks only its name (and quantity for items).
+- Ordinary Items can speak the displayed name and count without help. The
+  wide Abilities rows require reveal byte `+0 == 1` before any text read.
+  Type 8 names and help come from the auto-ability table at `0x9f8174`.
+  The 17-row block uses `+2` for Master and DWORDs `+8/+12` for AP.
 - Speech: entering the input phase or moving the focus speaks
   `Name, quantity. Help` for items and `Name. Help` for dresspheres and
   abilities. Returning to the input phase from a sub-pane repeats the
@@ -1426,3 +1429,22 @@ The supplied session notes give this replay case for main story. The target stay
 The two raw logs span 15:32:15.609 through 15:39:45.578 and 18:47:36.743 through 18:54:33.318. Neither contains a stop from that interval. The speech line comes from one combined guard in `sampleWalkAxis`. It can indicate changed epoch, room or controlled actor, mismatched floor or collision data, or a target that no longer matches the route sample. Collision flags and target displacement both independently invalidate a route. The recorded words cannot distinguish them. The later arrival establishes that a shorter route worked. Counter orientation and the first two stops remain separate observations.
 
 If this recurs in an authorized session, record the same target at the elevator, after two seconds of manual movement, eight steps away and at the counter. Record the route request, first steering tick, first failed comparison and whether Enter reaches the Barkeep. For a separately authorized diagnostic build, copy a bounded reason and the differing values on the field owner for deferred logging. Compare the room/actor, floor root 0xd6e5c4, triangles 0xd6e5b4, count 0xd6e5b8, vertices 0xd6e5bc, scale 0xd6e5c0, the 16 remaps at 0xd6e508 + 48 DWORDs and the actor's group-13 bit at +0x1a4. For the target compare worker and actor identity, model, position and talk center (XZ or vertical difference above 0.1), range, height and angle. Record the first difference at the stop. Route age, manual input and loss of field control already have different messages. The evidence provides no basis to change a tolerance or steer on a stale route.
+
+## November 27 shared field pages and menu speech
+
+The captured Creature Creator choice uses 07 31 before each row marker and 07 e8 at its end. The Jumping Tutorial uses 0a 43 and 0a 41 around emphasized text and 0b 36 for the action button. Codes 07 and 0a each consume one operand. The field reader speaks the surrounding text and resolves recognized button icons against the active X-2 HD configuration. Native glyph source 0x3a77cb, initialization 0x10ceb0, icon dispatch 0x10dab0, device selection 0x10dc54, key layout 0x10cdd4 and pad action indexing 0x10cbd1 establish that path. The active device DWORD is at 0x9c59ec, layout byte at 0x9c5570, and the input settings pointer at 0x16bbec0. Bounded keys and controller buttons use label tables 0x9c0600 and 0x9c00a0 through 0x5b40 and 0x5b60. The worker receives owned label bytes. Unknown artwork or a missing binding cannot provide a button name.
+
+The result and question signatures at 0x12b290 and 0x12b2f0 contain a push opcode at +3 and its relocated address at +4. A populated file numbered zero is Autosave. New Save has its own source. In English the top menu texture at draw 0x3760d9 shows Creature and Party Members for IDs 7 and 8. Records 0x104f and 0x1050 use different wording. The help remains the game's current line.
+
+## November 27 remaining menu gaps
+
+These are captured replay cases and investigation estimates for the main-story build. Each estimate includes offline binding, fixtures and focused verification. Progression and gameplay confirmation add separate time.
+
+1. **Top menu first focus.** On V, Items is silent. Down speaks White Magic. Returning from Config is silent again. 0x375900 builds the active IDs at 0x12befe0 with count 0x12bf040 and cursor 0x12bef0c. The 0x373170 reader requires an eligible prior phase and a changed cursor. Bind the first visible input-ready state, including resume, and check one announcement per visit. Estimate 0.5 to 1 engineering day.
+2. **Items Use/Sort/Key bar.** The labels are silent when the displayed help changes between "Use an item." and "Sort items." Inventory focus already works. 0x37e100 reads mode +0x46. 0x37eb30 handles row help and has separate odd-mode cases. These are downstream leads. Trace the bar's own selected action, label and help on entry, move and return. Estimate 1 to 2 days.
+3. **Character select.** White Magic and Abilities omit Yuna, Rikku, Paine and unavailable Brother on open and movement. 0x12bf266 identifies the chosen Abilities character. Windows 0x12bf268 and 0x12bf26c read subsequent panes. White Magic constructor 0x37caf1 opens mode 4 at 0x12bf514. Identify the parent selector, focus and disabled-row policy for both callers. Estimate 1 to 2 days.
+4. **Garment Grids list and rearrange question.** First Steps with "Grid with six nodes." is silent, followed by the unspoken Yes/No question naming Yuna, Rikku and Paine. 0x37b586 calls 0x1f2b50, and 0x37b59c updates via 0x1f28e0. 0x1f30d0 handles a later dressphere/action list. Trace the grid-list title/help draw and the assembled question plus current choice, including cancel. Estimate 2 to 3 days.
+5. **Celsius elevator.** From the deck corridor the choices are Deck, Cabin, Engine Room and Cancel. From the Cabin the Bridge replaces Cabin. The arrival line follows a successful choice. Shared field page preparation at 0x39b9f0 and choice update at 0x3926e0 are candidates. Determine whether this selector owns an active slot rooted at 0x18ceb20 or goes through a separate menu. Check both approaches, movement and Cancel. Estimate 1 to 3 days.
+6. **Shop bars.** The initial Buy/Sell/Done bar and Sell items/accessories sub-bar are silent. Buy rows and amounts already speak. Shop module slot 9 is selected by 0x365280. Calls at 0x383d76, 0x383d89 and 0x383d93 fetch 0x10d9..0x10db. Sell categories have call sites at 0x382d87 and 0x382d91. Existing list callbacks at 0x383070 and 0x384270 run after these choices. Bind both bar cursors and the displayed help. Estimate 1 to 2 days.
+7. **Battle results.** After Leblanc the observed EXP/gil/items page, Level up and Exit were silent. The `Resultpage.dds.phyre` name at 0x84cd60 is referenced from the texture descriptor at 0x964688. This identifies an asset. Trace the battle-end transition through the award reveal, level-up and exit input phases. The battle grid entry at 0x1f4800 is unrelated to the award screen. Estimate 3 to 5 days.
+8. **Title rows.** The title may start on New Game or on Load when an autosave exists. The Load list speaks after selection. `menu_title.dds.phyre` at 0x84c938 with a reference at 0x964650 is an asset lead of uncertain scope. The Load SWF selector at 0x12acb0 is downstream. Trace initial title focus, movement and return before binding labels. Estimate 1 to 2 days.
