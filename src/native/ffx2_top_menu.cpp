@@ -3,12 +3,11 @@
 
 namespace ffx::ffx2menu {
 namespace {
-// Indexed by menu id. The names are the game's own menu_txt name records
-// (0x3790d0 maps id 0..6 to records 0x1047+id, 7 to 0x104f, 8 to 0x1050,
-// 9 to 0x104e); the menu draws them from a texture instead.
+// English row captions drawn from the menu texture. The menu_txt records
+// selected by 0x3790d0 have different wording for rows 7 and 8.
 const wchar_t* const englishNames[]={
     L"Items", L"White Magic", L"Equip", L"Garment Grids", L"Abilities",
-    L"Accessories", L"Dresspheres", L"Develop", L"Team Members", L"Config",
+    L"Accessories", L"Dresspheres", L"Creature", L"Party Members", L"Config",
 };
 bool blank(const std::wstring& text) {
     for(const auto c:text) if(c!=L' ') return false;

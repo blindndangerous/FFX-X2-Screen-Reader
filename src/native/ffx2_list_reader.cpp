@@ -134,8 +134,18 @@ void prepareList(const speechq::Header& header,const std::wstring& owned) {
         s.hasQuantity!=0,s.quantity,ffx2text::decode(s.help.data(),s.helpBytes,charset),s.mpCost!=0,
         s.hasProgress!=0,s.currentAp,s.maxAp,s.mastered!=0);
     recordLog("FFX-2 list pane=%u",s.pane);
-    if(header.generation==generation() && !speech.empty())
-        speechq::emitOwned(speech,header,"ffx2-list",false,true);
+    if(header.generation!=generation() || speech.empty()) return;
+    // Both reported entry echoes arrived 33 ms apart. Only coalesce consecutive
+    // opening observations of the same row, window and rendered contents.
+    struct Opening {unsigned epoch=0,pane=0,visit=0,row=0,id=0;uintptr_t window=0;ULONGLONG at=0;std::wstring line;};
+    static Opening previous; // preparation worker
+    if(s.openingRow && previous.epoch==header.generation && previous.window==s.window &&
+       previous.pane==s.pane && previous.visit==s.visit && previous.row==s.row && previous.id==s.id &&
+       header.queuedAt-previous.at<=50 && previous.line==speech) return;
+    if(speechq::emitOwned(speech,header,"ffx2-list",false,true)) {
+        if(s.openingRow) previous={header.generation,s.pane,s.visit,s.row,s.id,s.window,header.queuedAt,std::move(speech)};
+        else previous={};
+    }
 }
 
 // Name, then the help line when wanted, then the charset; silent without a name.
@@ -157,13 +167,21 @@ template<ListPane Pane> void listBefore(Event& e) {
 }
 template<ListPane Pane> void listAfter(Event& e) {
     const auto phase=readPhase(e.args[0]);
-    if(phase!=ffx2menu::listLayout(Pane).inputPhase) return;
+    const auto input=ffx2menu::listLayout(Pane).inputPhase;
+    const auto beforePhase=static_cast<unsigned>(e.before[0]);
+    static unsigned visit=0; // Native input owner, one counter per pane.
     ListEntry entry;unsigned row=0;
-    if(!readEntry(Pane,e.args[0],entry,row)) return;
+    if(phase!=input || !readEntry(Pane,e.args[0],entry,row)) {
+        if(beforePhase==input && e.before[1]) ++visit;
+        return;
+    }
     const bool same=e.before[1] && static_cast<unsigned>(e.before[2])==row && static_cast<unsigned>(e.before[3])==entry.id;
-    if(!ffx2menu::listShouldSpeak(Pane,static_cast<unsigned>(e.before[0]),phase,same)) return;
+    if(!ffx2menu::listShouldSpeak(Pane,beforePhase,phase,same)) return;
     ListSnapshot s{};
     s.pane=static_cast<std::uint32_t>(Pane);s.quantity=entry.quantity;s.hasQuantity=entry.hasQuantity;
+    s.window=e.args[0];s.row=row;s.id=entry.id;
+    s.visit=visit;
+    s.openingRow=beforePhase!=input || !e.before[1];
     s.hasProgress=entry.hasProgress;s.currentAp=entry.currentAp;s.maxAp=entry.maxAp;s.mastered=entry.mastered;
     s.mpCost=Pane==ListPane::Items && (entry.id>>12)==3 && read<std::uint8_t>(e.args[0]+0x46,0)==4;
     // An entry the game greys out gets no help line (0x37eb80, 0x377820).

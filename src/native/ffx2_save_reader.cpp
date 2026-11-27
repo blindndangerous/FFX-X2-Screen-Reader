@@ -118,8 +118,13 @@ std::wstring decodeUtf8(const char* text,unsigned bytes) {
 }
 void appendPart(std::wstring& out,const std::wstring& value) {
     if(value.empty())return;
-    if(!out.empty())out+=L". ";
-    out+=value;
+    if(!out.empty()) {
+        const wchar_t last=out.back();
+        out+=(last==L'?'||last==L'!'||last==L'.')?L" ":L". ";
+    }
+    for(wchar_t c:value) {
+        if(c!=L' ' || out.empty() || out.back()!=L' ') out+=c;
+    }
 }
 void prepareSave(const speechq::Header& header,const std::wstring& owned) {
     if(header.generation!=generation()||owned.size()*sizeof(wchar_t)!=sizeof(SaveSnapshot))return;
@@ -141,7 +146,8 @@ void prepareSave(const speechq::Header& header,const std::wstring& owned) {
         const auto location=decodeUtf8(snapshot.location.data(),snapshot.locationBytes);
         const auto playTime=decodeUtf8(snapshot.playTime.data(),snapshot.playTimeBytes);
         if(slot.empty()||playTime.empty()||(snapshot.locationBytes&&location.empty()))return;
-        appendPart(speech,L"Slot "+slot);appendPart(speech,location);appendPart(speech,playTime);
+        appendPart(speech,slot==L"0"?L"Autosave":L"Slot "+slot);
+        appendPart(speech,location);appendPart(speech,playTime);
         break;
     }
     case SnapshotKind::NewSave:

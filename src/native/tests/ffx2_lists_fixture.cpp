@@ -28,6 +28,7 @@ ffx::speechq::DomainHandler receiver=nullptr;
 ffx::speechq::Header anchor{};
 std::wstring packet,spoken;
 bool interrupted=false;
+ULONGLONG queuedAt=1000;
 std::map<uintptr_t,std::vector<unsigned char>> memory;
 void check(bool ok,const char* name) {++checks;if(!ok){++failures;std::fprintf(stderr,"FAIL: %s\n",name);}}
 template<class T> void put(uintptr_t at,T value) {
@@ -59,7 +60,7 @@ void registerDomain(unsigned domain,DomainHandler fn,DomainReset){check(domain==
 bool captureDomain(unsigned domain,const void* data,unsigned bytes,const wchar_t*,unsigned,unsigned current) {
     check(nativeOwner,"snapshot enqueued by native owner");
     check(domain==Ffx2ListDomain,"list snapshot domain");
-    packet.assign(static_cast<const wchar_t*>(data),bytes/sizeof(wchar_t));anchor.generation=current;return true;
+    packet.assign(static_cast<const wchar_t*>(data),bytes/sizeof(wchar_t));anchor.generation=current;anchor.queuedAt=queuedAt;return true;
 }
 bool emitOwned(std::wstring text,const Header&,const char*,bool,bool interrupt) {
     check(!nativeOwner,"speech assembled on preparation worker");spoken=std::move(text);interrupted=interrupt;return true;
@@ -277,6 +278,16 @@ std::wstring itemMove(unsigned from,unsigned to) {
 void itemChecks() {
     setPhase(ItemsObject,2);
     check(say(Ffx2Only::ItemsInput,ItemsObject,[]{setPhase(ItemsObject,4);})==L"Potion, 41. Restores HP.","opening Items speaks Potion quantity 41 from byte +3");
+    queuedAt+=33;setPhase(ItemsObject,2);
+    check(say(Ffx2Only::ItemsInput,ItemsObject,[]{setPhase(ItemsObject,4);}).empty(),"second opening sample at 33 ms is quiet");
+    memory[ItemsObject][0x84]=1;
+    check(say(Ffx2Only::ItemsInput,ItemsObject,[]{memory[ItemsObject][0x84]=0;}).empty(),
+        "newly ready copy of the opening row stays quiet");
+    check(say(Ffx2Only::ItemsInput,ItemsObject,[]{setPhase(ItemsObject,3);}).empty(),"leaving Items stays quiet");
+    check(say(Ffx2Only::ItemsInput,ItemsObject,[]{setPhase(ItemsObject,4);})==L"Potion, 41. Restores HP.",
+        "a real return speaks even inside the echo interval");
+    queuedAt+=150;setPhase(ItemsObject,2);
+    check(say(Ffx2Only::ItemsInput,ItemsObject,[]{setPhase(ItemsObject,4);})==L"Potion, 41. Restores HP.","later reopening speaks the same first row");
     check(nativeOutputs==0 && interrupted,"hook emits nothing itself; navigation interrupts");
     check(say(Ffx2Only::ItemsInput,ItemsObject,[]{}).empty(),"idle frame stays silent");
     check(itemMove(0,1)==L"Hi-Potion, 1. Restores more HP.","row move speaks name, quantity and help");
@@ -355,6 +366,8 @@ void abilityChecks() {
     setPhase(DressphereObject,4);
     check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setPhase(DressphereObject,5);})==L"Gunner. Ranged attacks.",
         "opening Abilities speaks the focused dressphere");
+    queuedAt+=33;setPhase(DressphereObject,4);
+    check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setPhase(DressphereObject,5);}).empty(),"Abilities opening echo at 33 ms is quiet");
     check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setRow(DressphereObject,1);})==L"Thief. Steals items.","dressphere move");
     setRow(DressphereObject,0);
     check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{put(at(Ffx2Only::AbilityCharacter),std::uint8_t{2});})==

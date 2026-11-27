@@ -27,9 +27,9 @@ ffx::ffx2menu::TopMenuState state(unsigned cursor,unsigned count) {
 
 int main() {
     using namespace ffx::ffx2menu;
-    // Names by menu id, in the order of the game's menu_txt name records.
+    // Visible English captions in native menu-id order.
     const wchar_t* expected[]={L"Items",L"White Magic",L"Equip",L"Garment Grids",L"Abilities",
-                               L"Accessories",L"Dresspheres",L"Develop",L"Team Members",L"Config"};
+                               L"Accessories",L"Dresspheres",L"Creature",L"Party Members",L"Config"};
     for(unsigned id=0;id<10;++id) {
         const auto* name=topMenuItemName(id);
         expect(name && std::wstring(name)==expected[id],"item name by id");

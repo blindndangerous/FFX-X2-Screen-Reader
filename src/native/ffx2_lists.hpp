@@ -62,6 +62,8 @@ bool listShouldSpeak(ListPane,unsigned phaseBefore,unsigned phaseAfter,bool same
 // Owned capture of one focused entry.
 struct ListSnapshot {
     std::uint32_t pane=0,quantity=0,hasQuantity=0,nameBytes=0,helpBytes=0,charsetBytes=0;
+    std::uint32_t openingRow=0,visit=0,row=0,id=0;
+    uintptr_t window=0;
     std::uint32_t gridNameBytes=0,cannotPlace=0,mpCost=0;
     std::uint32_t currentAp=0,maxAp=0,hasProgress=0,mastered=0;
     std::array<std::uint8_t,EnglishCharsetBytes> charset{};

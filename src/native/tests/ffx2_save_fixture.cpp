@@ -143,6 +143,9 @@ void hookChecks() {
     check(focus(5).empty(),"same focused row is suppressed");
     populate(199,"200","Farplane","Play time: 99:59:59");
     check(focus(199)==L"Slot 200. Farplane. Play time: 99:59:59","last populated UI index is accepted with its separate displayed slot");
+    populate(0,"0","Floating Ruins - Upper Tier","Play Time:  001:56:25");
+    check(focus(0)==L"Autosave. Floating Ruins - Upper Tier. Play Time: 001:56:25",
+        "Load row zero is the displayed Autosave row and repeated time spacing is collapsed");
     populate(6,"20","","Play time: 00:00:20");
     check(focus(6)==L"Slot 20. Play time: 00:00:20","valid empty location preserves slot and play time");
     put(at(ffx2Rva(Ffx2Only::StoryMode)),1u);
@@ -178,7 +181,7 @@ void hookChecks() {
 
     // Popup strings are copied from the verified static buffers and native choices.
     bytes(at(0x9eee68),"Save completed");
-    bytes(at(0x9ef2a8),"Overwrite this save?");
+    bytes(at(0x9ef2a8),"Save the game?");
     bytes(at(0x9ef4a8),"Yes");bytes(at(0x9ef528),"No");
     Event result{};result.epoch=epoch;invoke(Result,result,[]{});drain();
     check(spoken.find(L"Save completed")!=std::wstring::npos,"result popup copies its UTF-8 buffer");
@@ -189,8 +192,8 @@ void hookChecks() {
     spoken.clear();invoke(Result,result,[]{});check(!packet.empty(),"standard popup queued before hide");
     invoke(HideResult,result,[]{});drain();check(spoken.empty(),"dismissed standard popup cannot speak late");
     Event question{};question.epoch=epoch;question.args[0]=0x4d9;question.caller=at(0x11d806);invoke(Question,question,[]{});drain();
-    check(spoken.find(L"Overwrite this save?")!=std::wstring::npos&&spoken.find(L"Yes")!=std::wstring::npos&&spoken.find(L"No")!=std::wstring::npos,
-        "question popup includes copied prompt and both visible choices");
+    check(spoken.find(L"Save the game? Yes. No")!=std::wstring::npos&&spoken.find(L"Save the game?.")==std::wstring::npos,
+        "question punctuation is preserved without inserting a second period before choices");
     check(spoken.find(L"Selected: No")!=std::wstring::npos,"overwrite question identifies its confirmed destructive-choice default");
     Event button{};button.epoch=epoch;
     spoken.clear();put(at(0x9eb3b8),1u);invoke(Button,button,[]{});drain();
