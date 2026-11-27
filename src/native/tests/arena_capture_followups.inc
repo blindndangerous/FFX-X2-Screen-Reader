@@ -44,7 +44,7 @@ void arenaCaptureFixtures() {
         const auto names=copiedControlContext(bindings);
         auto footerText=[&](int page) {
             std::wstring text=L"Select: "+names.glyphs[0x41]+L" "+names.glyphs[0x44];
-            return text+(page==18?L" Next: "+names.glyphs[0x42]:L"  Back: "+names.glyphs[0x48])+L"  Exit: "+names.glyphs[0x32];
+            return text+(page==18?L" Next: "+names.glyphs[0x42]:L" Back: "+names.glyphs[0x48])+L" Exit: "+names.glyphs[0x32];
         };
         auto controls=[&](int page) {
             unsigned pos=buffer;
@@ -52,7 +52,7 @@ void arenaCaptureFixtures() {
             auto button=[&](uint8_t b) {set<uint8_t>(pos++,0x0b);set<uint8_t>(pos++,b);};
             label("Select: ");button(0x41);button(0x44);
             label(page==18?" Next: ":"  Back: ");button(page==18?0x42:0x48);
-            label("  Exit: ");button(0x32);set<uint8_t>(pos++,3);set<uint8_t>(pos,0);
+            label(page==18?"  Exit: ":"   Exit: ");button(0x32);set<uint8_t>(pos++,3);set<uint8_t>(pos,0);
         };
         // GNM/GCM use y355 for the footer; GXM uses y383. Page 18 has
         // seven rendered names and badges, page 19 has two, in asset order.

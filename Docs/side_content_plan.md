@@ -69,10 +69,11 @@ The Arena reader retains pending focus when an opening frame has drawn only
 its title. On the captured list it pairs the focused name with the integer
 submitted to the native number renderer, including zero. Right and Left read
 the new page's displayed Next or Back instructions. I repeats the current
-footer. The round 9 gameplay check found both the number and footer missing
-in the previous build. The corrected paths still need an in-game check. Wild
-capture notifications, fees rendered separately from the row, reward quantities
-and training refusals still need gameplay checks.
+footer. Round 10 recorded the zero counts and both page footers. The worker
+now collapses repeated spaces in the decoded footer before automatic speech
+or I review. The spacing change, positive counts, wild capture notifications,
+fees rendered separately from the row, reward quantities and training refusals
+still need gameplay checks.
 
 TK preserves spaces in converted Al Bhed words. On a numeric TK window the
 existing draw callback captures the visible width, highlighted position and
