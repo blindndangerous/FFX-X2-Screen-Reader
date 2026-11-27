@@ -22,6 +22,16 @@ struct WorkerText {
 };
 ProcessStorage<WorkerText> storage;
 WorkerText& state() noexcept {return storage.get();}
+void collapseArenaFooterSpaces(std::wstring& text) {
+    auto output=text.begin();
+    bool previousSpace=false;
+    for(wchar_t ch:text) {
+        const bool space=ch==L' ';
+        if(!space || !previousSpace) *output++=ch;
+        previousSpace=space;
+    }
+    text.erase(output,text.end());
+}
 void process(const CopiedTextPacket& p) {
     if(p.epoch!=generation() || (p.kind!=CopiedTextKind::IntroWarning && p.revision!=revision.load())) return;
     if(p.kind==CopiedTextKind::IntroWarning) {
@@ -41,6 +51,7 @@ void process(const CopiedTextPacket& p) {
     std::array<std::wstring,3> lines;
     for(unsigned i=0;i<3;++i) if(p.length[i] && p.length[i]<=p.text[i].size())
         lines[i]=join(decodeOwnedBytes(p.text[i].data(),p.length[i],OwnedTextMode::Terminated,c,i==2),L" ");
+    collapseArenaFooterSpaces(lines[2]);
     if(p.epoch!=generation() || p.revision!=revision.load()) return;
     if(!lines[1].empty() && p.captureCount>=0) lines[1]+=L", "+std::to_wstring(p.captureCount);
     std::wstring headline=lines[0];

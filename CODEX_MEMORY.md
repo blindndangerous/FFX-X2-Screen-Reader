@@ -4,7 +4,9 @@ The [optional field content record](Docs/side_content_plan.md#optional-field-con
 tracks the Celestial quest, Al Bhed text and numeric chests, the Cactuar altar
 and other optional interactions. The [Arena reader](Docs/features/menus/index.md)
 pairs a native integer draw with the focused row and reads the footer by entry
-ID. Its count and footer still need a gameplay check.
+ID. Round 10 recorded the zero counts and both captured-list footers. The
+footer now uses single spaces for speech and I review. The spacing change
+still needs an in-game check.
 
 [Pull request review hold](Docs/plan.md#november24-pull-request-review-hold).
 Review each PR with the user, record the decision, and close it when work on
