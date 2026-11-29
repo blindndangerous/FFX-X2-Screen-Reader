@@ -1249,11 +1249,18 @@ Names option reads bit 5 at 0x20c640 and the renderer tests this width at
 0x398aff. Opening-script examples include an empty heading, literal question
 marks and a dictionary token at the start of `open0300` message 12.
 
-The experimental reader accepts a direct Talk entry with literal operands,
-a set and an open on the same window, followed by return. Its fixed prefix
-also admits the supported window configuration calls. A person can use a
-literal speaker, a nonparty character-name token or a dictionary-name token
-in that heading. A prop with an exact Save Sphere, Treasure Chest or Shop
+The experimental reader walks the first 512 bytes of the Talk entry in
+instruction order, up to its first return. ATEL opcodes from 0x80 carry a
+two-byte operand. The first literal set (0x64) names the actor only when a
+literal open (0x6a) on the same window follows before that return. Celsius
+Talk entries put camera, facing and branch calls before the first set. The
+Cabin Barkeep (`hiku3000`/`hiku3500` worker 6) sets message 104 at byte 134
+of entry 2. Its heading is dictionary token 19 7f. A sample of 200 Talk
+entries in the `bs`, `hi`, `ki` and `lu` groups set their first message
+between bytes 33 and 419. Unnamed villagers start with an empty heading. A
+person can use a literal speaker, a nonparty character-name token or a
+dictionary-name token in that heading. The shop request below still needs
+the strict literal prefix. A prop with an exact Save Sphere, Treasure Chest or Shop
 heading gets that category. A direct 0x401d request with selector 0x20000
 also identifies a shop (0x328179, 0x778a22, 0x365b11, 0x3645ea, 0x36563d).
 The Dock 3 encounter line is an Event. The lines that change docks are Exits.

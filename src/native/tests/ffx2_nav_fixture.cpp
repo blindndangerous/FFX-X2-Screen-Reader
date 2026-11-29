@@ -122,8 +122,16 @@ void destinationNames() {
     put(messages+10,uint8_t{0});command(VK_OEM_3);
     check(spoken.find(L"Person 1,")!=spoken.npos,"name mentioned in body never identifies actor");
     put(messages+10,uint8_t{3});put(code+18,uint8_t{0x36});command(VK_OEM_3);
-    check(spoken.find(L"Person 1,")!=spoken.npos,"scripted sequence cannot lend another speaker's name");
-    put(code+18,uint8_t{0x3c});
+    check(spoken.find(L"Lian,")!=spoken.npos,"lines after the first opened window keep its speaker");
+    // Shop Talk shape: a preamble call and branch, an open on another window, then this window.
+    const uint8_t later[]={0xd8,0x5e,0,0xd7,1,0,0xae,0,0,0xae,0,0,0xd8,0x64,0,0xae,1,0,0xae,0,0,0xd8,0x6a,0,
+        0xae,0,0,0xae,0,0,0xd8,0x6a,0,0x3c};
+    std::memcpy(reinterpret_cast<void*>(code),later,sizeof later);command(VK_OEM_3);
+    check(spoken.find(L"Lian,")!=spoken.npos,"first window set after a preamble names its speaker");
+    put(code+24,uint8_t{0x3c});command(VK_OEM_3);
+    check(spoken.find(L"Person 1,")!=spoken.npos,"a window not opened before return names nobody");
+    std::memset(reinterpret_cast<void*>(code),0,sizeof later);
+    std::memcpy(reinterpret_cast<void*>(code),message,sizeof message);
     put(worker+0x40,1);put(actor+0x198,1);put(target(Ffx2Only::NameTableIndex),1);
     put(target(Ffx2Only::NameTables),bank+0x200);
     writeText(bank+0x200+40,"Rikku",0);command(VK_OEM_3);

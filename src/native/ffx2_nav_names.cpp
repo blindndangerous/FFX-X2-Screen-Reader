@@ -48,14 +48,33 @@ void captureHeading(Target& t,unsigned id) {
 }
 
 unsigned word(const uint8_t* p) {return p[0]|(unsigned{p[1]}<<8);}
+// ATEL opcodes from 0x80 carry a two-byte operand.
+unsigned step(uint8_t op) {return op>=0x80?3:1;}
+bool literalCall(const uint8_t* p,unsigned function) {
+    return p[0]==0xae && p[3]==0xae && p[6]==0xd8 && word(p+7)==function;
+}
+// The first window set in the entry's own instruction order names the
+// speaker of the first line the player sees. It counts only when the same
+// window is opened afterwards, before the entry's first return.
+void captureFirstHeading(Target& t,const uint8_t* bytes,unsigned size) {
+    for(unsigned i=0;i+9<=size && bytes[i]!=0x3c;i+=step(bytes[i])) {
+        if(!literalCall(bytes+i,0x64)) continue;
+        const auto slot=word(bytes+i+1),message=word(bytes+i+4);
+        if(slot>=8) return;
+        for(unsigned j=i+9;j+9<=size && bytes[j]!=0x3c;j+=step(bytes[j]))
+            if(literalCall(bytes+j,0x6a) && word(bytes+j+1)==slot) {captureHeading(t,message);return;}
+        return;
+    }
+}
 void captureDirectTalk(Target& t,uintptr_t code,unsigned length) {
-    // Inspect a fixed prefix of the selected entry. Refuse jumps, requests,
-    // computed operands and other calls before the interaction. Never
-    // follow another worker's dialogue or search a script for menu bytes.
-    uint8_t bytes[72];
+    // Inspect a fixed prefix of the selected entry. Never follow another
+    // worker's dialogue. A shop request counts only before any jump,
+    // computed operand or unrelated call.
+    uint8_t bytes[512];
     const auto size=std::min(length,static_cast<unsigned>(sizeof bytes));
     if(!copy(code,bytes,size)) return;
-    unsigned args[6]{},argc=0,message=0,slot=8;
+    captureFirstHeading(t,bytes,size);
+    unsigned args[6]{},argc=0,slot=8;
     for(unsigned i=0;i+3<=size;i+=3) {
         const auto op=bytes[i];
         const unsigned value=word(bytes+i+1);
@@ -77,13 +96,8 @@ void captureDirectTalk(Target& t,uintptr_t code,unsigned length) {
             return;
         }
         if(op!=0xd8) return;
-        if(value==0x64 && argc==2 && args[0]<8 && slot==8) {
-            slot=args[0];message=args[1];
-        } else if(value==0x6a && argc==2 && slot<8 && args[0]==slot) {
-            // Only a self-contained utterance can supply a speaker identity.
-            if(i+3<size && bytes[i+3]==0x3c) captureHeading(t,message);
-            return;
-        } else if(!((value==0x65 && argc==4) || ((value==0x66 || value==0x9d) && argc==2)) || args[0]>=8) return;
+        if(value==0x64 && argc==2 && args[0]<8 && slot==8) slot=args[0];
+        else if(!((value==0x65 && argc==4) || ((value==0x66 || value==0x9d) && argc==2)) || args[0]>=8) return;
         argc=0;
     }
 }
