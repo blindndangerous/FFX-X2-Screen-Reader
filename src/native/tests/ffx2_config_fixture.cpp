@@ -74,6 +74,7 @@ std::vector<unsigned char> charset() {
 std::vector<unsigned char> encode(const std::string& text) {
     std::vector<unsigned char> out;
     for(std::size_t i=0;i<text.size();++i) {
+        if(text[i]=='\x1c') {out.push_back(0x0b);out.push_back(0x33);continue;} // button icon, action 10
         if(text[i]=='{') {out.push_back(0x0a);out.push_back(static_cast<unsigned char>(text[i+1]));i+=2;continue;} // "{C}" colour
         out.push_back(static_cast<unsigned char>(0x30+Ascii.find(text[i])));
     }
@@ -236,6 +237,18 @@ void hookChecks() {
     memory[0x600000].assign(310,'x');memory[0x600000][100]=0xff;check(row(5,6).empty(),"malformed charset stays silent");
     memory[0x600000]=charset();
     check(row(5,6)==L"Subtitles: OFF. Hide subtitles.","reader recovers after gates clear, with the choice made earlier");
+    // Keyboard layout 0 binds action 10 at InputConfig +0x1a4+40.
+    constexpr uintptr_t Bindings=0x900000,KeyLabel=0x910000;
+    global(Ffx2Only::InputConfig,static_cast<std::uint32_t>(Bindings));
+    memory[Bindings].assign(0x400,0);memory[Bindings][0x1a4+40]=7;
+    global(Ffx2Only::IconDevice,0);put(address(ffx2Rva(Ffx2Only::BindingLayout)),std::uint8_t{0});
+    auto& keys=memory[address(ffx2Rva(Ffx2Only::KeyNames))];keys.assign(32,0);
+    const auto label=static_cast<std::uint32_t>(KeyLabel);std::memcpy(keys.data()+28,&label,4);
+    memory[KeyLabel]={'D',0};
+    const auto shipped=memory[TextTable];
+    memory[TextTable]=textTable({{0x10b7,{"Subtitles","UNUSED"}},{0x10b9,{"OFF","Press \x1c to hide."}}});
+    check(row(5,6)==L"Subtitles: OFF. Press D to hide.","value help speaks the bound key of its button icon");
+    memory[TextTable]=shipped;
     spoken.clear();queueAccepted=false;row(5,6);check(spoken.empty(),"queue pressure drops without native fallback");queueAccepted=true;
     global(Ffx2Only::ConfigCursor,5);frame([]{global(Ffx2Only::ConfigCursor,6);});++epoch;spoken.clear();drain();
     check(spoken.empty(),"retired observation stays silent");

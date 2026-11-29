@@ -1,4 +1,5 @@
 #pragma once
+#include "ffx2_text.hpp"
 #include <array>
 #include <cstdint>
 
@@ -11,5 +12,6 @@ struct MenuSnapshot {
     unsigned id=0,charsetBytes=0,helpBytes=0;
     std::array<std::uint8_t,EnglishCharsetBytes> charset;
     std::array<std::uint8_t,256> help;
+    ffx2text::FieldIconNames icons{};
 };
 }

@@ -183,7 +183,7 @@ cl /nologo /W4 /EHsc /std:c++17 /MT /Fe:ffx2_top_menu_fixture.exe "%TEST_SRC%ffx
 if not "%errorlevel%"=="0" goto failed
 ffx2_top_menu_fixture.exe
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_menu_reader_fixture.exe "%TEST_SRC%ffx2_menu_reader_fixture.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp"
+cl /nologo /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_menu_reader_fixture.exe "%TEST_SRC%ffx2_menu_reader_fixture.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp"
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_menu_reader_fixture.exe
 if not "%errorlevel%"=="0" goto failed

@@ -6,6 +6,7 @@
 #include "ffx2_text.hpp"
 #include "ffx2_top_menu.hpp"
 #include "ffx2_menu_snapshot.hpp"
+#include "ffx2_table_text.hpp"
 #include "speech_domains.hpp"
 #include "events.hpp"
 #include "log_capture.hpp"
@@ -66,6 +67,7 @@ void captureText(ffx2menu::MenuSnapshot& snapshot) {
     snapshot.charsetBytes=captureFfx2Charset(snapshot.charset);
     const auto text=read<uintptr_t>(ffx2Address(Ffx2Only::HelpText),0);
     snapshot.helpBytes=captureFfx2Encoded(text,snapshot.help.data(),static_cast<unsigned>(snapshot.help.size()));
+    captureFfx2Icons(snapshot.help.data(),snapshot.helpBytes,snapshot.icons);
 }
 
 void prepareMenu(const speechq::Header& header,const std::wstring& owned) {
@@ -78,7 +80,7 @@ void prepareMenu(const speechq::Header& header,const std::wstring& owned) {
         std::find(snapshot.charset.begin(),snapshot.charset.end(),0)==snapshot.charset.end() &&
         ffx2text::parseCharset(snapshot.charset.data(),snapshot.charsetBytes,charset) &&
         charset.glyphs.size()==ffx2menu::EnglishCharsetGlyphs)
-        help=ffx2text::decode(snapshot.help.data(),snapshot.helpBytes,charset);
+        help=ffx2text::decode(snapshot.help.data(),snapshot.helpBytes,charset,snapshot.icons);
     const auto speech=ffx2menu::topMenuSpeech(snapshot.id,help);
     recordLog("FFX-2 top menu id=%u charset glyphs=%u",snapshot.id,static_cast<unsigned>(charset.glyphs.size()));
     if(header.generation==generation() && !speech.empty())

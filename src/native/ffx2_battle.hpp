@@ -31,6 +31,7 @@ struct Snapshot {
     std::array<std::uint8_t,NameBytes> actor{};
     std::array<std::uint8_t,64> name{};
     std::array<std::uint8_t,256> help{};
+    ffx2text::FieldIconNames icons{};
     std::array<Target,MaxTargets> targets{};
 };
 

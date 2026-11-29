@@ -94,6 +94,13 @@ int main() {
     check(spoken==L"Items. \x00e9","last multibyte glyph fits the exact charset extent");
     memory[0x610000].assign(256,0x30);move(0,1);drain();
     check(spoken==L"Config","unterminated help is not spoken as a truncated string");
+    // Help icon 0b 33 is action 10. Keyboard layout 0 binds it at InputConfig +0x1a4+40.
+    global(Ffx2Only::InputConfig,0x620000);memory[0x620000].assign(0x400,0);memory[0x620000][0x1a4+40]=7;
+    global(Ffx2Only::IconDevice,0);global(Ffx2Only::BindingLayout,0);
+    auto& keys=memory[address(ffx2Rva(Ffx2Only::KeyNames))];keys.assign(32,0);
+    const std::uint32_t keyLabel=0x630000;std::memcpy(keys.data()+28,&keyLabel,4);memory[keyLabel]={'D',0};
+    memory[0x610000]={0x0b,0x33,0};move(1,0);drain();
+    check(spoken==L"Items. D","top menu help speaks the bound key of its button icon");
     memory[0x610000]={0x30,0};
     spoken.clear();move(0,0);drain();check(spoken.empty(),"idle cursor stays silent");
     global(Ffx2Only::LastMissionFlag,1);move(0,1);drain();

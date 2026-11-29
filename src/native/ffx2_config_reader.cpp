@@ -52,7 +52,7 @@ void prepareConfig(const speechq::Header& header,const std::wstring& owned) {
     const auto speech=ffx2menu::configSpeech(static_cast<ConfigChange>(s.change),
         ffx2text::decode(s.label.data(),s.labelBytes,charset),
         ffx2text::decode(s.value.data(),s.valueBytes,charset),
-        ffx2text::decode(s.help.data(),s.helpBytes,charset));
+        ffx2text::decode(s.help.data(),s.helpBytes,charset,s.icons));
     recordLog("FFX-2 config change=%u",s.change);
     if(header.generation==generation() && !speech.empty())
         speechq::emitOwned(speech,header,"ffx2-config",false,true);
@@ -81,6 +81,7 @@ void configAfter(Event& e) {
         s.labelBytes=captureFfx2TableText(table,after.labelId,ffx2menu::TextNameField,s.label.data(),static_cast<unsigned>(s.label.size()));
     s.valueBytes=captureFfx2TableText(table,after.valueId,ffx2menu::TextNameField,s.value.data(),static_cast<unsigned>(s.value.size()));
     s.helpBytes=captureFfx2TableText(table,after.valueId,ffx2menu::TextHelpField,s.help.data(),static_cast<unsigned>(s.help.size()));
+    captureFfx2Icons(s.help.data(),s.helpBytes,s.icons);
     s.charsetBytes=captureFfx2Charset(s.charset);
     speechq::captureDomain(speechq::Ffx2ConfigDomain,s,e.epoch);
 }

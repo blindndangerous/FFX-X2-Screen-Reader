@@ -94,7 +94,10 @@ std::vector<unsigned char> charset() {
 }
 std::vector<unsigned char> encode(const std::string& text) {
     std::vector<unsigned char> out;
-    for(char c:text) out.push_back(static_cast<unsigned char>(0x30+Ascii.find(c)));
+    for(char c:text) {
+        if(c=='\x1c') {out.push_back(0x0b);out.push_back(0x33);continue;}
+        out.push_back(static_cast<unsigned char>(0x30+Ascii.find(c)));
+    }
     out.push_back(0);return out;
 }
 // One-range kernel table: header {ranges, ..., last, stride, strings, records}.
@@ -184,6 +187,18 @@ void commandChecks() {
     put(at(Ffx2Only::LastMissionFlag),uint8_t{0});
     put(at(Ffx2Only::Charset),0u);check(help(0x3001).empty(),"missing charset stays silent");put(at(Ffx2Only::Charset),0x600000u);
     call(Ffx2Only::BattleCommandHelp,0x2000);++epoch;check(drain().empty(),"retired observation stays silent");
+    // Help icon 0b 33 is action 10. Keyboard layout 0 binds it at InputConfig +0x1a4+40.
+    constexpr uintptr_t Bindings=0x2f00000,KeyLabel=0x2f10000;
+    put(at(Ffx2Only::InputConfig),static_cast<std::uint32_t>(Bindings));
+    memory[Bindings].assign(0x400,0);memory[Bindings][0x1a4+40]=7;
+    put(at(Ffx2Only::IconDevice),0u);put(at(Ffx2Only::BindingLayout),std::uint8_t{0});
+    auto& keys=memory[at(Ffx2Only::KeyNames)];keys.assign(32,0);
+    const auto label=static_cast<std::uint32_t>(KeyLabel);std::memcpy(keys.data()+28,&label,4);
+    memory[KeyLabel]={'D',0};
+    const auto abilities=memory[AbilityText];
+    memory[AbilityText]=kernelTable(0x20,0x18,{{0x3010,{"Trigger Happy","Press \x1c repeatedly."}}});
+    check(help(0x3010)==L"Trigger Happy. Press D repeatedly.","command help speaks the bound key of its button icon");
+    memory[AbilityText]=abilities;
 }
 
 void targetChecks() {

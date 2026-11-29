@@ -76,7 +76,7 @@ void prepareBattle(const speechq::Header& header,const std::wstring& owned) {
     std::wstring speech;
     if(s.kind==static_cast<std::uint32_t>(Kind::Command)) {
         speech=commandSpeech(ffx2text::decode(s.actor.data(),s.actorBytes,charset),
-            ffx2text::decode(s.name.data(),s.nameBytes,charset),ffx2text::decode(s.help.data(),s.helpBytes,charset));
+            ffx2text::decode(s.name.data(),s.nameBytes,charset),ffx2text::decode(s.help.data(),s.helpBytes,charset,s.icons));
     } else if(s.kind==static_cast<std::uint32_t>(Kind::Target)) {
         std::vector<TargetText> targets;
         for(unsigned i=0;i<s.targetCount;++i) {
@@ -131,6 +131,7 @@ void helpBefore(Event& e) {
     if(const auto table=commandTable(id)) {
         s.nameBytes=captureFfx2TableText(table,id,ffx2menu::TextNameField,s.name.data(),static_cast<unsigned>(s.name.size()));
         if(s.nameBytes) s.helpBytes=captureFfx2TableText(table,id,ffx2menu::TextHelpField,s.help.data(),static_cast<unsigned>(s.help.size()));
+        captureFfx2Icons(s.help.data(),s.helpBytes,s.icons);
     } else recordLog("FFX-2 battle command id=%x has no kernel text",id);
     if(s.actorBytes || s.nameBytes) capture(s,e.epoch);
 }
