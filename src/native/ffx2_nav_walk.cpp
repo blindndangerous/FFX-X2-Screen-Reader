@@ -130,7 +130,7 @@ void sampleWalkAxis(Event& e) {
             if(t.talkHeight<0) distance=std::hypot(distance,height);
             reached=distance<t.talkRange && (t.talkHeight<0 || height<t.talkHeight);
             // In reach but facing away: the game ignores Enter, so turn toward the talk center.
-            if(reached && facesAway(t)) {reached=false;goal=t.talkCenter;}
+            if(reached && facesAway(playerFacing(),t)) {reached=false;goal=t.talkCenter;}
         }
     }
     if(reached) {

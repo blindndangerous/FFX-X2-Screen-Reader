@@ -229,21 +229,24 @@ bool currentTarget(const Pose& s,const Target& row,const char** why) {
     if(distanceXZ(pos,row.position)>.1 || std::abs(pos.y-row.position.y)>.1) return false;
     reason=nullptr;return true;
 }
-bool facesAway(const Target& row) {
+Facing playerFacing() {
     // 0x3211e7 calls 0x349a10 with the player worker's facing at geometry +0x34,
-    // the talk angle and the controller position +0x218/+0x220. The bearing to
-    // the talk center less the facing, wrapped to one turn, must stay under the angle.
-    // Unreadable facing data never holds back arrival.
-    Layout layout;
+    // the talk angle and the controller position +0x218/+0x220.
+    Layout layout;Facing f;
     const auto ctrl=fieldAddress(Ffx2Only::FieldController);
     const auto index=read<uint16_t>(ctrl+0xa,0xffff);
-    if(!workers(layout) || index>=layout.total) return false;
+    if(!workers(layout) || index>=layout.total) return f;
     const auto w=workerAt(layout,index);
     const auto kind=read<uint8_t>(read<uintptr_t>(w),4);
-    if(!w || kind==4) return false;
-    const auto facing=read<float>(w+(kind==5 || kind==6?0x284:0x558)+0x34,NAN);
-    const auto x=read<float>(ctrl+0x218,NAN),z=read<float>(ctrl+0x220,NAN);
-    const auto bearing=std::remainder(std::atan2(row.talkCenter.z-z,row.talkCenter.x-x)-facing,
+    if(!w || kind==4) return f;
+    f.angle=read<float>(w+(kind==5 || kind==6?0x284:0x558)+0x34,NAN);
+    f.x=read<float>(ctrl+0x218,NAN);f.z=read<float>(ctrl+0x220,NAN);
+    return f;
+}
+bool facesAway(const Facing& f,const Target& row) {
+    // The bearing to the talk center less the facing, wrapped to one turn, must
+    // stay under the talk angle. Unreadable facing data never holds back arrival.
+    const auto bearing=std::remainder(std::atan2(row.talkCenter.z-f.z,row.talkCenter.x-f.x)-f.angle,
         2*3.14159265358979323846);
     return std::isfinite(bearing) && std::abs(bearing)>=row.talkAngle;
 }

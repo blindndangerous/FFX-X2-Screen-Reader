@@ -2,6 +2,7 @@
 #include "navigation.hpp"
 #include "profile.hpp"
 #include "ffx2_menu_snapshot.hpp"
+#include <cmath>
 
 namespace ffx::x2nav {
 inline uintptr_t fieldAddress(Ffx2Only id) { return address(0)+ffx2Rva(id); }
@@ -37,6 +38,8 @@ struct Targets {
 bool fieldPose(Pose&);
 bool fieldTargets(const Pose&,Targets&);
 bool currentTarget(const Pose&,const Target&,const char** why=nullptr);
-bool facesAway(const Target&);
+struct Facing {float x=NAN,z=NAN,angle=NAN;};
+Facing playerFacing();
+bool facesAway(const Facing&,const Target&);
 std::vector<Entity> fieldEntities(const Pose&,const Targets&);
 }

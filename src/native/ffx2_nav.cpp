@@ -19,6 +19,7 @@ struct Frame {
     Pose pose;
     Targets targets;
     Floor floor;
+    Facing facing;
     Query query{};
     ULONGLONG at=0;
     unsigned epoch=0,revision=0,visit=0,walk=0;
@@ -79,7 +80,14 @@ void route(const Frame& f,const Entity& target,const std::vector<Entity>& rows,c
         for(const auto& other:rows) if(other.worker!=target.worker && other.zone.talk &&
            distanceXZ(zone.center,other.zone.center)<=zone.range+other.zone.range)
             zone.competing.push_back(static_cast<const InteractionShape&>(other.zone));
-        if(inInteractionZone(zone,f.pose.player)) {say(f,h,target.name+L" is within reach.");return;}
+        if(inInteractionZone(zone,f.pose.player)) {
+            // Enter fails while the player faces away, so only then is it not within reach.
+            const auto end=f.targets.rows.begin()+f.targets.count;
+            const auto it=std::find_if(f.targets.rows.begin(),end,
+                [&](const Target& row){return static_cast<int>(row.worker)==target.worker;});
+            if(it!=end && it->kind==1 && facesAway(f.facing,*it)) {say(f,h,target.name+L" is in range. Turn to face it.");return;}
+            say(f,h,target.name+L" is within reach.");return;
+        }
     }
     const auto points=interactionRoute(mesh,f.pose.player,zone);
     if(points.size()<2) {say(f,h,L"No connected collision route to "+target.name+L".");return;}
@@ -169,7 +177,7 @@ void submit(Query q) {
             tickets[slot].store(0);output(L"Field destinations unavailable.",false,"ffx2-navigation");return;
         }
         if(q==Query::Route) {
-            captureFloor(f.floor,pose.actor);
+            captureFloor(f.floor,pose.actor);f.facing=playerFacing();
             if(setting(Setting::AutoWalk)) f.walk=requestWalk();
         }
         if(++serial==Writing) serial=1;

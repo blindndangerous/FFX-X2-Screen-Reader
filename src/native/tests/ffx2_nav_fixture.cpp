@@ -364,6 +364,11 @@ int main(int argc,char** argv) {
         "in reach but facing away keeps turning toward the talk center");
     put(facing,0.f);put(axes,uint16_t{0x8080});axis(event);
     check(spoken==L"Arrived.","facing the talk center ends the walk");
+    command(VK_OEM_5);check(spoken.find(L" is within reach.")!=spoken.npos,"facing a talk target in its zone is within reach");
+    put(facing,3.1416f);command(VK_OEM_5);
+    check(spoken.find(L" is in range. Turn to face it.")!=spoken.npos,"facing away from a talk target is not within reach");
+    put(facing,NAN);command(VK_OEM_5);check(spoken.find(L" is within reach.")!=spoken.npos,"unreadable facing never blocks within reach");
+    put(facing,0.f);
     put(ptr(Actors)+0xc,0.f);put(field+0x218,0.f);put(field+0xa,uint16_t{0});
     command(VK_OEM_5);
     put(axes,uint16_t{0x8028});axis(event);check(read<uint16_t>(axes)==0x8028,"manual movement wins");
