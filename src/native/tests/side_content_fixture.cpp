@@ -1,4 +1,3 @@
-#include "fixture_runtime.hpp"
 #include "../navigation_targets.hpp"
 #include "../owned_message_decoder.hpp"
 #include <cstdio>
