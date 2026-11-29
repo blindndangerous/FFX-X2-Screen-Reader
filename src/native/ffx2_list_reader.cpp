@@ -260,6 +260,33 @@ void nodeAfter(Event& e) {
     speechq::captureDomain(speechq::Ffx2ListDomain,s,e.epoch);
 }
 
+// Shared command bar input 0x38ab20: Items Use/Sort/Key Items, shop Buy/Sell/Done
+// and the Sell sub-bar. State +0x28 is 5 only while the bar takes Left/Right;
+// each move stores the help of entry +0x4c (signed word) through 0x365a50.
+// Entry i holds its label pointer at +0x5c+12*i and help pointer at +0x60+12*i;
+// the word at +0x30 counts entries.
+constexpr unsigned BarInputState=5,BarEntryLimit=8;
+void barBefore(Event& e) {
+    e.before[0]=readPhase(e.args[0]);
+    e.before[1]=read<std::int16_t>(e.args[0]+0x4c,-1);
+}
+void barAfter(Event& e) {
+    const auto bar=e.args[0];
+    const auto cursor=read<std::int16_t>(bar+0x4c,-1);
+    const auto count=read<std::uint16_t>(bar+0x30,0);
+    if(readPhase(bar)!=BarInputState ||
+       (e.before[0]==BarInputState && e.before[1]==cursor)) return;
+    if(cursor<0 || cursor>=count || count>BarEntryLimit) return;
+    const auto entry=bar+0x5c+12*static_cast<unsigned>(cursor);
+    ListSnapshot s{};s.pane=static_cast<std::uint32_t>(ListPane::Bar);s.row=static_cast<unsigned>(cursor);s.window=bar;
+    s.nameBytes=captureFfx2Encoded(read<uintptr_t>(entry,0),s.name.data(),static_cast<unsigned>(s.name.size()));
+    if(!s.nameBytes) return;
+    s.helpBytes=captureFfx2Encoded(read<uintptr_t>(entry+4,0),s.help.data(),static_cast<unsigned>(s.help.size()));
+    captureFfx2Icons(s.help.data(),s.helpBytes,s.icons);
+    s.charsetBytes=captureFfx2Charset(s.charset);
+    speechq::captureDomain(speechq::Ffx2ListDomain,s,e.epoch);
+}
+
 struct ListHook {Ffx2Only input;const std::uint8_t* prologue;std::size_t size;Handler before,after;};
 // Each prologue ends in the call to the input getter 0x37b250.
 constexpr std::uint8_t ItemsPrologue[]={0x55,0x8b,0xec,0x83,0xec,0x08,0x53,0x56,0x57,0xe8};
@@ -269,6 +296,8 @@ constexpr std::uint8_t AbilityListPrologue[]={0x55,0x8b,0xec,0x53,0x56,0xe8};
 constexpr std::uint8_t GridListPrologue[]={0x55,0x8b,0xec,0x8b,0x4d,0x08,0x56};
 constexpr std::uint8_t DressphereMenuPrologue[]={0x55,0x8b,0xec,0x56,0x8b,0x75,0x08};
 constexpr std::uint8_t PanelUpdatePrologue[]={0x55,0x8b,0xec,0x83,0xec,0x08,0x53,0x8b,0x5d,0x08,0x56};
+// 0x38ab20 ends in the call to the input getter 0x37b250.
+constexpr std::uint8_t BarPrologue[]={0x55,0x8b,0xec,0x56,0x57,0xe8};
 const ListHook Hooks[]={
     {Ffx2Only::ItemsInput,ItemsPrologue,sizeof ItemsPrologue,listBefore<ListPane::Items>,listAfter<ListPane::Items>},
     {Ffx2Only::DressphereListInput,DressphereListPrologue,sizeof DressphereListPrologue,
@@ -280,6 +309,7 @@ const ListHook Hooks[]={
     {Ffx2Only::DressphereMenuSelect,DressphereMenuPrologue,sizeof DressphereMenuPrologue,
         nullptr,panelAfter<ListPane::DressphereMenu,Ffx2Only::DressphereMenuPanel>},
     {Ffx2Only::PanelUpdate,PanelUpdatePrologue,sizeof PanelUpdatePrologue,nodeBefore,nodeAfter},
+    {Ffx2Only::BarInput,BarPrologue,sizeof BarPrologue,barBefore,barAfter},
 };
 }
 #endif

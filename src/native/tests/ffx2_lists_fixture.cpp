@@ -185,6 +185,7 @@ void setupMemory() {
     memory[at(Ffx2Only::ItemsInput)]={0x55,0x8b,0xec,0x83,0xec,0x08,0x53,0x56,0x57,0xe8};
     memory[at(Ffx2Only::DressphereListInput)]={0x55,0x8b,0xec,0x51,0x53,0x56,0x57,0xe8};
     memory[at(Ffx2Only::AbilityListInput)]={0x55,0x8b,0xec,0x53,0x56,0xe8};
+    memory[at(Ffx2Only::BarInput)]={0x55,0x8b,0xec,0x56,0x57,0xe8};
     put(at(Ffx2Only::StoryMode),0u);
     put(at(Ffx2Only::LastMissionFlag),uint8_t{0});
     memory[ItemsObject]=window(4,5);put(at(Ffx2Only::ItemsWindow),static_cast<std::uint32_t>(ItemsObject));
@@ -509,17 +510,42 @@ void nodeChecks() {
         L"Floral Fallal Grid. Gunner","reactivation announces the grid again");
 }
 
+// Items Use/Sort/Key Items bar: state +0x28, cursor +0x4c, count +0x30,
+// entry i label +0x5c+12*i and help +0x60+12*i.
+void barChecks() {
+    constexpr uintptr_t Bar=0x3000000,Labels=0x3100000;
+    auto& bar=memory[Bar];bar.assign(0x100,0);
+    const char* labels[][2]={{"Use","Use an item."},{"Sort","Sort items."},{"Key Items","View key items."}};
+    for(unsigned i=0;i<3;++i) {
+        const auto label=static_cast<std::uint32_t>(Labels+0x100*i),help=label+0x80;
+        memory[label]=encode(labels[i][0]);memory[help]=encode(labels[i][1]);
+        std::memcpy(bar.data()+0x5c+12*i,&label,4);std::memcpy(bar.data()+0x60+12*i,&help,4);
+    }
+    bar[0x30]=3;
+    const auto state=[&](unsigned s){std::memcpy(memory[Bar].data()+0x28,&s,4);};
+    const auto cursor=[&](std::int16_t c){std::memcpy(memory[Bar].data()+0x4c,&c,2);};
+    state(1);cursor(0);
+    check(say(Ffx2Only::BarInput,Bar,[&]{state(5);})==L"Use. Use an item.","focusing the bar speaks its entry and help");
+    check(say(Ffx2Only::BarInput,Bar,[]{}).empty(),"an idle bar frame stays silent");
+    check(say(Ffx2Only::BarInput,Bar,[&]{cursor(1);})==L"Sort. Sort items.","Right speaks the next entry");
+    check(say(Ffx2Only::BarInput,Bar,[&]{cursor(0);})==L"Use. Use an item.","wrapping Left speaks the first entry");
+    check(say(Ffx2Only::BarInput,Bar,[&]{state(6);}).empty(),"confirming leaves the bar silent");
+    state(5);cursor(5);
+    check(say(Ffx2Only::BarInput,Bar,[&]{cursor(4);}).empty(),"a cursor past the count speaks nothing");
+}
+
 void hookChecks() {
     nativeProfile=NativeProfile::Ffx2;
     setupMemory();
     auto& prologue=memory[at(Ffx2Only::AbilityListInput)];
     prologue[3]=0x51;check(!installFfx2Lists() && !hooks && !receiver,"one prologue mismatch installs nothing");prologue[3]=0x53;
-    check(installFfx2Lists() && hooks==6 && receiver,"verified prologues install six hooks and the worker");
+    check(installFfx2Lists() && hooks==7 && receiver,"verified prologues install seven hooks and the worker");
     itemChecks();
     otherItemChecks();
     abilityChecks();
     panelChecks();
     nodeChecks();
+    barChecks();
 }
 #endif
 }

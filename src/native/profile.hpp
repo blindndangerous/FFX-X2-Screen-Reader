@@ -242,6 +242,7 @@ enum class Ffx2Only : unsigned {
     ConfigMainTable,  // main-story Config record pointer table (9 entries)
     MenuTextSpaces,   // 12-byte text space entries: byte busy +0, table pointer +8
     ItemsInput,       // Items window input phase, installed at [win+0xc] by 0x37de37
+    BarInput,         // shared command bar input (Items Use/Sort/Key Items, shop bars), ctor 0x38b430
     ItemsWindow,      // pointer to the active Items window
     ItemRows,         // mode 0 item rows, 4 bytes: word id, byte available, byte quantity
     KeyItemWindow, AccessoryRows, FieldAbilityRows, KeyItemRows,
@@ -317,6 +318,7 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::ConfigMainTable, 0x9638b4},
     {Ffx2Only::MenuTextSpaces, 0xa103a8},
     {Ffx2Only::ItemsInput, 0x37e100},
+    {Ffx2Only::BarInput, 0x38ab20},
     {Ffx2Only::ItemsWindow, 0x12bf514},
     {Ffx2Only::ItemRows, 0xdb8e00},
     {Ffx2Only::KeyItemWindow, 0x12bf518},

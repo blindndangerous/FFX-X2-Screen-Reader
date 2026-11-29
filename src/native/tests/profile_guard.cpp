@@ -96,7 +96,7 @@ int main() {
         {ffx::Ffx2Only::ConfigInput,0x388c40u},{ffx::Ffx2Only::ConfigCursor,0x12d5f38u},
         {ffx::Ffx2Only::ConfigTable,0x12d5f40u},{ffx::Ffx2Only::ConfigCount,0x12d5f48u},
         {ffx::Ffx2Only::ConfigMainTable,0x9638b4u},{ffx::Ffx2Only::MenuTextSpaces,0xa103a8u},
-        {ffx::Ffx2Only::ItemsInput,0x37e100u},{ffx::Ffx2Only::ItemsWindow,0x12bf514u},{ffx::Ffx2Only::ItemRows,0xdb8e00u},
+        {ffx::Ffx2Only::ItemsInput,0x37e100u},{ffx::Ffx2Only::BarInput,0x38ab20u},{ffx::Ffx2Only::ItemsWindow,0x12bf514u},{ffx::Ffx2Only::ItemRows,0xdb8e00u},
         {ffx::Ffx2Only::DressphereListInput,0x377190u},{ffx::Ffx2Only::DressphereListWindow,0x12bf268u},
         {ffx::Ffx2Only::DressphereRows,0xdba210u},{ffx::Ffx2Only::AbilityCharacter,0x12bf266u},{ffx::Ffx2Only::CharacterBlocks,0x962e78u},
         {ffx::Ffx2Only::AbilityListInput,0x376ea0u},{ffx::Ffx2Only::AbilityListWindow,0x12bf26cu},{ffx::Ffx2Only::AbilityRows,0xdbc400u},
