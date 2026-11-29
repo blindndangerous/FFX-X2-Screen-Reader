@@ -7,6 +7,8 @@
 #include "walk_octant.hpp"
 #include <algorithm>
 #include <limits>
+#include <cstring>
+#include <string>
 
 #if FFX2_EXPERIMENTAL_NAVIGATION
 namespace ffx::x2nav {
@@ -30,8 +32,10 @@ uintptr_t fieldActor=0;
 ULONGLONG lastField=0,lastGain=0;
 Plan active;
 double best=0;
-void stop(const wchar_t* why) {
-    if(cancelWalk()) output(why,false,"ffx2-auto-walk");
+// FFX auto_walk.cpp wording: "Auto walk stopped: reason". Player input, a
+// map change, an explicit stop and arrival stop silently.
+void stop(const wchar_t* reason) {
+    if(cancelWalk() && reason) output((std::wstring(L"Auto walk stopped: ")+reason).c_str(),false,"ffx2-auto-walk");
 }
 const char* changedFloor(const Plan& walk) {
     std::array<uint32_t,16> remaps;
@@ -55,7 +59,7 @@ unsigned fieldRoomVisit() {return roomVisit;} // Native owner only.
 void observeFieldTick(const Pose* pose,unsigned epoch) {
     if(!pose || (lastField && (!recentField(epoch) || pose->room!=fieldRoom || pose->actor!=fieldActor))) {
         if(lastField) ++revision;
-        stop(L"Auto walk stopped. Field control changed.");lastField=0;
+        stop(pose && (fieldEpoch!=epoch || pose->room!=fieldRoom)?nullptr:L"field unavailable");lastField=0;
     }
     if(pose) {
         if(fieldEpoch!=epoch || fieldRoom!=pose->room) ++roomVisit;
@@ -89,21 +93,21 @@ void sampleWalkAxis(Event& e) {
        pose.room!=fieldRoom || pose.actor!=fieldActor || !pose.camera ||
        read<uint8_t>(fieldAddress(Ffx2Only::FieldAngleOverride),1) ||
        !(std::abs(read<float>(fieldAddress(Ffx2Only::FieldAngleOffset),NAN))<.01)) {
-        stop(L"Auto walk stopped. Field control changed.");return;
+        stop(!setting(Setting::AutoWalk) || modMenuActive()?nullptr:!gameFocused()?L"focus lost":L"field unavailable");return;
     }
     const auto axes=fieldAddress(Ffx2Only::FieldAxes);
     const unsigned input=read<uint16_t>(axes);
     const int horizontal=input>>8,vertical=input&255;
     if(read<unsigned>(fieldAddress(Ffx2Only::FieldButtons),~0u)!=0 ||
        std::abs(horizontal-128)>16 || std::abs(vertical-128)>16) {
-        stop(L"Auto walk stopped.");return;
+        stop(nullptr);return; // player input
     }
     const auto now=GetTickCount64();
     if(active.request!=request) {
         Plan p;
         if(!offered.tryRead(p) || p.request!=request) return;
         if(now-p.at>250 || distanceXZ(p.points[0],pose.player)>2) {
-            stop(L"Route expired. Request the route again.");return;
+            stop(L"route lost");return;
         }
         active=p;leg=1;best=std::numeric_limits<double>::infinity();lastGain=now;
     }
@@ -111,7 +115,9 @@ void sampleWalkAxis(Event& e) {
         active.actor!=pose.actor?"actor":changedFloor(active);
     if(changed || !currentTarget(pose,active.target,&changed)) {
         recordLog("FFX-2 auto walk stop: %s",changed);
-        stop(L"Auto walk stopped. The destination or floor changed.");return;
+        const bool map=active.epoch!=e.epoch || active.room!=pose.room;
+        stop(map?nullptr:std::strcmp(changed,"actor")==0?L"field unavailable":std::strcmp(changed,"floor") && std::strcmp(changed,"collision groups") &&
+            std::strcmp(changed,"actor flags")?L"destination inactive":L"route lost");return;
     }
     auto goal=active.points[leg];
     const double d=distanceXZ(pose.player,goal);
@@ -134,17 +140,17 @@ void sampleWalkAxis(Event& e) {
         }
     }
     if(reached) {
-        if(++leg==active.count) {stop(L"Arrived.");return;}
+        if(++leg==active.count) {stop(nullptr);return;} // FFX arrives silently.
         best=std::numeric_limits<double>::infinity();lastGain=now;return;
     }
     if(d+.5<best) {best=d;lastGain=now;}
-    if(now-lastGain>=1500) {stop(L"Auto walk stopped. Movement blocked.");return;}
+    if(now-lastGain>=1500) {stop(L"route blocked");return;}
     const double dx=goal.x-pose.player.x,dz=goal.z-pose.player.z;
     const auto octant=walkOctant(std::atan2(dx*pose.forward.z-dz*pose.forward.x,
         dx*pose.forward.x+dz*pose.forward.z)*180/3.141592653589793);
     constexpr int right[]={0,1,1,1,0,-1,-1,-1},front[]={1,1,0,-1,-1,-1,0,1};
     const auto pair=static_cast<uint16_t>(((128+right[octant]*80)<<8) | (128-front[octant]*80));
-    if(!write<uint16_t>(axes,pair)) stop(L"Auto walk stopped. Field input unavailable.");
+    if(!write<uint16_t>(axes,pair)) stop(L"player control disabled");
 }
 }
 #endif

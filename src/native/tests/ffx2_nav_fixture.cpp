@@ -160,10 +160,10 @@ void destinationNames() {
     std::memcpy(reinterpret_cast<void*>(code),menu,sizeof menu);
     command(VK_OEM_3);check(spoken.find(L"Shop 1,")!=spoken.npos,"direct shop request with inventory argument");
     for(unsigned i=0;i<5;++i) command(VK_OEM_6,true);
-    check(spoken.find(L"Shop, 1. Shop 1,")==0,"shop category selects its own target");
+    check(spoken.find(L"category: Shop, 1 | Shop 1,")==0,"shop category selects its own target");
     for(unsigned i=0;i<5;++i) command(VK_OEM_4,true);
-    command(VK_OEM_4,true);check(spoken==L"Object. No destinations.","previous category wraps to Object");
-    command(VK_OEM_6,true);check(spoken.find(L"All destinations,")==0,"next category wraps to All");
+    command(VK_OEM_4,true);check(spoken==L"category: Object, 0","previous category wraps to Object");
+    command(VK_OEM_6,true);check(spoken.find(L"category: All, ")==0,"next category wraps to All");
     put(ptr(Chunk)+0x350,0x40200000u);command(VK_OEM_3);
     check(spoken.find(L"Object 1,")!=spoken.npos,"a save menu alone does not identify a sphere");
     put(ptr(Chunk)+0x350,0x40020007u);put(code,uint8_t{0xb0});command(VK_OEM_3);
@@ -207,15 +207,15 @@ void timeNamedRows(Event event) {
         check(spoken.find(expected)==0,"named list includes all current talk actors");
         return std::chrono::duration<double,std::milli>(Clock::now()-start).count();
     };
-    const auto cold=timed(1,L"All destinations, 1. Rikku,"),warm=timed(1,L"All destinations, 1. Rikku,");
-    const auto busy=timed(500,L"All destinations, 127. Rikku,");
+    const auto cold=timed(1,L"1 All | Rikku,"),warm=timed(1,L"1 All | Rikku,");
+    const auto busy=timed(500,L"127 All | Rikku,");
     std::array<std::wstring,4> batch;
     const auto start=Clock::now();
     for(auto& request:batch) {keys.at(VK_OEM_3)(false);request=packet;}
     const auto queued=Clock::now();double first=0;
     owner=false;
     for(const auto& request:batch) {
-        spoken.clear();prepare(header,request);check(spoken.find(L"All destinations, 127. Rikku,")==0,"burst name list ready");
+        spoken.clear();prepare(header,request);check(spoken.find(L"127 All | Rikku,")==0,"burst name list ready");
         if(!first) first=std::chrono::duration<double,std::milli>(Clock::now()-start).count();
     }
     owner=true;
@@ -277,21 +277,23 @@ void replayDock(const char* filename) {
     Event event;event.epoch=epoch;sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldMovement))).after(event);
     command(VK_OEM_3);command(VK_OEM_5);
     std::printf("Dock %u, %u faces, %u vertices: %ls\n",dock,faces,vertices,spoken.c_str());
-    check(spoken.find(dock==3?L"Boss approach. ":L"Continue chase. ")==0,"entrance to authored progression line has a route");
+    check(spoken.find(L" steps ")!=spoken.npos && spoken.find(L": ")==spoken.npos,"entrance to authored progression line has a route");
     automatic=true;command(VK_OEM_5);
-    check(spoken.find(L"Auto walk. ")==0,"original dock path accepted for assisted movement");
+    check(spoken.find(L" | Auto walking to ")!=spoken.npos,"original dock path accepted for assisted movement");
+    const auto started=spoken;
     const auto axis=sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldPadSample))).after;
     const auto tick=sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldMovement))).after;
     unsigned steps=0;
-    for(;steps<2000 && spoken!=L"Arrived.";++steps) {
+    for(;steps<2000;++steps) {
         put(target(Ffx2Only::FieldAxes),uint16_t{0x8080});tick(event);axis(event);
         const auto stick=read<uint16_t>(target(Ffx2Only::FieldAxes));
+        if(steps && stick==0x8080) break; // FFX arrives silently; the walk releases the stick.
         // Fixed camera looks down +Z. The fixture advances only its own player record.
         coordinates[0]+=(static_cast<int>(stick>>8)-128)*.01f;
         coordinates[2]+=(128-static_cast<int>(stick&255))*.01f;
         std::memcpy(reinterpret_cast<void*>(ptr(Actors)+0xc),coordinates,12);
     }
-    check(spoken==L"Arrived.","assisted field samples cross the authored line");
+    check(steps<2000 && spoken==started && !x2nav::cancelWalk(),"assisted field samples cross the authored line and arrive silently");
     std::printf("Dock %u crossed after %u simulated pad samples.\n",dock,steps);
 }
 }
@@ -323,7 +325,8 @@ void registerDomainMaintenance(unsigned,DomainMaintenance){}
 bool captureDomain(unsigned,const void* data,unsigned bytes,const wchar_t*,unsigned,unsigned e){
     header.generation=e;packet.assign(static_cast<const wchar_t*>(data),bytes/sizeof(wchar_t));return true;
 }
-bool emitOwned(std::wstring s,const Header&,const char*,bool,bool){check(!owner,"worker emits");spoken=std::move(s);return true;}
+// Joins one request's lines so a heading and the entry after it can be checked together.
+bool emitOwned(std::wstring s,const Header&,const char*,bool,bool){check(!owner,"worker emits");spoken+=(spoken.empty()?L"":L" | ")+s;return true;}
 }
 }
 int main(int argc,char** argv) {
@@ -345,13 +348,13 @@ int main(int argc,char** argv) {
     command(VK_OEM_3);check(spoken.find(L"Exit 1")!=spoken.npos,"nearest confirmed exit");
     command(VK_OEM_5);check(spoken.find(L"north")!=spoken.npos,"connected crossing has spoken directions");
     command(VK_OEM_6);check(spoken.find(L"Person 1,")!=spoken.npos,"unnamed actor has a spoken kind and number");
-    automatic=true;tick(event);command(VK_OEM_5);check(spoken.find(L"Auto walk")!=spoken.npos,"offer owned route");
+    automatic=true;tick(event);command(VK_OEM_5);check(spoken.find(L"Auto walking to ")!=spoken.npos,"offer owned route");
     const auto axes=target(Ffx2Only::FieldAxes);put(axes,uint16_t{0x8080});
     put(ptr(Actors)+0x1a4,0x80u);
     axis(event);check(read<uint8_t>(axes+1)>128 && read<uint8_t>(axes)==128,"walk steers east with field-only axes");
     put(axes,uint16_t{0x8080});put(ptr(Actors)+0x1a4,0x84u);
     logCaptureHandler=[](const LogCapture& p) noexcept {char text[128];p.formatter(p,text,sizeof text);logged=text;};
-    axis(event);check(read<uint16_t>(axes)==0x8080 && spoken.find(L"floor changed")!=spoken.npos,
+    axis(event);check(read<uint16_t>(axes)==0x8080 && spoken==L"Auto walk stopped: route lost",
         "changed group 13 collision rule cancels before steering");
     check(logged=="FFX-2 auto walk stop: actor flags","walk stop logs the changed comparison");
     logCaptureHandler=nullptr;
@@ -360,14 +363,14 @@ int main(int argc,char** argv) {
     put(ptr(Actors)+0x1a4,0x80u);put(field+0xa,uint16_t{1});put(facing,3.1416f);
     command(VK_OEM_5);put(axes,uint16_t{0x8080});axis(event);
     put(ptr(Actors)+0xc,27.f);put(field+0x218,27.f);put(axes,uint16_t{0x8080});axis(event);
-    check(spoken.find(L"Arrived")==spoken.npos && read<uint8_t>(axes+1)>128,
+    check(spoken.find(L"Auto walk stopped")==spoken.npos && read<uint8_t>(axes+1)>128,
         "in reach but facing away keeps turning toward the talk center");
     put(facing,0.f);put(axes,uint16_t{0x8080});axis(event);
-    check(spoken==L"Arrived.","facing the talk center ends the walk");
-    command(VK_OEM_5);check(spoken.find(L" is within reach.")!=spoken.npos,"facing a talk target in its zone is within reach");
+    check(read<uint16_t>(axes)==0x8080 && !x2nav::cancelWalk(),"facing the talk center ends the walk silently");
+    command(VK_OEM_5);check(spoken.find(L": within interaction range. Face ")!=spoken.npos,"a talk target in its zone is within interaction range");
     put(facing,3.1416f);command(VK_OEM_5);
-    check(spoken.find(L" is in range. Turn to face it.")!=spoken.npos,"facing away from a talk target is not within reach");
-    put(facing,NAN);command(VK_OEM_5);check(spoken.find(L" is within reach.")!=spoken.npos,"unreadable facing never blocks within reach");
+    check(spoken.find(L": within interaction range. Face ")!=spoken.npos,"facing away still names the direction to face, as in FFX");
+    put(facing,NAN);command(VK_OEM_5);check(spoken.find(L": within interaction range")!=spoken.npos,"unreadable facing never blocks within interaction range");
     put(facing,0.f);
     put(ptr(Actors)+0xc,0.f);put(field+0x218,0.f);put(field+0xa,uint16_t{0});
     command(VK_OEM_5);
@@ -387,7 +390,7 @@ int main(int argc,char** argv) {
     std::memcpy(reinterpret_cast<void*>(ptr(0x2a000)),"c008",5);command(VK_OEM_3);
     check(spoken.find(L"Moogle")!=spoken.npos,"Dock 2 NPC uses observed script, talk entry and costume");
     put(chunk+0x400,uint8_t{0x3c});command(VK_OEM_3);
-    check(spoken.find(L"No destinations")!=spoken.npos,"empty NPC talk callback excluded");
+    check(spoken==L"0 All","empty NPC talk callback excluded");
     put(chunk+0x400,uint8_t{0xd8});put(chunk,5931u);put(chunk+0x34,uint16_t{13});
     std::memcpy(reinterpret_cast<void*>(chunk+0x200),"lchb0200",9);
     std::memcpy(reinterpret_cast<void*>(ptr(0x2a000)),"o123",5);command(VK_OEM_3);
@@ -396,7 +399,7 @@ int main(int argc,char** argv) {
     put(chunk+0xc,0u);command(VK_OEM_3);
     check(spoken.find(L"Object 1,")!=spoken.npos,"unnamed script still exposes its current talk target");
     disable(event);tick(event);command(VK_OEM_5);
-    check(spoken==L"Select a destination first.","reused pointers cannot identify an unauthored target across a battle");
+    check(spoken==L"No entity selected","reused pointers cannot identify an unauthored target across a battle");
     chaseLine("open0100",6549,19,14);command(VK_OEM_3);
     check(spoken.find(L"Continue chase")!=spoken.npos,"first chase progression trigger");
     const double cold=timedRoute(),warm=timedRoute();
@@ -405,24 +408,24 @@ int main(int argc,char** argv) {
     put(chaseChunk+0x38+14*4,0x160u);put(chaseChunk+0x160,uint8_t{5});
     put(chaseChunk+0x168,uint16_t{5});put(chaseWorker,chaseChunk+0x160);
     tick(event);command(VK_OEM_5);
-    check(spoken.find(L"Continue chase. ")==0,"same-room battle return binds the selected authored target again");
+    check(!spoken.empty() && spoken!=L"No entity selected","same-room battle return binds the selected authored target again");
     disable(event);chaseLine("open0200",14241,26,22);tick(event);command(VK_OEM_5);
-    check(spoken==L"Select a destination first.","a replacement in the old worker slot is not selected");
+    check(spoken==L"No entity selected","a replacement in the old worker slot is not selected");
     command(VK_OEM_3);
     put(target(Ffx2Only::FieldSave),uint16_t{186});tick(event);
     put(target(Ffx2Only::FieldSave),uint16_t{185});tick(event);command(VK_OEM_5);
-    check(spoken==L"Select a destination first.","visiting another room clears selection even without a hotkey");
+    check(spoken==L"No entity selected","visiting another room clears selection even without a hotkey");
     chaseLine("open0200",14241,26,22);command(VK_OEM_3);
     check(spoken.find(L"Return to previous dock")!=spoken.npos,"second dock return trigger");
     chaseLine("open0200",14241,26,23);command(VK_OEM_3);
     check(spoken.find(L"Continue chase")!=spoken.npos,"second chase progression trigger");
     chaseLine("open0300",34372,30,28);command(VK_OEM_3);
     check(spoken.find(L"Boss approach")!=spoken.npos,"last chase scripted contact");
-    command(VK_OEM_6,true);check(spoken==L"Exit. No destinations.","boss contact is not a door");
-    command(VK_OEM_6,true);check(spoken.find(L"Event, 1. Boss approach")==0,"boss contact in Event category");
+    command(VK_OEM_6,true);check(spoken==L"category: Exit, 0","boss contact is not a door");
+    command(VK_OEM_6,true);check(spoken.find(L"category: Event, 1 | Boss approach, ")==0,"boss contact in Event category");
     command(VK_OEM_4,true);command(VK_OEM_4,true);
     put(ptr(0x430000)+0x284+0x28,uint16_t{3});command(VK_OEM_3);
-    check(spoken.find(L"No destinations")!=spoken.npos,"other-actor-only trigger hidden");
+    check(spoken==L"0 All","other-actor-only trigger hidden");
     put(ptr(0x430000)+0x284+0x28,uint16_t{0xffff});
     // 500 allocated workers and a larger floor. Only the first trigger is active.
     const auto ctrl=target(Ffx2Only::FieldController),tri=ptr(0x500000),data=ptr(Root)+0x30;

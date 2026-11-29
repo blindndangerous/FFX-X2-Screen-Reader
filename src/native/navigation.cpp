@@ -115,10 +115,8 @@ std::wstring decimal(double value) {wchar_t text[40]{};swprintf_s(text,L"%.1f",v
 // distance the clock reads "at 2 o'clock" so the hour is not heard as a number.
 std::wstring destinationDirection(Point from,Point to,bool height=true,const wchar_t* clockPrefix=L"at ") {
     const Point delta{to.x-from.x,height?to.y-from.y:0,to.z-from.z};
-    if(!setting(Setting::ClockDirections)) return direction({delta.x,0,delta.z});
     Point forward,right;const bool valid=cameraBasis(forward,right);
-    auto text=destinationClockText(delta,forward,valid);
-    return text.rfind(L"here",0)==0 || text==L"unknown"?text:clockPrefix+text;
+    return destinationBearing(delta,forward,valid,setting(Setting::ClockDirections)!=0,clockPrefix);
 }
 void emit(const Pending& event,std::wstring text,const char* producer,bool interrupt=true) {speechq::emitOwned(std::move(text),event.header,producer,false,interrupt);}
 // Runs on the game thread (updateAutoWalk from native input): no lock, no allocation.

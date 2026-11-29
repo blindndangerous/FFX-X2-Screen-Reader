@@ -54,4 +54,12 @@ inline std::wstring destinationClockText(Point delta,Point forward,bool valid) {
     }
     return text+height;
 }
+// Destination readout words for FFX and FFX-2: a compass octant, or with
+// Clock directions a clock position and height. After a distance the clock
+// reads "at 2 o'clock" so the hour is not heard as a number.
+inline std::wstring destinationBearing(Point delta,Point forward,bool valid,bool clock,const wchar_t* clockPrefix=L"at ") {
+    if(!clock) return cameraDirectionLabel({delta.x,0,delta.z},forward,valid);
+    auto text=destinationClockText(delta,forward,valid);
+    return text.rfind(L"here",0)==0 || text==L"unknown"?text:clockPrefix+text;
+}
 }

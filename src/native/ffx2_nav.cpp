@@ -5,6 +5,7 @@
 #include "camera_direction.hpp"
 #include "mod_menu.hpp"
 #include "nav_format.hpp"
+#include "route_text_cap.hpp"
 #include "navigation_order.hpp"
 #include "process_storage.hpp"
 #include "settings.hpp"
@@ -31,7 +32,7 @@ std::array<std::atomic<unsigned>,SlotCount> tickets{};
 unsigned serial=0; // Native owner, distinct from selection state on preparation.
 bool installed=false;
 constexpr unsigned Writing=~0u;
-constexpr const wchar_t* categories[]={L"All destinations",L"Exit",L"Event",L"Save Sphere",L"Treasure Chest",L"Shop",L"NPC",L"Object"};
+constexpr const wchar_t* categories[]={L"All",L"Exit",L"Event",L"Save Sphere",L"Treasure Chest",L"Shop",L"NPC",L"Object"};
 struct Browser {
     unsigned epoch=0,room=0,visit=0,category=0,revision=0;
     Target selected{};
@@ -61,9 +62,18 @@ int selectedWorker(const Browser& b,const Frame& f) {
     }
     return found;
 }
-void say(const Frame& f,const speechq::Header& h,std::wstring text) {
-    if(h.generation==generation() && f.revision==fieldRevision()) speechq::emitOwned(std::move(text),h,"ffx2-navigation",false,true);
+void say(const Frame& f,const speechq::Header& h,std::wstring text,bool interrupt=true) {
+    if(h.generation==generation() && f.revision==fieldRevision()) speechq::emitOwned(std::move(text),h,"ffx2-navigation",false,interrupt);
 }
+// Readouts follow FFX navigation.cpp word for word: label, distance to one
+// decimal, then a compass or clock bearing from the copied camera.
+std::wstring label(const Entity& e) {return e.name.empty()?e.category:e.name;}
+std::wstring bearing(const Frame& f,Point to,bool height=true,const wchar_t* clockPrefix=L"at ") {
+    const Point delta{to.x-f.pose.player.x,height?to.y-f.pose.player.y:0,to.z-f.pose.player.z};
+    return destinationBearing(delta,f.pose.forward,f.pose.camera,setting(Setting::ClockDirections)!=0,clockPrefix);
+}
+constexpr const wchar_t* Busy=L"Navigation action is unavailable or busy. Request the route again after it recovers.";
+constexpr const wchar_t* Unready=L"Navigation data is unavailable. Waiting for the field to become ready.";
 void retire() {
     for(unsigned i=0;i<SlotCount;++i) {
         const auto t=tickets[i].load();
@@ -74,34 +84,41 @@ void route(const Frame& f,const Entity& target,const std::vector<Entity>& rows,c
     struct Refuse {unsigned request;~Refuse() {rejectWalk(request);}} refused{f.walk};
     if(!f.pose.camera) {say(f,h,L"Camera direction unavailable.");return;}
     auto mesh=decodeFloor(f.floor,f.pose.floor,f.pose.player);
-    if(mesh.triangles.empty()) {say(f,h,L"Collision data unavailable.");return;}
+    if(mesh.triangles.empty()) {
+        say(f,h,label(target)+L": collision data unavailable. Direct distance "+routeSegmentText(distanceXZ(f.pose.player,target.position)/11.13,
+            bearing(f,target.position),setting(Setting::PartialSteps)!=0));return;
+    }
     auto zone=target.zone;
     if(zone.talk) {
         for(const auto& other:rows) if(other.worker!=target.worker && other.zone.talk &&
            distanceXZ(zone.center,other.zone.center)<=zone.range+other.zone.range)
             zone.competing.push_back(static_cast<const InteractionShape&>(other.zone));
         if(inInteractionZone(zone,f.pose.player)) {
-            // Enter fails while the player faces away, so only then is it not within reach.
-            const auto end=f.targets.rows.begin()+f.targets.count;
-            const auto it=std::find_if(f.targets.rows.begin(),end,
-                [&](const Target& row){return static_cast<int>(row.worker)==target.worker;});
-            if(it!=end && it->kind==1 && facesAway(f.facing,*it)) {say(f,h,target.name+L" is in range. Turn to face it.");return;}
-            say(f,h,target.name+L" is within reach.");return;
+            // FFX wording: the player may still face away, and Enter needs facing.
+            const auto facing=bearing(f,zone.center,false,L"");
+            if(facing==L"here" || facing==L"unknown") say(f,h,label(target)+L": within interaction range. Facing direction is unavailable at this position");
+            else say(f,h,label(target)+L": within interaction range. Face "+facing);
+            return;
         }
     }
     const auto points=interactionRoute(mesh,f.pose.player,zone);
-    if(points.size()<2) {say(f,h,L"No connected collision route to "+target.name+L".");return;}
-    const auto directions=routeDirectionsText(points,11.13,setting(Setting::PartialSteps)!=0);
-    std::wstring text=target.name+L". "+directions;
+    if(points.size()<2) {
+        say(f,h,label(target)+(zone.valid?L": no reachable interaction zone on the connected floor":L": no connected collision route"));return;
+    }
     if(f.walk) {
         const auto it=std::find_if(f.targets.rows.begin(),f.targets.rows.begin()+f.targets.count,
             [&](const Target& row){return static_cast<int>(row.worker)==target.worker;});
-        if(it==f.targets.rows.begin()+f.targets.count || !offerWalk(f.walk,f.epoch,f.at,f.pose,*it,f.floor,points)) {
-            say(f,h,L"Auto walk unavailable. Request the route again.");return;
-        }
-        refused.request=0;text=setting(Setting::AutoWalkPath)?L"Auto walk. "+text:L"Auto walk to "+target.name;
+        if(it==f.targets.rows.begin()+f.targets.count || !offerWalk(f.walk,f.epoch,f.at,f.pose,*it,f.floor,points)) {say(f,h,Busy);return;}
+        refused.request=0;
     }
-    say(f,h,std::move(text));
+    // As in FFX: route legs unless Auto walk hides them, then the walk start.
+    const bool walking=setting(Setting::AutoWalk)!=0;
+    if(!walking || setting(Setting::AutoWalkPath)) {
+        auto directions=routeDirectionsText(points,11.13,setting(Setting::PartialSteps)!=0);
+        if(walking) directions=nav::capRouteText(directions);
+        say(f,h,directions.empty()?L"Inside the trigger zone":directions);
+    }
+    if(f.walk) say(f,h,L"Auto walking to "+label(target),!setting(Setting::AutoWalkPath));
 }
 void prepare(const speechq::Header& h,const std::wstring& bytes) {
     if(bytes.size()*sizeof(wchar_t)!=sizeof(Ticket)) return;
@@ -133,7 +150,15 @@ void prepare(const speechq::Header& h,const std::wstring& bytes) {
     if(b.category) rows.erase(std::remove_if(rows.begin(),rows.end(),
         [&](const Entity& e){return e.category!=categories[b.category];}),rows.end());
     const auto count=static_cast<unsigned>(rows.size());
-    if(!count) {b.worker=-1;rejectWalk(f.walk);say(f,h,std::wstring(categories[b.category])+L". No destinations.");return;}
+    const auto heading=b.category?std::wstring(categories[b.category])+L"s":std::wstring(categories[0]);
+    const bool category=f.query==Query::CategoryNext || f.query==Query::CategoryPrevious;
+    if(f.query==Query::List) say(f,h,std::to_wstring(count)+L" "+heading);
+    else if(category) say(f,h,L"category: "+std::wstring(categories[b.category])+L", "+std::to_wstring(count));
+    if(!count) {
+        b.worker=-1;rejectWalk(f.walk);
+        if(f.query==Query::Route) say(f,h,L"No entity selected");
+        return;
+    }
     const auto targetOf=[&](int worker) {
         return std::find_if(f.targets.rows.begin(),f.targets.rows.begin()+f.targets.count,
             [&](const Target& target){return static_cast<int>(target.worker)==worker;});
@@ -142,7 +167,7 @@ void prepare(const speechq::Header& h,const std::wstring& bytes) {
     b.revision=f.revision;
     auto found=std::find_if(rows.begin(),rows.end(),[&](const Entity& e){return e.worker==selected;});
     if(f.query==Query::Route && found==rows.end()) {
-        b.worker=-1;rejectWalk(f.walk);say(f,h,L"Select a destination first.");return;
+        b.worker=-1;rejectWalk(f.walk);say(f,h,L"No entity selected");return;
     }
     unsigned index=found==rows.end()?0:static_cast<unsigned>(found-rows.begin());
     if(f.query==Query::List) index=0;
@@ -153,28 +178,24 @@ void prepare(const speechq::Header& h,const std::wstring& bytes) {
     const auto forward=f.pose.forward;
     nav::CameraScope camera(forward,{forward.z,0,-forward.x},f.pose.camera);
     if(f.query==Query::Route) {route(f,row,b.previous,h);return;}
-    const Point delta{row.position.x-f.pose.player.x,row.position.y-f.pose.player.y,row.position.z-f.pose.player.z};
-    std::wstring text;
-    if(f.query==Query::List || f.query==Query::CategoryNext || f.query==Query::CategoryPrevious)
-        text=std::wstring(categories[b.category])+L", "+std::to_wstring(count)+L". ";
-    const auto bearing=setting(Setting::ClockDirections)?destinationClockText(delta,forward,f.pose.camera):
-        std::wstring(cameraDirectionLabel(delta,forward,f.pose.camera));
-    say(f,h,text+row.name+L", "+routeDistanceText(row.distance/11.13,setting(Setting::PartialSteps)!=0)+L" steps, "+
-        bearing+menuIndex(index,count));
+    // List and category keys speak the heading first, then the entry, as FFX does.
+    const bool indexed=f.query!=Query::Distance;
+    say(f,h,label(row)+(indexed?L", ":L": ")+routeDistanceText(row.distance/11.13,true)+L" steps "+bearing(f,row.position)+
+        (indexed?menuIndex(index,count):L""),f.query!=Query::List && !category);
 }
 bool available() {return nativeGameThread() && recentField(generation()) && !modMenuActive() && gameFocused();}
 void submit(Query q) {
-    if(q==Query::Route && cancelWalk()) {output(L"Auto walk stopped.",false,"ffx2-navigation");return;}
+    if(q==Query::Route && cancelWalk()) {output(L"Auto walk stopped",false,"ffx2-navigation");return;}
     if(q!=Query::Distance) cancelWalk();
     Pose pose;
-    if(!available() || !fieldPose(pose)) {output(L"Field navigation unavailable.",false,"ffx2-navigation");return;}
+    if(!available() || !fieldPose(pose)) {output(Unready,false,"ffx2-navigation");return;}
     for(unsigned slot=0;slot<SlotCount;++slot) {
         unsigned empty=0;
         if(!tickets[slot].compare_exchange_strong(empty,Writing)) continue;
         auto& f=frames.get()[slot];f.at=GetTickCount64();f.epoch=generation();f.pose=pose;f.query=q;f.walk=0;f.revision=fieldRevision();
         f.visit=fieldRoomVisit();
         if(q!=Query::Position && !fieldTargets(pose,f.targets)) {
-            tickets[slot].store(0);output(L"Field destinations unavailable.",false,"ffx2-navigation");return;
+            tickets[slot].store(0);output(Unready,false,"ffx2-navigation");return;
         }
         if(q==Query::Route) {
             captureFloor(f.floor,pose.actor);f.facing=playerFacing();
@@ -186,7 +207,7 @@ void submit(Query q) {
         if(speechq::captureDomain(speechq::Ffx2NavigationDomain,ticket,f.epoch)) return;
         rejectWalk(f.walk);tickets[slot].store(0);break;
     }
-    output(L"Navigation is busy. Try again.",false,"ffx2-navigation");
+    output(Busy,false,"ffx2-navigation");
 }
 void movement(Event& e) {
     if(!installed || !nativeGameThread()) return;
