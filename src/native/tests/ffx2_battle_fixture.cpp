@@ -8,6 +8,12 @@
 #include "../events.hpp"
 #include "../profile.hpp"
 #include "../speech_domains.hpp"
+#include "test_selection_details.hpp"
+#include "../settings.hpp"
+namespace ffx {
+bool fixtureCombatDetail=false;
+int setting(Setting id) {return id==Setting::CombatDetail && fixtureCombatDetail;}
+}
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -172,6 +178,11 @@ void commandChecks() {
     check(help(0x3000).empty(),"every-tick help call stays silent on the same command");
     check(help(0x3001)==L"Item","move speaks the command; empty help left out");
     check(help(0x2000)==L"Potion. Restores HP.","item list entry");
+    fixtureAutoDetail=false;
+    check(help(0x3000)==L"Attack" && fixtureDetail==L"Attacks one enemy.","Autodetail off speaks the command and keeps its help for I");
+    fixtureCombatDetail=true;
+    check(help(0x2000)==L"Potion. Restores HP.","Combat detail Detailed adds command help as under FFX");
+    fixtureCombatDetail=false;fixtureAutoDetail=true;
     check(help(0x4000).empty(),"command without kernel text stays silent");
     call(Ffx2Only::BattleCommandOpen,0x11b6aec);
     check(help(0x2000)==L"Rikku. Potion. Restores HP.","next turn re-speaks actor and command");

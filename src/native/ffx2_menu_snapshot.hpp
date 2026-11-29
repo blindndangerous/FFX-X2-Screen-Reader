@@ -1,5 +1,6 @@
 #pragma once
 #include "ffx2_text.hpp"
+#include "selection_details.hpp"
 #include <array>
 #include <cstdint>
 
@@ -13,5 +14,6 @@ struct MenuSnapshot {
     std::array<std::uint8_t,EnglishCharsetBytes> charset;
     std::array<std::uint8_t,256> help;
     ffx2text::FieldIconNames icons{};
+    SelectionDetailToken detail{}; // Help kept for I; spoken after the name with Autodetail.
 };
 }

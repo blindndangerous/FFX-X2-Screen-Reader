@@ -3,6 +3,7 @@
 #include "copied_text.hpp"
 #include "nonblocking_snapshots.hpp"
 #include "process_storage.hpp"
+#include "settings.hpp"
 #include <atomic>
 #include <cstring>
 namespace ffx {
@@ -59,6 +60,11 @@ void emitSelectionDetailOwned(std::wstring text,SelectionDetailToken token,bool 
     // Automatic output belongs to each accepted producer event. A later equal
     // selection may replace the review buffer without dropping this event.
     if(automatic && !text.empty()) speechq::emitOwned(std::move(text),header,"selection-description");
+}
+bool emitSelectionOwned(std::wstring line,std::wstring detail,SelectionDetailToken token,const speechq::Header& header,const char* producer,
+    bool automatic) {
+    if(!speechq::emitOwned(std::move(line),header,producer,false,true)) return false;
+    emitSelectionDetailOwned(std::move(detail),token,automatic || setting(Setting::AutoDetail)!=0,header);return true;
 }
 void selectionDetail(const std::wstring& text,bool automatic) {
     Packet packet;packet.token=beginSelectionDetail();packet.automatic=automatic;

@@ -124,26 +124,29 @@ void prepareList(const speechq::Header& header,const std::wstring& owned) {
     const bool gridNode=s.pane==static_cast<std::uint32_t>(ListPane::GridNode);
     const bool empty=gridNode && !s.nameBytes;
     if((!empty || s.gridNameBytes) && !parseFfx2Charset(s.charset,s.charsetBytes,charset)) return;
-    std::wstring speech;
+    std::wstring speech,detail;
     if(gridNode) {
         if(s.gridNameBytes) speech=ffx2menu::wideFromUtf8(ffx2text::decode(s.gridName.data(),s.gridNameBytes,charset));
         const auto node=empty?std::wstring(L"Empty"):ffx2menu::wideFromUtf8(ffx2text::decode(s.name.data(),s.nameBytes,charset));
         if(!node.empty()) {if(!speech.empty()) speech+=L". ";speech+=node;}
         if(s.cannotPlace) {if(!speech.empty()) speech+=L". ";speech+=L"Cannot place a dressphere.";}
-    } else speech=ffx2menu::listSpeech(ffx2text::decode(s.name.data(),s.nameBytes,charset),
-        s.hasQuantity!=0,s.quantity,ffx2text::decode(s.help.data(),s.helpBytes,charset,s.icons),s.mpCost!=0,
-        s.hasProgress!=0,s.currentAp,s.maxAp,s.mastered!=0);
+    } else {
+        // FFX order: the entry, then the help line only with Autodetail; I reads it.
+        speech=ffx2menu::listSpeech(ffx2text::decode(s.name.data(),s.nameBytes,charset),
+            s.hasQuantity!=0,s.quantity,{},s.mpCost!=0,s.hasProgress!=0,s.currentAp,s.maxAp,s.mastered!=0);
+        detail=ffx2menu::menuLine(ffx2text::decode(s.help.data(),s.helpBytes,charset,s.icons));
+    }
     recordLog("FFX-2 list pane=%u",s.pane);
     if(header.generation!=generation() || speech.empty()) return;
     // Both reported entry echoes arrived 33 ms apart. Only coalesce consecutive
     // opening observations of the same row, window and rendered contents.
-    struct Opening {unsigned epoch=0,pane=0,visit=0,row=0,id=0;uintptr_t window=0;ULONGLONG at=0;std::wstring line;};
+    struct Opening {unsigned epoch=0,pane=0,visit=0,row=0,id=0;uintptr_t window=0;ULONGLONG at=0;std::wstring line,detail;};
     static Opening previous; // preparation worker
     if(s.openingRow && previous.epoch==header.generation && previous.window==s.window &&
        previous.pane==s.pane && previous.visit==s.visit && previous.row==s.row && previous.id==s.id &&
-       header.queuedAt-previous.at<=50 && previous.line==speech) return;
-    if(speechq::emitOwned(speech,header,"ffx2-list",false,true)) {
-        if(s.openingRow) previous={header.generation,s.pane,s.visit,s.row,s.id,s.window,header.queuedAt,std::move(speech)};
+       header.queuedAt-previous.at<=50 && previous.line==speech && previous.detail==detail) return;
+    if(emitSelectionOwned(speech,detail,s.detail,header,"ffx2-list")) {
+        if(s.openingRow) previous={header.generation,s.pane,s.visit,s.row,s.id,s.window,header.queuedAt,std::move(speech),std::move(detail)};
         else previous={};
     }
 }
@@ -155,6 +158,7 @@ void captureText(ListSnapshot& s,uintptr_t table,unsigned id,bool help,unsigned 
     if(help) s.helpBytes=captureFfx2TableText(table,id,ffx2menu::TextHelpField,s.help.data(),static_cast<unsigned>(s.help.size()));
     captureFfx2Icons(s.help.data(),s.helpBytes,s.icons);
     s.charsetBytes=captureFfx2Charset(s.charset);
+    s.detail=beginSelectionDetail();
     speechq::captureDomain(speechq::Ffx2ListDomain,s,epoch);
 }
 
@@ -257,6 +261,7 @@ void nodeAfter(Event& e) {
     std::int16_t type=0;
     s.cannotPlace=ffx2GridNodeType(node.grid,node.node,type) && type!=0;
     s.charsetBytes=captureFfx2Charset(s.charset);
+    s.detail=beginSelectionDetail();
     speechq::captureDomain(speechq::Ffx2ListDomain,s,e.epoch);
 }
 
@@ -284,6 +289,7 @@ void barAfter(Event& e) {
     s.helpBytes=captureFfx2Encoded(read<uintptr_t>(entry+4,0),s.help.data(),static_cast<unsigned>(s.help.size()));
     captureFfx2Icons(s.help.data(),s.helpBytes,s.icons);
     s.charsetBytes=captureFfx2Charset(s.charset);
+    s.detail=beginSelectionDetail();
     speechq::captureDomain(speechq::Ffx2ListDomain,s,e.epoch);
 }
 

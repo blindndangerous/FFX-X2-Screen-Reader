@@ -329,6 +329,7 @@ bool captureDomain(unsigned,const void* data,unsigned bytes,const wchar_t*,unsig
 bool emitOwned(std::wstring s,const Header&,const char*,bool,bool){check(!owner,"worker emits");spoken+=(spoken.empty()?L"":L" | ")+s;return true;}
 }
 }
+#include "test_selection_details.hpp"
 int main(int argc,char** argv) {
     using namespace ffx;
     nativeProfile=NativeProfile::Ffx2;sceneData();check(installFfx2Navigation(),"install");

@@ -8,6 +8,7 @@
 #include "../events.hpp"
 #include "../profile.hpp"
 #include "../speech_domains.hpp"
+#include "test_selection_details.hpp"
 #include <cstdio>
 #include <cstring>
 #include <map>

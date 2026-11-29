@@ -49,13 +49,14 @@ void prepareConfig(const speechq::Header& header,const std::wstring& owned) {
     if(s.labelBytes>s.label.size() || s.valueBytes>s.value.size() || s.helpBytes>s.help.size()) return;
     ffx2text::Charset charset;
     if(!parseFfx2Charset(s.charset,s.charsetBytes,charset)) return;
+    // FFX order: row and value, then the help line only with Autodetail; I reads it.
     const auto speech=ffx2menu::configSpeech(static_cast<ConfigChange>(s.change),
         ffx2text::decode(s.label.data(),s.labelBytes,charset),
-        ffx2text::decode(s.value.data(),s.valueBytes,charset),
-        ffx2text::decode(s.help.data(),s.helpBytes,charset,s.icons));
+        ffx2text::decode(s.value.data(),s.valueBytes,charset),{});
+    const auto detail=ffx2menu::menuLine(ffx2text::decode(s.help.data(),s.helpBytes,charset,s.icons));
     recordLog("FFX-2 config change=%u",s.change);
     if(header.generation==generation() && !speech.empty())
-        speechq::emitOwned(speech,header,"ffx2-config",false,true);
+        emitSelectionOwned(speech,detail,s.detail,header,"ffx2-config");
 }
 
 void configBefore(Event& e) {
@@ -83,6 +84,7 @@ void configAfter(Event& e) {
     s.helpBytes=captureFfx2TableText(table,after.valueId,ffx2menu::TextHelpField,s.help.data(),static_cast<unsigned>(s.help.size()));
     captureFfx2Icons(s.help.data(),s.helpBytes,s.icons);
     s.charsetBytes=captureFfx2Charset(s.charset);
+    s.detail=beginSelectionDetail();
     speechq::captureDomain(speechq::Ffx2ConfigDomain,s,e.epoch);
 }
 }

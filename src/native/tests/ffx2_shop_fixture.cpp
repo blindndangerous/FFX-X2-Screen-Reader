@@ -6,6 +6,7 @@
 #include "../profile.hpp"
 #include "../speech_domains.hpp"
 #include "../x2_boot.hpp"
+#include "test_selection_details.hpp"
 #include <cstdio>
 #include <cstring>
 #include <functional>

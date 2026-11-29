@@ -252,6 +252,25 @@ void battleIndexing() {
     setSetting(Setting::MenuIndex,0);battleWindow(6,20,2);battleRow(L"Potion (12)");expect(L"Potion (12)","battle index Off preserves speech");
 }
 }
+// FFX-2 readers speak the focused line through emitSelectionOwned: help waits
+// for I unless Autodetail is on, and an entry without help never leaves the
+// previous entry's help for I.
+void selectionSeam() {
+    speechq::Header h{};h.generation=generation();h.cancellation=speechq::fixture::cancellation;h.context=speechq::SpeechEnabled;
+    const auto emit=[&](const wchar_t* line,const wchar_t* help) {
+        const auto token=beginSelectionDetail();owner=false;
+        const bool ok=emitSelectionOwned(line,help,token,h,"ffx2-list");owner=true;return ok;
+    };
+    setSetting(Setting::AutoDetail,0);auto n=said.size();
+    check(emit(L"Potion",L"Restores HP"),"selection line accepted");
+    check(said.size()==n+1 && said.back().first==L"Potion","Autodetail off speaks only the selection line");
+    check(readSelectionDetail(),"selection help kept for I");drain();expect(L"Restores HP","I reads the kept selection help");
+    setSetting(Setting::AutoDetail,1);n=said.size();emit(L"Ether",L"Restores MP");
+    check(said.size()==n+2 && said[n].first==L"Ether" && said.back().first==L"Restores MP","Autodetail on speaks the line, then its help");
+    emit(L"Phoenix Down",L"");setSetting(Setting::AutoDetail,0);
+    check(readSelectionDetail(),"empty help still owns the selection");drain();
+    expect(L"No native description is available for this selection.","entry without help never reads the previous help");
+}
 int main(int argc,char** argv) {
     testBase=reinterpret_cast<uintptr_t>(VirtualAlloc(nullptr,0x2400000,MEM_COMMIT|MEM_RESERVE,PAGE_EXECUTE_READWRITE));
     check(testBase!=0,"isolated memory allocated");
@@ -269,6 +288,7 @@ int main(int argc,char** argv) {
     if(mode=="all" || mode=="index") indexing();
     if(mode=="all" || mode=="unavailable") unavailable();
     if(mode=="all" || mode=="battle-index") battleIndexing();
+    if(mode=="all" || mode=="ffx2-detail") selectionSeam();
     std::printf("PASS: menu speech (%s), %u checks; synthetic fixtures only\n",mode.c_str(),checks);
     VirtualFree(reinterpret_cast<void*>(testBase),0,MEM_RELEASE);return 0;
 }

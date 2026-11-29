@@ -3,6 +3,7 @@
 #include "../profile.hpp"
 #include "../events.hpp"
 #include "../speech_domains.hpp"
+#include "test_selection_details.hpp"
 #include <cstdio>
 #include <cstring>
 #include <map>

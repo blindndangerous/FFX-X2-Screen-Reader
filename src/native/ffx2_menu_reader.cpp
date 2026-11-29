@@ -7,6 +7,7 @@
 #include "ffx2_top_menu.hpp"
 #include "ffx2_menu_snapshot.hpp"
 #include "ffx2_table_text.hpp"
+#include "ffx2_config.hpp"
 #include "speech_domains.hpp"
 #include "events.hpp"
 #include "log_capture.hpp"
@@ -81,10 +82,13 @@ void prepareMenu(const speechq::Header& header,const std::wstring& owned) {
         ffx2text::parseCharset(snapshot.charset.data(),snapshot.charsetBytes,charset) &&
         charset.glyphs.size()==ffx2menu::EnglishCharsetGlyphs)
         help=ffx2text::decode(snapshot.help.data(),snapshot.helpBytes,charset,snapshot.icons);
-    const auto speech=ffx2menu::topMenuSpeech(snapshot.id,help);
+    // FFX order: the item name, then the help line only with Autodetail; I reads it.
+    auto speech=ffx2menu::topMenuSpeech(snapshot.id,{});
+    auto detail=ffx2menu::menuLine(help);
+    if(speech.empty()) speech.swap(detail);
     recordLog("FFX-2 top menu id=%u charset glyphs=%u",snapshot.id,static_cast<unsigned>(charset.glyphs.size()));
     if(header.generation==generation() && !speech.empty())
-        speechq::emitOwned(speech,header,"ffx2-top-menu",false,true);
+        emitSelectionOwned(speech,detail,snapshot.detail,header,"ffx2-top-menu");
 }
 
 void topMenuBefore(Event& e) {
@@ -107,7 +111,7 @@ void topMenuAfter(Event& e) {
     if(!ffx2MainStory()) return;
     unsigned id=0;
     if(!ffx2menu::focusedId(after,id)) return;
-    ffx2menu::MenuSnapshot snapshot{};snapshot.id=id;
+    ffx2menu::MenuSnapshot snapshot{};snapshot.id=id;snapshot.detail=beginSelectionDetail();
     captureText(snapshot);
     speechq::captureDomain(speechq::Ffx2MenuDomain,snapshot,e.epoch);
 }

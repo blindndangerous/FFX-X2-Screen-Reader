@@ -22,6 +22,7 @@
 #include "log_capture.hpp"
 #include "profile.hpp"
 #include "runtime.hpp"
+#include "settings.hpp"
 #include <cstring>
 
 #ifndef FFX2_EXPERIMENTAL_BATTLE
@@ -73,10 +74,12 @@ void prepareBattle(const speechq::Header& header,const std::wstring& owned) {
     if(s.actorBytes>s.actor.size() || s.nameBytes>s.name.size() || s.helpBytes>s.help.size() || s.targetCount>MaxTargets) return;
     ffx2text::Charset charset;
     if(!parseFfx2Charset(s.charset,s.charsetBytes,charset)) return;
-    std::wstring speech;
+    std::wstring speech,detail;
     if(s.kind==static_cast<std::uint32_t>(Kind::Command)) {
+        // FFX gate (battle.cpp): command help follows with Combat detail or Autodetail.
         speech=commandSpeech(ffx2text::decode(s.actor.data(),s.actorBytes,charset),
-            ffx2text::decode(s.name.data(),s.nameBytes,charset),ffx2text::decode(s.help.data(),s.helpBytes,charset,s.icons));
+            ffx2text::decode(s.name.data(),s.nameBytes,charset),{});
+        if(s.nameBytes) detail=ffx2menu::menuLine(ffx2text::decode(s.help.data(),s.helpBytes,charset,s.icons));
     } else if(s.kind==static_cast<std::uint32_t>(Kind::Target)) {
         std::vector<TargetText> targets;
         for(unsigned i=0;i<s.targetCount;++i) {
@@ -103,18 +106,19 @@ void prepareBattle(const speechq::Header& header,const std::wstring& owned) {
             speech+=L"Node "+std::to_wstring(s.node+1)+L". "+label;
         }
         if(header.generation==generation() && s.gridVersion==gridVersion.load() && !speech.empty() &&
-           speechq::emitOwned(speech,header,"ffx2-battle-grid",false,true)) {
+           emitSelectionOwned(speech,{},s.detail,header,"ffx2-battle-grid")) {
             spokenVisit=s.gridVisit;spokenEpoch=header.generation;
         }
         return;
     }
     recordLog("FFX-2 battle kind=%u",s.kind);
     if(header.generation==generation() && !speech.empty())
-        speechq::emitOwned(speech,header,"ffx2-battle",false,true);
+        emitSelectionOwned(speech,std::move(detail),s.detail,header,"ffx2-battle",setting(Setting::CombatDetail)!=0);
 }
 
 bool capture(Snapshot& s,unsigned epoch) {
     s.charsetBytes=captureFfx2Charset(s.charset);
+    if(s.charsetBytes) s.detail=beginSelectionDetail();
     return s.charsetBytes && speechq::captureDomain(speechq::Ffx2BattleDomain,s,epoch);
 }
 

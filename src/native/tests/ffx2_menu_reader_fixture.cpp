@@ -4,6 +4,7 @@
 #include "../profile.hpp"
 #include "../speech_domains.hpp"
 #include "../ffx2_table_text.hpp"
+#include "test_selection_details.hpp"
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -89,6 +90,9 @@ int main() {
     drain();check(spoken==L"Config. A","worker uses original snapshot after native memory changes");
     memory[0x610000][0]=0x30;move(1,0);drain();
     check(spoken==L"Items. B","same-address table reload does not reuse a stale charset cache");
+    fixtureAutoDetail=false;move(0,1);drain();
+    check(spoken==L"Config" && fixtureDetail==L"B","Autodetail off speaks the item name and keeps its help for I");
+    fixtureAutoDetail=true;move(1,0);drain();
     memory[0x610000]={0x06,0,0x30,0};move(0,1);drain();
     check(spoken==L"Config. B","NUL control parameter does not terminate the help snapshot");
     memory[0x610000]={0xef,0};move(1,0);drain();

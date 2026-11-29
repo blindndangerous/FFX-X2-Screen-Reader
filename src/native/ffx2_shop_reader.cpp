@@ -41,6 +41,7 @@ struct Snapshot {
     std::uint32_t hasOwned=0,hasEquipped=0,nameBytes=0,charsetBytes=0;
     std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes> charset{};
     std::array<std::uint8_t,NameCapacity> name{};
+    SelectionDetailToken detail{}; // A new row has no help; I never reads the last menu's.
 };
 struct Selection {unsigned phase=0,row=0,id=0,kind=0,visible=0;bool rowOwned=false,valid=false;};
 
@@ -142,12 +143,13 @@ void prepareShop(const speechq::Header& header,const std::wstring& owned) {
         } else if(s.kind!=static_cast<unsigned>(Kind::LimitMessage)) return;
     }
     if(header.generation==generation() && !speech.empty())
-        speechq::emitOwned(speech,header,"ffx2-shop",false,true);
+        emitSelectionOwned(speech,{},s.detail,header,"ffx2-shop");
 }
 
 void captureSelection(const Selection& state,bool sell,unsigned epoch) {
     Snapshot s{};s.kind=static_cast<std::uint32_t>(Kind::Selection);
     if(!itemPrice(state.id,sell,s.unitPrice)) return;
+    s.detail=beginSelectionDetail();
     if(!sell || state.rowOwned) {
         const bool accessory=validItemId(state.id,true);
         const auto counts=shopAddress(accessory?AccessoryOwned:ItemOwned)+2u*(state.id&0xffu);

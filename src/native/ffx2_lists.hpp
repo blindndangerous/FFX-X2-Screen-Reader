@@ -72,6 +72,7 @@ struct ListSnapshot {
     std::array<std::uint8_t,64> gridName{};
     std::array<std::uint8_t,256> help{};
     ffx2text::FieldIconNames icons{};
+    SelectionDetailToken detail{};
 };
 
 // "Potion, 12. Restores 200 HP." Name only when the help is empty (the game

@@ -8,4 +8,8 @@ void appendSelectionDetailOwned(std::wstring,SelectionDetailToken); // Preparati
 SelectionDetailToken beginSelectionDetail(); // Serialized native owner: POD only.
 // Speech preparation owner only, for producer formatting from owned packets.
 void emitSelectionDetailOwned(std::wstring,SelectionDetailToken,bool automatic,const speechq::Header&);
+// Speech preparation owner only. Speaks a focused line, then keeps its help for I
+// and speaks the help after the line only while Autodetail (or `automatic`) is on.
+bool emitSelectionOwned(std::wstring line,std::wstring detail,SelectionDetailToken,const speechq::Header&,const char* producer,
+    bool automatic=false);
 }

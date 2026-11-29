@@ -91,7 +91,7 @@ bool ffx2Visible(unsigned item) {
         item==option(Setting::ClockDirections) || item==option(Setting::MenuIndex)) return true;
 #endif
     return item==option(Setting::Speech) || item==SpeechOptionsMenu ||
-        item==option(Setting::SpeakPunctuationNames) || item==MiscMenu ||
+        item==option(Setting::SpeakPunctuationNames) || item==MiscMenu || item==option(Setting::AutoDetail) ||
         item==SpeechBackendMenu || item==Back || item==Close;
 }
 bool visible(unsigned item) {
@@ -414,6 +414,15 @@ bool repeatKeyAvailable() {
 // FFX-2 has no puzzle guides, so field F11 and Shift+F11 go to the game as
 // ordinary field F11 does under FFX. Menus, battle and dialogue keep repeat.
 bool ffx2ReadKeyAvailable() { return !ffx2FieldControlled(); }
+// The FFX I key: the focused selection's help line, Shift for footer controls.
+// FFX-2 shows no footer key list the mod reads, and a player who binds I to a
+// game action keeps it for the game.
+void ffx2DetailKey(bool shift) {
+    if(shift) { emitReady(L"No controls displayed.","control-help-hotkey"); return; }
+    if(!ffx2FieldControlled() && readSelectionDetail()) return;
+    emitReady(L"No native description is available for this selection.","help-hotkey");
+}
+bool ffx2DetailKeyAvailable() { return !ffx2KeyboardUsesLabel("I"); }
 void beaconKey(bool) {
     adjustSetting(Setting::Beacon,1);
     TextPlan p;prepareTextPlan(p,"mod-setting");p.headline=planConcat(p,planLiteral(p,L"Audio beacon: "),planSettingValue(p,setting(Setting::Beacon),0));commitTextPlan(p);
@@ -460,7 +469,7 @@ void modMenuKey(unsigned vk,bool shift) {
     case VK_F8: close(); break;
     case VK_OEM_2: if(shift) contextHelpKey(true); break;
     case VK_F6: if(!ffx2()) beaconKey(false); break;
-    case VK_F7: if(!ffx2()) detailKey(false); break;
+    case VK_F7: detailKey(false); break;
     case VK_ESCAPE: case VK_BACK:
         back(); break;
     case VK_UP: row=(row+count()-1)%count(); announce(); break;
@@ -481,7 +490,8 @@ void ffx2MenuKey(bool) {
 }
 void installFfx2ModMenu() {
     // The FFX keys, minus the guide keys FFX-2 has no trials for.
-    hotkey(VK_F8,ffx2MenuKey);
+    hotkey(VK_F8,ffx2MenuKey); hotkey(VK_F7,detailKey);
+    hotkeyWhen('I',ffx2DetailKey,ffx2DetailKeyAvailable);
     hotkeyWhen(VK_F11,repeatSpeech,ffx2ReadKeyAvailable);
     hotkeyChordWhen(VK_OEM_2,true,contextHelpKey,[] { return true; });
     hotkeyWhen('L',repeatSpeech,repeatKeyAvailable);

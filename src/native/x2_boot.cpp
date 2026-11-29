@@ -12,6 +12,7 @@
 #include "events.hpp"
 #include "log_capture.hpp"
 #include "mod_menu.hpp"
+#include "selection_details.hpp"
 #include "text_plan.hpp"
 #include "ffx2_field_text.hpp"
 #include "ffx2_config.hpp"
@@ -31,6 +32,7 @@ bool startFfx2Input(bool& initializedHooks) {
     if(MH_Initialize()!=MH_OK) { recordLog("FFX-2 input refused: MinHook unavailable"); return false; }
     initializedHooks=true;
     installTextPlans();
+    installSelectionDetails();
     installFfx2Input();
     installFfx2ModMenu();
     installFfx2LoadBoundaries();
@@ -46,7 +48,7 @@ bool startFfx2Input(bool& initializedHooks) {
     if(!navigation) recordLog("FFX-2 field navigation unavailable");
 #endif
     if(!enableHooks()) { recordLog("FFX-2 input hooks failed to enable"); return false; }
-    recordLog("FFX-2 input enabled: PInput::Update probe, DirectInput keyboard/pad, window messages; hotkeys F8, F11, L and Shift+Slash; map load scopes; top menu %s",topMenu?"read":"not hooked");
+    recordLog("FFX-2 input enabled: PInput::Update probe, DirectInput keyboard/pad, window messages; hotkeys F7, F8, F11, I, L and Shift+Slash; map load scopes; top menu %s",topMenu?"read":"not hooked");
     recordLog("FFX-2 experimental field text %s",fieldText?"enabled; static-only, unverified in game":"disabled");
     recordLog("FFX-2 experimental Config reader %s",config?"enabled; static-only, unverified in game":"disabled");
     recordLog("FFX-2 experimental list reader %s",lists?"enabled; static-only, unverified in game":"disabled");

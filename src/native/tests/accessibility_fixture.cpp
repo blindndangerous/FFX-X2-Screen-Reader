@@ -67,7 +67,11 @@ unsigned fixtureGameScan=0;
 bool gameKeyboardUsesScan(unsigned scan) { return scan && scan==fixtureGameScan; }
 bool fixtureFfx2Field=false,fixtureFfx2L=false;
 bool ffx2FieldControlled() { return fixtureFfx2Field; }
-bool ffx2KeyboardUsesLabel(const char* label) { return fixtureFfx2L && label && std::string(label)=="L"; }
+bool fixtureFfx2I=false,fixtureDetailReady=false;unsigned fixtureDetailReads=0;
+bool ffx2KeyboardUsesLabel(const char* label) {
+    return label && ((fixtureFfx2L && std::string(label)=="L") || (fixtureFfx2I && std::string(label)=="I"));
+}
+bool readSelectionDetail() { if(!fixtureDetailReady) return false; ++fixtureDetailReads; return true; }
 void drainController() { ++drains; }
 void pauseNavAudio() { navPaused=true; }
 Point playerPosition() { return {5,0,5}; }
@@ -605,6 +609,19 @@ int main() {
     // FFX-2 keeps the FFX repeat and help keys.
     keys.clear();contexts.clear();nativeProfile=NativeProfile::Ffx2;installFfx2ModMenu();
     check(keys.count('L') && keys.count(VK_F11) && keys.count(VK_OEM_2|0x100),"FFX-2 installs L, F11 and Shift+Slash");
+    check(keys.count('I') && keys.count(VK_F7) && !keys.count(VK_F6) && !keys.count(VK_F9) && !keys.count(VK_F10),
+        "FFX-2 installs the FFX I and F7 keys and no guide or beacon key");
+    fixtureDetailReady=true;pressForTest('I');check(fixtureDetailReads==1,"FFX-2 I reads the focused selection help");
+    fixtureFfx2Field=true;auto heard=said.size();pressForTest('I');
+    check(fixtureDetailReads==1 && said.size()==heard+1 && said.back()==L"No native description is available for this selection.",
+        "FFX-2 field I says what FFX says without a selection");
+    fixtureFfx2Field=false;pressForTest('I',true);check(said.back()==L"No controls displayed.","FFX-2 Shift+I matches FFX without a footer");
+    fixtureDetailReady=false;pressForTest('I');check(said.back()==L"No native description is available for this selection.",
+        "FFX-2 I without a kept selection says what FFX says");
+    fixtureFfx2I=true;heard=said.size();pressForTest('I');check(said.size()==heard,"FFX-2 I bound to a game action goes to the game");fixtureFfx2I=false;
+    setSetting(Setting::AutoDetail,0);pressForTest(VK_F7);
+    check(setting(Setting::AutoDetail)==1 && said.back()==L"Autodetail: On","FFX-2 F7 toggles Autodetail in FFX words");
+    pressForTest(VK_F7);check(setting(Setting::AutoDetail)==0 && said.back()==L"Autodetail: Off","FFX-2 F7 turns Autodetail back off");
     auto ffx2Repeats=repeats;pressForTest('L');check(repeats==ffx2Repeats+1,"FFX-2 L repeats the last line");
     fixtureFfx2L=true;ffx2Repeats=repeats;pressForTest('L');check(repeats==ffx2Repeats,"FFX-2 L bound to a game action goes to the game");fixtureFfx2L=false;
     ffx2Repeats=repeats;pressForTest(VK_F11);check(repeats==ffx2Repeats+1,"FFX-2 menu and dialogue F11 repeats");
@@ -618,10 +635,10 @@ int main() {
     {
 #if FFX2_NAV_FIXTURE
         const wchar_t* expectedMain=L"Speech: On | Speech options | Navigation | Miscellaneous | Close mod menu";
-        const wchar_t* expectedMisc=L"Menu indexing: On | Speech backend: NVDA | Back";
+        const wchar_t* expectedMisc=L"Autodetail: Off | Menu indexing: On | Speech backend: NVDA | Back";
 #else
         const wchar_t* expectedMain=L"Speech: On | Speech options | Miscellaneous | Close mod menu";
-        const wchar_t* expectedMisc=L"Speech backend: NVDA | Back";
+        const wchar_t* expectedMisc=L"Autodetail: Off | Speech backend: NVDA | Back";
 #endif
         const auto main=pageRows();std::printf("FFX-2 main: %ls\n",main.c_str());
         check(main==expectedMain,"FFX-2 F8 main page keeps FFX names and order");

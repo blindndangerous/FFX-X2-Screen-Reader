@@ -7,6 +7,7 @@
 #include "../events.hpp"
 #include "../profile.hpp"
 #include "../speech_domains.hpp"
+#include "test_selection_details.hpp"
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -201,6 +202,10 @@ void hookChecks() {
     prologue[5]=0x20;check(!installFfx2Config() && !enter,"prologue mismatch installs nothing");prologue[5]=0x1c;
     check(installFfx2Config() && enter && leave && receiver,"verified prologue installs hook and worker");
     check(row(5,6)==L"Subtitles: ON. Display subtitles.","row move speaks label, value and value help");
+    fixtureAutoDetail=false;
+    check(row(6,5)!=L"" && spoken.find(L". ")==std::wstring::npos && !fixtureDetail.empty(),
+        "Autodetail off speaks label and value and keeps the help for I");
+    fixtureAutoDetail=true;row(5,6);
     check(nativeOutputs==0,"hook does not decode or emit speech");
     check(interrupted,"menu navigation interrupts the previous line");
     global(Ffx2Only::ConfigCursor,6);spoken.clear();

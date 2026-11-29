@@ -33,6 +33,7 @@ struct Snapshot {
     std::array<std::uint8_t,256> help{};
     ffx2text::FieldIconNames icons{};
     std::array<Target,MaxTargets> targets{};
+    SelectionDetailToken detail{}; // Command help for I; targets and grid nodes keep none.
 };
 
 // The command help setter 0x75d100 runs every input tick of every battle

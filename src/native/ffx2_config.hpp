@@ -46,6 +46,7 @@ struct ConfigSnapshot {
     std::array<std::uint8_t,64> label{},value{};
     std::array<std::uint8_t,128> help{};
     ffx2text::FieldIconNames icons{};
+    SelectionDetailToken detail{};
 };
 
 // One spoken line from decoded game text: line breaks become spaces, ends trimmed.
