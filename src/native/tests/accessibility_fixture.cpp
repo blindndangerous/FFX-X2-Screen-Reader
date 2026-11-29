@@ -161,6 +161,15 @@ void selectRow(const std::wstring& label) {
     }
     check(false,"requested row is accessible in the current menu");
 }
+// Every row label of the current mod menu page, joined with " | ".
+std::wstring pageRows() {
+    menuKeyForTest(VK_HOME);std::wstring rows,first=said.back();
+    for(unsigned i=0;i<64;++i) {
+        rows+=(i?L" | ":L"")+said.back().substr(0,said.back().find(L","));
+        menuKeyForTest(VK_DOWN);if(said.back()==first) break;
+    }
+    return rows;
+}
 int main() {
     installTextPlans();
     ffx_fixture::initializeRuntime();
@@ -606,6 +615,26 @@ int main() {
     fixtureFfx2Field=false;check(contextHelpForTest().find(L"Menu keys: I details")==0 && contextHelpForTest().find(L"Shift I")==std::wstring::npos,
         "FFX-2 menu Shift+Slash lists menu keys");
     pressForTest(VK_F8);menuKeyForTest(VK_OEM_2,true);check(said.back().find(L"Mod menu keys: Up and Down select")==0,"FFX-2 F8 Shift+Slash reads mod menu keys");
+    {
+#if FFX2_NAV_FIXTURE
+        const wchar_t* expectedMain=L"Speech: On | Speech options | Navigation | Miscellaneous | Close mod menu";
+        const wchar_t* expectedMisc=L"Menu indexing: On | Speech backend: NVDA | Back";
+#else
+        const wchar_t* expectedMain=L"Speech: On | Speech options | Miscellaneous | Close mod menu";
+        const wchar_t* expectedMisc=L"Speech backend: NVDA | Back";
+#endif
+        const auto main=pageRows();std::printf("FFX-2 main: %ls\n",main.c_str());
+        check(main==expectedMain,"FFX-2 F8 main page keeps FFX names and order");
+        selectRow(L"Miscellaneous, submenu");menuKeyForTest(VK_RETURN);
+        const auto misc=pageRows();std::printf("FFX-2 Miscellaneous: %ls\n",misc.c_str());
+        check(misc==expectedMisc,"FFX-2 Miscellaneous page shows only rows an X-2 reader uses");
+#if FFX2_NAV_FIXTURE
+        menuKeyForTest(VK_ESCAPE);selectRow(L"Navigation, submenu");menuKeyForTest(VK_RETURN);
+        const auto nav=pageRows();std::printf("FFX-2 Navigation: %ls\n",nav.c_str());
+        check(nav==L"Auto walk: Off | Speak auto walk path: Off | Partial steps: Off | Clock directions: Off | Back",
+            "FFX-2 Navigation page keeps FFX names without airship or reachability rows");
+#endif
+    }
     menuKeyForTest(VK_F8);nativeProfile=NativeProfile::Reference;
     puts("PASS: modifier ownership, focus/neutral drain, gestures, spoken menu, settings persistence, reel-choice routing, bindings and scoped Zanarkand glyph review.");
 }

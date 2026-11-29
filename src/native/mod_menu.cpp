@@ -77,16 +77,25 @@ void captureSpeechStatus() {
     if(copySpeechBackendSnapshot(current)) std::memcpy(speechSnapshot.status,current.status,sizeof(speechSnapshot.status));
     else speechSnapshot.status[0]=0;
 }
-// X-2 exposes speech settings and, in the field experiment, its four navigation settings.
+// X-2 shows the FFX pages and names, filtered to the rows an X-2 reader uses.
+// Rows stay hidden when X-2 has no matching feature (race, butterfly,
+// lightning, Jecht, Overdrive, Sphere Grid, minigame assists, Cloister,
+// Gagazet, Sin, airship) or no reader for them yet (Hide unreachable,
+// Unavailable cue, Polish text, Voiced dialogue: X-2 pages are not voice
+// qualified, Controller bindings).
 bool ffx2() { return nativeProfile==NativeProfile::Ffx2; }
-bool visible(unsigned item) {
+bool ffx2Visible(unsigned item) {
 #if FFX2_EXPERIMENTAL_NAVIGATION
-    if(ffx2() && (item==NavigationMenu || item==option(Setting::AutoWalk) ||
+    if(item==NavigationMenu || item==option(Setting::AutoWalk) ||
         item==option(Setting::AutoWalkPath) || item==option(Setting::PartialSteps) ||
-        item==option(Setting::ClockDirections))) return true;
+        item==option(Setting::ClockDirections) || item==option(Setting::MenuIndex)) return true;
 #endif
-    if(ffx2()) return item==option(Setting::Speech) || item==SpeechOptionsMenu ||
-        item==option(Setting::SpeakPunctuationNames) || item==Back || item==Close;
+    return item==option(Setting::Speech) || item==SpeechOptionsMenu ||
+        item==option(Setting::SpeakPunctuationNames) || item==MiscMenu ||
+        item==SpeechBackendMenu || item==Back || item==Close;
+}
+bool visible(unsigned item) {
+    if(ffx2()) return ffx2Visible(item);
     if(item==TrialMenu) return context.supported;
     if(item==HiddenAirshipMenu) return hiddenAirshipMenuAvailable();
     if(item==GagazetMenu) return context.gagazet;

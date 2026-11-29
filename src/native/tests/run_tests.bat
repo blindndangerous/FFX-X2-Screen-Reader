@@ -389,6 +389,10 @@ cl /nologo /W4 /EHsc /std:c++17 /MT /DFFX_READER_TEST /Fe:accessibility_fixture.
 if not "%errorlevel%"=="0" goto failed
 accessibility_fixture.exe
 if not "%errorlevel%"=="0" goto failed
+cl /nologo /W4 /EHsc /std:c++17 /MT /DFFX_READER_TEST /DFFX2_EXPERIMENTAL_NAVIGATION=1 /DFFX2_NAV_FIXTURE=1 /Fe:accessibility_ffx2_nav.exe "%TEST_SRC%accessibility_fixture.cpp" "%TEST_SRC%..\mod_menu.cpp" "%TEST_SRC%..\text_plan.cpp" "%TEST_SRC%..\settings.cpp" "%TEST_SRC%..\controller_bindings.cpp" "%TEST_SRC%..\utility_text.cpp" "%TEST_SRC%..\utility_text_plans.cpp" /link user32.lib
+if not "%errorlevel%"=="0" goto failed
+accessibility_ffx2_nav.exe
+if not "%errorlevel%"=="0" goto failed
 if /I "%~1"=="--accessibility" goto success
 copy /Y "%REPO_ROOT%\install\native\SDL3.dll" SDL3.dll >nul
 if not "%errorlevel%"=="0" goto failed
