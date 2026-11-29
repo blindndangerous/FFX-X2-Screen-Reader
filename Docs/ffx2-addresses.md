@@ -1458,6 +1458,77 @@ These are captured replay cases and investigation estimates for the main-story b
 7. **Battle results.** After Leblanc the observed EXP/gil/items page, Level up and Exit were silent. The `Resultpage.dds.phyre` name at 0x84cd60 is referenced from the texture descriptor at 0x964688. This identifies an asset. Trace the battle-end transition through the award reveal, level-up and exit input phases. The battle grid entry at 0x1f4800 is unrelated to the award screen. Estimate 3 to 5 days.
 8. **Title rows.** The title may start on New Game or on Load when an autosave exists. The Load list speaks after selection. `menu_title.dds.phyre` at 0x84c938 with a reference at 0x964650 is an asset lead of uncertain scope. The Load SWF selector at 0x12acb0 is downstream. Trace initial title focus, movement and return before binding labels. Estimate 1 to 2 days.
 
+### November 28 static findings (fix5). UNVERIFIED
+
+All addresses in this section are VAs (image base 0x400000), not RVAs.
+None of them is used by the runtime yet.
+
+Title rows. No reader: the cursor and the row text source are not found.
+
+- save_txt (text space 3, getter wrappers 0x779190 and 0x7791b0) has
+  NEW GAME at id 0x17 and CONTINUE at id 0x18. No code pushes 0x2017 or
+  0x2018 as an immediate. The 36 callers of 0x7791b0 sit in the legacy
+  save module 0x766e4f..0x76bf16 and fetch other ids. The title rows are
+  probably not drawn from save_txt.
+- `menu_title.dds.phyre` (string 0xc4c938) is entry 10 of the texture
+  path table at 0xd64628. The loaders 0x79cb10 and 0x7a0570 index that
+  table by register; no direct caller of 0x7a0570 was found.
+- The SWF callback registrar 0x92a9a0 registers only EscMenu*, Hide,
+  getLoc* and audio menu names. OpeningScreen.swf is the logo sequence.
+  No title SWF callback was found.
+- Dispatcher 0x765280 registers the slot 0 module 0xd62b70 (update
+  0x761240, draw 0x760d60, init 0x7611d0). Its update state table is at
+  0x761a90. The blocking loops 0x761c40 and 0x762478 poll the pad getters
+  0x77b250 and 0x77b290. Byte 0x16bc586 in those loops is a frame parity
+  toggle (`inc byte [0x16bc586]` each frame), not a cursor.
+- New game setup: 0x5f3dd0 ("KY:New game initial") is called from
+  0x60ed60. Callers of 0x60ed60 are 0x6081fe, 0x65b659 (ATEL opcode
+  function 0x65b180) and 0x711585.
+- The save/load frontend controller 0x604670 keeps its state at
+  0xdcda50 (getter 0x487d60, setter 0x488490). State 1 calls 0x76af40
+  and 0x488540, which starts the load frontend. The Load list already
+  speaks through the save reader.
+- Next step: in a live session, scan memory for a value that changes
+  between two states when Up and Down move between New Game and Load,
+  then write-watch it to find the drawing and input code.
+
+Celsius elevator. No new reader. The field text reader already covers
+0x39b9f0, 0x3926e0 and the window table 0x1cceb20 (see above). In the
+round 3 log (19:57:17 to 19:58:45) the elevator menu produced only
+`input silence` lines and no `FFX-2 field text` line, so no page was
+captured. `capturePage` in `src/native/ffx2_field_reader.cpp` returns
+early on the story mode check, the window slot check or the view check.
+Which check rejects the elevator page is not known offline.
+
+Garment Grids list. No reader: the row label source is not proven.
+
+- The list panel is at 0x1ac9b80 and its signed cursor word is at
+  0x1ac9b88 (panel `+8`). The node panel is at 0x1ac9a60 with its cursor
+  at 0x1ac9a68. 0x5f2942 and 0x5f2961 read both cursors, step them
+  through 0x5f1890 and 0x5eadd0 and then refresh the panels.
+- 0x5f2e52..0x5f2e9f installs the list callbacks 0x5f31c0, 0x5f30d0
+  (stored at 0x1ac9bb4), 0x5f1b00 and 0x5f1c60. It then fetches menu text
+  space 1 id 0x1094 through 0x61d840.
+- 0x5f2dd3 installs 0x5f30a0 at 0x1ac9b58..0x1ac9b64. 0x5f30a0 fetches
+  menu text space 1 id `0x1088 + [panel+8]` through 0x61d7c0 and
+  tail-calls the help setter 0x7638a0, which stores the shared help
+  pointer. So the list help comes from the menu text bank by cursor.
+- The list callback 0x5f30d0 handles the last three action rows itself.
+  Other rows reach the record helper 0x5e5920. No grid name string was
+  traced to a row, and the First Steps Yes/No question was not reached.
+- Next step: a live watch on 0x1ac9b88 while moving in the list, plus a
+  read of the help pointer, shows whether help alone is enough to speak.
+
+Background keyboard input (round 4). Not caused by the mod, as far as
+static evidence shows. FFX-2.exe imports only DirectInput8Create and
+XInput. All three SetCooperativeLevel calls (0xab3911, 0xab39b1,
+0xab3bda) pass 6, which is DISCL_FOREGROUND | DISCL_NONEXCLUSIVE. The
+mod never sets background keyboard access. Its only GetAsyncKeyState use
+is the F12 toggle hook, which checks the foreground process. The dense
+`input silence` lines in that incident come from paths that check
+`gameFocused()` or from the controller router. The next live check
+should log the foreground process id when a key reaches the game.
+
 ### Shared command bar
 
 Items 2 and 6 use one horizontal bar object. These offsets come from static code only.
