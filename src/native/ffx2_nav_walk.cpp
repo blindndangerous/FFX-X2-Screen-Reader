@@ -1,5 +1,6 @@
 #include "ffx2_nav_walk.hpp"
 #include "ffx2_nav.hpp"
+#include "log_capture.hpp"
 #include "nonblocking_snapshots.hpp"
 #include "mod_menu.hpp"
 #include "settings.hpp"
@@ -32,17 +33,18 @@ double best=0;
 void stop(const wchar_t* why) {
     if(cancelWalk()) output(why,false,"ffx2-auto-walk");
 }
-bool sameFloor(const Plan& walk) {
+const char* changedFloor(const Plan& walk) {
     std::array<uint32_t,16> remaps;
-    return read<uintptr_t>(fieldAddress(Ffx2Only::FloorRoot))==walk.root &&
+    const bool floor=read<uintptr_t>(fieldAddress(Ffx2Only::FloorRoot))==walk.root &&
         read<uintptr_t>(fieldAddress(Ffx2Only::FloorTriangles))==walk.triangles &&
         read<uintptr_t>(fieldAddress(Ffx2Only::FloorVertices))==walk.vertices &&
         read<unsigned>(fieldAddress(Ffx2Only::FloorCount))==walk.triangleCount &&
-        read<float>(fieldAddress(Ffx2Only::FloorScale))==walk.scale &&
-        copy(fieldAddress(Ffx2Only::CollisionGroups)+48*4,remaps.data(),sizeof remaps) &&
-        remaps==walk.collision.remaps &&
-        ((read<unsigned>(walk.actor+0x1a4,~walk.collision.actorFlags) ^ walk.collision.actorFlags)
-            & nav::Group13BlockedFlag)==0;
+        read<float>(fieldAddress(Ffx2Only::FloorScale))==walk.scale;
+    if(!floor) return "floor";
+    if(!copy(fieldAddress(Ffx2Only::CollisionGroups)+48*4,remaps.data(),sizeof remaps) ||
+       remaps!=walk.collision.remaps) return "collision groups";
+    return ((read<unsigned>(walk.actor+0x1a4,~walk.collision.actorFlags) ^ walk.collision.actorFlags)
+        & nav::Group13BlockedFlag)?"actor flags":nullptr;
 }
 }
 bool recentField(unsigned epoch) {
@@ -105,11 +107,13 @@ void sampleWalkAxis(Event& e) {
         }
         active=p;leg=1;best=std::numeric_limits<double>::infinity();lastGain=now;
     }
-    if(active.epoch!=e.epoch || active.room!=pose.room || active.actor!=pose.actor ||
-       !sameFloor(active) || !currentTarget(pose,active.target)) {
+    const char* changed=active.epoch!=e.epoch?"epoch":active.room!=pose.room?"room":
+        active.actor!=pose.actor?"actor":changedFloor(active);
+    if(changed || !currentTarget(pose,active.target,&changed)) {
+        recordLog("FFX-2 auto walk stop: %s",changed);
         stop(L"Auto walk stopped. The destination or floor changed.");return;
     }
-    const auto goal=active.points[leg];
+    auto goal=active.points[leg];
     const double d=distanceXZ(pose.player,goal);
     const bool final=leg+1==active.count;
     const auto side=[&](Point p) {const auto& t=active.target;
@@ -125,6 +129,8 @@ void sampleWalkAxis(Event& e) {
             const auto height=std::abs(pose.player.y-t.talkCenter.y);
             if(t.talkHeight<0) distance=std::hypot(distance,height);
             reached=distance<t.talkRange && (t.talkHeight<0 || height<t.talkHeight);
+            // In reach but facing away: the game ignores Enter, so turn toward the talk center.
+            if(reached && facesAway(t)) {reached=false;goal=t.talkCenter;}
         }
     }
     if(reached) {

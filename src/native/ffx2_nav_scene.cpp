@@ -203,26 +203,49 @@ bool fieldTargets(const Pose& s,Targets& out) {
     if(needsCharset) out.charsetBytes=captureFfx2Charset(out.charset);
     return true;
 }
-bool currentTarget(const Pose& s,const Target& row) {
-    Layout layout;
+bool currentTarget(const Pose& s,const Target& row,const char** why) {
+    const char* unused=nullptr;
+    auto& reason=why?*why:unused;
+    Layout layout;reason="target worker";
     if(!workers(layout) || row.worker>=layout.total || workerAt(layout,row.worker)!=row.record ||
        read<uintptr_t>(row.record)!=row.header || read<uintptr_t>(row.record+4)!=row.chunk ||
        read<uint16_t>(row.record+0x2e,0xffff)!=row.local || !enabled(row.record,row.kind) ||
        callback(row.record,row.header,row.kind)!=row.entry) return false;
     Point pos,end;
     if(row.kind==1) {
-        auto shape=row;
+        auto shape=row;reason="talk shape";
         if(!talkShape(shape) || distanceXZ(shape.talkCenter,row.talkCenter)>.1 ||
            std::abs(shape.talkCenter.y-row.talkCenter.y)>.1 || shape.talkRange!=row.talkRange ||
            shape.talkHeight!=row.talkHeight || shape.talkAngle!=row.talkAngle) return false;
+        reason="target actor";
         if(read<uintptr_t>(row.record+0x9c)!=row.actor || !liveActor(s,row.actor) ||
            read<uint16_t>(row.actor)!=row.model || !point(row.actor+0xc,pos)) return false;
         if(row.party>=0 && (read<int>(row.record+0x40,-1)!=row.party ||
             read<int>(row.actor+0x198,-1)!=row.party)) return false;
-    } else if(!playerLine(row) || read<float>(geometry(row)+0x1c,NAN)!=row.lineHeight ||
+    } else if(reason="target line";!playerLine(row) || read<float>(geometry(row)+0x1c,NAN)!=row.lineHeight ||
               !point(geometry(row),pos) || !point(geometry(row)+0x30,end) ||
               distanceXZ(end,row.end)>.1 || std::abs(end.y-row.end.y)>.1) return false;
-    return distanceXZ(pos,row.position)<=.1 && std::abs(pos.y-row.position.y)<=.1;
+    reason="target position";
+    if(distanceXZ(pos,row.position)>.1 || std::abs(pos.y-row.position.y)>.1) return false;
+    reason=nullptr;return true;
+}
+bool facesAway(const Target& row) {
+    // 0x3211e7 calls 0x349a10 with the player worker's facing at geometry +0x34,
+    // the talk angle and the controller position +0x218/+0x220. The bearing to
+    // the talk center less the facing, wrapped to one turn, must stay under the angle.
+    // Unreadable facing data never holds back arrival.
+    Layout layout;
+    const auto ctrl=fieldAddress(Ffx2Only::FieldController);
+    const auto index=read<uint16_t>(ctrl+0xa,0xffff);
+    if(!workers(layout) || index>=layout.total) return false;
+    const auto w=workerAt(layout,index);
+    const auto kind=read<uint8_t>(read<uintptr_t>(w),4);
+    if(!w || kind==4) return false;
+    const auto facing=read<float>(w+(kind==5 || kind==6?0x284:0x558)+0x34,NAN);
+    const auto x=read<float>(ctrl+0x218,NAN),z=read<float>(ctrl+0x220,NAN);
+    const auto bearing=std::remainder(std::atan2(row.talkCenter.z-z,row.talkCenter.x-x)-facing,
+        2*3.14159265358979323846);
+    return std::isfinite(bearing) && std::abs(bearing)>=row.talkAngle;
 }
 std::vector<Entity> fieldEntities(const Pose& s,const Targets& targets) {
     std::vector<Entity> rows;

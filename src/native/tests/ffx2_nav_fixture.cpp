@@ -1,6 +1,7 @@
 #include "../ffx2_nav.hpp"
 #include "../ffx2_nav_walk.hpp"
 #include "../camera_direction.hpp"
+#include "../log_capture.hpp"
 #include "../settings.hpp"
 #include "../speech_domains.hpp"
 #include <cstdio>
@@ -21,6 +22,7 @@ std::map<unsigned,void(*)(bool)> keys;
 speechq::DomainHandler prepare;
 speechq::Header header;
 std::wstring packet,spoken;
+std::string logged;
 uintptr_t ptr(unsigned index) {return reinterpret_cast<uintptr_t>(memory.data()+index);}
 uintptr_t target(Ffx2Only key) {return ptr(ffx2Rva(key));}
 template<class T> void put(uintptr_t p,T v) {std::memcpy(reinterpret_cast<void*>(p),&v,sizeof v);}
@@ -348,8 +350,21 @@ int main(int argc,char** argv) {
     put(ptr(Actors)+0x1a4,0x80u);
     axis(event);check(read<uint8_t>(axes+1)>128 && read<uint8_t>(axes)==128,"walk steers east with field-only axes");
     put(axes,uint16_t{0x8080});put(ptr(Actors)+0x1a4,0x84u);
+    logCaptureHandler=[](const LogCapture& p) noexcept {char text[128];p.formatter(p,text,sizeof text);logged=text;};
     axis(event);check(read<uint16_t>(axes)==0x8080 && spoken.find(L"floor changed")!=spoken.npos,
         "changed group 13 collision rule cancels before steering");
+    check(logged=="FFX-2 auto walk stop: actor flags","walk stop logs the changed comparison");
+    logCaptureHandler=nullptr;
+    // The player worker (controller +0xa) faces along +0x558+0x34; the talk angle is 3.14.
+    const auto field=target(Ffx2Only::FieldController),facing=ptr(Workers)+0xb98+0x558+0x34;
+    put(ptr(Actors)+0x1a4,0x80u);put(field+0xa,uint16_t{1});put(facing,3.1416f);
+    command(VK_OEM_5);put(axes,uint16_t{0x8080});axis(event);
+    put(ptr(Actors)+0xc,27.f);put(field+0x218,27.f);put(axes,uint16_t{0x8080});axis(event);
+    check(spoken.find(L"Arrived")==spoken.npos && read<uint8_t>(axes+1)>128,
+        "in reach but facing away keeps turning toward the talk center");
+    put(facing,0.f);put(axes,uint16_t{0x8080});axis(event);
+    check(spoken==L"Arrived.","facing the talk center ends the walk");
+    put(ptr(Actors)+0xc,0.f);put(field+0x218,0.f);put(field+0xa,uint16_t{0});
     command(VK_OEM_5);
     put(axes,uint16_t{0x8028});axis(event);check(read<uint16_t>(axes)==0x8028,"manual movement wins");
     put(axes,uint16_t{0x8080});axis(event);check(read<uint16_t>(axes)==0x8080,"manual cancellation persists");

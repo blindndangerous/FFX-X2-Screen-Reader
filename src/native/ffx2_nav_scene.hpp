@@ -36,6 +36,7 @@ struct Targets {
 };
 bool fieldPose(Pose&);
 bool fieldTargets(const Pose&,Targets&);
-bool currentTarget(const Pose&,const Target&);
+bool currentTarget(const Pose&,const Target&,const char** why=nullptr);
+bool facesAway(const Target&);
 std::vector<Entity> fieldEntities(const Pose&,const Targets&);
 }
