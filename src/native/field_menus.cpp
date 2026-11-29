@@ -9,7 +9,6 @@
 #include "text_plan.hpp"
 #include "log_capture.hpp"
 #include <initializer_list>
-#include "menu_list_text.hpp"
 #include "airship_destinations.hpp"
 #include <algorithm>
 
