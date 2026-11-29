@@ -15,6 +15,7 @@
 #include "../nav_audio.hpp"
 #include "../airship_search.hpp"
 #include "../puzzle_solver.hpp"
+#include "../profile.hpp"
 #include <map>
 #include <cstdio>
 #include <cstdlib>
@@ -64,6 +65,9 @@ bool readEnteredName() { if(!namingContext) return false; ++nameReads; return tr
 void repeatSpeech(bool) { ++repeats; }
 unsigned fixtureGameScan=0;
 bool gameKeyboardUsesScan(unsigned scan) { return scan && scan==fixtureGameScan; }
+bool fixtureFfx2Field=false,fixtureFfx2L=false;
+bool ffx2FieldControlled() { return fixtureFfx2Field; }
+bool ffx2KeyboardUsesLabel(const char* label) { return fixtureFfx2L && label && std::string(label)=="L"; }
 void drainController() { ++drains; }
 void pauseNavAudio() { navPaused=true; }
 Point playerPosition() { return {5,0,5}; }
@@ -589,5 +593,19 @@ int main() {
     menuKeyForTest(VK_RETURN);patternReady=false;menuKeyForTest(VK_DOWN);check(!modMenuActive(),"retired pattern context closes the review buffer");
     fixtureZanarkand=false;pressForTest(VK_F8);selectRow(L"Miscellaneous, submenu");menuKeyForTest(VK_RETURN);selectRow(L"Cloister of Trials, submenu");menuKeyForTest(VK_RETURN);menuKeyForTest(VK_END);
     check(said.back()==L"Back, 7 of 7","other trials keep their existing menu without a Zanarkand review entry");menuKeyForTest(VK_F8);
+    // FFX-2 keeps the FFX repeat and help keys.
+    keys.clear();contexts.clear();nativeProfile=NativeProfile::Ffx2;installFfx2ModMenu();
+    check(keys.count('L') && keys.count(VK_F11) && keys.count(VK_OEM_2|0x100),"FFX-2 installs L, F11 and Shift+Slash");
+    auto ffx2Repeats=repeats;pressForTest('L');check(repeats==ffx2Repeats+1,"FFX-2 L repeats the last line");
+    fixtureFfx2L=true;ffx2Repeats=repeats;pressForTest('L');check(repeats==ffx2Repeats,"FFX-2 L bound to a game action goes to the game");fixtureFfx2L=false;
+    ffx2Repeats=repeats;pressForTest(VK_F11);check(repeats==ffx2Repeats+1,"FFX-2 menu and dialogue F11 repeats");
+    fixtureFfx2Field=true;ffx2Repeats=repeats;pressForTest(VK_F11);pressForTest(VK_F11,true);
+    check(repeats==ffx2Repeats,"FFX-2 ordinary field F11 and Shift+F11 go to the game as under FFX");
+    check(contextHelpForTest().find(L"Field keys: backtick rescans")==0 && contextHelpForTest().find(L"G gil")==std::wstring::npos &&
+        contextHelpForTest().find(L"L repeats last speech")!=std::wstring::npos,"FFX-2 field Shift+Slash lists only FFX-2 field keys in FFX wording");
+    fixtureFfx2Field=false;check(contextHelpForTest().find(L"Menu keys: I details")==0 && contextHelpForTest().find(L"Shift I")==std::wstring::npos,
+        "FFX-2 menu Shift+Slash lists menu keys");
+    pressForTest(VK_F8);menuKeyForTest(VK_OEM_2,true);check(said.back().find(L"Mod menu keys: Up and Down select")==0,"FFX-2 F8 Shift+Slash reads mod menu keys");
+    menuKeyForTest(VK_F8);nativeProfile=NativeProfile::Reference;
     puts("PASS: modifier ownership, focus/neutral drain, gestures, spoken menu, settings persistence, reel-choice routing, bindings and scoped Zanarkand glyph review.");
 }

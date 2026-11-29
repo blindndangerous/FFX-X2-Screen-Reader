@@ -28,6 +28,7 @@
 #include "navigation_observations.hpp"
 #include "hotkey_names.hpp"
 #include "profile.hpp"
+#include "ffx2_table_text.hpp"
 #include <atomic>
 #include <stdexcept>
 #include <cstring>
@@ -366,7 +367,15 @@ std::wstring controllerHelpText(bool trial) {
     }
     return text+(first?L"":L", ")+L"View, then Menu or Start "+(trial?L"Cloister submenu.":L"mod menu.");
 }
+// FFX-2 keeps the FFX key lists and drops what the game has no use for:
+// Cloister trials, Sphere Grid, battle readouts and the gil and filter keys.
+std::wstring ffx2ContextHelpText() {
+    if(active) return L"Mod menu keys: Up and Down select, Left and Right change, Enter activates, I describes, Home and End jump to first and last, Escape goes back, F8 closes.";
+    if(ffx2FieldControlled()) return L"Field keys: backtick rescans, right and left bracket next and previous destination, Shift brackets change category, P repeats destination, Backslash routes, M map name, L repeats last speech, F7 Autodetail, F8 mod menu.";
+    return L"Menu keys: I details, F7 Autodetail, F11 repeat, L last speech, F8 mod menu.";
+}
 std::wstring contextHelpText() {
+    if(ffx2()) return ffx2ContextHelpText();
     const bool onPad=nativeInputUsesController();
     if(active && onPad) return L"Mod menu controls: D-pad up and down select, D-pad left and right change, South face activates, West face describes, Left and Right shoulder jump to first and last, East face goes back.";
     if(active) return L"Mod menu keys: Up and Down select, Left and Right change, Enter activates, I describes, Home and End jump to first and last, Escape goes back, F8 closes.";
@@ -390,8 +399,12 @@ void readPuzzleKey(bool shift) {
 bool repeatKeyAvailable() {
     // L repeats in every context, including the ordinary field where F11 is
     // handed back. A player who binds L to a game action keeps it for the game.
+    if(ffx2()) return !ffx2KeyboardUsesLabel("L");
     return !gameKeyboardUsesScan(MapVirtualKeyW('L',MAPVK_VK_TO_VSC));
 }
+// FFX-2 has no puzzle guides, so field F11 and Shift+F11 go to the game as
+// ordinary field F11 does under FFX. Menus, battle and dialogue keep repeat.
+bool ffx2ReadKeyAvailable() { return !ffx2FieldControlled(); }
 void beaconKey(bool) {
     adjustSetting(Setting::Beacon,1);
     TextPlan p;prepareTextPlan(p,"mod-setting");p.headline=planConcat(p,planLiteral(p,L"Audio beacon: "),planSettingValue(p,setting(Setting::Beacon),0));commitTextPlan(p);
@@ -436,7 +449,7 @@ void modMenuKey(unsigned vk,bool shift) {
     }
     switch(vk) {
     case VK_F8: close(); break;
-    case VK_OEM_2: if(shift && !ffx2()) contextHelpKey(true); break;
+    case VK_OEM_2: if(shift) contextHelpKey(true); break;
     case VK_F6: if(!ffx2()) beaconKey(false); break;
     case VK_F7: if(!ffx2()) detailKey(false); break;
     case VK_ESCAPE: case VK_BACK:
@@ -458,9 +471,11 @@ void ffx2MenuKey(bool) {
     openModMenu(snapshot);
 }
 void installFfx2ModMenu() {
-    // F8 opens the speech settings menu and F11 repeats the last speech.
+    // The FFX keys, minus the guide keys FFX-2 has no trials for.
     hotkey(VK_F8,ffx2MenuKey);
-    hotkey(VK_F11,[](bool shift) { repeatSpeech(shift); });
+    hotkeyWhen(VK_F11,repeatSpeech,ffx2ReadKeyAvailable);
+    hotkeyChordWhen(VK_OEM_2,true,contextHelpKey,[] { return true; });
+    hotkeyWhen('L',repeatSpeech,repeatKeyAvailable);
 }
 void installModMenu() {
     installUtilityText();

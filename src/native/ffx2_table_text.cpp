@@ -101,6 +101,26 @@ bool captureFfx2Icon(std::uint8_t token,ffx2text::FieldIconNames& icons) {
     return false;
 }
 
+bool ffx2KeyboardUsesLabel(const char* label) {
+    uint8_t layout=0;
+    const auto config=read<uintptr_t>(address(0)+ffx2Rva(Ffx2Only::InputConfig),0);
+    if(!config || !label || !*label || !copy(address(0)+ffx2Rva(Ffx2Only::BindingLayout),&layout,sizeof layout)) return false;
+    const auto table=address(0)+ffx2Rva(Ffx2Only::KeyNames);
+    for(unsigned action=0;action<14;++action) {
+        const unsigned offset=(layout?0x2e8:0x1a4)+4*action;
+        if(config>UINTPTR_MAX-offset) return false;
+        const auto binding=read<unsigned>(config+offset,128);
+        if(binding>=128) continue;
+        const auto source=read<uintptr_t>(table+4*binding,0);
+        if(!source) continue;
+        unsigned i=0;
+        for(char c=0;label[i] && copy(source+i,&c,1) && c==label[i];++i) {}
+        char end=1;
+        if(!label[i] && copy(source+i,&end,1) && !end) return true;
+    }
+    return false;
+}
+
 void captureFfx2Icons(const std::uint8_t* text,unsigned length,ffx2text::FieldIconNames& icons) {
     for(unsigned at=0;at<length && text[at];) {
         const unsigned code=text[at];

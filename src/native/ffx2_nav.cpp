@@ -199,6 +199,7 @@ void movement(Event& e) {
 }
 }
 namespace ffx {
+bool ffx2FieldControlled() {return x2nav::installed && x2nav::recentField(generation());}
 bool installFfx2Navigation() {
     using namespace x2nav;
     if(nativeProfile!=NativeProfile::Ffx2) return false;
@@ -229,5 +230,5 @@ bool installFfx2Navigation() {
 }
 }
 #else
-namespace ffx {bool installFfx2Navigation() {return false;}}
+namespace ffx {bool installFfx2Navigation() {return false;} bool ffx2FieldControlled() {return false;}}
 #endif

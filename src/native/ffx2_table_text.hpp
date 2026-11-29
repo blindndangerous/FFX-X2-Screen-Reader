@@ -32,6 +32,10 @@ uintptr_t ffx2MenuTextTable(unsigned space);
 bool captureFfx2Icon(std::uint8_t token,ffx2text::FieldIconNames& icons);
 // Native owner only. Captures the label of every icon token in encoded `text`.
 void captureFfx2Icons(const std::uint8_t* text,unsigned length,ffx2text::FieldIconNames& icons);
+// Native owner only. True when one of the 14 keyboard actions of the active
+// layout is bound to the key the game labels `label`, such as "L". False when
+// the input settings are unreadable, so a mod key stays the mod's.
+bool ffx2KeyboardUsesLabel(const char* label);
 // Preparation worker only. Parses an owned charset capture; false unless it
 // is the complete English table (310 bytes, 192 glyphs, no NUL).
 bool parseFfx2Charset(const std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes>& bytes,unsigned size,ffx2text::Charset& out);

@@ -3,6 +3,7 @@
 #include "../events.hpp"
 #include "../profile.hpp"
 #include "../speech_domains.hpp"
+#include "../ffx2_table_text.hpp"
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -101,6 +102,10 @@ int main() {
     const std::uint32_t keyLabel=0x630000;std::memcpy(keys.data()+28,&keyLabel,4);memory[keyLabel]={'D',0};
     memory[0x610000]={0x0b,0x33,0};move(1,0);drain();
     check(spoken==L"Items. D","top menu help speaks the bound key of its button icon");
+    check(ffx2KeyboardUsesLabel("D") && !ffx2KeyboardUsesLabel("L") && !ffx2KeyboardUsesLabel("DE"),"keyboard label check matches whole bound labels only");
+    memory[keyLabel]={'L',0};check(ffx2KeyboardUsesLabel("L"),"L bound to a game action is the game's key");
+    global(Ffx2Only::BindingLayout,1);check(!ffx2KeyboardUsesLabel("L"),"keyboard label check follows the active layout");
+    global(Ffx2Only::BindingLayout,0);memory[keyLabel]={'D',0};
     memory[0x610000]={0x30,0};
     spoken.clear();move(0,0);drain();check(spoken.empty(),"idle cursor stays silent");
     global(Ffx2Only::LastMissionFlag,1);move(0,1);drain();
