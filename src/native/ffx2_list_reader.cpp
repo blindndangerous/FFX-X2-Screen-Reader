@@ -131,7 +131,7 @@ void prepareList(const speechq::Header& header,const std::wstring& owned) {
         if(!node.empty()) {if(!speech.empty()) speech+=L". ";speech+=node;}
         if(s.cannotPlace) {if(!speech.empty()) speech+=L". ";speech+=L"Cannot place a dressphere.";}
     } else speech=ffx2menu::listSpeech(ffx2text::decode(s.name.data(),s.nameBytes,charset),
-        s.hasQuantity!=0,s.quantity,ffx2text::decode(s.help.data(),s.helpBytes,charset),s.mpCost!=0,
+        s.hasQuantity!=0,s.quantity,ffx2text::decode(s.help.data(),s.helpBytes,charset,s.icons),s.mpCost!=0,
         s.hasProgress!=0,s.currentAp,s.maxAp,s.mastered!=0);
     recordLog("FFX-2 list pane=%u",s.pane);
     if(header.generation!=generation() || speech.empty()) return;
@@ -153,6 +153,7 @@ void captureText(ListSnapshot& s,uintptr_t table,unsigned id,bool help,unsigned 
     s.nameBytes=captureFfx2TableText(table,id,ffx2menu::TextNameField,s.name.data(),static_cast<unsigned>(s.name.size()));
     if(!s.nameBytes) return;
     if(help) s.helpBytes=captureFfx2TableText(table,id,ffx2menu::TextHelpField,s.help.data(),static_cast<unsigned>(s.help.size()));
+    captureFfx2Icons(s.help.data(),s.helpBytes,s.icons);
     s.charsetBytes=captureFfx2Charset(s.charset);
     speechq::captureDomain(speechq::Ffx2ListDomain,s,epoch);
 }

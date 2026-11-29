@@ -26,6 +26,12 @@ bool ffx2GridNodeType(unsigned grid,unsigned node,std::int16_t& type);
 // 12 bytes at MenuTextSpaces: byte busy +0, table +8; 0x21d7c0). 0 while the
 // space is busy or empty.
 uintptr_t ffx2MenuTextTable(unsigned space);
+// Native owner only. Copies the bound key or pad label for icon token 0b `token`
+// into `icons` once. True for tokens without a button action; the decoder
+// then speaks nothing for them.
+bool captureFfx2Icon(std::uint8_t token,ffx2text::FieldIconNames& icons);
+// Native owner only. Captures the label of every icon token in encoded `text`.
+void captureFfx2Icons(const std::uint8_t* text,unsigned length,ffx2text::FieldIconNames& icons);
 // Preparation worker only. Parses an owned charset capture; false unless it
 // is the complete English table (310 bytes, 192 glyphs, no NUL).
 bool parseFfx2Charset(const std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes>& bytes,unsigned size,ffx2text::Charset& out);

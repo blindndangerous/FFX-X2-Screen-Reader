@@ -1,6 +1,7 @@
 #pragma once
 // FFX-2 game text to UTF-8. Mirrors the English path of FFX-2.exe's own
 // converter (0x110760, character lookup 0x1109f0); see Docs/ffx2-addresses.md.
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <string>
@@ -20,7 +21,12 @@ bool parseCharset(const std::uint8_t* data, std::size_t size, Charset& out);
 constexpr std::size_t MinimumLoadedGlyphs = 0x60;
 bool parseLoadedCharset(const std::uint8_t* data, std::size_t capacity, Charset& out);
 
+// Button labels the game draws for icon tokens 0b xx, by action index.
+using FieldIconNames=std::array<std::array<char,64>,14>;
+int fieldIconAction(std::uint8_t icon);
+
 // Decodes at most `length` bytes, stopping at 0x00. Controls produce no text,
-// except 0x03, which becomes "\n".
-std::string decode(const std::uint8_t* source, std::size_t length, const Charset& charset);
+// except 0x03, which becomes "\n", and icon tokens with a label in `icons`.
+std::string decode(const std::uint8_t* source, std::size_t length, const Charset& charset,
+                   const FieldIconNames& icons={});
 }

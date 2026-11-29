@@ -3,6 +3,7 @@
 // list reader (ffx2_list_reader.cpp). All layouts are static evidence,
 // UNVERIFIED in game; see Docs/ffx2-addresses.md (Native submenu investigation).
 #include "ffx2_menu_snapshot.hpp"
+#include "ffx2_text.hpp"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -70,6 +71,7 @@ struct ListSnapshot {
     std::array<std::uint8_t,64> name{};
     std::array<std::uint8_t,64> gridName{};
     std::array<std::uint8_t,256> help{};
+    ffx2text::FieldIconNames icons{};
 };
 
 // "Potion, 12. Restores 200 HP." Name only when the help is empty (the game

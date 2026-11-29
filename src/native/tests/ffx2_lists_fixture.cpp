@@ -83,6 +83,7 @@ std::vector<unsigned char> encode(const std::string& text) {
     std::vector<unsigned char> out;
     for(char c:text) {
         if(c=='\x1b') {out.push_back(0x0b);out.push_back(0x89);continue;}
+        if(c=='\x1c') {out.push_back(0x0b);out.push_back(0x33);continue;}
         out.push_back(static_cast<unsigned char>(0x30+Ascii.find(c)));
     }
     out.push_back(0);return out;
@@ -378,6 +379,20 @@ void abilityChecks() {
     setPhase(AbilityObject,4);
     check(say(Ffx2Only::AbilityListInput,AbilityObject,[]{setPhase(AbilityObject,5);})==L"Trigger Happy. Attack many times.",
         "opening the ability list speaks the first ability");
+    // Help icon 0b 33 is action 10. Keyboard layout 0 binds it at InputConfig +0x1a4+40.
+    constexpr uintptr_t Bindings=0x2f00000,KeyLabel=0x2f10000;
+    put(at(Ffx2Only::InputConfig),static_cast<std::uint32_t>(Bindings));
+    memory[Bindings].assign(0x400,0);std::memcpy(memory[Bindings].data()+0x1a4+40,"\x07\0\0\0",4);
+    put(at(Ffx2Only::IconDevice),0u);put(at(Ffx2Only::BindingLayout),std::uint8_t{0});
+    auto& keys=memory[at(Ffx2Only::KeyNames)];keys.assign(32,0);
+    const auto label=static_cast<std::uint32_t>(KeyLabel);std::memcpy(keys.data()+28,&label,4);
+    memory[KeyLabel]={'D',0};
+    const auto abilityHelp=memory[AbilityText];
+    memory[AbilityText]=kernelTable(0x1ff,0x30,{{0x3010,{"Trigger Happy","Press \x1c repeatedly."}}});
+    setPhase(AbilityObject,4);
+    check(say(Ffx2Only::AbilityListInput,AbilityObject,[]{setPhase(AbilityObject,5);})==L"Trigger Happy. Press D repeatedly.",
+        "ability help speaks the bound key of its button icon");
+    memory[AbilityText]=abilityHelp;
     abilityTextReads=autoTextReads=0;
     check(say(Ffx2Only::AbilityListInput,AbilityObject,[]{setRow(AbilityObject,1);}).empty() && abilityTextReads==0,
         "unavailable opposite-pane ability is hidden before name or help reads");

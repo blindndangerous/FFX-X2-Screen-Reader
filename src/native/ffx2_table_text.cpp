@@ -75,6 +75,41 @@ unsigned captureFfx2BankText(unsigned bankOffset,unsigned index,std::uint8_t* ou
     return captureFfx2Encoded(table+offset,out,capacity);
 }
 
+// HD chooses the device at 0x10dc54, keyboard layout at 0x10cdd4, and
+// controller action +14 at 0x10cbd1.
+bool captureFfx2Icon(std::uint8_t token,ffx2text::FieldIconNames& icons) {
+    const int action=ffx2text::fieldIconAction(token);
+    if(action<0 || icons[action][0]) return true; // The decoder rejects unknown artwork.
+    unsigned device=0;
+    uint8_t layout=0;
+    const auto config=read<uintptr_t>(address(0)+ffx2Rva(Ffx2Only::InputConfig),0);
+    if(!config || !copy(address(0)+ffx2Rva(Ffx2Only::IconDevice),&device,sizeof device) ||
+       !copy(address(0)+ffx2Rva(Ffx2Only::BindingLayout),&layout,sizeof layout)) return false;
+    const unsigned offset=(layout?0x2e8:0x1a4)+4*(action+(device?14:0));
+    if(config>UINTPTR_MAX-offset) return false;
+    const auto binding=read<unsigned>(config+offset,128);
+    if(binding>=128) return false;
+    const auto table=address(0)+ffx2Rva(device?Ffx2Only::PadNames:Ffx2Only::KeyNames);
+    const auto source=read<uintptr_t>(table+4*binding,0);
+    auto& label=icons[action];
+    if(!source || source>UINTPTR_MAX-label.size()) return false;
+    for(unsigned i=0;i<label.size();++i) {
+        if(!copy(source+i,&label[i],1)) break;
+        if(!label[i]) return label[0]!=0;
+    }
+    label.fill(0);
+    return false;
+}
+
+void captureFfx2Icons(const std::uint8_t* text,unsigned length,ffx2text::FieldIconNames& icons) {
+    for(unsigned at=0;at<length && text[at];) {
+        const unsigned code=text[at];
+        if(code==0x0b && at+1<length) captureFfx2Icon(text[at+1],icons);
+        // Token widths follow ffx2text::decode.
+        at+=code>=0x30 || code==1 || code==2 || code==3 || code==5?1:code==4 && at+1<length && text[at+1]<=0x2f?3:2;
+    }
+}
+
 bool parseFfx2Charset(const std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes>& bytes,unsigned size,ffx2text::Charset& out) {
     out={};
     return size==ffx2menu::EnglishCharsetBytes && std::find(bytes.begin(),bytes.end(),0)==bytes.end() &&

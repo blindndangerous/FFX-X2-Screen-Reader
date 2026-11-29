@@ -246,7 +246,7 @@ if errorlevel 1 goto failed
 if not "%errorlevel%"=="0" goto failed
 if /I "%~1"=="--ffx2-save" goto success
 :ffx2fieldtext
-cl /nologo /W4 /EHsc /std:c++17 /MT /Fe:ffx2_field_text_fixture.exe "%TEST_SRC%ffx2_field_text_fixture.cpp" "%TEST_SRC%..\ffx2_field_text.cpp"
+cl /nologo /W4 /EHsc /std:c++17 /MT /Fe:ffx2_field_text_fixture.exe "%TEST_SRC%ffx2_field_text_fixture.cpp" "%TEST_SRC%..\ffx2_field_text.cpp" "%TEST_SRC%..\ffx2_text.cpp"
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_field_text_fixture.exe
 if not "%errorlevel%"=="0" goto failed

@@ -54,7 +54,17 @@ bool parseLoadedCharset(const std::uint8_t* data, std::size_t capacity, Charset&
     return true;
 }
 
-std::string decode(const std::uint8_t* source, std::size_t length, const Charset& charset) {
+// X-2 HD atlas initializer 0x10ceb0. The renderer searches token/action
+// pairs at 0x10dab0. Multi-direction and non-button artwork use other paths.
+int fieldIconAction(std::uint8_t icon) {
+    constexpr std::uint8_t tokens[]={0x41,0x44,0x48,0x42,0x35,0x36,0x34,
+                                     0x37,0x32,0x30,0x33,0x31,0x3b,0x38};
+    for(unsigned i=0;i<sizeof tokens;++i) if(tokens[i]==icon) return static_cast<int>(i);
+    return -1;
+}
+
+std::string decode(const std::uint8_t* source, std::size_t length, const Charset& charset,
+                   const FieldIconNames& icons) {
     std::string out;
     if(!source) return out;
     for(std::size_t at=0;at<length;) {
@@ -65,7 +75,9 @@ std::string decode(const std::uint8_t* source, std::size_t length, const Charset
         if(byte==0x01 || byte==0x02 || byte==0x05) { at+=1; continue; }
         if(byte==0x0b) {
             if(at+1>=length) break;
+            const int action=fieldIconAction(source[at+1]);
             if(source[at+1]==0x89) out+="Lv.2";
+            else if(action>=0 && icons[action].front() && !icons[action].back()) out+=icons[action].data();
             at+=2;continue;
         }
         if(byte==0x04) {
