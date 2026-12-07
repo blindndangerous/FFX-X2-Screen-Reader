@@ -92,14 +92,13 @@ void topMenuBefore(Event& e) {
     e.before[2]=static_cast<intptr_t>(state.count);
 }
 void topMenuAfter(Event& e) {
-    if(!e.before[0]) return;
     if(read<unsigned>(e.args[0]+0x1c,0xffffffffu)!=5) return;
     TopMenuState before, after;
     before.cursor=static_cast<std::uint32_t>(e.before[1]);
     before.count=static_cast<std::uint32_t>(e.before[2]);
     if(!readState(after)) return;
     before.ids=after.ids;
-    if(!ffx2menu::cursorMoved(before,after)) return;
+    if(e.before[0] && !ffx2menu::cursorMoved(before,after)) return;
     // 0x379050 maps ids to names differently when this flag is not zero; the
     // name table covers only the zero (main story) mapping.
     if(!ffx2MainStory()) return;
