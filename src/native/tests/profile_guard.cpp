@@ -90,6 +90,10 @@ int main() {
     // the FFX-2.exe RVAs recorded in Docs/ffx2-addresses.md.
     const struct {ffx::Ffx2Only name; unsigned rva;} only[]={
         {ffx::Ffx2Only::TopMenuUpdate,0x373170u},{ffx::Ffx2Only::TopMenuCursor,0x12bef0cu},
+        {ffx::Ffx2Only::CharacterSelectInput,0x385f50u},
+        {ffx::Ffx2Only::CharacterSelectWindow,0x12d5e48u},
+        {ffx::Ffx2Only::CharacterRosterCount,0x12bdaf8u},
+        {ffx::Ffx2Only::CharacterRoster,0x12bdac0u},
         {ffx::Ffx2Only::TopMenuItems,0x12befe0u},{ffx::Ffx2Only::TopMenuCount,0x12bf040u},
         {ffx::Ffx2Only::HelpText,0x12bd97cu},{ffx::Ffx2Only::Charset,0x9eade0u},
         {ffx::Ffx2Only::StoryMode,0x12ef654u},
@@ -102,6 +106,10 @@ int main() {
         {ffx::Ffx2Only::AbilityListInput,0x376ea0u},{ffx::Ffx2Only::AbilityListWindow,0x12bf26cu},{ffx::Ffx2Only::AbilityRows,0xdbc400u},
         {ffx::Ffx2Only::KernelItemText,0x9f8170u},{ffx::Ffx2Only::KernelAbilityText,0x9f8164u},{ffx::Ffx2Only::KernelDressphereText,0x9f8188u},
         {ffx::Ffx2Only::GridListSelect,0x1f30d0u},{ffx::Ffx2Only::GridListPanel,0x16c9b80u},
+        {ffx::Ffx2Only::GarmentGridChooserPanel,0x16c9ac0u},
+        {ffx::Ffx2Only::GarmentGridChooserCallback,0x1f1c10u},
+        {ffx::Ffx2Only::GarmentGridChooserIds,0x9f4fd8u},
+        {ffx::Ffx2Only::AbilityDressphereChooserCallback,0x75c630u},
         {ffx::Ffx2Only::DressphereMenuSelect,0x75e6b0u},{ffx::Ffx2Only::DressphereMenuPanel,0x16c9a00u},
         {ffx::Ffx2Only::PanelIds,0x9f4fc4u},{ffx::Ffx2Only::PanelIdCount,0x9f502cu},
         {ffx::Ffx2Only::DressphereTextRemap,0x948288u},{ffx::Ffx2Only::MenuCharacter,0x9f5d80u},

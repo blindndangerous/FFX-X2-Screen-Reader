@@ -21,7 +21,7 @@
 namespace {
 int checks=0,failures=0;
 bool nativeOwner=true;
-unsigned nativeOutputs=0,epoch=7,hooks=0;
+unsigned nativeOutputs=0,epoch=7,hooks=0,capturedPackets=0;
 unsigned abilityTextReads=0,autoTextReads=0;
 std::map<uintptr_t,std::pair<ffx::Handler,ffx::Handler>> installed;
 ffx::speechq::DomainHandler receiver=nullptr;
@@ -60,6 +60,7 @@ void registerDomain(unsigned domain,DomainHandler fn,DomainReset){check(domain==
 bool captureDomain(unsigned domain,const void* data,unsigned bytes,const wchar_t*,unsigned,unsigned current) {
     check(nativeOwner,"snapshot enqueued by native owner");
     check(domain==Ffx2ListDomain,"list snapshot domain");
+    ++capturedPackets;
     packet.assign(static_cast<const wchar_t*>(data),bytes/sizeof(wchar_t));anchor.generation=current;anchor.queuedAt=queuedAt;return true;
 }
 bool emitOwned(std::wstring text,const Header&,const char*,bool,bool interrupt) {
@@ -186,6 +187,7 @@ void setupMemory() {
     memory[at(Ffx2Only::DressphereListInput)]={0x55,0x8b,0xec,0x51,0x53,0x56,0x57,0xe8};
     memory[at(Ffx2Only::AbilityListInput)]={0x55,0x8b,0xec,0x53,0x56,0xe8};
     memory[at(Ffx2Only::BarInput)]={0x55,0x8b,0xec,0x56,0x57,0xe8};
+    memory[address(0x385f50)]={0x55,0x8b,0xec,0x51,0xe8};
     put(at(Ffx2Only::StoryMode),0u);
     put(at(Ffx2Only::LastMissionFlag),uint8_t{0});
     memory[ItemsObject]=window(4,5);put(at(Ffx2Only::ItemsWindow),static_cast<std::uint32_t>(ItemsObject));
@@ -364,76 +366,7 @@ void otherItemChecks() {
     w=window(4,5);
 }
 
-void abilityChecks() {
-    setPhase(DressphereObject,4);
-    check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setPhase(DressphereObject,5);})==L"Gunner. Ranged attacks.",
-        "opening Abilities speaks the focused dressphere");
-    queuedAt+=33;setPhase(DressphereObject,4);
-    check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setPhase(DressphereObject,5);}).empty(),"Abilities opening echo at 33 ms is quiet");
-    check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setRow(DressphereObject,1);})==L"Thief. Steals items.","dressphere move");
-    setRow(DressphereObject,0);
-    check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{put(at(Ffx2Only::AbilityCharacter),std::uint8_t{2});})==
-        L"Songstress. Dances and songs.","character switch reads the next block");
-    put(at(Ffx2Only::AbilityCharacter),std::uint8_t{0x80});
-    check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setRow(DressphereObject,1);}).empty(),"no character stays silent");
-    put(at(Ffx2Only::AbilityCharacter),std::uint8_t{1});setRow(DressphereObject,0);
-    setPhase(AbilityObject,4);
-    check(say(Ffx2Only::AbilityListInput,AbilityObject,[]{setPhase(AbilityObject,5);})==L"Trigger Happy. Attack many times.",
-        "opening the ability list speaks the first ability");
-    // Help icon 0b 33 is action 10. Keyboard layout 0 binds it at InputConfig +0x1a4+40.
-    constexpr uintptr_t Bindings=0x2f00000,KeyLabel=0x2f10000;
-    put(at(Ffx2Only::InputConfig),static_cast<std::uint32_t>(Bindings));
-    memory[Bindings].assign(0x400,0);std::memcpy(memory[Bindings].data()+0x1a4+40,"\x07\0\0\0",4);
-    put(at(Ffx2Only::IconDevice),0u);put(at(Ffx2Only::BindingLayout),std::uint8_t{0});
-    auto& keys=memory[at(Ffx2Only::KeyNames)];keys.assign(32,0);
-    const auto label=static_cast<std::uint32_t>(KeyLabel);std::memcpy(keys.data()+28,&label,4);
-    memory[KeyLabel]={'D',0};
-    const auto abilityHelp=memory[AbilityText];
-    memory[AbilityText]=kernelTable(0x1ff,0x30,{{0x3010,{"Trigger Happy","Press \x1c repeatedly."}}});
-    setPhase(AbilityObject,4);
-    check(say(Ffx2Only::AbilityListInput,AbilityObject,[]{setPhase(AbilityObject,5);})==L"Trigger Happy. Press D repeatedly.",
-        "ability help speaks the bound key of its button icon");
-    memory[AbilityText]=abilityHelp;
-    abilityTextReads=autoTextReads=0;
-    check(say(Ffx2Only::AbilityListInput,AbilityObject,[]{setRow(AbilityObject,1);}).empty() && abilityTextReads==0,
-        "unavailable opposite-pane ability is hidden before name or help reads");
-    wideRow(Ffx2Only::AbilityRows,0x400,2,0x8052,true);setRow(AbilityObject,0);
-    check(say(Ffx2Only::AbilityListInput,AbilityObject,[]{setRow(AbilityObject,1);})==L"Darkproof. Protects from darkness.",
-        "opposite wide pane reads an available auto ability without AP progress");
-    wideRow(Ffx2Only::AbilityRows,0x400,0,0x7010,true);setRow(AbilityObject,1);
-    check(say(Ffx2Only::AbilityListInput,AbilityObject,[]{setRow(AbilityObject,0);}).empty(),"id outside known text kinds stays silent");
-    // Replace the pane-two dressphere records with the reported mixed ability rows.
-    auto& rows=memory[at(Ffx2Only::DressphereRows)];
-    auto progressRow=[&](unsigned index,unsigned id,bool available,bool mastered,unsigned current,unsigned maximum) {
-        const auto offset=index*16;rows[offset]=available;rows[offset+2]=mastered;
-        std::memcpy(rows.data()+offset+4,&id,4);std::memcpy(rows.data()+offset+8,&current,4);
-        std::memcpy(rows.data()+offset+12,&maximum,4);
-    };
-    progressRow(17,0x3012,false,false,0,30);progressRow(19,0x3013,false,false,0,30);
-    progressRow(21,0x8052,true,false,0,30);progressRow(23,0x8018,true,false,0,80);
-    progressRow(25,0x3011,true,true,80,80);
-    auto& dressWindow=memory[DressphereObject];dressWindow=window(4,9);
-    abilityTextReads=autoTextReads=0;
-    setRow(DressphereObject,0);
-    check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setPhase(DressphereObject,5);}).empty() && abilityTextReads==0,
-        "hidden Quarter Pounder has no name or help read");
-    check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setRow(DressphereObject,1);}).empty() && abilityTextReads==0,
-        "hidden Scattershot has no name or help read");
-    check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setRow(DressphereObject,2);})==L"Darkproof. 0/30 AP. Protects from darkness.",
-        "pane two reports Darkproof AP progress");
-    check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setRow(DressphereObject,3);})==L"Trigger Happy Lv.2. 0/80 AP. Fires multiple shots.",
-        "pane two decodes the 0x8018 level token and reports AP progress");
-    check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setRow(DressphereObject,4);})==L"Cheap Shot. Master. Hits a weak point.",
-        "mastered pane-two ability speaks Master instead of AP progress");
-    check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setRow(DressphereObject,3);})==L"Trigger Happy Lv.2. 0/80 AP. Fires multiple shots.",
-        "moving back restores pane-two progress speech");
-    check(say(Ffx2Only::ItemsInput,AbilityObject,[]{setRow(AbilityObject,1);}).empty(),"a pane never reads another pane's window");
-}
-
-// The panel framework calls the selection callback after the cursor moves.
-std::wstring panelSay(Ffx2Only select,Ffx2Only panel,int cursor) {
-    return say(select,at(panel),[&]{setCursor(panel,cursor);});
-}
+#include "ffx2_lists_ability_bar_checks.inc"
 
 void panelChecks() {
     check(panelSay(Ffx2Only::GridListSelect,Ffx2Only::GridListPanel,0)==L"Gunner. Ranged attacks.","Garment Grids list speaks a dressphere");
@@ -512,40 +445,22 @@ void nodeChecks() {
 
 // Items Use/Sort/Key Items bar: state +0x28, cursor +0x4c, count +0x30,
 // entry i label +0x5c+12*i and help +0x60+12*i.
-void barChecks() {
-    constexpr uintptr_t Bar=0x3000000,Labels=0x3100000;
-    auto& bar=memory[Bar];bar.assign(0x100,0);
-    const char* labels[][2]={{"Use","Use an item."},{"Sort","Sort items."},{"Key Items","View key items."}};
-    for(unsigned i=0;i<3;++i) {
-        const auto label=static_cast<std::uint32_t>(Labels+0x100*i),help=label+0x80;
-        memory[label]=encode(labels[i][0]);memory[help]=encode(labels[i][1]);
-        std::memcpy(bar.data()+0x5c+12*i,&label,4);std::memcpy(bar.data()+0x60+12*i,&help,4);
-    }
-    bar[0x30]=3;
-    const auto state=[&](unsigned s){std::memcpy(memory[Bar].data()+0x28,&s,4);};
-    const auto cursor=[&](std::int16_t c){std::memcpy(memory[Bar].data()+0x4c,&c,2);};
-    state(1);cursor(0);
-    check(say(Ffx2Only::BarInput,Bar,[&]{state(5);})==L"Use. Use an item.","focusing the bar speaks its entry and help");
-    check(say(Ffx2Only::BarInput,Bar,[]{}).empty(),"an idle bar frame stays silent");
-    check(say(Ffx2Only::BarInput,Bar,[&]{cursor(1);})==L"Sort. Sort items.","Right speaks the next entry");
-    check(say(Ffx2Only::BarInput,Bar,[&]{cursor(0);})==L"Use. Use an item.","wrapping Left speaks the first entry");
-    check(say(Ffx2Only::BarInput,Bar,[&]{state(6);}).empty(),"confirming leaves the bar silent");
-    state(5);cursor(5);
-    check(say(Ffx2Only::BarInput,Bar,[&]{cursor(4);}).empty(),"a cursor past the count speaks nothing");
-}
+#include "ffx2_grid_focus_checks.inc"
 
 void hookChecks() {
     nativeProfile=NativeProfile::Ffx2;
     setupMemory();
     auto& prologue=memory[at(Ffx2Only::AbilityListInput)];
     prologue[3]=0x51;check(!installFfx2Lists() && !hooks && !receiver,"one prologue mismatch installs nothing");prologue[3]=0x53;
-    check(installFfx2Lists() && hooks==7 && receiver,"verified prologues install seven hooks and the worker");
+    check(installFfx2Lists() && hooks==8 && receiver,"verified prologues install eight hooks and the worker");
     itemChecks();
     otherItemChecks();
     abilityChecks();
     panelChecks();
     nodeChecks();
     barChecks();
+    gridFocusChecks();
+    characterFocusChecks();
 }
 #endif
 }

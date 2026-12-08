@@ -243,6 +243,8 @@ enum class Ffx2Only : unsigned {
     MenuTextSpaces,   // 12-byte text space entries: byte busy +0, table pointer +8
     ItemsInput,       // Items window input phase, installed at [win+0xc] by 0x37de37
     BarInput,         // shared command bar input (Items Use/Sort/Key Items, shop bars), ctor 0x38b430
+    CharacterSelectInput, // mode 2 character selector used by Abilities, ctor 0x388190
+    CharacterSelectWindow, CharacterRosterCount, CharacterRoster,
     ItemsWindow,      // pointer to the active Items window
     ItemRows,         // mode 0 item rows, 4 bytes: word id, byte available, byte quantity
     KeyItemWindow, AccessoryRows, FieldAbilityRows, KeyItemRows,
@@ -260,6 +262,8 @@ enum class Ffx2Only : unsigned {
     KernelDressphereText, // pointer to the loaded dressphere text table (0x21de90)
     GridListSelect,   // Garment Grids dressphere list selection callback (panel +0x3c, 0x1f2e6e)
     GridListPanel,    // that list's panel: signed cursor +8, kind +0xe, count +0x1e
+    GarmentGridChooserPanel, GarmentGridChooserCallback, GarmentGridChooserIds,
+    AbilityDressphereChooserCallback,
     DressphereMenuSelect, // Dresspheres menu selection callback (panel +0x3c, 0x75e5c6)
     DressphereMenuPanel,  // that menu's parent panel
     PanelIds,         // sorted byte dressphere ids both panels index (getter 0x1ea7a0)
@@ -319,6 +323,10 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::MenuTextSpaces, 0xa103a8},
     {Ffx2Only::ItemsInput, 0x37e100},
     {Ffx2Only::BarInput, 0x38ab20},
+    {Ffx2Only::CharacterSelectInput, 0x385f50},
+    {Ffx2Only::CharacterSelectWindow, 0x12d5e48},
+    {Ffx2Only::CharacterRosterCount, 0x12bdaf8},
+    {Ffx2Only::CharacterRoster, 0x12bdac0},
     {Ffx2Only::ItemsWindow, 0x12bf514},
     {Ffx2Only::ItemRows, 0xdb8e00},
     {Ffx2Only::KeyItemWindow, 0x12bf518},
@@ -340,6 +348,10 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::KernelDressphereText, 0x9f8188},
     {Ffx2Only::GridListSelect, 0x1f30d0},
     {Ffx2Only::GridListPanel, 0x16c9b80},
+    {Ffx2Only::GarmentGridChooserPanel, 0x16c9ac0},
+    {Ffx2Only::GarmentGridChooserCallback, 0x1f1c10},
+    {Ffx2Only::GarmentGridChooserIds, 0x9f4fd8},
+    {Ffx2Only::AbilityDressphereChooserCallback, 0x75c630},
     {Ffx2Only::DressphereMenuSelect, 0x75e6b0},
     {Ffx2Only::DressphereMenuPanel, 0x16c9a00},
     {Ffx2Only::PanelIds, 0x9f4fc4},

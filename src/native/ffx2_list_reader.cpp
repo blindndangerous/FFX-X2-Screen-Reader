@@ -287,6 +287,78 @@ void barAfter(Event& e) {
     speechq::captureDomain(speechq::Ffx2ListDomain,s,e.epoch);
 }
 
+// These panels are reused by other screens. Qualify their selection callback
+// (+0x3c), not just their address. 0x7509e0 preserves callback pointers.
+// Grid rows: 0x1eb2d0, populated with at most 64 ids by 0x1eb2e0.
+// Abilities dresspheres: 0x75c630 reads 0x1ea7a0 and refreshes their help.
+ListPane focusedPanel(uintptr_t panel,unsigned& key,bool& active) {
+    const auto callback=read<uintptr_t>(panel+0x3c,0);
+    const bool grid=panel==ffx2Address(Ffx2Only::GarmentGridChooserPanel) &&
+        callback==ffx2Address(Ffx2Only::GarmentGridChooserCallback);
+    const bool dresses=panel==ffx2Address(Ffx2Only::GridListPanel) &&
+        callback==ffx2Address(Ffx2Only::AbilityDressphereChooserCallback);
+    if(!grid && !dresses) return ListPane::None;
+    const auto cursor=read<std::int16_t>(panel+8,-1),count=read<std::int16_t>(panel+0x1e,0);
+    const unsigned limit=grid?64u:ffx2menu::PanelIdBytes;
+    if(cursor<0 || cursor>=count || count>static_cast<int>(limit)) return ListPane::None;
+    const auto ids=grid?ffx2Address(Ffx2Only::GarmentGridChooserIds):ffx2Address(Ffx2Only::PanelIds);
+    const auto id=read<std::uint8_t>(ids+cursor,0xff);
+    if((grid && id>=64) || (!grid && static_cast<unsigned>(cursor)>=read<unsigned>(ffx2Address(Ffx2Only::PanelIdCount),0)))
+        return ListPane::None;
+    key=(unsigned{id}<<16)|static_cast<unsigned>(cursor);
+    active=read<std::uint8_t>(panel+4,1)==0 && read<std::uint8_t>(panel+5,0)!=0;
+    return grid?ListPane::GarmentGrids:ListPane::AbilityDresspheres;
+}
+void panelUpdateBefore(Event& e) {
+    nodeBefore(e);
+    if(!ffx2MainStory() || (e.args[0]!=ffx2Address(Ffx2Only::GarmentGridChooserPanel) &&
+       e.args[0]!=ffx2Address(Ffx2Only::GridListPanel))) return;
+    unsigned key=0;bool active=false;
+    e.before[3]=static_cast<intptr_t>(focusedPanel(e.args[0],key,active));
+    e.before[4]=active;e.before[5]=key;
+}
+void panelUpdateAfter(Event& e) {
+    nodeAfter(e);
+    if(!ffx2MainStory() || (e.args[0]!=ffx2Address(Ffx2Only::GarmentGridChooserPanel) &&
+       e.args[0]!=ffx2Address(Ffx2Only::GridListPanel))) return;
+    unsigned key=0;bool active=false;
+    const auto pane=focusedPanel(e.args[0],key,active);
+    if(pane==ListPane::None || !active || (e.before[3]==static_cast<intptr_t>(pane) && e.before[4] && static_cast<unsigned>(e.before[5])==key)) return;
+    unsigned id=key>>16;
+    const bool grid=pane==ListPane::GarmentGrids;
+    if(!grid && !dressphereText(id,id)) return;
+    ListSnapshot s{};s.pane=static_cast<unsigned>(pane);s.window=e.args[0];s.row=key&0xffff;s.id=id;
+    captureText(s,read<uintptr_t>(ffx2Address(grid?Ffx2Only::KernelGridText:Ffx2Only::KernelDressphereText),0),id,true,e.epoch);
+}
+
+// Abilities constructs selector mode 2 at 0x3768c9. In phase 6 its visible
+// row uses roster index +0x60 (0x3869db), then the character-name getter.
+// Other selector modes have separate party/sentinel semantics; leave them alone.
+bool selectedCharacter(uintptr_t window,unsigned& id) {
+    if(!window || !ffx2MainStory() || read<uintptr_t>(ffx2Address(Ffx2Only::CharacterSelectWindow),0)!=window ||
+       readPhase(window)!=6 || read<unsigned>(window+0x84,0)!=2 ||
+       read<unsigned>(window+0x90,0)!=1 || read<std::int8_t>(window+0x48,-1)!=0 ||
+       read<std::uint8_t>(window+0x45,0)!=1 || read<unsigned>(window+0x5c,1)!=0) return false;
+    const auto index=read<unsigned>(window+0x60,0xffffffffu),
+        count=read<unsigned>(ffx2Address(Ffx2Only::CharacterRosterCount),0);
+    if(!count || count>14 || index>=count) return false;
+    const auto record=read<uintptr_t>(ffx2Address(Ffx2Only::CharacterRoster)+4*index,0);
+    if(!record) return false;
+    id=read<std::uint8_t>(record,0xff);return id<=0x16;
+}
+void characterBefore(Event& e) {
+    unsigned id=0;e.before[0]=selectedCharacter(e.args[0],id);e.before[1]=id;
+}
+void characterAfter(Event& e) {
+    unsigned id=0;
+    if(!selectedCharacter(e.args[0],id) || (e.before[0] && static_cast<unsigned>(e.before[1])==id)) return;
+    ListSnapshot s{};s.pane=static_cast<unsigned>(ListPane::Character);s.window=e.args[0];s.id=id;
+    s.nameBytes=captureFfx2CharacterName(id,s.name.data(),static_cast<unsigned>(s.name.size()));
+    if(!s.nameBytes) return;
+    s.charsetBytes=captureFfx2Charset(s.charset);
+    speechq::captureDomain(speechq::Ffx2ListDomain,s,e.epoch);
+}
+
 struct ListHook {Ffx2Only input;const std::uint8_t* prologue;std::size_t size;Handler before,after;};
 // Each prologue ends in the call to the input getter 0x37b250.
 constexpr std::uint8_t ItemsPrologue[]={0x55,0x8b,0xec,0x83,0xec,0x08,0x53,0x56,0x57,0xe8};
@@ -298,6 +370,7 @@ constexpr std::uint8_t DressphereMenuPrologue[]={0x55,0x8b,0xec,0x56,0x8b,0x75,0
 constexpr std::uint8_t PanelUpdatePrologue[]={0x55,0x8b,0xec,0x83,0xec,0x08,0x53,0x8b,0x5d,0x08,0x56};
 // 0x38ab20 ends in the call to the input getter 0x37b250.
 constexpr std::uint8_t BarPrologue[]={0x55,0x8b,0xec,0x56,0x57,0xe8};
+constexpr std::uint8_t CharacterPrologue[]={0x55,0x8b,0xec,0x51,0xe8};
 const ListHook Hooks[]={
     {Ffx2Only::ItemsInput,ItemsPrologue,sizeof ItemsPrologue,listBefore<ListPane::Items>,listAfter<ListPane::Items>},
     {Ffx2Only::DressphereListInput,DressphereListPrologue,sizeof DressphereListPrologue,
@@ -308,8 +381,9 @@ const ListHook Hooks[]={
         nullptr,panelAfter<ListPane::GridList,Ffx2Only::GridListPanel>},
     {Ffx2Only::DressphereMenuSelect,DressphereMenuPrologue,sizeof DressphereMenuPrologue,
         nullptr,panelAfter<ListPane::DressphereMenu,Ffx2Only::DressphereMenuPanel>},
-    {Ffx2Only::PanelUpdate,PanelUpdatePrologue,sizeof PanelUpdatePrologue,nodeBefore,nodeAfter},
+    {Ffx2Only::PanelUpdate,PanelUpdatePrologue,sizeof PanelUpdatePrologue,panelUpdateBefore,panelUpdateAfter},
     {Ffx2Only::BarInput,BarPrologue,sizeof BarPrologue,barBefore,barAfter},
+    {Ffx2Only::CharacterSelectInput,CharacterPrologue,sizeof CharacterPrologue,characterBefore,characterAfter},
 };
 }
 #endif
