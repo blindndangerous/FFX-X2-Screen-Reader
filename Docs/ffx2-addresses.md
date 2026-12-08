@@ -1466,3 +1466,41 @@ Items 2 and 6 use one horizontal bar object. These offsets come from static code
 - Input callback 0x38ab20 keeps the state at +0x28 and the signed cursor word at +0x4c. Left and right at 0x38ac43 and 0x38ac7e step the cursor and wrap it against +0x30. Each move pushes the help pointer at +0x60+12*cursor to 0x365a50, which stores `HelpText` 0x12bd97c and then tail-calls 0x35fcd0 with 0x1a. Confirm calls +0x1c with the bar, the cursor and byte +0x48.
 - Users: the Items Use/Sort/Key bar from 0x37c039..0x37c091 (help IDs 0x1055..0x1057, wrapper 0x38b2a0, callback 0x37fe80), a second two-entry bar at 0x37c4e3, the shop Buy/Sell/Done bar from 0x383d40 (IDs 0x10d9..0x10db), and the Sell sub-bar from 0x382d87 (IDs 0x10de/0x10df, wrapper 0x38b390).
 - The list reader hooks 0x38ab20 and speaks "label. help" when the bar enters state 5 or its cursor changes in state 5. It reads the bar from the callback argument, so no global bar pointer is needed. 0x38b2a0 stores the Items bar at VA 0x1cce804, 0x38b2f0 stores its bar at VA 0x1cce800, and 0x38ad20 sets state 6 on the Items bar so the list keeps focus on open. The 0x37bbc6 caller of 0x38b2f0 belongs to an unidentified menu.
+
+## Silent-menu focus bindings
+
+These bindings extend the existing menu/list readers and remain unverified for
+audible gameplay. All addresses below are RVAs unless explicitly marked VA.
+
+- Top menu: input 0x373170 reaches phase 5 at 0x3731d8. Entry and return now
+  capture the focused row even without a cursor change. Phase exits remain silent.
+- Abilities character selection: 0x3768c9 constructs selector mode 2 through
+  0x388190, installing input 0x385f50. The window pointer is 0x12d5e48;
+  phase +0x28 is 6 while interactive, +0x90 is the visible flag, +0x48 is
+  the focused selector column, and +0x60 holds its roster index. Mode 2 uses
+  one column and row type zero. Getter 0x362c70 follows the roster pointer
+  array at 0x12bdac0, bounded by count 0x12bdaf8, then reads the character
+  byte. Rendering 0x3869db..0x386a0e uses that ID and name getter 0x20c470.
+  The reader copies that name with the existing character-name helper. It
+  excludes other selector modes, hidden states and invalid roster indices.
+- Abilities dressphere chooser: initializer 0x75a8a0 installs callback
+  0x75c630 at VA 0x1ac9b80 +0x3c. It reads the sorted dressphere ID through
+  0x1ea7a0 and refreshes help through 0x1e59b0. This is separate from the
+  already hooked wide ability panes named Dresspheres/Abilities in source.
+- Garment Grids chooser: initializer 0x1f2b50 installs callback 0x1f1c10 at
+  VA 0x1ac9ac0 +0x3c. Getter 0x1eb2d0 indexes bytes at 0x9f4fd8;
+  population 0x1eb2e0 visits at most 64 grid IDs. Name/help use KernelGridText;
+  0x1e5a60 selects help field +4. The existing PanelUpdate hook captures
+  activation, cursor changes and return for both choosers, qualifying each
+  reused panel by callback identity. 0x7509e0 is an identity wrapper.
+- Both panel readers require active +4 == 0, activated +5 != 0, and a cursor
+  inside the native count. They copy one bounded name/help/charset snapshot;
+  decoding and speech stay on the existing preparation worker. No new timer,
+  native scan, wait, allocation, lock, I/O or native getter call was introduced.
+
+The title has no verified focus binding. Its texture descriptor 0x964650 and
+Load selector 0x12acb0 remain leads, not a row mapping. The supplied Load log
+reaches PRISM with accepted=1, mode=2 and zero queue delay for both rows; this
+does not prove audible output or identify a backend failure. No speculative
+speech-path change was made. Closing a menu onto a field without new displayed
+text adds no narration. Returning to the top menu reads its restored focus.

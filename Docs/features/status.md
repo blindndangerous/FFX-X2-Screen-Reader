@@ -1,5 +1,11 @@
 # Feature design and status register
 
+FFX-2 silent-menu maintenance adds top-menu entry/return and experimental
+Abilities character/dressphere and Garment Grids chooser capture. The existing
+menu/list workers own speech. [Binding evidence](../ffx2-addresses.md#silent-menu-focus-bindings)
+distinguishes these choosers from the previously hooked ability panes. Audible
+verification remains pending; title focus and inaudible Load output remain open.
+
 Current FFX-2 main-story worktree scope is recorded in
 [the architecture checkpoint](../gameArchitecture.md#ffx-2-main-story-checkpoint).
 Charset/top-menu preparation has offline coverage. Submenu parsing and the

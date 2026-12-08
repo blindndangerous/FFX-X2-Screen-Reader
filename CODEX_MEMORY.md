@@ -1,5 +1,12 @@
 # FFX current memory — November17
 
+FFX-2 silent-menu maintenance: top-menu entry/return and the experimental
+Abilities character/dressphere and Garment Grids choosers use the existing
+menu/list readers. See [bindings and remaining limits](Docs/ffx2-addresses.md#silent-menu-focus-bindings).
+Title focus and the reported inaudible Load output remain unresolved. Field
+return has no invented announcement. Offline receipts and the pending audible
+procedure are in `.local/codex-silent-menus/report.md`; no deployment or commit.
+
 November 27, FFX-2 main story. The experimental battle reader covers the active Garment Grid title, current job and ordinary focused node. The dedicated pre-S tutorial and completed-change announcement remain open. The [November 27 address record](Docs/ffx2-addresses.md#november-27-battle-garment-grid) also covers the Cabin stops, corrected Items and ability data, field control bytes, HD button names and eight remaining menu gaps.
 
 FFX-2 navigation uses actor-bound names, the first-line speaker heading of each Talk entry and numbered fallbacks. The [field naming record](Docs/ffx2-addresses.md#field-destination-names) gives the X-2 sources, category coverage and gameplay limits.
