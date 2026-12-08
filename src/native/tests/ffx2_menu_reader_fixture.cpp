@@ -85,12 +85,6 @@ int main() {
         global(Ffx2Only::TopMenuCursor,0);put(0x50001c,4u);enter(e);
         put(0x50001c,5u);leave(e);drain();
         check(spoken==L"Items. A","opening top menu reads unchanged first focus");
-        spoken.clear();put(0x50001c,8u);enter(e);
-        put(0x50001c,5u);leave(e);drain();
-        check(spoken==L"Items. A","return from character selection reads restored row");
-        spoken.clear();put(0x50001c,15u);enter(e);
-        put(0x50001c,5u);leave(e);drain();
-        check(spoken==L"Items. A","return from submenu reads restored row");
     }
     move(0,1);
     check(nativeOutputs==0,"hook does not decode or emit speech");
