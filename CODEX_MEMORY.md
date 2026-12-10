@@ -6,6 +6,10 @@ menu/list readers. See [bindings and remaining limits](Docs/ffx2-addresses.md#si
 Title focus and the reported inaudible Load output remain unresolved. Field
 return has no invented announcement. Offline receipts and the pending audible
 procedure are in `.local/codex-silent-menus/report.md`; no deployment or commit.
+The [title static boundary](Docs/ffx2-addresses.md#title-focus-static-boundary)
+identifies the texture lead as a shared path-table entry, not a cursor. No
+title hook or profile address was added. The smallest later live receipt and
+the Load audio evidence requirements are in `.local/codex-x2-title/report.md`.
 
 November 27, FFX-2 main story. The experimental battle reader covers the active Garment Grid title, current job and ordinary focused node. The dedicated pre-S tutorial and completed-change announcement remain open. The [November 27 address record](Docs/ffx2-addresses.md#november-27-battle-garment-grid) also covers the Cabin stops, corrected Items and ability data, field control bytes, HD button names and eight remaining menu gaps.
 

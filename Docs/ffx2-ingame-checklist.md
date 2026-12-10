@@ -17,6 +17,40 @@ Record each item's result, action, actual words and approximate delay to the
 first usable word. Report missed/repeated/stale words and native input delays.
 Do not infer a pass from a log or a normal game sound.
 
+## Title and Load evidence gate
+
+Title focus has no implemented reader. Do not treat silence there as a passing
+test, or confirm an unspoken row. Before the numbered gameplay checks, a later
+authorized diagnostic session must resolve the
+[static boundary](ffx2-addresses.md#title-focus-static-boundary). This offline
+task grants no launch, attachment or deployment permission.
+
+Use one four-byte read/access breakpoint at module base plus `0x964650` before
+the title first appears. This is a texture-path table entry, not a cursor. On
+the first relevant hit, record module hash/base, native thread, instruction,
+registers and call stack, plus an independently observed title frame. Disable
+the breakpoint after the receipt. Follow the captured caller to its input and
+selection storage; only then choose a write breakpoint on the proven cursor
+field. If the path entry is never read or the caller does not identify title
+selection, stop and retain that negative result. Do not reset the cache flag
+or substitute a guessed address. The detailed procedure is retained locally
+in `.local/codex-x2-title/report.md`.
+
+Once the owner is identified, correlate initial focus, one Down, one Up and
+return from Load with visible labels, availability and cursor writes. No new
+game or save write is needed. Do not delete or create an autosave to force an
+initial selection; mark any unavailable initial-state variant untested.
+
+For Load audio, collect the selected PRISM backend and capabilities, speech
+mode, exact submitted row, output acceptance, cancellation/replacement times
+and corresponding NVDA receipt. Acceptance in mode 2 does not prove speech.
+With confirmed Load focus, select Down then Up and cancel without loading.
+Record first audible output and data age on cold/warm and rapid-action cases.
+Stop on an unspoken selection. Backend receipt, audible delivery and latency
+remain unverified; the offline suites cannot settle them.
+
+## Existing gameplay checks
+
 1. Phase 2a, startup. Start the intended FFX-2 test build normally. Expected
    speech once: `FFX-2 screen reader loaded. Only the main menu is read so far. F8 opens speech settings.`
 

@@ -1504,3 +1504,36 @@ reaches PRISM with accepted=1, mode=2 and zero queue delay for both rows; this
 does not prove audible output or identify a backend failure. No speculative
 speech-path change was made. Closing a menu onto a field without new displayed
 text adds no narration. Returning to the top menu reads its restored focus.
+
+### Title focus static boundary
+
+The pinned executable's SHA-256 remains
+`6ea7f142f129a43bdaea7eaabda4477a9057e60d12fdae367530c63e9a14cd69`.
+The following are static observations, not new `Ffx2Only` bindings. All addresses
+are RVAs; add the actual module base when observing a later authorized session.
+
+- `0x964650` is entry 10 of the shared path-pointer table at `0x964628`.
+  Its preferred-base pointer is VA `0xc4c938`, the `menu_title.dds.phyre` path.
+  It is not a title object or selection field.
+- For example, renderer `0x39d300` reads the texture index from its first
+  stack argument. At `0x39d373` it multiplies that index by `0x400`. The path
+  cache begins at `0x12efb00`; byte `0x12efeff + index*0x400` gates its initial
+  preparation. At `0x39d396` it reads the table entry and calls path preparer
+  `0x3a0950`. Similar indexed reads exist in `0x39cb10`, `0x39d520`,
+  `0x39d7a0`, `0x39e050`, `0x39e330` and `0x3a0570`. These shared render/path
+  routines do not establish a title input callback, visible row or selected row.
+- The Load route `0x88540 -> 0x11e8f0 -> 0x11d850 -> 0x12acb0` reaches
+  the known SWF selector. Callback `0x11e8f0` checks its object's `+4` field
+  and forwards `+0x34c` and `+0x350`. No title cursor meaning is established
+  for those fields. The selector branches on the existing Last Mission flag
+  and language result; it does not supply the title's row-label mapping.
+
+Initial focus, input-driven movement, visible labels/availability and restored
+focus after Load remain unproven. The static investigation therefore stopped
+without a title hook, profile entries or a fixture containing guessed rows.
+This is a limit of the collected evidence, not proof that static recovery is
+impossible. Existing menu/list owners and their worker-only speech remain intact.
+
+The single [nonvisual checklist](ffx2-ingame-checklist.md#title-and-load-evidence-gate)
+records the next live evidence gate. Detailed local receipts, verification and
+the exact breakpoint procedure are in `.local/codex-x2-title/report.md`.

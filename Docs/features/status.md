@@ -5,6 +5,9 @@ Abilities character/dressphere and Garment Grids chooser capture. The existing
 menu/list workers own speech. [Binding evidence](../ffx2-addresses.md#silent-menu-focus-bindings)
 distinguishes these choosers from the previously hooked ability panes. Audible
 verification remains pending; title focus and inaudible Load output remain open.
+The [title investigation boundary](../ffx2-addresses.md#title-focus-static-boundary)
+records why the shared texture table and downstream Load callback do not justify
+a focus binding. No title implementation or synthetic row mapping was added.
 
 Current FFX-2 main-story worktree scope is recorded in
 [the architecture checkpoint](../gameArchitecture.md#ffx-2-main-story-checkpoint).
