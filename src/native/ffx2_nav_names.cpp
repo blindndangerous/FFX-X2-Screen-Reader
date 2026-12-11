@@ -162,6 +162,12 @@ void captureTalkName(Target& t,uintptr_t code,unsigned length) {
 }
 
 void nameTalkEntity(const Target& t,const ffx2text::Charset& charset,Entity& e) {
+    // The bound f001 actor opens the game's Save Sphere Tutorial. As in FFX,
+    // the verified sphere model supplies the service name and category even
+    // when its first message line contains controls rather than a speaker.
+    if(t.kind==1 && std::strcmp(t.modelKey,"f001")==0) {
+        e.category=L"Save Sphere";e.name=L"Save Sphere";return;
+    }
     const bool person=personModel(t);
     auto label=decoded(t,charset);
     const wchar_t* kind=person?L"Person":L"Object";

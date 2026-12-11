@@ -159,6 +159,18 @@ void destinationNames() {
     std::memcpy(reinterpret_cast<void*>(ptr(0x2a000)),"f000",5);
     writeText(messages+8,"Save Sphere",3);command(VK_OEM_3);
     check(spoken.find(L"Save Sphere 1,")!=spoken.npos,"authored save sphere title");
+    std::memcpy(reinterpret_cast<void*>(ptr(0x2a000)),"f001",5);
+    put(messages+8,uint8_t{9});put(messages+9,uint8_t{0x30});put(messages+10,uint8_t{3});
+    command(VK_OEM_3);
+    check(spoken.find(L"Save Sphere,")!=spoken.npos,"bound sphere model names control-only tutorial heading");
+    for(unsigned i=0;i<3;++i) command(VK_OEM_6,true);
+    check(spoken.find(L"Save Sphere, 1. Save Sphere,")==0,"sphere is listed in Save Sphere category");
+    for(unsigned i=0;i<3;++i) command(VK_OEM_4,true);
+    put(target(Ffx2Only::Charset),uintptr_t{0});command(VK_OEM_3);
+    check(spoken.find(L"Save Sphere,")!=spoken.npos,"proven sphere model does not need a dialogue charset");
+    put(target(Ffx2Only::Charset),ptr(0x30000));
+    std::memcpy(reinterpret_cast<void*>(ptr(0x2a000)),"f000",5);command(VK_OEM_3);
+    check(spoken.find(L"Object 1,")!=spoken.npos,"other props with control-only headings remain unnamed");
     writeText(messages+8,"Treasure chest",3);command(VK_OEM_3);
     check(spoken.find(L"Treasure Chest 1,")!=spoken.npos,"authored chest title");
     writeText(messages+8,"Find the Save Sphere",3);command(VK_OEM_3);
