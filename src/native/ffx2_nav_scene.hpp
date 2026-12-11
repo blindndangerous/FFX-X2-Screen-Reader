@@ -45,7 +45,7 @@ struct TargetChange {
         field=name;before=oldValue;after=newValue;return true;
     }
 };
-bool currentTarget(const Pose&,const Target&,const char** why=nullptr,TargetChange* change=nullptr);
+bool currentTarget(const Pose&,const Target&,const char** why=nullptr,TargetChange* change=nullptr,Target* refreshed=nullptr);
 bool facesAway(const Target&);
 std::vector<Entity> fieldEntities(const Pose&,const Targets&);
 }

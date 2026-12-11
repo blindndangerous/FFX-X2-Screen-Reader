@@ -203,14 +203,17 @@ bool fieldTargets(const Pose& s,Targets& out) {
     if(needsCharset) out.charsetBytes=captureFfx2Charset(out.charset);
     return true;
 }
-bool currentTarget(const Pose& s,const Target& row,const char** why,TargetChange* change) {
+bool currentTarget(const Pose& s,const Target& row,const char** why,TargetChange* change,Target* refreshed) {
     const char* unused=nullptr;
     auto& reason=why?*why:unused;
     TargetChange ignored;
     auto& detail=change?*change:ignored;
+    // Only the walk owner may refresh a moving talk actor. Bound horizontal
+    // displacement to two navigation steps; vertical/identity guards stay exact.
+    const double drift=refreshed && row.kind==1 && (row.modelKey[0]=='n' || row.modelKey[0]=='c')?2*11.13:.1;
     const auto moved=[&](const char* xz,const char* y,Point before,Point after) {
         const auto distance=distanceXZ(before,after);
-        return (distance>.1 && detail.differs(xz,0,distance)) ||
+        return (distance>drift && detail.differs(xz,0,distance)) ||
             (std::abs(before.y-after.y)>.1 && detail.differs(y,before.y,after.y));
     };
     Layout layout;reason="target worker";
@@ -222,7 +225,7 @@ bool currentTarget(const Pose& s,const Target& row,const char** why,TargetChange
        detail.differs("destination id",row.local,read<uint16_t>(row.record+0x2e,0xffff)) ||
        detail.differs("target enabled",1,enabled(row.record,row.kind)) ||
        detail.differs("target callback",row.entry,callback(row.record,row.header,row.kind))) return false;
-    Point pos,end;
+    Point pos,end;auto latest=row;
     if(row.kind==1) {
         auto shape=row;reason="talk shape";
         if(detail.differs("talk shape available",1,talkShape(shape)) ||
@@ -230,6 +233,7 @@ bool currentTarget(const Pose& s,const Target& row,const char** why,TargetChange
            detail.differs("talk range",row.talkRange,shape.talkRange) ||
            detail.differs("talk height",row.talkHeight,shape.talkHeight) ||
            detail.differs("talk angle",row.talkAngle,shape.talkAngle)) return false;
+        latest.talkCenter=shape.talkCenter;
         reason="target actor";
         if(detail.differs("target actor",row.actor,read<uintptr_t>(row.record+0x9c)) ||
            detail.differs("target actor live",1,liveActor(s,row.actor)) ||
@@ -244,6 +248,7 @@ bool currentTarget(const Pose& s,const Target& row,const char** why,TargetChange
               moved("target line end XZ displacement","target line end Y",row.end,end)) return false;
     reason="target position";
     if(moved("target position XZ displacement","target position Y",row.position,pos)) return false;
+    latest.position=pos;if(refreshed) *refreshed=latest;
     reason=nullptr;return true;
 }
 bool facesAway(const Target& row) {

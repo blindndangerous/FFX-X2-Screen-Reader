@@ -16,6 +16,7 @@ using namespace ffx;
 std::vector<uint8_t> memory(0x1960000);
 unsigned epoch=1,arrivals=0,checks=0;
 bool owner=true,automatic=false,focused=true;
+bool navigationCaptureAllowed=true;
 struct Site {Handler before,after;};
 std::map<unsigned,Site> sites;
 std::map<unsigned,void(*)(bool)> keys;
@@ -317,6 +318,8 @@ void replayDock(const char* filename) {
     check(spoken==L"Arrived.","assisted field samples cross the authored line");
     std::printf("Dock %u crossed after %u simulated pad samples.\n",dock,steps);
 }
+// The moving-target cases share the same synthetic native scene and worker boundary.
+#include "ffx2_nav_moving_fixture.inc"
 }
 namespace ffx {
 unsigned generation(){return epoch;}
@@ -344,6 +347,7 @@ namespace speechq {
 void registerDomain(unsigned,DomainHandler h,DomainReset){prepare=h;}
 void registerDomainMaintenance(unsigned,DomainMaintenance){}
 bool captureDomain(unsigned,const void* data,unsigned bytes,const wchar_t*,unsigned,unsigned e){
+    if(!navigationCaptureAllowed) return false;
     header.generation=e;packet.assign(static_cast<const wchar_t*>(data),bytes/sizeof(wchar_t));return true;
 }
 bool emitOwned(std::wstring s,const Header&,const char*,bool,bool){check(!owner,"worker emits");spoken=std::move(s);return true;}
@@ -481,6 +485,7 @@ int main(int argc,char** argv) {
     owner=false;for(const auto& request:burst) prepare(header,request);owner=true;
     command('M',true);check(spoken.find(L"Field heading")!=spoken.npos,"slots reusable after a burst");
     timeNamedRows(event);
+    movingTargets();
     std::printf("FFX-2 navigation: %u checks passed\n",checks);return 0;
 }
 #else

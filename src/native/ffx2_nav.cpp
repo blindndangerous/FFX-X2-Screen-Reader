@@ -88,7 +88,7 @@ void route(const Frame& f,const Entity& target,const std::vector<Entity>& rows,c
     if(f.walk) {
         const auto it=std::find_if(f.targets.rows.begin(),f.targets.rows.begin()+f.targets.count,
             [&](const Target& row){return static_cast<int>(row.worker)==target.worker;});
-        if(it==f.targets.rows.begin()+f.targets.count || !offerWalk(f.walk,f.epoch,f.at,f.pose,*it,f.floor,points)) {
+        if(it==f.targets.rows.begin()+f.targets.count || !offerWalk(f.walk,f.epoch,f.at,f.pose,*it,f.floor,points,zone)) {
             say(f,h,L"Auto walk unavailable. Request the route again.");return;
         }
         refused.request=0;text=setting(Setting::AutoWalkPath)?L"Auto walk. "+text:L"Auto walk to "+target.name;
@@ -96,6 +96,7 @@ void route(const Frame& f,const Entity& target,const std::vector<Entity>& rows,c
     say(f,h,std::move(text));
 }
 void prepare(const speechq::Header& h,const std::wstring& bytes) {
+    if(prepareWalkUpdate(h,bytes)) return;
     if(bytes.size()*sizeof(wchar_t)!=sizeof(Ticket)) return;
     Ticket t;std::memcpy(&t,bytes.data(),sizeof t);
     if(t.slot>=SlotCount || tickets[t.slot].load()!=t.serial) return;
