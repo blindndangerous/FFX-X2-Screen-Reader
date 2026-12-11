@@ -187,6 +187,18 @@ cl /nologo /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_menu_reader_fixture.exe "%TEST_S
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_menu_reader_fixture.exe
 if not "%errorlevel%"=="0" goto failed
+cl /nologo /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_title_off_fixture.exe "%TEST_SRC%ffx2_title_reader_fixture.cpp"
+if not "%errorlevel%"=="0" goto failed
+.\ffx2_title_off_fixture.exe disabled
+if not "%errorlevel%"=="0" goto failed
+cl /nologo /W4 /WX /EHa /std:c++17 /MT /DFFX2_EXPERIMENTAL_TITLE=1 /Fe:ffx2_title_reader_fixture.exe "%TEST_SRC%ffx2_title_reader_fixture.cpp"
+if not "%errorlevel%"=="0" goto failed
+.\ffx2_title_reader_fixture.exe
+if not "%errorlevel%"=="0" goto failed
+for %%I in (image writer dispatcher operand) do (
+    .\ffx2_title_reader_fixture.exe %%I
+    if errorlevel 1 goto failed
+)
 cl /nologo /W4 /WX /EHsc /std:c++17 /MT /Fe:ffx2_submenus_fixture.exe "%TEST_SRC%ffx2_submenus_fixture.cpp" "%TEST_SRC%..\ffx2_submenus.cpp"
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_submenus_fixture.exe

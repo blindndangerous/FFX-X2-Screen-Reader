@@ -1456,7 +1456,7 @@ These are captured replay cases and investigation estimates for the main-story b
 5. **Celsius elevator.** From the deck corridor the choices are Deck, Cabin, Engine Room and Cancel. From the Cabin the Bridge replaces Cabin. The arrival line follows a successful choice. Shared field page preparation at 0x39b9f0 and choice update at 0x3926e0 are candidates. Determine whether this selector owns an active slot rooted at 0x18ceb20 or goes through a separate menu. Check both approaches, movement and Cancel. Estimate 1 to 3 days.
 6. **Shop bars.** The initial Buy/Sell/Done bar and Sell items/accessories sub-bar are silent. Buy rows and amounts already speak. Shop module slot 9 is selected by 0x365280. Calls at 0x383d76, 0x383d89 and 0x383d93 fetch 0x10d9..0x10db. Sell categories have call sites at 0x382d87 and 0x382d91. Existing list callbacks at 0x383070 and 0x384270 run after these choices. Bind both bar cursors and the displayed help. Estimate 1 to 2 days.
 7. **Battle results.** After Leblanc the observed EXP/gil/items page, Level up and Exit were silent. The `Resultpage.dds.phyre` name at 0x84cd60 is referenced from the texture descriptor at 0x964688. This identifies an asset. Trace the battle-end transition through the award reveal, level-up and exit input phases. The battle grid entry at 0x1f4800 is unrelated to the award screen. Estimate 3 to 5 days.
-8. **Title rows.** The title may start on New Game or on Load when an autosave exists. The Load list speaks after selection. `menu_title.dds.phyre` at 0x84c938 with a reference at 0x964650 is an asset lead of uncertain scope. The Load SWF selector at 0x12acb0 is downstream. Trace initial title focus, movement and return before binding labels. Estimate 1 to 2 days.
+8. **Title rows.** The experimental [title reader](#title-menu-reader) observes the confirmed magic DLL cursor. Initial focus, movement, title restart and silent unchanged Load return have offline fixtures. The optional third selectable sprite stays silent and logs once because its label is unresolved.
 
 ### Shared command bar
 
@@ -1498,18 +1498,101 @@ audible gameplay. All addresses below are RVAs unless explicitly marked VA.
   decoding and speech stay on the existing preparation worker. No new timer,
   native scan, wait, allocation, lock, I/O or native getter call was introduced.
 
-The title has no verified focus binding. Its texture descriptor 0x964650 and
-Load selector 0x12acb0 remain leads, not a row mapping. The supplied Load log
+The title binding is now in the magic DLL; see [the title reader](#title-menu-reader).
+The old texture descriptor 0x964650 and Load selector 0x12acb0 are not cursor data. The supplied Load log
 reaches PRISM with accepted=1, mode=2 and zero queue delay for both rows; this
 does not prove audible output or identify a backend failure. No speculative
 speech-path change was made. Closing a menu onto a field without new displayed
 text adds no narration. Returning to the top menu reads its restored focus.
 
+### Title menu reader
+
+The dword cursor is at `magic_0353.dll+0xc504`:
+0 is New Game and 1 is Load Game. Load then Backspace retained 1. The DLL copied
+from `magicFiles/FFX-2/magic_0353.dll` has 1,515,008 file bytes, image size
+`0xb81000`, and SHA-256
+`d6e0566b07f80290a627a5c1706662150a23d3f4b41e944795931976bc21948c`.
+`FFX2_EXPERIMENTAL_TITLE` defaults to 0. `--ffx2-experimental` enables the
+reader; the ordinary `--ffx2` build installs no title hook or speech domain.
+
+- `FFX-2.exe+0x2214e0` dispatches the active magic overlay. Its phase at
+  `+0xa11f5c` must be 5 or 6; argument 1 calls table `+0xa11f58`, slot `+0x10`.
+  The indirect call returns at `+0x22153f`, matching the live stack.
+  `ffx2_title_reader.cpp` observes entry/return through the existing hook owner.
+  It adds no timer, polling thread, late hook installation or game mutation.
+- The title export returns table `magic+0xc248`; slot `+0x10` is `magic+0x6800`.
+  That callback calls `+0x7c90` at `+0x6c80` when its native phase is 2.
+  `loadedImageBase` resolves the callback table's owner on a table change,
+  reusing the existing magic-reader helper without a Windows loader lock.
+- Bootstrap checks the executable entry, relocated phase operand and indirect
+  call signature before installing its hook. The DLL is qualified before any
+  title capture: x86 PE, image size, table/callback relation, both relocated
+  cursor-store operands at `+0x8473` and `+0x84f9`, following calls and the
+  `+0x6c7b` route. Writer/route checks continue on dispatch to reject changed
+  memory. A mismatch stays silent and captures one diagnostic for worker logging.
+  This is signature qualification, not a runtime whole-file hash comparison.
+- Interactive capture requires `+0x170640 == 1` (row phase), `+0x170608 == 1`
+  (rows have been drawn) and `+0xc664 == -1` (no fade). When
+  `+0x170634 != 0`, capture also requires `+0x970690 == 0` and completed
+  transition stage `+0x17062c == 2`. Native `+0x7fa7` skips the busy check
+  at `+0x7fad` when `+0x170634 == 0`; ordinary input starts at `+0x8401`.
+  Main-story and native dispatch identity must still match after the call.
+- `+0xc514` contains 0x18-byte row animation records. `+0x7ab0` selects sprite
+  resources using the array at `+0xc56c`; it does not fetch encoded row strings.
+  The normal layout has two rows. `+0x1705f0 == 1` enables four records, but
+  drawing and input explicitly skip index 2. Index 3 is therefore the third
+  selectable option. Its `+0xc584/+0xc588` resource IDs are `0x4c/0x4d`.
+  Interface slot `+0xb20` maps to executable `+0x27c6a0`; category 4 indexes
+  the resource array, not encoded text. No name is proven for row 3. It stays
+  silent and captures one diagnostic. Rows 0/1 use fixed English `New Game`
+  and `Load Game`; no localized text source is claimed.
+- Native capture copies a 12-byte cursor/count/ticket packet into the existing
+  speech domain queue. Preparation rejects stale generations, superseded tickets
+  and malformed packets. Its lock-free completion receipt settles every attempted
+  emission, including emitOwned refusal when speech is off or a modal menu is
+  open. Native capture rearms unacknowledged old generations without waiting;
+  capture queue rejection also retries. Superseded tickets cannot settle newer
+  focus. A process-lifetime mod atomic ticket accompanies owned speech through
+  queue and final backend validation, rejecting same-generation supersession.
+  This cannot retract speech already handed to the backend. A settled receipt
+  is not proof of audible backend output.
+- A zero row phase `+0x170640` marks title initialization; `+0x826a` sets it
+  to 1. Observing zero before or after dispatch resets focus history, including
+  DLL reload at the same base. A null or different dispatch table also resets it.
+  Pending packets from the old visit are invalidated.
+- Confirming Load selects cursor+1 at DLL `+0x859b` and starts a 14-frame
+  fade at `+0x85ee`. Its `+0x7a90` callback calls interface `+0x360`, mapped
+  to executable `+0x216810`. The overlay handle's high byte `0x80` selects
+  `+0x2168a8`, requesting dispatch phase 7. Teardown `+0x2215f0` clears the
+  table at `+0x221697`. Load cancellation can therefore return through DLL
+  initialization, even at the same base; cursor equality alone cannot identify
+  the visit. The SWF close helper `+0x11f050` merely clears its own UI flag.
+- Native capture recognizes the confirmed row-1 departure from the interactive
+  state, confirm input bit `+0x97294c & 0x20`, fade state `+0xc664 == 0`,
+  duration `+0x9706a8 == 14` and callback `+0x9729ac == base+0x7a90`.
+  A one-shot Load-return cursor survives table departure and initialization.
+  The next valid interactive row consumes it: unchanged Load stays silent,
+  including retired pending speech, while changed focus speaks. The existing
+  FFX-2 map-load completion owner clears this exception after a field load,
+  preventing a successful load from silencing a later title visit. Ordinary
+  timeout selects zero and starts a 60-frame fade, so it never arms Load return.
+  No native pointer goes to preparation.
+
+Synthetic fixtures cover entry, idle, Up/Down, Load return, pressure, stale
+packets, rapid changes, noninteractive phases, Last Mission exclusion, optional
+rows, malformed state, changed signatures and one-shot identity diagnostics.
+They do not prove actual audio, transition timing or the optional sprite's name.
+The [single gameplay procedure](ffx2-ingame-checklist.md#title-and-load-evidence-gate)
+covers audible output, timing, title restart and Load cancellation.
+
 ### Title focus static boundary
+
+Historical investigation, superseded by the title-menu binding above.
 
 The pinned executable's SHA-256 remains
 `6ea7f142f129a43bdaea7eaabda4477a9057e60d12fdae367530c63e9a14cd69`.
-The following are static observations, not new `Ffx2Only` bindings. All addresses
+The earlier investigation recorded the following static observations; these
+path-table leads did not become `Ffx2Only` bindings. All addresses
 are RVAs; add the actual module base when observing a later authorized session.
 
 - `0x964650` is entry 10 of the shared path-pointer table at `0x964628`.
@@ -1528,12 +1611,11 @@ are RVAs; add the actual module base when observing a later authorized session.
   for those fields. The selector branches on the existing Last Mission flag
   and language result; it does not supply the title's row-label mapping.
 
-Initial focus, input-driven movement, visible labels/availability and restored
-focus after Load remain unproven. The static investigation therefore stopped
+At that earlier checkpoint, initial focus, input-driven movement, visible labels
+and restored focus after Load were unproven. That static investigation stopped
 without a title hook, profile entries or a fixture containing guessed rows.
 This is a limit of the collected evidence, not proof that static recovery is
 impossible. Existing menu/list owners and their worker-only speech remain intact.
 
 The single [nonvisual checklist](ffx2-ingame-checklist.md#title-and-load-evidence-gate)
-records the next live evidence gate. Detailed local receipts, verification and
-the exact breakpoint procedure are in `.local/codex-x2-title/report.md`.
+records verification of the implemented reader.

@@ -102,6 +102,7 @@ void toggleOnOwner(unsigned requests) {
 // Logs the game mode once, after the startup code has set the flag.
 static void ffx2LoadFinished(Event& e) {
     loadFinished(e);
+    resetFfx2TitleLoadReturn();
     static bool logged=false;
     if(logged) return;
     logged=true;

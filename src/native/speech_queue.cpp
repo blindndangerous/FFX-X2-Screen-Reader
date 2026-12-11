@@ -134,6 +134,7 @@ unsigned silenceGeneration() noexcept {return stopMap.load(std::memory_order_acq
 bool pending() noexcept {return sinkCount.load(std::memory_order_acquire)!=0;}
 bool current(const Header& item) noexcept {
     if(!modEnabled.load() && std::strcmp(item.producer,"mod-toggle")) return false;
+    if(item.ticketSource && item.ticketSource->load(std::memory_order_acquire)!=item.ticket) return false;
     if(item.generation!=generation() || item.cancellation!=inputEpoch.load()) return false;
     if((item.flags&(Mod|Protected))==0 && (item.modal!=modalEpoch.load() || modalActive.load())) return false;
     return true;

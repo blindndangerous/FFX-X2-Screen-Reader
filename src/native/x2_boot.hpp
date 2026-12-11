@@ -21,6 +21,10 @@ void installFfx2LoadBoundaries();
 // ffx2_menu_reader.cpp: hooks the top-level menu update and speaks the
 // focused item on cursor moves. False when the hook was not installed.
 bool installFfx2TopMenu();
+// Title sprites: false unless FFX2_EXPERIMENTAL_TITLE=1.
+bool installFfx2Title();
+// Native map-load completion retires the one-shot title Load-return exception.
+void resetFfx2TitleLoadReturn();
 // ffx2_menu_reader.cpp: native-owner copies shared by the FFX-2 menu readers.
 // Bounded terminated encoded text; 0 when unreadable or longer than capacity.
 unsigned captureFfx2Encoded(uintptr_t source,std::uint8_t* bytes,unsigned capacity);

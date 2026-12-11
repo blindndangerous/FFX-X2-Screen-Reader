@@ -6,6 +6,23 @@ FFX-2 behave as before. `src\proxy\build_dinput8.bat --ffx2` defines
 `FFX2_SUPPORT=1` and enables the FFX-2 path below. `--ffx2-experimental` also
 defines `FFX2_EXPERIMENTAL_FIELD_TEXT=1` and `FFX2_EXPERIMENTAL_CONFIG=1`.
 
+### FFX-2 title menu
+
+The default-off `FFX2_EXPERIMENTAL_TITLE` reader observes the magic dispatcher at
+FFX-2 RVA `0x2214e0`. It resolves and qualifies the late-loaded title module,
+then captures owned cursor/count/ticket values. `--ffx2-experimental` enables
+the reader; `--ffx2` does not. The existing preparation and
+speech queue owns all label construction and output. It introduces no timer
+or worker native-memory reads. A lock-free preparation receipt settles attempted
+emission, including refusal; only pre-emission retirement rearms pending focus.
+Capture rejection also retries. A process-lifetime mod atomic ticket travels in
+the speech header; queue and backend validation reject superseded title output
+even within one generation. Title restart and dispatch-table departure reset
+focus history. A confirmed Load departure carries a one-shot cursor exception
+through DLL reload; a completed field load clears it. Unchanged Load return is silent. Rows 0/1 have confirmed
+English labels. Unresolved row 3 stays silent and logs once.
+See [bindings and limits](ffx2-addresses.md#title-menu-reader).
+
 ### FFX-2 field navigation, November 25
 
 The hash-locked main-story profile can install the default-off field movement,

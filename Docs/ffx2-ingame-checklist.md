@@ -19,35 +19,37 @@ Do not infer a pass from a log or a normal game sound.
 
 ## Title and Load evidence gate
 
-Title focus has no implemented reader. Do not treat silence there as a passing
-test, or confirm an unspoken row. Before the numbered gameplay checks, a later
-authorized diagnostic session must resolve the
-[static boundary](ffx2-addresses.md#title-focus-static-boundary). This offline
-task grants no launch, attachment or deployment permission.
+Use a build with `FFX2_EXPERIMENTAL_TITLE=1` after authorized deployment.
+No debugger is needed for the speech acceptance check.
+See [current bindings](ffx2-addresses.md#title-menu-reader).
 
-Use one four-byte read/access breakpoint at module base plus `0x964650` before
-the title first appears. This is a texture-path table entry, not a cursor. On
-the first relevant hit, record module hash/base, native thread, instruction,
-registers and call stack, plus an independently observed title frame. Disable
-the breakpoint after the receipt. Follow the captured caller to its input and
-selection storage; only then choose a write breakpoint on the proven cursor
-field. If the path entry is never read or the caller does not identify title
-selection, stop and retain that negative result. Do not reset the cache flag
-or substitute a guessed address. The detailed procedure is retained locally
-in `.local/codex-x2-title/report.md`.
+1. Start FFX-2 main story normally. When the title becomes interactive, expect
+   exactly one `New Game` or `Load Game`, matching restored focus. Remain idle
+   for several seconds: no repetition. Stop if the title stays silent.
+2. Press Down, let speech finish, then Up. Each key must announce the new row.
+   In the usual two-row layout, these wrap between `New Game` and `Load Game`.
+   Never press Enter on New Game. An already available third selectable row
+   stays silent because its sprite label is unresolved; do not confirm it.
+   Do not create clear data to expose it.
+3. Move to spoken `Load Game`, then press Enter. Expect the existing Load list
+   reader. Press Backspace without loading any save. The title must retain
+   Load focus and stay silent. Press Down: expect `New Game`. Press Up:
+   expect `Load Game`. Report changed or repeated return focus.
+4. Repeat Down/Up rapidly. The latest focused row must win without native
+   input stalls or delayed stale speech. Let the title time out to the opening
+   movie (roughly 40 to 60 seconds): no title announcements during the movie.
+   On normal title re-entry, expect the focused row once even if unchanged.
+   Subsequent Down/Up must announce each new focus.
+5. Record input-to-first-usable-word delay and data age for cold entry, warm
+   Load return and rapid actions. Use a large/busy Load list only if already
+   available. No save creation, loading, edits or story progression is needed.
+   Offline fixtures verify bounded capture and worker ownership, not audible
+   latency. No numerical audio budget is claimed before these measurements.
 
-Once the owner is identified, correlate initial focus, one Down, one Up and
-return from Load with visible labels, availability and cursor writes. No new
-game or save write is needed. Do not delete or create an autosave to force an
-initial selection; mark any unavailable initial-state variant untested.
-
-For Load audio, collect the selected PRISM backend and capabilities, speech
-mode, exact submitted row, output acceptance, cancellation/replacement times
-and corresponding NVDA receipt. Acceptance in mode 2 does not prove speech.
-With confirmed Load focus, select Down then Up and cancel without loading.
-Record first audible output and data age on cold/warm and rapid-action cases.
-Stop on an unspoken selection. Backend receipt, audible delivery and latency
-remain unverified; the offline suites cannot settle them.
+For any silent Load output, retain the selected PRISM backend/capabilities,
+speech mode, exact submitted row, acceptance and cancellation/replacement times,
+and corresponding NVDA receipt. A queued packet or accepted backend call is
+not proof of sound. Stop on an unspoken selection. Preserve saves and settings.
 
 ## Existing gameplay checks
 

@@ -3,13 +3,17 @@
 FFX-2 silent-menu maintenance: top-menu entry/return and the experimental
 Abilities character/dressphere and Garment Grids choosers use the existing
 menu/list readers. See [bindings and remaining limits](Docs/ffx2-addresses.md#silent-menu-focus-bindings).
-Title focus and the reported inaudible Load output remain unresolved. Field
-return has no invented announcement. Offline receipts and the pending audible
-procedure are in `.local/codex-silent-menus/report.md`; no deployment or commit.
-The [title static boundary](Docs/ffx2-addresses.md#title-focus-static-boundary)
-identifies the texture lead as a shared path-table entry, not a cursor. No
-title hook or profile address was added. The smallest later live receipt and
-the Load audio evidence requirements are in `.local/codex-x2-title/report.md`.
+The default-off title reader (`FFX2_EXPERIMENTAL_TITLE=1`) observes the native
+dispatcher with DLL signature checks and owned worker speech. Rows 0/1 use the
+confirmed English labels New Game and Load Game. Row 3 has unresolved sprite
+text, stays silent and logs once. Title restarts reset focus history; unchanged
+Load return preserves it through a one-shot confirmed-departure exception.
+Field-load completion clears that exception. Capture rejection or pre-emission
+retirement retries except across Load return; emitOwned refusal settles focus.
+Queue/backend validation rejects superseded title tickets in the same generation.
+See [title bindings](Docs/ffx2-addresses.md#title-menu-reader)
+and the [single live procedure](Docs/ffx2-ingame-checklist.md#title-and-load-evidence-gate).
+The earlier path-table dead end remains documented below the current bindings.
 
 November 27, FFX-2 main story. The experimental battle reader covers the active Garment Grid title, current job and ordinary focused node. The dedicated pre-S tutorial and completed-change announcement remain open. The [November 27 address record](Docs/ffx2-addresses.md#november-27-battle-garment-grid) also covers the Cabin stops, corrected Items and ability data, field control bytes, HD button names and eight remaining menu gaps.
 

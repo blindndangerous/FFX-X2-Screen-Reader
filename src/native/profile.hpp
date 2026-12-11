@@ -223,6 +223,9 @@ inline constexpr Ffx2Rva ffx2Addresses[] = {
 // Evidence:
 // Docs/ffx2-addresses.md, "FFX-2-only addresses".
 enum class Ffx2Only : unsigned {
+    MagicDispatch, // native magic overlay dispatch; title update is table slot +0x10
+    MagicDispatchTable,
+    MagicDispatchPhase,
     TopMenuUpdate, // top-level menu module update (module VA 0xd62e20, slot 0)
     TopMenuCursor, // dword cursor index into the item array
     TopMenuItems,  // 12 entries of 8 bytes: dword menu id, word available, word needs member
@@ -303,6 +306,9 @@ enum class Ffx2Only : unsigned {
 };
 struct Ffx2OnlyRva { Ffx2Only name; unsigned rva; };
 inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
+    {Ffx2Only::MagicDispatch, 0x2214e0},
+    {Ffx2Only::MagicDispatchTable, 0xa11f58},
+    {Ffx2Only::MagicDispatchPhase, 0xa11f5c},
     {Ffx2Only::TopMenuUpdate, 0x373170},
     {Ffx2Only::TopMenuCursor, 0x12bef0c},
     {Ffx2Only::TopMenuItems, 0x12befe0},

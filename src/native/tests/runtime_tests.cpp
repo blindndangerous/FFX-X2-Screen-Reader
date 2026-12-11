@@ -19,6 +19,8 @@ void captureBeforeDrainForTest() {
 std::atomic<unsigned> domainCopies{0};
 std::atomic<DWORD> domainOwner{0};
 std::atomic<unsigned> domainResetEpoch{0};
+std::atomic<unsigned> domainTicket{1};
+std::atomic<HANDLE> domainEmitted{nullptr};
 void resetDomainFixture(unsigned epoch) {domainResetEpoch=epoch;}
 struct DomainFixture {unsigned id,guard;};
 void processDomainFixture(const speechq::Header& header,const std::wstring& owned) {
@@ -27,7 +29,10 @@ void processDomainFixture(const speechq::Header& header,const std::wstring& owne
     const auto text=owned.substr(sizeof(data)/sizeof(wchar_t));
     if(data.id==29 && data.guard==0x534e4150 && text==L"Owned domain payload") ++domainCopies;
     domainOwner=GetCurrentThreadId();
-    speechq::emitOwned(text,header,"domain-fixture",false,false);
+    auto anchor=header;
+    if(data.id==30) {anchor.ticketSource=&domainTicket;anchor.ticket=data.guard;}
+    speechq::emitOwned(text,anchor,"domain-fixture",false,false);
+    if(data.id==30) if(const auto done=domainEmitted.load()) SetEvent(done);
 }
 size_t queuedLogBytesForTest() noexcept;
 unsigned droppedLogsForTest() noexcept;
@@ -475,6 +480,32 @@ int main() {
         ffx::output(L"No",true,"window-focus");waitCount(resumeFirst+3);
         require(interruptFlag(resumeFirst+2),"new player input restores normal focus interruption");
         puts("PASS: toggle confirmations interrupt old backend speech; the whole fresh resume burst queues until new input.");
+        // Freeze only the synthetic backend, after preparation can enqueue.
+        // Supersede one item before emitOwned and another after enqueue, both
+        // within the same speech generation and input cancellation epoch.
+        submitted=CreateEventW(nullptr,TRUE,FALSE,nullptr);resume=CreateEventW(nullptr,TRUE,FALSE,nullptr);
+        ffx::speechWaitResume=resume;ffx::speechWaitEntered=submitted;ffx::selectSpeechBackend(0);
+        require(WaitForSingleObject(submitted,2000)==WAIT_OBJECT_0,"ticket test holds backend outside queue lock");
+        finished=CreateEventW(nullptr,TRUE,FALSE,nullptr);ffx::domainEmitted=finished;
+        const auto beforeTickets=count();
+        auto emitTicket=[&](unsigned ticket,const wchar_t* words) {
+            ResetEvent(finished);
+            const ffx::DomainFixture data{30,ticket};
+            require(ffx::speechq::captureDomain(4,data,ffx::generation(),words),"capture ticketed domain");
+            require(WaitForSingleObject(finished,2000)==WAIT_OBJECT_0,"ticket preparation completed");
+        };
+        ffx::domainTicket=2;
+        emitTicket(1,L"Superseded before emitOwned");
+        emitTicket(2,L"Superseded after enqueue");
+        ffx::domainTicket=3;
+        emitTicket(3,L"Current ticket");
+        ffx::speechWaitEntered=nullptr;ffx::speechWaitResume=nullptr;SetEvent(resume);
+        const auto ticketDeadline=GetTickCount64()+2000;
+        while(count()<=beforeTickets && GetTickCount64()<ticketDeadline) Sleep(1);
+        record(beforeTickets,text,256);
+        require(wcscmp(text,L"Current ticket")==0 && count()==beforeTickets+1,"only current ticket reaches backend in same generation");
+        ffx::domainEmitted=nullptr;
+        puts("PASS: same-generation ticket retirement before emitOwned and after enqueue reaches only current backend output.");
         puts("Native runtime tests passed: copied speech, repeated events, bounded queues, nonblocking input cancellation, one Prism worker, ordered current-action details and paused reel-choice highlights.");
         return 0;
     } catch (const std::exception& error) { fprintf(stderr, "%s\n", error.what()); return 1; }
