@@ -62,25 +62,58 @@ bool literal(const Target& t,const uint8_t* p,unsigned& value) {
        t.chunk>UINTPTR_MAX-pool-4*(value+1)) return false;
     return copy(t.chunk+pool+4*value,&value,4);
 }
+// Resolve only the observed literal priority/local/entry request prefix.
+// Offsets are relative to the same script allocation, never another live worker.
+bool delegatedTalk(Target& context,const uint8_t* bytes,unsigned size,uintptr_t& code,unsigned& length) {
+    unsigned priority=0,local=0,entry=0;
+    if(size<10 || bytes[9]!=0x36 || !literal(context,bytes,priority) || priority!=1 ||
+       !literal(context,bytes+3,local) || !literal(context,bytes+6,entry) ||
+       local>=context.scriptWorkers || local>=500 || context.chunk>UINTPTR_MAX-0x800000) return false;
+    const auto offset=read<unsigned>(context.chunk+0x38+4*local,0x800000);
+    if(offset<0x38 || offset>0x800000-0x24) return false;
+    const auto header=context.chunk+offset;
+    if(entry>=read<uint16_t>(header+8)) return false;
+    const auto entries=read<unsigned>(header+0x20),base=read<unsigned>(context.chunk+0x30);
+    const auto total=read<unsigned>(context.chunk);
+    if(!entries || entries>0x800000-4*(entry+1) || !base || base>=0x800000 ||
+       !total || total>0x800000-base) return false;
+    const auto pc=read<unsigned>(context.chunk+entries+4*entry,total);
+    if(pc>=total) return false;
+    context.header=header;context.local=local;context.entry=entry;
+    code=context.chunk+base+pc;length=total-pc;return true;
+}
 // The first window set in the entry's own instruction order names the
 // speaker of the first line the player sees. It counts only when the same
 // window is opened afterwards, before the entry's first return.
 void captureFirstHeading(Target& t,const uint8_t* bytes,unsigned size) {
+    Target context=t;
+    std::pair<unsigned,unsigned> visited[5]{{t.local,t.entry}};
+    uint8_t delegated[512];
+    for(unsigned depth=0;size>=10 && bytes[9]==0x36;++depth) {
+        uintptr_t code=0;unsigned remaining=0;
+        if(depth==4 || !delegatedTalk(context,bytes,size,code,remaining)) return;
+        const auto key=std::make_pair(context.local,context.entry);
+        if(std::find(visited,visited+depth+1,key)!=visited+depth+1) return;
+        visited[depth+1]=key;
+        size=std::min(remaining,static_cast<unsigned>(sizeof delegated));
+        if(!copy(code,delegated,size)) return;
+        bytes=delegated;
+    }
     for(unsigned i=0;i+9<=size && bytes[i]!=0x3c;i+=step(bytes[i])) {
         if(!literalCall(bytes+i,0x64)) continue;
         unsigned slot=0,message=0;
-        if(!literal(t,bytes+i,slot) || slot>=8 || !literal(t,bytes+i+3,message)) return;
+        if(!literal(context,bytes+i,slot) || slot>=8 || !literal(context,bytes+i+3,message)) return;
         for(unsigned j=i+9;j+9<=size && bytes[j]!=0x3c;j+=step(bytes[j])) {
             unsigned opened=0,argument=0;
-            if(literalCall(bytes+j,0x6a) && literal(t,bytes+j,opened) && opened==slot &&
-               literal(t,bytes+j+3,argument)) {captureHeading(t,message);return;}
+            if(literalCall(bytes+j,0x6a) && literal(context,bytes+j,opened) && opened==slot &&
+               literal(context,bytes+j+3,argument)) {captureHeading(t,message);return;}
         }
         return;
     }
 }
 void captureDirectTalk(Target& t,uintptr_t code,unsigned length) {
-    // Inspect a fixed prefix of the selected entry. Never follow another
-    // worker's dialogue. A shop request counts only before any jump,
+    // Inspect a fixed prefix of the selected entry. Heading capture follows only
+    // bounded literal handoffs. A shop request counts only before any jump,
     // computed operand or unrelated call.
     uint8_t bytes[512];
     const auto size=std::min(length,static_cast<unsigned>(sizeof bytes));

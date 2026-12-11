@@ -108,6 +108,7 @@ void destinationNames() {
     std::memcpy(reinterpret_cast<void*>(code),message,sizeof message);
     put(messages+8,uint8_t{0x19});put(messages+9,uint8_t{0x30});put(messages+10,uint8_t{3});
     command(VK_OEM_3);check(spoken.find(L"Lian,")!=spoken.npos,"direct actor's dictionary speaker heading");
+#include "ffx2_nav_delegated_names.inc"
     // ATEL also loads literal window/message arguments from the worker's constant pool.
     put(ptr(Chunk)+0x94,uint16_t{2});put(ptr(Chunk)+0xa8,0x350u);
     put(ptr(Chunk)+0x350,0u);put(ptr(Chunk)+0x354,0u);
