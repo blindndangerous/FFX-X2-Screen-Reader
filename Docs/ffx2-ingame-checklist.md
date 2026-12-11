@@ -54,14 +54,16 @@ not proof of sound. Stop on an unspoken selection. Preserve saves and settings.
 ## Existing gameplay checks
 
 1. Phase 2a, startup. Start the intended FFX-2 test build normally. Expected
-   speech once: `FFX-2 screen reader loaded. Only the main menu is read so far. F8 opens speech settings.`
+   speech once: `FFX-2 screen reader loaded. F8 opens accessibility settings.`
 
-2. Press F11 before any other mod speech. Expected speech: exactly the same
-   startup line from item 1. A held F11 must not create uncontrolled repeats.
+2. When the title speaks its first row (for example `Load Game`), press F11.
+   Expected speech: that row again. A held F11 must not create uncontrolled
+   repeats.
 
 3. Press and release F8. Expected speech:
    `Accessibility mod menu. Speech: On`. Native game selection must not move
-   while the mod menu owns its arrow/confirm/cancel keys.
+   while the mod menu owns its arrow/confirm/cancel keys. Each row also speaks
+   its position, for example `, 1 of 4`; the lines below omit it.
 
 4. Press Down once. Expected speech: `Speech options, submenu`.
    Press Enter. Expected speech:
@@ -73,7 +75,8 @@ not proof of sound. Stop on an unspoken selection. Preserve saves and settings.
 
 6. Press Down once. Expected speech: `Back`. Press Enter. Expected speech:
    `Accessibility mod menu. Speech options, submenu`.
-   Press Down once. Expected speech: `Close mod menu`.
+   Press Down once. Expected speech: `Navigation, submenu`. Press Down once.
+   Expected speech: `Close mod menu`.
    Press Enter. Expected speech: `Mod menu closed`.
 
 7. Press F8 again, then F8 again. Expected speech, in order:
@@ -134,38 +137,8 @@ not proof of sound. Stop on an unspoken selection. Preserve saves and settings.
     observed first-word delay; multi-second assembly is a failure. Hardware
     latency budgets still need measured gameplay/backend evidence.
 
-20. Items parser coverage boundary. Enter Items and move between two native
-    rows, then cancel normally. Expected new mod speech inside the submenu:
-    none. This build has only offline item cursor/list/help parser coverage.
-    Do not mark submenu reading as working because the top-level Items row spoke.
-    The experimental list build reads this list instead; see items 30 to 32.
-
-21. Abilities parser coverage boundary. Select a party member if the native
-    menu requires one, enter Abilities, move a row and cancel normally.
-    Expected new mod speech inside the submenu: none. Its addresses remain
-    UNVERIFIED and have no live hook in the ordinary build. The experimental
-    list build reads both Abilities panes; see items 33 and 34.
-
-22. Garment Grid/Dressphere boundary. Enter each normally available submenu,
-    move once and cancel without changing equipment. Expected new mod speech
-    inside either submenu: none. Node and parent-list bindings have static
-    evidence and offline tests; native thread/reveal gates remain UNVERIFIED.
-    Do not test unavailable or story-locked entries by forcing them open.
-
-23. Config boundary. Enter native Config, move between options and cancel
-    without changing settings. Expected new mod speech inside native Config:
-    none. Its nine main-story label/value records have offline selection tests.
-    The 16-byte per-row arrays are animation state. Static evidence says the
-    help window shows the selected value's help (for Subtitles ON,
-    `Display subtitles.`); a sighted helper confirms that text once.
-
-24. Battle-ready boundary. Reach an ordinary story battle through normal play.
-    Expected character-ready mod speech in this build: none. No ready hook or
-    sound is installed. After future address verification and integration, the
-    acceptance strings are exactly `Yuna`, `Rikku` or `Paine` for the displayed
-    ready character, once per ready edge, with no sound or suffix. A held ready
-    state and a mere party-slot reorder must remain silent. This future behavior
-    is tested only by the worker fixture today; do not mark it gameplay-confirmed.
+Items 20 to 24 (ordinary-build silence checks) are retired. Only the
+experimental build is tested.
 
 25. Final handback. After the menu and battle checks, open and close F8 once.
     Expected speech: `Accessibility mod menu. Speech: On`, then
@@ -173,8 +146,7 @@ not proof of sound. Stop on an unspoken selection. Preserve saves and settings.
 
 ## Experimental Config build (`FFX2_EXPERIMENTAL_CONFIG=1`)
 
-Run these only with a test build compiled with that flag; the ordinary build
-must keep item 23 (no Config speech). Build it with
+Run these only with a test build compiled with that flag. Build it with
 `src\proxy\build_dinput8.bat --ffx2-experimental`. Use the main story, English text, and
 restore every setting you change before leaving Config. Speech interrupts the
 previous menu line. Entering Config speaks the focused row once the opening
@@ -217,8 +189,8 @@ animation ends (hook 0x388c40, phase 1 to 3 at 0x38925c, UNVERIFIED in game).
 28. Config idle and edges. Hold no key for five seconds: no speech. Press Up
     on Spherechanges and Down on Guide Map: silent (cursor does not move).
     Cancel out of Config without changing settings and return to the top
-    menu. Cancel and confirm themselves are silent in this reader. Top-menu
-    speech resumes on the next top-menu move, with no Config line repeated.
+    menu. Expected speech once: `Config. Configure gameplay settings.`
+    Top-menu speech then follows each top-menu move.
 
 29. Config help mirrors the screen. For three rows, a sighted helper compares
     the spoken help with the help window. Any mismatch (for example the help
@@ -229,8 +201,7 @@ animation ends (hook 0x388c40, phase 1 to 3 at 0x38925c, UNVERIFIED in game).
 
 Run these only with a test build compiled with that flag
 (`src\proxy\build_dinput8.bat --ffx2-experimental` turns it on together with
-the Config and field text readers). The ordinary build must keep items 20 to
-22 (no speech inside Items, Abilities, Garment Grids or Dresspheres). Every
+the Config and field text readers). Every
 hook here is UNVERIFIED in game: Items input 0x37e100 (phase 4), Abilities
 dressphere pane 0x377190 (phase 5), ability pane 0x376ea0 (phase 5), the
 Garment Grids dressphere list callback 0x1f30d0, the Dresspheres menu
