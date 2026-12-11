@@ -1635,15 +1635,25 @@ records verification of the implemented reader.
 
 ## Offline gap bindings and retest
 
-The pooled-literal naming repair addresses a reproducible extractor omission,
-not a confirmed cause of the reported three unnamed destinations. Immediate
-speaker headings already work. The retained naming record identifies Barkeep's
-heading as `19 7f 03`; the existing decoder already accepts it. The Celsius room
-scripts/message banks and that dictionary were not available in the inspected
-read-only reference copy. Do not infer that those entities have no authored
-name, or assign names from worker numbers/models alone. No save-sphere identity
-binding was established. Exact authored Save Sphere/Save sphere headings remain
-supported; unrelated save-menu requests and body mentions retain Object N.
+Shinra's bound `n063` Talk entry 2 at PC `0x6699` begins
+`AE 01 00 AE 0D 00 AE 06 00 36`: priority 1, local 13, entry 6.
+That helper starts at PC `0x96cc`, opens message 4 and supplies speaker token
+`19 62 03`. Heading capture follows at most four literal priority-1 `0x36`
+handoffs within the same chunk, copying at most 512 bytes per entry. It rejects
+revisited local/entry pairs, invalid locals, entry indexes, PCs and pool indexes.
+The helper's header supplies its literal pool; the original actor retains its
+identity. No delegated shop inference or arbitrary control-flow traversal occurs.
+Synthetic fixtures cover direct/delegated/pooled headings, loops and depth bounds.
+Barkeep's direct heading `19 7f 03` is already supported and was observed spoken.
+
+The bound Bridge save sphere is model key `f001`; its Talk override selects
+entry 6, message 206. The message begins `09 30 03`, then the game's title
+"Save Sphere Tutorial". Its control-only heading cannot name the object.
+The exact observed model key now supplies name and category `Save Sphere`, as
+FFX's independently verified models do in `navigation_labels.cpp`. FFX numeric
+model IDs are not assumed valid in X-2. No worker-number identity or tutorial-body
+name parsing is used. Other props retain existing authored-heading/fallback rules.
+The corridor sphere still needs a model-key check if its category remains empty.
 
 The rearrange question is **not** a field-page question. In the pinned executable
 (SHA-256 `6ea7f142f129a43bdaea7eaabda4477a9057e60d12fdae367530c63e9a14cd69`),
@@ -1656,7 +1666,10 @@ substitutions through `0x396200`/`0x396230`, then gets text record
 `0x108a + numberOfUsers` from space 1 at `0x1f1fe0..0x1f1feb`. Its final text
 draw calls `0x3a3910` at `0x1f20a4`, with return RVA `0x1f20a9`.
 Yes/No constructor text comes from space 1 records `0x1092`/`0x1093`.
-These are static bindings, not a verified reveal/lifetime hook.
+Observed question-panel +4/+5 values are 0/1 while open; +8 is 0 Yes or 1 No.
+Backspace moves to No without closing. These observations establish focus,
+not the final text argument ABI or substitution lifetime. The current reader
+does not capture the question. A raw menu-record copy could omit party names.
 `decodeFieldPage` already consumes 07/0a and resolves owned icon
 labels; modifying it would not make this menu panel speak.
 
@@ -1667,13 +1680,52 @@ wrap `PanelUpdate` RVA `0x1f0870` for panel `0x16c9a60`; `panelAfter` handles
 grid ID is +0xe; values come from `[0x9f4fc0] + grid*32 + node`. Zero is empty.
 The list/action cursor is +8 in its own panel. Existing synthetic fixtures
 cover activation, node moves, empty/locked nodes and dressphere/action rows.
-Fresh in-game coverage remains blocked behind the question.
+Observed node moves match the grid bytes and remain silent while idle; cancel
+retires the panel speech. Node-mode help still lacks a final producer/text binding.
+FFX command-bar `planEncoded`/`OwnedTextMode::First` trims whitespace, preserving
+decorative dashes. X-2 `menuLine` matches that behavior; action dashes remain.
+
+FFX grave rescans preserve category; X-2 already does the same. FFX's owned
+room reset also preserves category, while X-2 resets to All. The moving-target
+work leaves that room-reset difference unchanged.
+
+Moving NPC routes follow FFX's `nav_cues.cpp::updateNavTarget` pattern: retain
+destination identity, copy current position and replan on the preparation worker.
+X-2 accepts horizontal drift of at most two navigation steps (22.26 units) from
+the current plan for c/n actors; other objects/lines retain the 0.1-unit guard.
+Vertical displacement above 0.1 still stops assistance, including c/n talk actors.
+This can reject an NPC walking on a slope; retained evidence does not establish
+that actor/talk-center Y changes represent same-floor walking. A broader Y
+tolerance needs paired actor/talk-center/floor observations before adoption.
+Actor/model/worker/callback, room and collision-allocation/flag guards remain.
+Two steps is a conservative mod policy, not a measured native tolerance.
+Each update copies one owned target/pose packet and reuses the worker's owned
+floor snapshot. Native steering may follow the existing validated route while
+refresh is pending. Arrival and facing use the freshly validated talk center and
+native range/height, on the final leg only. For a static target the player must
+also be within two units of the route endpoint: the planner places it where the
+target wins over competing talk zones. While the target moves or a replan is
+pending that endpoint is stale, so the live zone alone decides. Proximity to an
+endpoint without the live zone cannot declare arrival. Adopted routes skip leading
+nonfinal points within two units without renewing progress or delaying steering.
+Only player progress can renew the blocked timeout during repeated replans.
+Updates must arrive within 250 ms and two units of their captured player position.
+Both bounds apply: at 18 units/second the displacement bound allows about 111 ms,
+not a guaranteed 250 ms. The two-unit bound prevents adopting a route whose
+captured start the player has already passed. Failed capture followed by a return
+within 0.1 clears the update deadline when no update remains pending.
+Cancellation retires pending offers; older same-request serials cannot replace
+newer offers. No native wait, mesh decode, route computation or allocation is
+added. Actual input/audio responsiveness and Cabin collision geometry still
+require gameplay; synthetic timings cannot establish a gameplay budget.
 
 Live retest, in priority order (use `send-game-keys.ps1`):
 
 1. Bridge: grave, then ] through every destination. Record spoken names and
    worker/model IDs for Shinra and the save sphere. Cabin: repeat for Barkeep.
-   If still generic, capture only each active Talk entry's first 512 bytes,
+   Expect Shinra, Save Sphere and Barkeep; Shift+] three times from All selects
+   Save Sphere. Check Bridge and corridor. If still generic, capture only each
+   active Talk entry's first 512 bytes and its bounded local handoffs,
    worker header +4/+0x18/+0x20, referenced pool words, selected message ID,
    primary bank `[controller +0x34]`, encoded heading and its dictionary entry.
    Controller is RVA `0xd924d8`; header/record come from the selected target.
@@ -1681,14 +1733,22 @@ Live retest, in priority order (use `send-game-keys.ps1`):
    dictionary bank `[ [base+0x12d6200] +0x18 ]`, index 79. Do not substitute
    that heading for other workers. Confirm room changes remove stale names.
 2. Cabin: enable Auto walk, select Barkeep, press backslash from the elevator.
-   On the destination/floor stop retain the single diagnostic line with all
-   values. Repeat after a short manual approach. Failure: absent values,
-   movement continuing after cancellation, or changed stop speech.
+   Expect ordinary wandering to refresh the route without the old 0.8-unit stop.
+   Repeat after a short manual approach, then cancel during motion. Expect no
+   steering after cancel and no late worker restart. On any early stop retain
+   its diagnostic and elapsed request time; a destination/floor change must
+   still stop. "Destination update unavailable" means no usable refresh within
+   250 ms, or within the stricter two-unit displacement bound. Test sustained
+   wandering near a corner and arrival while Barkeep is still moving inside talk
+   range. Failure: repeated wandering stops, walking toward an obsolete endpoint,
+   movement after cancellation, or repeated blocked stops despite player progress.
 3. From three steps away, request the route, then Enter after Arrived/within
    reach. Record whether talk opens and the player/talk-center positions,
    native range/height/angle and facing. Spoken steps measure model distance
    divided by 11.13, not interaction-center distance. X-2 leg arrival uses
-   <=2 units, then strict native talk range/height and readable facing checks.
+   <=2 units for route waypoints; talk arrival uses the refreshed native
+   range/height and readable facing on the final leg, plus <=2 units to the
+   route endpoint unless the target moved or a replan is pending.
    Range is worker +0x558+0x40 plus controller +0x1f0. Negative talk height
    means 3D distance. FFX also uses a 2-unit legacy close threshold, but its
    ordinary interaction path adds zone homing, settling and facing; it is not
@@ -1697,13 +1757,18 @@ Live retest, in priority order (use `send-game-keys.ps1`):
    Backspace, then Enter on No: watch panel 0x16c9c40 +4/+5/+8, its callbacks,
    party-user flags and the exact text passed at 0x1f20a4. Expect cursor 0/1
    for Yes/No, Backspace to No, confirmation closing the panel. Record actual
-   active/inactive values and ownership across return; +4/+5 are hypotheses
-   for this question panel until observed. Current build still lacks its speech.
+   inactive values and ownership across return. Capture final draw argument
+   registers/stack, instruction bytes, bounded encoded text and referenced name
+   substitutions at 0x1f20a4. Current build still lacks question speech.
 5. Reopen, choose Yes to enter editing, then move without placing/removing a
    dressphere. Watch node panel and list panel fields above before/after each
    direction, entry and cancel. Expect one current node/dressphere/action
    announcement, no idle repeats, no other panel's help. Record any missing
-   activation callback, mismatched panel kind/count or dropped capture. Cancel
+   activation callback, mismatched panel kind/count or dropped capture. For the
+   silent "C Switch, V Remove, X Done" help, identify its final draw callsite,
+   text pointer/length/encoding, button substitutions and visibility lifetime.
+   Cancel
    back to chooser and field; check no stale grid speech. Do not save changes.
 
-All addresses in this section are RVAs; add the actual FFX-2 module base.
+Executable addresses in this section are RVAs; add the actual FFX-2 module base.
+ATEL PCs are relative to the script chunk's code section, not the module base.
