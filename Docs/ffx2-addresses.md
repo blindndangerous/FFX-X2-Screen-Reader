@@ -1251,7 +1251,10 @@ marks and a dictionary token at the start of `open0300` message 12.
 
 The experimental reader walks the first 512 bytes of the Talk entry in
 instruction order, up to its first return. ATEL opcodes from 0x80 carry a
-two-byte operand. The first literal set (0x64) names the actor only when a
+two-byte operand. Both immediate (`0xae`) and constant-pool (`0xad`) arguments
+are supported. Pool indexes are bounded by worker header +4, with the relative
+pool offset at header +0x18; unreadable or out-of-range arguments retain the
+numbered fallback. The first literal set (0x64) names the actor only when a
 literal open (0x6a) on the same window follows before that return. Celsius
 Talk entries put camera, facing and branch calls before the first set. The
 Cabin Barkeep (`hiku3000`/`hiku3500` worker 6) sets message 104 at byte 134
@@ -1439,6 +1442,16 @@ The game accepts Enter only when the player also faces the talk center. 0x320ef0
 
 Each stop logs `FFX-2 auto walk stop:` with the first failed comparison: epoch, room, actor, floor, collision groups, actor flags, target worker, talk shape, target actor, target line or target position. The compared values are the room/actor, floor root 0xd6e5c4, triangles 0xd6e5b4, count 0xd6e5b8, vertices 0xd6e5bc, scale 0xd6e5c0, the 16 remaps at 0xd6e508 + 48 DWORDs and the actor's group-13 bit at +0x1a4. For the target compare worker and actor identity, model, position and talk center (XZ or vertical difference above 0.1), range, height and angle. Route age, manual input and loss of field control have different messages. Earlier logs carry no stop reason, so no tolerance changed.
 
+The stop line additionally records `field`, `old`, `new`, `destination-worker`
+(zero-based), `destination-id` (local script worker) and `floor-id=old->new`.
+Floor ID is the controlled actor's signed word at +0x838, recorded when the
+route was offered and when it stopped. Changing that ID alone does not stop
+the walk. Availability fields use 1/0; XZ displacement fields compare zero
+with the measured distance from the captured position. Other fields contain
+the actual captured/current scalar values. Pointer values are decimal and
+exact for this x86 build. The existing bounded logger copies these values on
+the native owner and formats/writes on its worker; there is one line per stop.
+
 ## November 27 shared field pages and menu speech
 
 The captured Creature Creator choice uses 07 31 before each row marker and 07 e8 at its end. The Jumping Tutorial uses 0a 43 and 0a 41 around emphasized text and 0b 36 for the action button. Codes 07 and 0a each consume one operand. The field reader speaks the surrounding text and resolves recognized button icons against the active X-2 HD configuration. Native glyph source 0x3a77cb, initialization 0x10ceb0, icon dispatch 0x10dab0, device selection 0x10dc54, key layout 0x10cdd4 and pad action indexing 0x10cbd1 establish that path. The active device DWORD is at 0x9c59ec, layout byte at 0x9c5570, and the input settings pointer at 0x16bbec0. Bounded keys and controller buttons use label tables 0x9c0600 and 0x9c00a0 through 0x5b40 and 0x5b60. The worker receives owned label bytes. Unknown artwork or a missing binding cannot provide a button name. Menu help uses the same tokens: the Trigger Happy help in command.bin at 0x134f2 is `3a 0b 33 3a` "repeatedly", where 0b 33 is action 10. The list reader copies those labels with the help bytes.
@@ -1619,3 +1632,78 @@ impossible. Existing menu/list owners and their worker-only speech remain intact
 
 The single [nonvisual checklist](ffx2-ingame-checklist.md#title-and-load-evidence-gate)
 records verification of the implemented reader.
+
+## Offline gap bindings and retest
+
+The pooled-literal naming repair addresses a reproducible extractor omission,
+not a confirmed cause of the reported three unnamed destinations. Immediate
+speaker headings already work. The retained naming record identifies Barkeep's
+heading as `19 7f 03`; the existing decoder already accepts it. The Celsius room
+scripts/message banks and that dictionary were not available in the inspected
+read-only reference copy. Do not infer that those entities have no authored
+name, or assign names from worker numbers/models alone. No save-sphere identity
+binding was established. Exact authored Save Sphere/Save sphere headings remain
+supported; unrelated save-menu requests and body mentions retain Object N.
+
+The rearrange question is **not** a field-page question. In the pinned executable
+(SHA-256 `6ea7f142f129a43bdaea7eaabda4477a9057e60d12fdae367530c63e9a14cd69`),
+RVA `0x1f3420` marks the three party users of the selected grid at `0x9f5fb4`.
+If any use it, `0x1f348e` opens panel RVA `0x16c9c40`. Initialization at
+`0x1f2f63..0x1f2f85` installs draw callback `0x1f1eb0` at panel +0x30 and
+confirmation callback `0x1f3800` at +0x34. The latter tests the signed word
+cursor at +8: zero accepts, nonzero declines. The draw sets character-name
+substitutions through `0x396200`/`0x396230`, then gets text record
+`0x108a + numberOfUsers` from space 1 at `0x1f1fe0..0x1f1feb`. Its final text
+draw calls `0x3a3910` at `0x1f20a4`, with return RVA `0x1f20a9`.
+Yes/No constructor text comes from space 1 records `0x1092`/`0x1093`.
+These are static bindings, not a verified reveal/lifetime hook.
+`decodeFieldPage` already consumes 07/0a and resolves owned icon
+labels; modifying it would not make this menu panel speak.
+
+Grid readers already exist in `ffx2_list_reader.cpp`: `nodeBefore`/`nodeAfter`
+wrap `PanelUpdate` RVA `0x1f0870` for panel `0x16c9a60`; `panelAfter` handles
+`GridListSelect` `0x1f30d0` on panel `0x16c9b80`. Node capture requires +4 == 0,
++5 != 0, panel kind +0x18 == 2 and a 32-node bound. Node cursor is signed +8;
+grid ID is +0xe; values come from `[0x9f4fc0] + grid*32 + node`. Zero is empty.
+The list/action cursor is +8 in its own panel. Existing synthetic fixtures
+cover activation, node moves, empty/locked nodes and dressphere/action rows.
+Fresh in-game coverage remains blocked behind the question.
+
+Live retest, in priority order (use `send-game-keys.ps1`):
+
+1. Bridge: grave, then ] through every destination. Record spoken names and
+   worker/model IDs for Shinra and the save sphere. Cabin: repeat for Barkeep.
+   If still generic, capture only each active Talk entry's first 512 bytes,
+   worker header +4/+0x18/+0x20, referenced pool words, selected message ID,
+   primary bank `[controller +0x34]`, encoded heading and its dictionary entry.
+   Controller is RVA `0xd924d8`; header/record come from the selected target.
+   Barkeep's previously documented first message is 104, token 19/7f uses
+   dictionary bank `[ [base+0x12d6200] +0x18 ]`, index 79. Do not substitute
+   that heading for other workers. Confirm room changes remove stale names.
+2. Cabin: enable Auto walk, select Barkeep, press backslash from the elevator.
+   On the destination/floor stop retain the single diagnostic line with all
+   values. Repeat after a short manual approach. Failure: absent values,
+   movement continuing after cancellation, or changed stop speech.
+3. From three steps away, request the route, then Enter after Arrived/within
+   reach. Record whether talk opens and the player/talk-center positions,
+   native range/height/angle and facing. Spoken steps measure model distance
+   divided by 11.13, not interaction-center distance. X-2 leg arrival uses
+   <=2 units, then strict native talk range/height and readable facing checks.
+   Range is worker +0x558+0x40 plus controller +0x1f0. Negative talk height
+   means 3D distance. FFX also uses a 2-unit legacy close threshold, but its
+   ordinary interaction path adds zone homing, settling and facing; it is not
+   the same arrival algorithm.
+4. Open V, Garment Grids, First Steps, Enter. At question open, Down, Up,
+   Backspace, then Enter on No: watch panel 0x16c9c40 +4/+5/+8, its callbacks,
+   party-user flags and the exact text passed at 0x1f20a4. Expect cursor 0/1
+   for Yes/No, Backspace to No, confirmation closing the panel. Record actual
+   active/inactive values and ownership across return; +4/+5 are hypotheses
+   for this question panel until observed. Current build still lacks its speech.
+5. Reopen, choose Yes to enter editing, then move without placing/removing a
+   dressphere. Watch node panel and list panel fields above before/after each
+   direction, entry and cancel. Expect one current node/dressphere/action
+   announcement, no idle repeats, no other panel's help. Record any missing
+   activation callback, mismatched panel kind/count or dropped capture. Cancel
+   back to chooser and field; check no stale grid speech. Do not save changes.
+
+All addresses in this section are RVAs; add the actual FFX-2 module base.

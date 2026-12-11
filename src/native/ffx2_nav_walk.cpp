@@ -17,6 +17,7 @@ struct Plan {
     uintptr_t actor=0,root=0,triangles=0,vertices=0;
     unsigned triangleCount=0;
     float scale=0;
+    int floorId=-1;
     nav::CollisionSnapshot collision;
     Target target;
     std::array<Point,96> points;
@@ -33,18 +34,20 @@ double best=0;
 void stop(const wchar_t* why) {
     if(cancelWalk()) output(why,false,"ffx2-auto-walk");
 }
-const char* changedFloor(const Plan& walk) {
+const char* changedFloor(const Plan& walk,TargetChange& change) {
     std::array<uint32_t,16> remaps;
-    const bool floor=read<uintptr_t>(fieldAddress(Ffx2Only::FloorRoot))==walk.root &&
-        read<uintptr_t>(fieldAddress(Ffx2Only::FloorTriangles))==walk.triangles &&
-        read<uintptr_t>(fieldAddress(Ffx2Only::FloorVertices))==walk.vertices &&
-        read<unsigned>(fieldAddress(Ffx2Only::FloorCount))==walk.triangleCount &&
-        read<float>(fieldAddress(Ffx2Only::FloorScale))==walk.scale;
-    if(!floor) return "floor";
-    if(!copy(fieldAddress(Ffx2Only::CollisionGroups)+48*4,remaps.data(),sizeof remaps) ||
-       remaps!=walk.collision.remaps) return "collision groups";
-    return ((read<unsigned>(walk.actor+0x1a4,~walk.collision.actorFlags) ^ walk.collision.actorFlags)
-        & nav::Group13BlockedFlag)?"actor flags":nullptr;
+    if(change.differs("floor root",walk.root,read<uintptr_t>(fieldAddress(Ffx2Only::FloorRoot))) ||
+       change.differs("floor triangles",walk.triangles,read<uintptr_t>(fieldAddress(Ffx2Only::FloorTriangles))) ||
+       change.differs("floor vertices",walk.vertices,read<uintptr_t>(fieldAddress(Ffx2Only::FloorVertices))) ||
+       change.differs("floor triangle count",walk.triangleCount,read<unsigned>(fieldAddress(Ffx2Only::FloorCount))) ||
+       change.differs("floor scale",walk.scale,read<float>(fieldAddress(Ffx2Only::FloorScale)))) return "floor";
+    if(change.differs("collision groups available",1,
+        copy(fieldAddress(Ffx2Only::CollisionGroups)+48*4,remaps.data(),sizeof remaps))) return "collision groups";
+    for(unsigned i=0;i<remaps.size();++i)
+        if(change.differs("collision group remap",walk.collision.remaps[i],remaps[i])) return "collision groups";
+    const auto flags=read<unsigned>(walk.actor+0x1a4,~walk.collision.actorFlags);
+    return ((flags ^ walk.collision.actorFlags)&nav::Group13BlockedFlag) &&
+        change.differs("actor flags",walk.collision.actorFlags,flags)?"actor flags":nullptr;
 }
 }
 bool recentField(unsigned epoch) {
@@ -76,6 +79,7 @@ bool offerWalk(unsigned request,unsigned epoch,ULONGLONG at,const Pose& pose,con
     plan.request=request;plan.epoch=epoch;plan.room=pose.room;plan.actor=pose.actor;plan.root=floor.root;
     plan.triangles=floor.triangleSource;plan.vertices=floor.vertexSource;
     plan.triangleCount=floor.triangleCount;plan.scale=floor.scale;
+    plan.floorId=pose.floor;
     plan.at=at;plan.target=target;plan.collision=floor.collision;plan.count=static_cast<unsigned>(points.size());
     std::copy(points.begin(),points.end(),plan.points.begin());offered.publish(plan);return true;
 }
@@ -107,10 +111,13 @@ void sampleWalkAxis(Event& e) {
         }
         active=p;leg=1;best=std::numeric_limits<double>::infinity();lastGain=now;
     }
-    const char* changed=active.epoch!=e.epoch?"epoch":active.room!=pose.room?"room":
-        active.actor!=pose.actor?"actor":changedFloor(active);
-    if(changed || !currentTarget(pose,active.target,&changed)) {
-        recordLog("FFX-2 auto walk stop: %s",changed);
+    TargetChange change;
+    const char* changed=change.differs("epoch",active.epoch,e.epoch)?"epoch":
+        change.differs("room",active.room,pose.room)?"room":
+        change.differs("actor",active.actor,pose.actor)?"actor":changedFloor(active,change);
+    if(changed || !currentTarget(pose,active.target,&changed,&change)) {
+        recordLog("FFX-2 auto walk stop: %s field=%s old=%.17g new=%.17g destination-worker=%u destination-id=%u floor-id=%d->%d",
+            changed,change.field,change.before,change.after,active.target.worker,active.target.local,active.floorId,pose.floor);
         stop(L"Auto walk stopped. The destination or floor changed.");return;
     }
     auto goal=active.points[leg];

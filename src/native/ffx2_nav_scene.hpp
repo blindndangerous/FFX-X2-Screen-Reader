@@ -36,7 +36,16 @@ struct Targets {
 };
 bool fieldPose(Pose&);
 bool fieldTargets(const Pose&,Targets&);
-bool currentTarget(const Pose&,const Target&,const char** why=nullptr);
+// Owned scalar evidence for the first failed guard; formatting stays on the log worker.
+struct TargetChange {
+    const char* field=nullptr;
+    double before=0,after=0;
+    bool differs(const char* name,double oldValue,double newValue) {
+        if(oldValue==newValue) return false;
+        field=name;before=oldValue;after=newValue;return true;
+    }
+};
+bool currentTarget(const Pose&,const Target&,const char** why=nullptr,TargetChange* change=nullptr);
 bool facesAway(const Target&);
 std::vector<Entity> fieldEntities(const Pose&,const Targets&);
 }

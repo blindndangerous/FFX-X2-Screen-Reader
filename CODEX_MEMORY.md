@@ -17,7 +17,9 @@ The earlier path-table dead end remains documented below the current bindings.
 
 November 27, FFX-2 main story. The experimental battle reader covers the active Garment Grid title, current job and ordinary focused node. The dedicated pre-S tutorial and completed-change announcement remain open. The [November 27 address record](Docs/ffx2-addresses.md#november-27-battle-garment-grid) also covers the Cabin stops, corrected Items and ability data, field control bytes, HD button names and eight remaining menu gaps.
 
-FFX-2 navigation uses actor-bound names, the first-line speaker heading of each Talk entry and numbered fallbacks. The [field naming record](Docs/ffx2-addresses.md#field-destination-names) gives the X-2 sources, category coverage and gameplay limits.
+FFX-2 navigation uses actor-bound names, the first-line speaker heading of each Talk entry and numbered fallbacks. Message/open arguments accept bounded ATEL constant-pool literals as well as immediate literals. Shinra, Barkeep and save-sphere names are still unproven. The [field naming record](Docs/ffx2-addresses.md#field-destination-names) gives the sources and remaining evidence limits.
+
+The Garment Grids rearrange question uses a separate menu panel, not the shared field-page decoder. Grid nodes and dressphere/action rows already have experimental readers. The [offline gap bindings](Docs/ffx2-addresses.md#offline-gap-bindings-and-retest) record the remaining prompt work, exact live watches and Cabin stop diagnostics. Walk-stop logs include the failed field's old/new values and destination/floor identity; stopping and speech behavior are unchanged.
 
 November 26, FFX-2 main story. Experimental shop, Save/Load, alternate Items and Potion target changes are documented with their [static bindings and gameplay limits](Docs/ffx2-addresses.md#november-26-shop). Scan, Spherechange, dedicated tutorial pages and timed FMV subtitles still lack confirmed reveal sites.
 

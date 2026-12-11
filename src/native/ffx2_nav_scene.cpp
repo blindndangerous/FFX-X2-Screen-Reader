@@ -203,30 +203,47 @@ bool fieldTargets(const Pose& s,Targets& out) {
     if(needsCharset) out.charsetBytes=captureFfx2Charset(out.charset);
     return true;
 }
-bool currentTarget(const Pose& s,const Target& row,const char** why) {
+bool currentTarget(const Pose& s,const Target& row,const char** why,TargetChange* change) {
     const char* unused=nullptr;
     auto& reason=why?*why:unused;
+    TargetChange ignored;
+    auto& detail=change?*change:ignored;
+    const auto moved=[&](const char* xz,const char* y,Point before,Point after) {
+        const auto distance=distanceXZ(before,after);
+        return (distance>.1 && detail.differs(xz,0,distance)) ||
+            (std::abs(before.y-after.y)>.1 && detail.differs(y,before.y,after.y));
+    };
     Layout layout;reason="target worker";
-    if(!workers(layout) || row.worker>=layout.total || workerAt(layout,row.worker)!=row.record ||
-       read<uintptr_t>(row.record)!=row.header || read<uintptr_t>(row.record+4)!=row.chunk ||
-       read<uint16_t>(row.record+0x2e,0xffff)!=row.local || !enabled(row.record,row.kind) ||
-       callback(row.record,row.header,row.kind)!=row.entry) return false;
+    if(detail.differs("worker layout available",1,workers(layout)) ||
+       detail.differs("destination worker present",1,row.worker<layout.total) ||
+       detail.differs("destination worker address",row.record,workerAt(layout,row.worker)) ||
+       detail.differs("target header",row.header,read<uintptr_t>(row.record)) ||
+       detail.differs("target chunk",row.chunk,read<uintptr_t>(row.record+4)) ||
+       detail.differs("destination id",row.local,read<uint16_t>(row.record+0x2e,0xffff)) ||
+       detail.differs("target enabled",1,enabled(row.record,row.kind)) ||
+       detail.differs("target callback",row.entry,callback(row.record,row.header,row.kind))) return false;
     Point pos,end;
     if(row.kind==1) {
         auto shape=row;reason="talk shape";
-        if(!talkShape(shape) || distanceXZ(shape.talkCenter,row.talkCenter)>.1 ||
-           std::abs(shape.talkCenter.y-row.talkCenter.y)>.1 || shape.talkRange!=row.talkRange ||
-           shape.talkHeight!=row.talkHeight || shape.talkAngle!=row.talkAngle) return false;
+        if(detail.differs("talk shape available",1,talkShape(shape)) ||
+           moved("talk center XZ displacement","talk center Y",row.talkCenter,shape.talkCenter) ||
+           detail.differs("talk range",row.talkRange,shape.talkRange) ||
+           detail.differs("talk height",row.talkHeight,shape.talkHeight) ||
+           detail.differs("talk angle",row.talkAngle,shape.talkAngle)) return false;
         reason="target actor";
-        if(read<uintptr_t>(row.record+0x9c)!=row.actor || !liveActor(s,row.actor) ||
-           read<uint16_t>(row.actor)!=row.model || !point(row.actor+0xc,pos)) return false;
-        if(row.party>=0 && (read<int>(row.record+0x40,-1)!=row.party ||
-            read<int>(row.actor+0x198,-1)!=row.party)) return false;
-    } else if(reason="target line";!playerLine(row) || read<float>(geometry(row)+0x1c,NAN)!=row.lineHeight ||
-              !point(geometry(row),pos) || !point(geometry(row)+0x30,end) ||
-              distanceXZ(end,row.end)>.1 || std::abs(end.y-row.end.y)>.1) return false;
+        if(detail.differs("target actor",row.actor,read<uintptr_t>(row.record+0x9c)) ||
+           detail.differs("target actor live",1,liveActor(s,row.actor)) ||
+           detail.differs("target model",row.model,read<uint16_t>(row.actor)) ||
+           detail.differs("target position available",1,point(row.actor+0xc,pos))) return false;
+        if(row.party>=0 && (detail.differs("worker party id",row.party,read<int>(row.record+0x40,-1)) ||
+            detail.differs("actor party id",row.party,read<int>(row.actor+0x198,-1)))) return false;
+    } else if(reason="target line";detail.differs("target player line",1,playerLine(row)) ||
+              detail.differs("target line height",row.lineHeight,read<float>(geometry(row)+0x1c,NAN)) ||
+              detail.differs("target position available",1,point(geometry(row),pos)) ||
+              detail.differs("target line end available",1,point(geometry(row)+0x30,end)) ||
+              moved("target line end XZ displacement","target line end Y",row.end,end)) return false;
     reason="target position";
-    if(distanceXZ(pos,row.position)>.1 || std::abs(pos.y-row.position.y)>.1) return false;
+    if(moved("target position XZ displacement","target position Y",row.position,pos)) return false;
     reason=nullptr;return true;
 }
 bool facesAway(const Target& row) {

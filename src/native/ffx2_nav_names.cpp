@@ -51,7 +51,16 @@ unsigned word(const uint8_t* p) {return p[0]|(unsigned{p[1]}<<8);}
 // ATEL opcodes from 0x80 carry a two-byte operand.
 unsigned step(uint8_t op) {return op>=0x80?3:1;}
 bool literalCall(const uint8_t* p,unsigned function) {
-    return p[0]==0xae && p[3]==0xae && p[6]==0xd8 && word(p+7)==function;
+    return (p[0]==0xae || p[0]==0xad) && (p[3]==0xae || p[3]==0xad) && p[6]==0xd8 && word(p+7)==function;
+}
+bool literal(const Target& t,const uint8_t* p,unsigned& value) {
+    value=word(p+1);
+    if(p[0]==0xae) return true;
+    if(p[0]!=0xad) return false;
+    const auto pool=read<unsigned>(t.header+0x18);
+    if(value>=read<uint16_t>(t.header+4) || !pool || pool>0x800000-4*(value+1) ||
+       t.chunk>UINTPTR_MAX-pool-4*(value+1)) return false;
+    return copy(t.chunk+pool+4*value,&value,4);
 }
 // The first window set in the entry's own instruction order names the
 // speaker of the first line the player sees. It counts only when the same
@@ -59,10 +68,13 @@ bool literalCall(const uint8_t* p,unsigned function) {
 void captureFirstHeading(Target& t,const uint8_t* bytes,unsigned size) {
     for(unsigned i=0;i+9<=size && bytes[i]!=0x3c;i+=step(bytes[i])) {
         if(!literalCall(bytes+i,0x64)) continue;
-        const auto slot=word(bytes+i+1),message=word(bytes+i+4);
-        if(slot>=8) return;
-        for(unsigned j=i+9;j+9<=size && bytes[j]!=0x3c;j+=step(bytes[j]))
-            if(literalCall(bytes+j,0x6a) && word(bytes+j+1)==slot) {captureHeading(t,message);return;}
+        unsigned slot=0,message=0;
+        if(!literal(t,bytes+i,slot) || slot>=8 || !literal(t,bytes+i+3,message)) return;
+        for(unsigned j=i+9;j+9<=size && bytes[j]!=0x3c;j+=step(bytes[j])) {
+            unsigned opened=0,argument=0;
+            if(literalCall(bytes+j,0x6a) && literal(t,bytes+j,opened) && opened==slot &&
+               literal(t,bytes+j+3,argument)) {captureHeading(t,message);return;}
+        }
         return;
     }
 }
@@ -80,13 +92,9 @@ void captureDirectTalk(Target& t,uintptr_t code,unsigned length) {
         const unsigned value=word(bytes+i+1);
         if(op==0xae || op==0xad) {
             if(argc==_countof(args)) return;
-            unsigned literal=value;
-            if(op==0xad) {
-                const auto pool=read<unsigned>(t.header+0x18);
-                if(value>=read<uint16_t>(t.header+4) || !pool || pool>0x800000-4*(value+1) ||
-                   t.chunk>UINTPTR_MAX-pool-4*(value+1) || !copy(t.chunk+pool+4*value,&literal,4)) return;
-            }
-            args[argc++]=literal;
+            unsigned argument=0;
+            if(!literal(t,bytes+i,argument)) return;
+            args[argc++]=argument;
             continue;
         }
         if((op==0xd8 || op==0xb5) && value==0x401d && argc==1 && slot==8) {

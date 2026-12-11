@@ -108,6 +108,16 @@ void destinationNames() {
     std::memcpy(reinterpret_cast<void*>(code),message,sizeof message);
     put(messages+8,uint8_t{0x19});put(messages+9,uint8_t{0x30});put(messages+10,uint8_t{3});
     command(VK_OEM_3);check(spoken.find(L"Lian,")!=spoken.npos,"direct actor's dictionary speaker heading");
+    // ATEL also loads literal window/message arguments from the worker's constant pool.
+    put(ptr(Chunk)+0x94,uint16_t{2});put(ptr(Chunk)+0xa8,0x350u);
+    put(ptr(Chunk)+0x350,0u);put(ptr(Chunk)+0x354,0u);
+    put(code,uint8_t{0xad});put(code+3,uint8_t{0xad});put(code+4,uint16_t{1});
+    put(code+9,uint8_t{0xad});put(code+12,uint8_t{0xad});put(code+13,uint16_t{1});
+    command(VK_OEM_3);
+    check(spoken.find(L"Lian,")!=spoken.npos,"pool-backed message and open arguments retain authored speaker");
+    put(code+4,uint16_t{2});command(VK_OEM_3);
+    check(spoken.find(L"Person 1,")!=spoken.npos,"out-of-range pool argument cannot assign a name");
+    std::memcpy(reinterpret_cast<void*>(code),message,sizeof message);
     writeText(bank+0x104,"n303",0);command(VK_OEM_3);
     check(spoken.find(L"Person 1,")!=spoken.npos,"an internal key in a name slot never reaches speech");
     writeText(bank+0x104,"Lian",0);
@@ -350,10 +360,28 @@ int main(int argc,char** argv) {
     put(ptr(Actors)+0x1a4,0x80u);
     axis(event);check(read<uint8_t>(axes+1)>128 && read<uint8_t>(axes)==128,"walk steers east with field-only axes");
     put(axes,uint16_t{0x8080});put(ptr(Actors)+0x1a4,0x84u);
-    logCaptureHandler=[](const LogCapture& p) noexcept {char text[128];p.formatter(p,text,sizeof text);logged=text;};
+    logCaptureHandler=[](const LogCapture& p) noexcept {char text[512];p.formatter(p,text,sizeof text);logged=text;};
     axis(event);check(read<uint16_t>(axes)==0x8080 && spoken.find(L"floor changed")!=spoken.npos,
         "changed group 13 collision rule cancels before steering");
-    check(logged=="FFX-2 auto walk stop: actor flags","walk stop logs the changed comparison");
+    check(logged.find("field=actor flags old=0 new=132")!=logged.npos,
+        "walk stop logs old and new values of the failed comparison");
+    put(ptr(Actors)+0x1a4,0x80u);
+    command(VK_OEM_5);put(axes,uint16_t{0x8080});axis(event);
+    put(axes,uint16_t{0x8080});put(ptr(Actors)+0x910,uint16_t{304});
+    axis(event);
+    check(logged.find("field=target model old=0 new=304")!=logged.npos &&
+        read<uint16_t>(axes)==0x8080,"destination identity change logs values before steering");
+    put(ptr(Actors)+0x910,uint16_t{0});
+    command(VK_OEM_5);put(axes,uint16_t{0x8080});axis(event);
+    put(ptr(Actors)+0x838,int16_t{1});put(axes,uint16_t{0x8080});axis(event);
+    check(read<uint16_t>(axes)!=0x8080,"moving to another floor triangle alone keeps existing steering behavior");
+    put(axes,uint16_t{0x8080});put(target(Ffx2Only::FloorScale),2.f);
+    axis(event);
+    check(logged.find("field=floor scale old=1 new=2")!=logged.npos &&
+        logged.find("destination-worker=0")!=logged.npos && logged.find("floor-id=0->1")!=logged.npos &&
+        read<uint16_t>(axes)==0x8080,"floor change identifies destination and floor with old/new values");
+    put(target(Ffx2Only::FloorScale),1.f);
+    put(ptr(Actors)+0x838,int16_t{0});
     logCaptureHandler=nullptr;
     // The player worker (controller +0xa) faces along +0x558+0x34; the talk angle is 3.14.
     const auto field=target(Ffx2Only::FieldController),facing=ptr(Workers)+0xb98+0x558+0x34;
