@@ -73,7 +73,13 @@ bool recentField(unsigned epoch) {
 unsigned fieldRevision() {return revision.load();}
 unsigned fieldRoomVisit() {return roomVisit;} // Native owner only.
 void observeFieldTick(const Pose* pose,unsigned epoch) {
-    if(!pose || (lastField && (!recentField(epoch) || pose->room!=fieldRoom || pose->actor!=fieldActor))) {
+    TargetChange change;
+    if(change.differs("pose",1,pose!=nullptr) || (lastField &&
+       (change.differs("recentField",1,recentField(epoch)) || change.differs("room",fieldRoom,pose->room) ||
+        change.differs("actor",fieldActor,pose->actor)))) {
+        if(wanted.load()) recordLog("FFX-2 auto walk stop: observeFieldTick field=%s old=%.17g new=%.17g epoch=%u field-epoch=%u field-age-ms=%llu controller-state=%u controller-flags=%u",
+            change.field,change.before,change.after,epoch,fieldEpoch,GetTickCount64()-lastField,
+            read<uint8_t>(fieldAddress(Ffx2Only::FieldController),0xff),read<uint16_t>(fieldAddress(Ffx2Only::FieldController)+0x1a,0xffff));
         if(lastField) ++revision;
         stop(L"Auto walk stopped. Field control changed.");lastField=0;
     }
@@ -131,10 +137,18 @@ void sampleWalkAxis(Event& e) {
     const auto request=wanted.load();
     if(!request || !nativeGameThread()) return;
     Pose pose;
-    if(!recentField(e.epoch) || !setting(Setting::AutoWalk) || !gameFocused() || modMenuActive() || !fieldPose(pose) ||
-       pose.room!=fieldRoom || pose.actor!=fieldActor || !pose.camera ||
-       read<uint8_t>(fieldAddress(Ffx2Only::FieldAngleOverride),1) ||
-       !(std::abs(read<float>(fieldAddress(Ffx2Only::FieldAngleOffset),NAN))<.01)) {
+    TargetChange control;
+    float angleOffset=0;
+    if(control.differs("recentField",1,recentField(e.epoch)) || control.differs("AutoWalk",1,!!setting(Setting::AutoWalk)) ||
+       control.differs("gameFocused",1,gameFocused()) || control.differs("modMenuActive",0,modMenuActive()) ||
+       control.differs("fieldPose",1,fieldPose(pose)) || control.differs("room",fieldRoom,pose.room) ||
+       control.differs("actor",fieldActor,pose.actor) || control.differs("camera",1,pose.camera) ||
+       control.differs("angle override",0,read<uint8_t>(fieldAddress(Ffx2Only::FieldAngleOverride),1)) ||
+       (!(std::abs(angleOffset=read<float>(fieldAddress(Ffx2Only::FieldAngleOffset),NAN))<.01) &&
+        control.differs("angle offset",0,angleOffset))) {
+        recordLog("FFX-2 auto walk stop: sampleWalkAxis field=%s old=%.17g new=%.17g epoch=%u field-epoch=%u field-age-ms=%llu controller-state=%u controller-flags=%u",
+            control.field,control.before,control.after,e.epoch,fieldEpoch,GetTickCount64()-lastField,
+            read<uint8_t>(fieldAddress(Ffx2Only::FieldController),0xff),read<uint16_t>(fieldAddress(Ffx2Only::FieldController)+0x1a,0xffff));
         stop(L"Auto walk stopped. Field control changed.");return;
     }
     const auto axes=fieldAddress(Ffx2Only::FieldAxes);

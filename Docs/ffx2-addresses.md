@@ -1784,3 +1784,10 @@ Live retest, in priority order (use `send-game-keys.ps1`):
 
 Executable addresses in this section are RVAs; add the actual FFX-2 module base.
 ATEL PCs are relative to the script chunk's code section, not the module base.
+   Bridge: select seated Brother from the elevator and walk onto the pilot pad.
+   Preserve any `FFX-2 auto walk stop:` record with the speech. Both control-stop
+   sites record the site, first failed condition, expected/actual values, epochs,
+   field age and raw controller state/flags through bounded owned log capture.
+   Formatting and I/O stay on the existing log worker. A null observation means
+   the caller withdrew the pose; it does not distinguish the disable hook from
+   movement observation failure. Stop behavior and wording are unchanged.

@@ -320,6 +320,7 @@ void replayDock(const char* filename) {
 }
 // The moving-target cases share the same synthetic native scene and worker boundary.
 #include "ffx2_nav_moving_fixture.inc"
+#include "ffx2_nav_control_log.inc"
 }
 namespace ffx {
 unsigned generation(){return epoch;}
@@ -488,6 +489,7 @@ int main(int argc,char** argv) {
     movingTargets();
     std::printf("FFX-2 navigation: %u checks passed\n",checks);return 0;
 }
+    controlStopLogs();
 #else
 int main(){return ffx::installFfx2Navigation()?1:0;}
 #endif
