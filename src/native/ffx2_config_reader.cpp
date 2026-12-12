@@ -44,8 +44,8 @@ bool readSelection(const Event& e,ConfigRecordSelection& out) {
 }
 
 void prepareConfig(const speechq::Header& header,const std::wstring& owned) {
-    if(header.generation!=generation() || owned.size()*sizeof(wchar_t)!=sizeof(ConfigSnapshot)) return;
-    ConfigSnapshot s;std::memcpy(&s,owned.data(),sizeof s);
+    ConfigSnapshot s;
+    if(!speechq::ownedSnapshot(header,owned,s)) return;
     if(s.labelBytes>s.label.size() || s.valueBytes>s.value.size() || s.helpBytes>s.help.size()) return;
     ffx2text::Charset charset;
     if(!parseFfx2Charset(s.charset,s.charsetBytes,charset)) return;

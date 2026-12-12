@@ -16,7 +16,6 @@
 #include "ffx2_config.hpp"
 #include "ffx2_submenus.hpp"
 #include "ffx2_table_text.hpp"
-#include "ffx2_top_menu.hpp"
 #include "x2_boot.hpp"
 #include "speech_domains.hpp"
 #include "events.hpp"
@@ -116,8 +115,8 @@ Ffx2Only textTable(unsigned id) {
 }
 
 void prepareList(const speechq::Header& header,const std::wstring& owned) {
-    if(header.generation!=generation() || owned.size()*sizeof(wchar_t)!=sizeof(ListSnapshot)) return;
-    ListSnapshot s;std::memcpy(&s,owned.data(),sizeof s);
+    ListSnapshot s;
+    if(!speechq::ownedSnapshot(header,owned,s)) return;
     if(s.nameBytes>s.name.size() || s.helpBytes>s.help.size() || s.gridNameBytes>s.gridName.size()) return;
     ffx2text::Charset charset;
     // Only an empty grid node is queued without a name (nodeAfter).
@@ -126,10 +125,9 @@ void prepareList(const speechq::Header& header,const std::wstring& owned) {
     if((!empty || s.gridNameBytes) && !parseFfx2Charset(s.charset,s.charsetBytes,charset)) return;
     std::wstring speech;
     if(gridNode) {
-        if(s.gridNameBytes) speech=ffx2menu::wideFromUtf8(ffx2text::decode(s.gridName.data(),s.gridNameBytes,charset));
-        const auto node=empty?std::wstring(L"Empty"):ffx2menu::wideFromUtf8(ffx2text::decode(s.name.data(),s.nameBytes,charset));
-        if(!node.empty()) {if(!speech.empty()) speech+=L". ";speech+=node;}
-        if(s.cannotPlace) {if(!speech.empty()) speech+=L". ";speech+=L"Cannot place a dressphere.";}
+        const auto heading=wideFromUtf8(ffx2text::decode(s.gridName.data(),s.gridNameBytes,charset));
+        const auto node=empty?std::wstring(L"Empty"):wideFromUtf8(ffx2text::decode(s.name.data(),s.nameBytes,charset));
+        speech=join({heading,node,s.cannotPlace?L"Cannot place a dressphere.":L""},L". ");
     } else speech=ffx2menu::listSpeech(ffx2text::decode(s.name.data(),s.nameBytes,charset),
         s.hasQuantity!=0,s.quantity,ffx2text::decode(s.help.data(),s.helpBytes,charset,s.icons),s.mpCost!=0,
         s.hasProgress!=0,s.currentAp,s.maxAp,s.mastered!=0);

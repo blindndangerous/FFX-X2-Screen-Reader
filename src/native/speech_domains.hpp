@@ -31,4 +31,10 @@ template<class T> bool captureDomain(unsigned domain,const T& data,unsigned epoc
     static_assert(std::is_trivially_copyable_v<T> && sizeof(T)%sizeof(wchar_t)==0);
     return captureDomain(domain,&data,sizeof(T),text.data(),static_cast<unsigned>(text.size()),epoch);
 }
+template<class T> bool ownedSnapshot(const Header& header,const std::wstring& owned,T& out) {
+    static_assert(std::is_trivially_copyable_v<T> && sizeof(T)%sizeof(wchar_t)==0);
+    if(header.generation!=generation() || owned.size()!=sizeof(T)/sizeof(wchar_t)) return false;
+    std::memcpy(&out,owned.data(),sizeof(T));
+    return true;
+}
 }

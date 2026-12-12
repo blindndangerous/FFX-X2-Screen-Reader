@@ -11,42 +11,10 @@
 #include "log_capture.hpp"
 #include "profile.hpp"
 #include "runtime.hpp"
-#include <algorithm>
+#include "ffx2_table_text.hpp"
 #include <cstring>
 
 namespace ffx {
-// Copy a terminated encoded string without reading past its terminator. Control
-// parameters may contain NUL; this copies their widths without decoding text.
-unsigned captureFfx2Encoded(uintptr_t source,std::uint8_t* bytes,unsigned capacity) {
-    if(!source || !bytes || source>UINTPTR_MAX-capacity) return 0;
-    unsigned at=0;
-    while(at<capacity) {
-        std::uint8_t byte=0;
-        if(!copy(source+at,&byte,1)) return 0;
-        bytes[at++]=byte;
-        if(!byte) return at;
-        unsigned parameters=byte>=6 && byte<=0x2f?1u:0u;
-        if(byte==4) {
-            if(at==capacity || !copy(source+at,&byte,1)) return 0;
-            bytes[at++]=byte;parameters=byte<=0x2f?1u:0u;
-        }
-        if(parameters) {
-            if(at==capacity || !copy(source+at,bytes+at,1)) return 0;
-            ++at;
-        }
-    }
-    return 0; // Refuse an incomplete string; retain the known item label.
-}
-
-// The loaded ffx2sjistbl_us.bin. Copy on its native owner; parse only the
-// owned snapshot on preparation. Same-address reloads cannot retain old glyphs.
-unsigned captureFfx2Charset(std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes>& bytes) {
-    const auto source=read<uintptr_t>(address(0)+ffx2Rva(Ffx2Only::Charset),0);
-    // The buffer is the file rounded up to 16 bytes plus one NUL. Capture
-    // only the known file extent, never its uninitialised padding or neighbours.
-    return source && copy(source,bytes.data(),bytes.size())?static_cast<unsigned>(bytes.size()):0u;
-}
-
 namespace {
 using ffx2menu::TopMenuState;
 
@@ -69,15 +37,12 @@ void captureText(ffx2menu::MenuSnapshot& snapshot) {
 }
 
 void prepareMenu(const speechq::Header& header,const std::wstring& owned) {
-    if(header.generation!=generation() || owned.size()*sizeof(wchar_t)!=sizeof(ffx2menu::MenuSnapshot)) return;
-    ffx2menu::MenuSnapshot snapshot;std::memcpy(&snapshot,owned.data(),sizeof snapshot);
+    ffx2menu::MenuSnapshot snapshot;
+    if(!speechq::ownedSnapshot(header,owned,snapshot)) return;
     if(snapshot.charsetBytes>snapshot.charset.size() || snapshot.helpBytes>snapshot.help.size()) return;
     ffx2text::Charset charset;
     std::string help;
-    if(snapshot.charsetBytes==ffx2menu::EnglishCharsetBytes &&
-        std::find(snapshot.charset.begin(),snapshot.charset.end(),0)==snapshot.charset.end() &&
-        ffx2text::parseCharset(snapshot.charset.data(),snapshot.charsetBytes,charset) &&
-        charset.glyphs.size()==ffx2menu::EnglishCharsetGlyphs)
+    if(parseFfx2Charset(snapshot.charset,snapshot.charsetBytes,charset))
         help=ffx2text::decode(snapshot.help.data(),snapshot.helpBytes,charset);
     const auto speech=ffx2menu::topMenuSpeech(snapshot.id,help);
     recordLog("FFX-2 top menu id=%u charset glyphs=%u",snapshot.id,static_cast<unsigned>(charset.glyphs.size()));

@@ -1,6 +1,7 @@
 #pragma once
 #include <atomic>
 #include "runtime.hpp"
+#include "game_text.hpp"
 #include <array>
 #include <functional>
 #include "native_action.hpp"
@@ -82,6 +83,9 @@ void resetSphereGrid();
 extern std::atomic<int> scene;
 std::wstring first(uintptr_t source, size_t length = 256);
 std::wstring join(const std::vector<std::wstring>& parts, const wchar_t* separator = L", ");
+// Save dialogs already contain sentence punctuation and can contain repeated spaces.
+enum class JoinSpacing { Literal, Sentence };
+std::wstring join(const std::vector<std::wstring>& parts,const wchar_t* separator,JoinSpacing spacing);
 std::wstring ascii(uintptr_t source, size_t length = 256);
 std::wstring clean(std::wstring value);
 std::wstring menuText(int space, unsigned id);

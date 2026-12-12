@@ -1,5 +1,7 @@
 #include "ffx2_lists.hpp"
 #include "ffx2_config.hpp"
+#include "ffx2_text.hpp"
+#include "events.hpp"
 
 namespace ffx::ffx2menu {
 namespace {
@@ -108,16 +110,14 @@ bool listShouldSpeak(ListPane pane,unsigned phaseBefore,unsigned phaseAfter,bool
 
 std::wstring listSpeech(const std::string& nameUtf8,bool hasQuantity,unsigned quantity,const std::string& helpUtf8,bool mpCost,
     bool hasProgress,unsigned currentAp,unsigned maxAp,bool mastered) {
-    auto speech=menuLine(nameUtf8);
-    if(speech.empty()) return {};
-    if(hasQuantity) speech+=L", "+std::to_wstring(quantity);
-    if(hasQuantity && mpCost) speech+=L" MP";
-    if(hasProgress) {
-        if(mastered) speech+=L". Master";
-        else speech+=L". "+std::to_wstring(currentAp)+L"/"+std::to_wstring(maxAp)+L" AP";
+    auto name=ffx2text::menuLine(nameUtf8);
+    if(name.empty()) return {};
+    if(hasQuantity) {
+        name+=L", "+std::to_wstring(quantity);
+        if(mpCost) name+=L" MP";
     }
-    const auto help=menuLine(helpUtf8);
-    if(!help.empty()) speech+=L". "+help;
-    return speech;
+    std::wstring progress;
+    if(hasProgress) progress=mastered?L"Master":std::to_wstring(currentAp)+L"/"+std::to_wstring(maxAp)+L" AP";
+    return join({name,progress,ffx2text::menuLine(helpUtf8)},L". ");
 }
 }

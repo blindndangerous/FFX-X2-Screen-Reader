@@ -781,10 +781,10 @@ inspection found the pinned English charset file is exactly 310 bytes. The
 loader therefore allocates 321 bytes, including padding and its final NUL.
 Capture reads only those 310 file bytes; the old 1024/512/336-byte attempts
 could all exceed the allocation. This extent remains **UNVERIFIED in game**.
-Preparation requires a complete, NUL-free UTF-8 file with 192 glyphs. The
-padding-tolerant `parseLoadedCharset` remains a pure helper; the runtime uses
-strict `parseCharset` because no loader padding is captured now. A malformed
-suffix after a valid prefix must not be accepted as padding.
+The shared native capture in `ffx2_table_text.cpp` has two extent rules.
+Menu preparation requires all 310 file bytes, no NUL and 192 valid UTF-8 glyphs.
+Field pages copy through the first NUL within 1024 bytes and use `parseLoadedCharset`
+on that owned copy. A missing field terminator suppresses the page.
 Help capture copies through the encoded terminator, at most 256 bytes, without
 reading beyond it. NUL control parameters are copied as parameters. An unreadable
 or unterminated line produces the label alone. Japanese/Korean/Chinese escape

@@ -7,6 +7,55 @@
 #include <cstring>
 
 namespace ffx {
+// Copy a terminated encoded string without reading past its terminator. Control
+// parameters may contain NUL; this copies their widths without decoding text.
+unsigned captureFfx2Encoded(uintptr_t source,std::uint8_t* bytes,unsigned capacity) {
+    if(!source || !bytes || source>UINTPTR_MAX-capacity) return 0;
+    unsigned at=0;
+    while(at<capacity) {
+        std::uint8_t byte=0;
+        if(!copy(source+at,&byte,1)) return 0;
+        bytes[at++]=byte;
+        if(!byte) return at;
+        unsigned parameters=byte>=6 && byte<=0x2f?1u:0u;
+        if(byte==4) {
+            if(at==capacity || !copy(source+at,&byte,1)) return 0;
+            bytes[at++]=byte;parameters=byte<=0x2f?1u:0u;
+        }
+        if(parameters) {
+            if(at==capacity || !copy(source+at,bytes+at,1)) return 0;
+            ++at;
+        }
+    }
+    return 0; // Refuse an incomplete string; retain the known item label.
+}
+
+namespace {
+// Return bytes copied, including NUL, or zero for an incomplete string.
+unsigned copyTerminated(uintptr_t source,std::uint8_t* bytes,unsigned capacity) {
+    if(!source || !bytes || source>UINTPTR_MAX-capacity) return 0;
+    for(unsigned at=0;at<capacity;++at) {
+        if(!copy(source+at,bytes+at,1)) return 0;
+        if(!bytes[at]) return at+1;
+    }
+    return 0;
+}
+}
+
+unsigned captureFfx2Charset(std::uint8_t* bytes,unsigned capacity,CharsetExtent extent) {
+    const auto source=read<uintptr_t>(address(0)+ffx2Rva(Ffx2Only::Charset),0);
+    if(extent==CharsetExtent::Terminated) return copyTerminated(source,bytes,capacity);
+    // Menu decoding excludes loader padding and rejects embedded NUL.
+    return capacity==ffx2menu::EnglishCharsetBytes && source && bytes && copy(source,bytes,capacity)?capacity:0;
+}
+
+bool copyUtf8Bytes(uintptr_t source,char* bytes,unsigned capacity,unsigned& length,bool allowEmpty) {
+    const unsigned size=copyTerminated(source,reinterpret_cast<std::uint8_t*>(bytes),capacity);
+    if(!size) return false;
+    length=size-1;
+    return allowEmpty || length!=0;
+}
+
 // Validate the loaded range before an owner reads any record fields.
 bool ffx2TableRecord(uintptr_t table,unsigned id,unsigned requiredBytes,uintptr_t& record,uintptr_t& strings) {
     if(!table || table>UINTPTR_MAX-ffx2menu::TextHeaderBytes) return false;

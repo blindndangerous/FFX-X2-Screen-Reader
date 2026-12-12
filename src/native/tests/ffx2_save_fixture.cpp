@@ -168,7 +168,7 @@ void hookChecks() {
 
     const std::string malformed(128,'x');populate(5,"19",malformed.c_str(),"Play time: 00:00:19");
     check(focus(5).empty(),"unterminated replacement invalidates the previous row");
-    const char invalidUtf8[]={char(-61),0};populate(5,"19",invalidUtf8,"Play time: 00:00:19");
+    const char invalidUtf8[]={'A',char(-61),0};populate(5,"19",invalidUtf8,"Play time: 00:00:19");
     check(focus(5).empty(),"invalid UTF-8 never degrades to a bare slot cue");
     populate(5,"19","Besaid","Play time: 00:00:19");
     check(focus(5)==L"Slot 19. Besaid. Play time: 00:00:19","row recovers after invalid replacements");
@@ -192,7 +192,7 @@ void hookChecks() {
     spoken.clear();invoke(Result,result,[]{});check(!packet.empty(),"standard popup queued before hide");
     invoke(HideResult,result,[]{});drain();check(spoken.empty(),"dismissed standard popup cannot speak late");
     Event question{};question.epoch=epoch;question.args[0]=0x4d9;question.caller=at(0x11d806);invoke(Question,question,[]{});drain();
-    check(spoken.find(L"Save the game? Yes. No")!=std::wstring::npos&&spoken.find(L"Save the game?.")==std::wstring::npos,
+    check(spoken==L"Save the game? Yes. No. Selected: No",
         "question punctuation is preserved without inserting a second period before choices");
     check(spoken.find(L"Selected: No")!=std::wstring::npos,"overwrite question identifies its confirmed destructive-choice default");
     Event button{};button.epoch=epoch;

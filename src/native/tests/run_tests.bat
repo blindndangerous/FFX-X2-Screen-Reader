@@ -8,6 +8,7 @@ rem The suite starts the executables it just built by bare name from the working
 rem directory. Hardened shells set this variable, which stops that lookup.
 set "NoDefaultCurrentDirectoryInExePath="
 set "TEST_SRC=%~dp0"
+set FFX2_TEXT_SOURCES="%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\game_text.cpp"
 set "REPO_ROOT=%~dp0..\..\.."
 call "%REPO_ROOT%\tools\env.bat"
 if errorlevel 1 exit /b 1
@@ -100,7 +101,7 @@ mod_resume_fixture.exe
 if not "%errorlevel%"=="0" goto failed
 if /I "%~1"=="--mod-toggle" goto success
 :menuspeech
-cl /nologo /W4 /EHa /std:c++17 /MT /DFFX_READER_TEST /Fe:menu_speech_fixture.exe "%TEST_SRC%menu_speech_fixture.cpp" "%TEST_SRC%..\battle_lists.cpp" "%TEST_SRC%..\field_menus.cpp" "%TEST_SRC%..\system_menus.cpp" "%TEST_SRC%..\text_plan.cpp" "%TEST_SRC%..\ready_game_text.cpp" "%TEST_SRC%..\system_menu_capture.cpp" "%TEST_SRC%..\selection_details.cpp" "%TEST_SRC%..\ready_text.cpp" "%TEST_SRC%..\text.cpp" "%TEST_SRC%..\game_text.cpp" "%TEST_SRC%..\settings.cpp" "%TEST_SRC%..\owned_retirement.cpp" /link user32.lib
+cl /nologo /W4 /EHa /std:c++17 /MT /DFFX_READER_TEST /Fe:menu_speech_fixture.exe "%TEST_SRC%menu_speech_fixture.cpp" "%TEST_SRC%..\battle_lists.cpp" "%TEST_SRC%..\field_menus.cpp" "%TEST_SRC%..\system_menus.cpp" "%TEST_SRC%..\text_plan.cpp" "%TEST_SRC%..\ready_game_text.cpp" "%TEST_SRC%..\system_menu_capture.cpp" "%TEST_SRC%..\selection_details.cpp" "%TEST_SRC%..\ready_text.cpp" "%TEST_SRC%..\text.cpp" "%TEST_SRC%..\game_text.cpp" "%TEST_SRC%..\game_text_readers.cpp" "%TEST_SRC%..\settings.cpp" "%TEST_SRC%..\owned_retirement.cpp" /link user32.lib
 if not "%errorlevel%"=="0" goto failed
 menu_speech_fixture.exe
 if not "%errorlevel%"=="0" goto failed
@@ -175,15 +176,15 @@ if not "%errorlevel%"=="0" goto failed
 profile_guard.exe
 if not "%errorlevel%"=="0" goto failed
 :ffx2text
-cl /nologo /W4 /EHsc /std:c++17 /MT /Fe:ffx2_text_fixture.exe "%TEST_SRC%ffx2_text_fixture.cpp" "%TEST_SRC%..\ffx2_text.cpp"
+cl /nologo /Gy /W4 /EHsc /std:c++17 /MT /Fe:ffx2_text_fixture.exe "%TEST_SRC%ffx2_text_fixture.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
 if not "%errorlevel%"=="0" goto failed
 ffx2_text_fixture.exe
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /W4 /EHsc /std:c++17 /MT /Fe:ffx2_top_menu_fixture.exe "%TEST_SRC%ffx2_top_menu_fixture.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp"
+cl /nologo /Gy /W4 /EHsc /std:c++17 /MT /Fe:ffx2_top_menu_fixture.exe "%TEST_SRC%ffx2_top_menu_fixture.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
 if not "%errorlevel%"=="0" goto failed
 ffx2_top_menu_fixture.exe
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_menu_reader_fixture.exe "%TEST_SRC%ffx2_menu_reader_fixture.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp"
+cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_menu_reader_fixture.exe "%TEST_SRC%ffx2_menu_reader_fixture.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_config.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_menu_reader_fixture.exe
 if not "%errorlevel%"=="0" goto failed
@@ -208,75 +209,75 @@ if not "%errorlevel%"=="0" goto failed
 .\ffx2_battle_ready_fixture.exe
 if not "%errorlevel%"=="0" goto failed
 :ffx2config
-cl /nologo /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_config_off_fixture.exe "%TEST_SRC%ffx2_config_fixture.cpp" "%TEST_SRC%..\ffx2_config_reader.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp"
+cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_config_off_fixture.exe "%TEST_SRC%ffx2_config_fixture.cpp" "%TEST_SRC%..\ffx2_config_reader.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_config_off_fixture.exe
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /W4 /WX /EHa /std:c++17 /MT /DFFX2_EXPERIMENTAL_CONFIG=1 /Fe:ffx2_config_fixture.exe "%TEST_SRC%ffx2_config_fixture.cpp" "%TEST_SRC%..\ffx2_config_reader.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp"
+cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /DFFX2_EXPERIMENTAL_CONFIG=1 /Fe:ffx2_config_fixture.exe "%TEST_SRC%ffx2_config_fixture.cpp" "%TEST_SRC%..\ffx2_config_reader.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_config_fixture.exe
 if not "%errorlevel%"=="0" goto failed
 if /I "%~1"=="--ffx2-config" goto success
 :ffx2lists
-cl /nologo /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_lists_off_fixture.exe "%TEST_SRC%ffx2_lists_fixture.cpp" "%TEST_SRC%..\ffx2_list_reader.cpp" "%TEST_SRC%..\ffx2_lists.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp"
+cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_lists_off_fixture.exe "%TEST_SRC%ffx2_lists_fixture.cpp" "%TEST_SRC%..\ffx2_list_reader.cpp" "%TEST_SRC%..\ffx2_lists.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_lists_off_fixture.exe
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /W4 /WX /EHa /std:c++17 /MT /DFFX2_EXPERIMENTAL_LISTS=1 /Fe:ffx2_lists_fixture.exe "%TEST_SRC%ffx2_lists_fixture.cpp" "%TEST_SRC%..\ffx2_list_reader.cpp" "%TEST_SRC%..\ffx2_lists.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp"
+cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /DFFX2_EXPERIMENTAL_LISTS=1 /Fe:ffx2_lists_fixture.exe "%TEST_SRC%ffx2_lists_fixture.cpp" "%TEST_SRC%..\ffx2_list_reader.cpp" "%TEST_SRC%..\ffx2_lists.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_lists_fixture.exe
 if not "%errorlevel%"=="0" goto failed
 if /I "%~1"=="--ffx2-lists" goto success
 :ffx2shop
-cl /nologo /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_shop_off_fixture.exe "%TEST_SRC%ffx2_shop_fixture.cpp" "%TEST_SRC%..\ffx2_shop_reader.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp" "%TEST_SRC%..\ffx2_submenus.cpp"
+cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_shop_off_fixture.exe "%TEST_SRC%ffx2_shop_fixture.cpp" "%TEST_SRC%..\ffx2_shop_reader.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_shop_off_fixture.exe
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /W4 /WX /EHa /std:c++17 /MT /DFFX2_EXPERIMENTAL_LISTS=1 /Fe:ffx2_shop_fixture.exe "%TEST_SRC%ffx2_shop_fixture.cpp" "%TEST_SRC%..\ffx2_shop_reader.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp" "%TEST_SRC%..\ffx2_submenus.cpp"
+cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /DFFX2_EXPERIMENTAL_LISTS=1 /Fe:ffx2_shop_fixture.exe "%TEST_SRC%ffx2_shop_fixture.cpp" "%TEST_SRC%..\ffx2_shop_reader.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_shop_fixture.exe
 if not "%errorlevel%"=="0" goto failed
 if /I "%~1"=="--ffx2-shop" goto success
 :ffx2battle
-cl /nologo /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_battle_off_fixture.exe "%TEST_SRC%ffx2_battle_fixture.cpp" "%TEST_SRC%..\ffx2_battle_reader.cpp" "%TEST_SRC%..\ffx2_battle.cpp" "%TEST_SRC%..\ffx2_lists.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp"
+cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_battle_off_fixture.exe "%TEST_SRC%ffx2_battle_fixture.cpp" "%TEST_SRC%..\ffx2_battle_reader.cpp" "%TEST_SRC%..\ffx2_battle.cpp" "%TEST_SRC%..\ffx2_lists.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_battle_off_fixture.exe
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /W4 /WX /EHa /std:c++17 /MT /DFFX2_EXPERIMENTAL_BATTLE=1 /Fe:ffx2_battle_fixture.exe "%TEST_SRC%ffx2_battle_fixture.cpp" "%TEST_SRC%..\ffx2_battle_reader.cpp" "%TEST_SRC%..\ffx2_battle.cpp" "%TEST_SRC%..\ffx2_lists.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp"
+cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /DFFX2_EXPERIMENTAL_BATTLE=1 /Fe:ffx2_battle_fixture.exe "%TEST_SRC%ffx2_battle_fixture.cpp" "%TEST_SRC%..\ffx2_battle_reader.cpp" "%TEST_SRC%..\ffx2_battle.cpp" "%TEST_SRC%..\ffx2_lists.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_battle_fixture.exe
 if not "%errorlevel%"=="0" goto failed
 if /I "%~1"=="--ffx2-battle" goto success
 :ffx2save
-cl /nologo /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_save_off_fixture.exe "%TEST_SRC%ffx2_save_fixture.cpp" "%TEST_SRC%..\ffx2_save_reader.cpp"
+cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_save_off_fixture.exe "%TEST_SRC%ffx2_save_fixture.cpp" "%TEST_SRC%..\ffx2_save_reader.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_config.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
 if errorlevel 1 goto failed
 .\ffx2_save_off_fixture.exe
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /W4 /WX /EHa /std:c++17 /MT /DFFX2_EXPERIMENTAL_LISTS=1 /Fe:ffx2_save_fixture.exe "%TEST_SRC%ffx2_save_fixture.cpp" "%TEST_SRC%..\ffx2_save_reader.cpp"
+cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /DFFX2_EXPERIMENTAL_LISTS=1 /Fe:ffx2_save_fixture.exe "%TEST_SRC%ffx2_save_fixture.cpp" "%TEST_SRC%..\ffx2_save_reader.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_config.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
 if errorlevel 1 goto failed
 .\ffx2_save_fixture.exe
 if not "%errorlevel%"=="0" goto failed
 if /I "%~1"=="--ffx2-save" goto success
 :ffx2fieldtext
-cl /nologo /W4 /EHsc /std:c++17 /MT /Fe:ffx2_field_text_fixture.exe "%TEST_SRC%ffx2_field_text_fixture.cpp" "%TEST_SRC%..\ffx2_field_text.cpp" "%TEST_SRC%..\ffx2_text.cpp"
+cl /nologo /Gy /W4 /EHsc /std:c++17 /MT /Fe:ffx2_field_text_fixture.exe "%TEST_SRC%ffx2_field_text_fixture.cpp" "%TEST_SRC%..\ffx2_field_text.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_field_text_fixture.exe
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /W4 /EHsc /std:c++17 /MT /Fe:ffx2_field_reader_off_fixture.exe "%TEST_SRC%ffx2_field_reader_fixture.cpp" "%TEST_SRC%..\ffx2_field_reader.cpp" "%TEST_SRC%..\ffx2_field_text.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp"
+cl /nologo /Gy /W4 /EHsc /std:c++17 /MT /Fe:ffx2_field_reader_off_fixture.exe "%TEST_SRC%ffx2_field_reader_fixture.cpp" "%TEST_SRC%..\ffx2_field_reader.cpp" "%TEST_SRC%..\ffx2_field_text.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_field_reader_off_fixture.exe
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /W4 /EHsc /std:c++17 /MT /DFFX2_EXPERIMENTAL_FIELD_TEXT=1 /Fe:ffx2_field_reader_fixture.exe "%TEST_SRC%ffx2_field_reader_fixture.cpp" "%TEST_SRC%..\ffx2_field_reader.cpp" "%TEST_SRC%..\ffx2_field_text.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp"
+cl /nologo /Gy /W4 /EHsc /std:c++17 /MT /DFFX2_EXPERIMENTAL_FIELD_TEXT=1 /Fe:ffx2_field_reader_fixture.exe "%TEST_SRC%ffx2_field_reader_fixture.cpp" "%TEST_SRC%..\ffx2_field_reader.cpp" "%TEST_SRC%..\ffx2_field_text.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_config.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_field_reader_fixture.exe
 if not "%errorlevel%"=="0" goto failed
 if /I "%~1"=="--ffx2-field-text" goto success
 :ffx2navigation
-cl /nologo /W4 /WX /EHa /Gy /std:c++17 /MT  /Fe:ffx2_location_off.exe "%TEST_SRC%ffx2_location_fixture.cpp" "%TEST_SRC%..\ffx2_location.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_config.cpp" /link /OPT:REF
+cl /nologo /W4 /WX /EHa /Gy /std:c++17 /MT  /Fe:ffx2_location_off.exe "%TEST_SRC%ffx2_location_fixture.cpp" "%TEST_SRC%..\ffx2_location.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_config.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
 if errorlevel 1 goto failed
 .\ffx2_location_off.exe
 if errorlevel 1 goto failed
-cl /nologo /W4 /WX /EHa /Gy /std:c++17 /MT /DFFX2_EXPERIMENTAL_NAVIGATION=1 /Fe:ffx2_location.exe "%TEST_SRC%ffx2_location_fixture.cpp" "%TEST_SRC%..\ffx2_location.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_config.cpp" /link /OPT:REF
+cl /nologo /W4 /WX /EHa /Gy /std:c++17 /MT /DFFX2_EXPERIMENTAL_NAVIGATION=1 /Fe:ffx2_location.exe "%TEST_SRC%ffx2_location_fixture.cpp" "%TEST_SRC%..\ffx2_location.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_config.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
 if errorlevel 1 goto failed
 .\ffx2_location.exe
 if errorlevel 1 goto failed
@@ -288,7 +289,7 @@ cl /nologo /W4 /WX /EHa /Gy /std:c++17 /MT  /Fe:ffx2_nav_off.exe "%TEST_SRC%ffx2
 if errorlevel 1 goto failed
 .\ffx2_nav_off.exe
 if errorlevel 1 goto failed
-cl /nologo /W4 /WX /EHa /Gy /std:c++17 /MT /DFFX2_EXPERIMENTAL_NAVIGATION=1 /Fe:ffx2_nav.exe "%TEST_SRC%ffx2_nav_fixture.cpp" "%TEST_SRC%..\ffx2_nav.cpp" "%TEST_SRC%..\nav_browser.cpp" "%TEST_SRC%..\ffx2_nav_scene.cpp" "%TEST_SRC%..\ffx2_nav_names.cpp" "%TEST_SRC%..\ffx2_nav_walk.cpp" "%TEST_SRC%..\walk_arrival.cpp" "%TEST_SRC%..\walk_progress.cpp" "%TEST_SRC%..\ffx2_nav_mesh.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\nav_geometry.cpp" "%TEST_SRC%..\nav_zones.cpp" /link /OPT:REF
+cl /nologo /W4 /WX /EHa /Gy /std:c++17 /MT /DFFX_FIXTURE_SUPPLIES_JOIN /DFFX2_EXPERIMENTAL_NAVIGATION=1 /Fe:ffx2_nav.exe "%TEST_SRC%ffx2_nav_fixture.cpp" "%TEST_SRC%..\ffx2_nav.cpp" "%TEST_SRC%..\nav_browser.cpp" "%TEST_SRC%..\ffx2_nav_scene.cpp" "%TEST_SRC%..\ffx2_nav_names.cpp" "%TEST_SRC%..\ffx2_nav_walk.cpp" "%TEST_SRC%..\walk_arrival.cpp" "%TEST_SRC%..\walk_progress.cpp" "%TEST_SRC%..\ffx2_nav_mesh.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\nav_geometry.cpp" "%TEST_SRC%..\nav_zones.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
 if errorlevel 1 goto failed
 .\ffx2_nav.exe
 if errorlevel 1 goto failed
@@ -505,7 +506,7 @@ echo SKIP: readers needs "%FFX_EVIDENCE_ROOT%\native\hudTextureClipBody.bin"
 if "%~1"=="" goto reachability
 goto success
 :readers_have
-cl /nologo /W4 /EHa /std:c++17 /MT /DFFX_READER_TEST /Fe:reader_fixture.exe "%TEST_SRC%reader_fixture.cpp" "%TEST_SRC%..\text.cpp" "%TEST_SRC%..\game_text.cpp" "%TEST_SRC%..\field_menus.cpp" "%TEST_SRC%..\save_load_menu.cpp" "%TEST_SRC%..\field_details.cpp" "%TEST_SRC%..\field_targets.cpp" "%TEST_SRC%..\naming.cpp" "%TEST_SRC%..\aeon_attributes.cpp" "%TEST_SRC%..\navigation.cpp" "%TEST_SRC%..\nav_browser.cpp" "%TEST_SRC%..\puzzle_guide_owned.cpp" "%TEST_SRC%..\bevelle_rail_plan.cpp" "%TEST_SRC%..\puzzle_guide_targets.cpp" "%TEST_SRC%..\navigation_scene.cpp" "%TEST_SRC%..\navigation_observations.cpp" "%TEST_SRC%..\navigation_intents.cpp" "%TEST_SRC%..\utility_memory.cpp" "%TEST_SRC%..\pedestal_rules.cpp" "%TEST_SRC%..\reachability_capture.cpp" "%TEST_SRC%..\reachability_worker.cpp" "%TEST_SRC%..\nav_memory.cpp" "%TEST_SRC%..\nav_geometry.cpp" "%TEST_SRC%..\nav_zones.cpp" "%TEST_SRC%..\nav_exits.cpp" "%TEST_SRC%..\exit_labels.cpp" "%TEST_SRC%..\swimming_navigation.cpp" "%TEST_SRC%..\navigation_labels.cpp" "%TEST_SRC%..\nav_interactions.cpp" "%TEST_SRC%..\nav_facing.cpp" "%TEST_SRC%..\navigation_targets.cpp" "%TEST_SRC%..\atel.cpp" "%TEST_SRC%..\atel_memory.cpp" "%TEST_SRC%..\atel_resources.cpp" "%TEST_SRC%..\messages.cpp" "%TEST_SRC%..\message_text.cpp" "%TEST_SRC%..\button_glyphs.cpp" "%TEST_SRC%..\field_controls.cpp" "%TEST_SRC%..\dialogue_voice.cpp" "%TEST_SRC%..\movie_dialogue.cpp" "%TEST_SRC%..\help.cpp" "%TEST_SRC%..\monster_arena.cpp" "%TEST_SRC%..\copied_text.cpp" "%TEST_SRC%..\copied_controls.cpp" "%TEST_SRC%..\intro_cue.cpp" "%TEST_SRC%..\airship_search.cpp" "%TEST_SRC%..\airship_destinations.cpp" "%TEST_SRC%..\game_binding_input.cpp" "%TEST_SRC%..\system_menus.cpp" "%TEST_SRC%..\system_menu_capture.cpp" "%TEST_SRC%..\ready_text.cpp" "%TEST_SRC%..\status_review.cpp" "%TEST_SRC%..\status_grid.cpp" "%TEST_SRC%..\shops.cpp" "%TEST_SRC%..\confirmations.cpp" "%TEST_SRC%..\esc_settings.cpp" "%TEST_SRC%..\sphere_grid.cpp" "%TEST_SRC%..\sphere_jump.cpp" "%TEST_SRC%..\sphere_data.cpp" "%TEST_SRC%..\sphere_paths.cpp" "%TEST_SRC%..\sphere_sections.cpp" "%TEST_SRC%..\sphere_expert.cpp" "%TEST_SRC%..\sphere_orientation.cpp" "%TEST_SRC%..\sphere_planner.cpp" "%TEST_SRC%..\sphere_owned.cpp" "%TEST_SRC%..\sphere_text.cpp" "%TEST_SRC%..\battle.cpp" "%TEST_SRC%..\battle_lists.cpp" "%TEST_SRC%..\battle_hud.cpp" "%TEST_SRC%..\battle_graphics.cpp" "%TEST_SRC%..\battle_sensor.cpp" "%TEST_SRC%..\battle_announcements.cpp" "%TEST_SRC%..\battle_results.cpp" "%TEST_SRC%..\equipment_overflow.cpp" "%TEST_SRC%..\battle_status.cpp" "%TEST_SRC%..\status_animation.cpp" "%TEST_SRC%..\overdrive.cpp" "%TEST_SRC%..\game_details.cpp" "%TEST_SRC%..\selection_details.cpp" "%TEST_SRC%..\esc_details.cpp" "%TEST_SRC%..\esc_capture.cpp" "%TEST_SRC%..\text_plan.cpp" "%TEST_SRC%..\ready_game_text.cpp" "%TEST_SRC%..\settings.cpp" "%TEST_SRC%..\butterfly_navigation.cpp" "%TEST_SRC%..\swimming_route.cpp" "%TEST_SRC%..\butterfly_paths.cpp" "%TEST_SRC%..\owned_retirement.cpp" "%TEST_SRC%..\utility_text.cpp" "%TEST_SRC%..\utility_text_plans.cpp" /link user32.lib gdi32.lib
+cl /nologo /W4 /EHa /std:c++17 /MT /DFFX_READER_TEST /Fe:reader_fixture.exe "%TEST_SRC%reader_fixture.cpp" "%TEST_SRC%..\text.cpp" "%TEST_SRC%..\game_text.cpp" "%TEST_SRC%..\game_text_readers.cpp" "%TEST_SRC%..\field_menus.cpp" "%TEST_SRC%..\save_load_menu.cpp" "%TEST_SRC%..\field_details.cpp" "%TEST_SRC%..\field_targets.cpp" "%TEST_SRC%..\naming.cpp" "%TEST_SRC%..\aeon_attributes.cpp" "%TEST_SRC%..\navigation.cpp" "%TEST_SRC%..\nav_browser.cpp" "%TEST_SRC%..\puzzle_guide_owned.cpp" "%TEST_SRC%..\bevelle_rail_plan.cpp" "%TEST_SRC%..\puzzle_guide_targets.cpp" "%TEST_SRC%..\navigation_scene.cpp" "%TEST_SRC%..\navigation_observations.cpp" "%TEST_SRC%..\navigation_intents.cpp" "%TEST_SRC%..\utility_memory.cpp" "%TEST_SRC%..\pedestal_rules.cpp" "%TEST_SRC%..\reachability_capture.cpp" "%TEST_SRC%..\reachability_worker.cpp" "%TEST_SRC%..\nav_memory.cpp" "%TEST_SRC%..\nav_geometry.cpp" "%TEST_SRC%..\nav_zones.cpp" "%TEST_SRC%..\nav_exits.cpp" "%TEST_SRC%..\exit_labels.cpp" "%TEST_SRC%..\swimming_navigation.cpp" "%TEST_SRC%..\navigation_labels.cpp" "%TEST_SRC%..\nav_interactions.cpp" "%TEST_SRC%..\nav_facing.cpp" "%TEST_SRC%..\navigation_targets.cpp" "%TEST_SRC%..\atel.cpp" "%TEST_SRC%..\atel_memory.cpp" "%TEST_SRC%..\atel_resources.cpp" "%TEST_SRC%..\messages.cpp" "%TEST_SRC%..\message_text.cpp" "%TEST_SRC%..\button_glyphs.cpp" "%TEST_SRC%..\field_controls.cpp" "%TEST_SRC%..\dialogue_voice.cpp" "%TEST_SRC%..\movie_dialogue.cpp" "%TEST_SRC%..\help.cpp" "%TEST_SRC%..\monster_arena.cpp" "%TEST_SRC%..\copied_text.cpp" "%TEST_SRC%..\copied_controls.cpp" "%TEST_SRC%..\intro_cue.cpp" "%TEST_SRC%..\airship_search.cpp" "%TEST_SRC%..\airship_destinations.cpp" "%TEST_SRC%..\game_binding_input.cpp" "%TEST_SRC%..\system_menus.cpp" "%TEST_SRC%..\system_menu_capture.cpp" "%TEST_SRC%..\ready_text.cpp" "%TEST_SRC%..\status_review.cpp" "%TEST_SRC%..\status_grid.cpp" "%TEST_SRC%..\shops.cpp" "%TEST_SRC%..\confirmations.cpp" "%TEST_SRC%..\esc_settings.cpp" "%TEST_SRC%..\sphere_grid.cpp" "%TEST_SRC%..\sphere_jump.cpp" "%TEST_SRC%..\sphere_data.cpp" "%TEST_SRC%..\sphere_paths.cpp" "%TEST_SRC%..\sphere_sections.cpp" "%TEST_SRC%..\sphere_expert.cpp" "%TEST_SRC%..\sphere_orientation.cpp" "%TEST_SRC%..\sphere_planner.cpp" "%TEST_SRC%..\sphere_owned.cpp" "%TEST_SRC%..\sphere_text.cpp" "%TEST_SRC%..\battle.cpp" "%TEST_SRC%..\battle_lists.cpp" "%TEST_SRC%..\battle_hud.cpp" "%TEST_SRC%..\battle_graphics.cpp" "%TEST_SRC%..\battle_sensor.cpp" "%TEST_SRC%..\battle_announcements.cpp" "%TEST_SRC%..\battle_results.cpp" "%TEST_SRC%..\equipment_overflow.cpp" "%TEST_SRC%..\battle_status.cpp" "%TEST_SRC%..\status_animation.cpp" "%TEST_SRC%..\overdrive.cpp" "%TEST_SRC%..\game_details.cpp" "%TEST_SRC%..\selection_details.cpp" "%TEST_SRC%..\esc_details.cpp" "%TEST_SRC%..\esc_capture.cpp" "%TEST_SRC%..\text_plan.cpp" "%TEST_SRC%..\ready_game_text.cpp" "%TEST_SRC%..\settings.cpp" "%TEST_SRC%..\butterfly_navigation.cpp" "%TEST_SRC%..\swimming_route.cpp" "%TEST_SRC%..\butterfly_paths.cpp" "%TEST_SRC%..\owned_retirement.cpp" "%TEST_SRC%..\utility_text.cpp" "%TEST_SRC%..\utility_text_plans.cpp" /link user32.lib gdi32.lib
 if not "%errorlevel%"=="0" goto failed
 reader_fixture.exe
 if not "%errorlevel%"=="0" goto failed

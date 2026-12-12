@@ -74,6 +74,7 @@ bool copy(uintptr_t from,void* to,size_t n) {require(nativeOwner,"native memory 
 void prepareCopiedControlSnapshot(CopiedControls& p) {p={};}
 OwnedTextContext copiedControlContext(const CopiedControls&) {require(!nativeOwner,"text context is built on worker");return {};}
 std::wstring join(const std::vector<std::wstring>& parts,const wchar_t* separator) {require(!nativeOwner,"status formatting stays on worker");std::wstring out;for(const auto& part:parts)if(!part.empty()){if(!out.empty())out+=separator;out+=part;}return out;}
+std::wstring menuIndex(unsigned,unsigned) {require(false,"battle status has no menu position");return {};}
 bool inBattle() {require(nativeOwner,"battle state is read on native owner");return true;}
 uint8_t equippedItem(unsigned,bool) {require(false,"unused equipment boundary");return 255;}
 bool readCopiedTextDetail() {return false;}

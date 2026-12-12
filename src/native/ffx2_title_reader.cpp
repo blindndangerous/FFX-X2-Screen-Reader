@@ -149,8 +149,8 @@ void titleAfter(Event& e) {
     } else suspendTitle(true);
 }
 void prepareTitle(const speechq::Header& header,const std::wstring& owned) {
-    if(header.generation!=generation() || owned.size()*sizeof(wchar_t)!=sizeof(TitleSnapshot)) return;
-    TitleSnapshot snapshot;std::memcpy(&snapshot,owned.data(),sizeof snapshot);
+    TitleSnapshot snapshot;
+    if(!speechq::ownedSnapshot(header,owned,snapshot)) return;
     if((snapshot.count!=2 && snapshot.count!=4) || snapshot.cursor>1 ||
         snapshot.ticket!=activeTicket.load(std::memory_order_acquire)) return;
     // Two labels were confirmed in the live cursor receipt. The optional third

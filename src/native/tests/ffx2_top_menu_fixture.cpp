@@ -60,6 +60,7 @@ int main() {
     expectSpeech(topMenuSpeech(42,"Help."),L"Help.","unknown id speaks help only");
     expectSpeech(topMenuSpeech(42,""),L"","unknown id without help is silent");
     expectSpeech(topMenuSpeech(1,"  "),L"White Magic","blank help ignored");
+    expectSpeech(topMenuSpeech(42,"  A\r\nB "),L"  A  B ","nonblank top-menu help keeps edge spaces");
     expect(wideFromUtf8("\xF0\x9F\x98\x80")==std::wstring(L"\xD83D\xDE00"),"four-byte UTF-8 becomes a surrogate pair");
     expect(wideFromUtf8("A\xFF" "B")==L"AB","malformed byte dropped");
 

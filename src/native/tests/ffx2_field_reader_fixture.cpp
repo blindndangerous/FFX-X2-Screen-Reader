@@ -271,6 +271,11 @@ int main() {
     if(hooks.size()!=5 || !receiver) return 1;
     invoke(Open,0);invoke(Ready,Window);
     expect(pending.size()==1,"ready page captured once");
+    if(pending.size()!=1) return 1;
+    const auto& captured=pending.front();
+    receiver(captured.header,captured.data.substr(1));
+    receiver(captured.header,captured.data+L"x");
+    expect(spoken.empty(),"truncated and oversized packets stay silent");
     memory.clear();drain();
     expect(spoken==std::vector<std::wstring>{L"A"},"worker uses owned bytes after all native memory disappears; next page stays hidden");
     image();invoke(Ready,Window);drain();expect(spoken.size()==1,"idle ready callback does not repeat same native page");
@@ -297,6 +302,13 @@ int main() {
     expect(spoken.empty(),"new same-generation lifetime retires queued old text");
     invoke(Ready,Window);put<uint16_t>(Window,0x144,2);invoke(Choice,0);drain();
     expect(spoken.empty(),"confirm retires speech still awaiting preparation");
+    spoken.clear();image();
+    // Field pages can address a glyph beyond the fixed 310-byte menu table.
+    memory[Charset].assign(314,'x');memory[Charset][313]='Z';memory[Charset].push_back(0);
+    memory[Text]={0x2c,0x99,0};invoke(Open,0);invoke(Ready,Window);drain();
+    expect(spoken==std::vector<std::wstring>{L"Z"},"field charset extends through its terminating NUL");
+    memory[Charset].pop_back();invoke(Open,0);invoke(Ready,Window);drain();
+    expect(spoken.size()==1,"unreadable field charset terminator suppresses the page");
     iconChecks();
     macroChecks();
     valueChecks();

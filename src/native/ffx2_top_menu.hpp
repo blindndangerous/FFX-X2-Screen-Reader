@@ -2,6 +2,7 @@
 // FFX-2 top-level menu (module VA 0xd62e20, update 0x373170): pure helpers
 // for speaking the focused item. Evidence in Docs/ffx2-addresses.md
 // (FFX-2-only addresses).
+#include "game_text.hpp"
 #include <array>
 #include <cstdint>
 #include <string>
@@ -33,6 +34,6 @@ bool cursorMoved(const TopMenuState& before, const TopMenuState& after);
 // the help line.
 std::wstring topMenuSpeech(unsigned id, const std::string& helpUtf8);
 
-// UTF-8 to UTF-16. Malformed bytes are dropped.
-std::wstring wideFromUtf8(const std::string& text);
+// Retain the qualified name used by the navigation reader.
+using ffx::wideFromUtf8;
 }

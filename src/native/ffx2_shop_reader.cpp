@@ -124,21 +124,22 @@ void captureName(Snapshot& s,unsigned id,unsigned epoch) {
 }
 
 void prepareShop(const speechq::Header& header,const std::wstring& owned) {
-    if(header.generation!=generation() || owned.size()*sizeof(wchar_t)!=sizeof(Snapshot)) return;
-    Snapshot s;std::memcpy(&s,owned.data(),sizeof s);
+    Snapshot s;
+    if(!speechq::ownedSnapshot(header,owned,s)) return;
     if(s.nameBytes>s.name.size() || s.charsetBytes>s.charset.size()) return;
     std::wstring speech;
     if(s.kind==static_cast<unsigned>(Kind::Quantity)) {
-        speech=L"Quantity "+std::to_wstring(s.quantity)+L". Total: "+std::to_wstring(s.total)+L" gil";
+        speech=join({L"Quantity "+std::to_wstring(s.quantity),L"Total: "+std::to_wstring(s.total)+L" gil"},L". ");
     } else {
         ffx2text::Charset charset;
         if(!parseFfx2Charset(s.charset,s.charsetBytes,charset)) return;
-        speech=ffx2menu::menuLine(ffx2text::decode(s.name.data(),s.nameBytes,charset));
+        speech=ffx2text::menuLine(ffx2text::decode(s.name.data(),s.nameBytes,charset));
         if(speech.empty()) return;
         if(s.kind==static_cast<unsigned>(Kind::Selection)) {
-            speech+=L". Price: "+std::to_wstring(s.unitPrice)+L" gil";
-            if(s.hasOwned) speech+=L". Owned: "+std::to_wstring(s.owned);
-            if(s.hasEquipped) speech+=L". Equipped: "+std::to_wstring(s.equipped);
+            std::vector<std::wstring> parts{speech,L"Price: "+std::to_wstring(s.unitPrice)+L" gil"};
+            if(s.hasOwned) parts.push_back(L"Owned: "+std::to_wstring(s.owned));
+            if(s.hasEquipped) parts.push_back(L"Equipped: "+std::to_wstring(s.equipped));
+            speech=ffx::join(parts,L". ");
         } else if(s.kind!=static_cast<unsigned>(Kind::LimitMessage)) return;
     }
     if(header.generation==generation() && !speech.empty())

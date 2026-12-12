@@ -25,9 +25,4 @@ bool installFfx2TopMenu();
 bool installFfx2Title();
 // Native map-load completion retires the one-shot title Load-return exception.
 void resetFfx2TitleLoadReturn();
-// ffx2_menu_reader.cpp: native-owner copies shared by the FFX-2 menu readers.
-// Bounded terminated encoded text; 0 when unreadable or longer than capacity.
-unsigned captureFfx2Encoded(uintptr_t source,std::uint8_t* bytes,unsigned capacity);
-// The loaded English charset file (exact known extent); 0 when absent.
-unsigned captureFfx2Charset(std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes>& bytes);
 }

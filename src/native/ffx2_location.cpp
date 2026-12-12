@@ -1,7 +1,6 @@
 #include "ffx2_location.hpp"
 #include "ffx2_nav.hpp"
 #include "ffx2_table_text.hpp"
-#include "ffx2_top_menu.hpp"
 #include "x2_boot.hpp"
 #include "events.hpp"
 #include "speech_domains.hpp"
@@ -66,13 +65,13 @@ bool captureLocation(LocationSnapshot& snapshot,unsigned epoch,unsigned room,uns
 }
 
 void prepareLocation(const speechq::Header& header,const std::wstring& owned) {
-    if(header.generation!=generation() || owned.size()*sizeof(wchar_t)!=sizeof(LocationSnapshot)) return;
-    LocationSnapshot snapshot;std::memcpy(&snapshot,owned.data(),sizeof snapshot);
+    LocationSnapshot snapshot;
+    if(!speechq::ownedSnapshot(header,owned,snapshot)) return;
     if(snapshot.textBytes>snapshot.text.size() || snapshot.charsetBytes>snapshot.charset.size() ||
         snapshot.serial!=latestSerial.load(std::memory_order_acquire)) return;
     ffx2text::Charset charset;
     if(!parseFfx2Charset(snapshot.charset,snapshot.charsetBytes,charset)) return;
-    const auto area=ffx2menu::wideFromUtf8(ffx2text::decode(snapshot.text.data(),snapshot.textBytes,charset));
+    const auto area=wideFromUtf8(ffx2text::decode(snapshot.text.data(),snapshot.textBytes,charset));
     if(!area.empty() && header.generation==generation() &&
         snapshot.serial==latestSerial.load(std::memory_order_acquire) &&
         speechq::emitOwned(area,header,"ffx2-location",false,false))

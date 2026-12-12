@@ -2,6 +2,7 @@
 // the pinned executable; gameplay behavior remains unverified.
 #include "ffx2_save_reader.hpp"
 #include "events.hpp"
+#include "ffx2_table_text.hpp"
 #include "profile.hpp"
 #include "runtime.hpp"
 #include "speech_domains.hpp"
@@ -98,37 +99,9 @@ void clearList() {
     standardPopupSerial.fetch_add(1,std::memory_order_release);
 }
 
-bool copyUtf8Bytes(uintptr_t source,char* out,unsigned capacity,unsigned& length,bool allowEmpty=false) {
-    if(!source||source>UINTPTR_MAX-capacity)return false;
-    for(unsigned i=0;i<capacity;++i) {
-        char byte=0;
-        if(!copy(source+i,&byte,1))return false;
-        if(!byte) {length=i;return allowEmpty||i!=0;}
-        out[i]=byte;
-    }
-    return false;
-}
-std::wstring decodeUtf8(const char* text,unsigned bytes) {
-    if(!text||!bytes||bytes>static_cast<unsigned>(INT_MAX))return {};
-    const int size=MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text,static_cast<int>(bytes),nullptr,0);
-    if(size<=0)return {};
-    std::wstring result(static_cast<size_t>(size),L'\0');
-    if(MultiByteToWideChar(CP_UTF8,MB_ERR_INVALID_CHARS,text,static_cast<int>(bytes),result.data(),size)!=size)return {};
-    return result;
-}
-void appendPart(std::wstring& out,const std::wstring& value) {
-    if(value.empty())return;
-    if(!out.empty()) {
-        const wchar_t last=out.back();
-        out+=(last==L'?'||last==L'!'||last==L'.')?L" ":L". ";
-    }
-    for(wchar_t c:value) {
-        if(c!=L' ' || out.empty() || out.back()!=L' ') out+=c;
-    }
-}
 void prepareSave(const speechq::Header& header,const std::wstring& owned) {
-    if(header.generation!=generation()||owned.size()*sizeof(wchar_t)!=sizeof(SaveSnapshot))return;
-    SaveSnapshot snapshot{};std::memcpy(&snapshot,owned.data(),sizeof snapshot);
+    SaveSnapshot snapshot{};
+    if(!speechq::ownedSnapshot(header,owned,snapshot))return;
     if(snapshot.slotBytes>snapshot.slot.size()||snapshot.locationBytes>snapshot.location.size()||
        snapshot.playTimeBytes>snapshot.playTime.size()||snapshot.labelBytes>snapshot.label.size()||
        snapshot.popupBytes>snapshot.popup.size()||snapshot.yesBytes>snapshot.yes.size()||
@@ -142,32 +115,32 @@ void prepareSave(const speechq::Header& header,const std::wstring& owned) {
     std::wstring speech;
     switch(kind) {
     case SnapshotKind::Row: {
-        const auto slot=decodeUtf8(snapshot.slot.data(),snapshot.slotBytes);
-        const auto location=decodeUtf8(snapshot.location.data(),snapshot.locationBytes);
-        const auto playTime=decodeUtf8(snapshot.playTime.data(),snapshot.playTimeBytes);
+        const auto slot=wideFromUtf8({snapshot.slot.data(),snapshot.slotBytes},InvalidUtf8::Reject);
+        const auto location=wideFromUtf8({snapshot.location.data(),snapshot.locationBytes},InvalidUtf8::Reject);
+        const auto playTime=wideFromUtf8({snapshot.playTime.data(),snapshot.playTimeBytes},InvalidUtf8::Reject);
         if(slot.empty()||playTime.empty()||(snapshot.locationBytes&&location.empty()))return;
-        appendPart(speech,slot==L"0"?L"Autosave":L"Slot "+slot);
-        appendPart(speech,location);appendPart(speech,playTime);
+        speech=join({slot==L"0"?L"Autosave":L"Slot "+slot,location,playTime},L". ",JoinSpacing::Sentence);
         break;
     }
     case SnapshotKind::NewSave:
-        speech=decodeUtf8(snapshot.label.data(),snapshot.labelBytes);
+        speech=wideFromUtf8({snapshot.label.data(),snapshot.labelBytes},InvalidUtf8::Reject);
         break;
     case SnapshotKind::Result:
-        speech=decodeUtf8(snapshot.popup.data(),snapshot.popupBytes);
+        speech=wideFromUtf8({snapshot.popup.data(),snapshot.popupBytes},InvalidUtf8::Reject);
         break;
     case SnapshotKind::Question:
-        {const auto prompt=decodeUtf8(snapshot.popup.data(),snapshot.popupBytes);
-         const auto yes=decodeUtf8(snapshot.yes.data(),snapshot.yesBytes);
-         const auto no=decodeUtf8(snapshot.no.data(),snapshot.noBytes);
+        {const auto prompt=wideFromUtf8({snapshot.popup.data(),snapshot.popupBytes},InvalidUtf8::Reject);
+         const auto yes=wideFromUtf8({snapshot.yes.data(),snapshot.yesBytes},InvalidUtf8::Reject);
+         const auto no=wideFromUtf8({snapshot.no.data(),snapshot.noBytes},InvalidUtf8::Reject);
          if(prompt.empty()||yes.empty()||no.empty())return;
-         appendPart(speech,prompt);appendPart(speech,yes);appendPart(speech,no);
-         if(snapshot.choice==0)appendPart(speech,L"Selected: "+no);
-         else if(snapshot.choice==1)appendPart(speech,L"Selected: "+yes);}
+         std::vector<std::wstring> parts{prompt,yes,no};
+         if(snapshot.choice==0) parts.push_back(L"Selected: "+no);
+         else if(snapshot.choice==1) parts.push_back(L"Selected: "+yes);
+         speech=join(parts,L". ",JoinSpacing::Sentence);}
         break;
     case SnapshotKind::Button:
-        if(snapshot.choice==1) speech=decodeUtf8(snapshot.yes.data(),snapshot.yesBytes);
-        else if(snapshot.choice==0) speech=decodeUtf8(snapshot.no.data(),snapshot.noBytes);
+        if(snapshot.choice==1) speech=wideFromUtf8({snapshot.yes.data(),snapshot.yesBytes},InvalidUtf8::Reject);
+        else if(snapshot.choice==0) speech=wideFromUtf8({snapshot.no.data(),snapshot.noBytes},InvalidUtf8::Reject);
         break;
     default:return;
     }

@@ -15,7 +15,6 @@
 #include "ffx2_config.hpp"
 #include "ffx2_lists.hpp"
 #include "ffx2_table_text.hpp"
-#include "ffx2_top_menu.hpp"
 #include "x2_boot.hpp"
 #include "speech_domains.hpp"
 #include "events.hpp"
@@ -68,8 +67,8 @@ GridFocus lastGrid;
 std::atomic<unsigned> gridVersion{0};
 unsigned gridVisit=0,spokenVisit=0,spokenEpoch=0;
 void prepareBattle(const speechq::Header& header,const std::wstring& owned) {
-    if(header.generation!=generation() || owned.size()*sizeof(wchar_t)!=sizeof(Snapshot)) return;
-    Snapshot s;std::memcpy(&s,owned.data(),sizeof s);
+    Snapshot s;
+    if(!speechq::ownedSnapshot(header,owned,s)) return;
     if(s.actorBytes>s.actor.size() || s.nameBytes>s.name.size() || s.helpBytes>s.help.size() || s.targetCount>MaxTargets) return;
     ffx2text::Charset charset;
     if(!parseFfx2Charset(s.charset,s.charsetBytes,charset)) return;
@@ -89,19 +88,22 @@ void prepareBattle(const speechq::Header& header,const std::wstring& owned) {
     if(s.kind==static_cast<unsigned>(Kind::Grid)) {
         if(s.gridVersion!=gridVersion.load()) return;
         const auto decode=[&](const auto& bytes,unsigned length) {
-            return ffx2menu::wideFromUtf8(ffx2text::decode(bytes.data(),length,charset));
+            return wideFromUtf8(ffx2text::decode(bytes.data(),length,charset));
         };
+        std::vector<std::wstring> parts;
         if(s.gridVisit!=spokenVisit || header.generation!=spokenEpoch) {
             const auto heading=decode(s.name,s.nameBytes),equipped=decode(s.actor,s.actorBytes);
             if(heading.empty() || equipped.empty()) return;
-            speech=heading+L". Current dressphere: "+equipped;
+            parts.push_back(heading);
+            parts.push_back(L"Current dressphere: "+equipped);
         }
         if(s.node<32) {
             auto label=s.locked?std::wstring(L"Locked"):s.helpBytes?decode(s.help,s.helpBytes):std::wstring(L"Empty");
             if(label.empty()) return;
-            if(!speech.empty()) speech+=L". ";
-            speech+=L"Node "+std::to_wstring(s.node+1)+L". "+label;
+            parts.push_back(L"Node "+std::to_wstring(s.node+1));
+            parts.push_back(label);
         }
+        speech=join(parts,L". ");
         if(header.generation==generation() && s.gridVersion==gridVersion.load() && !speech.empty() &&
            speechq::emitOwned(speech,header,"ffx2-battle-grid",false,true)) {
             spokenVisit=s.gridVisit;spokenEpoch=header.generation;

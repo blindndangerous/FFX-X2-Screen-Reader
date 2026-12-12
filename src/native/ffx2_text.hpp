@@ -8,6 +8,9 @@
 #include <vector>
 
 namespace ffx::ffx2text {
+// Flatten line breaks and discard blank lines. Top-menu help retains its edge spaces.
+std::wstring menuLine(const std::string& text,bool trimEdges=true);
+
 // ffx2sjistbl_us.bin is UTF-8 text; entry i is its i-th code point.
 struct Charset { std::vector<std::string> glyphs; };
 

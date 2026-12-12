@@ -1,5 +1,6 @@
 // FFX-2 text decoder; see ffx2_text.hpp.
 #include "ffx2_text.hpp"
+#include "game_text.hpp"
 
 namespace ffx::ffx2text {
 namespace {
@@ -23,6 +24,14 @@ std::size_t sequenceLength(const std::uint8_t* data, std::size_t left) {
 void append(std::string& out, std::size_t index, const Charset& charset) {
     if(index<charset.glyphs.size()) out+=charset.glyphs[index];
 }
+}
+
+std::wstring menuLine(const std::string& text,bool trimEdges) {
+    auto line=wideFromUtf8(text);
+    for(auto& c:line) if(c==L'\n' || c==L'\r') c=L' ';
+    const auto first=line.find_first_not_of(L' ');
+    if(first==std::wstring::npos) return {};
+    return trimEdges?line.substr(first,line.find_last_not_of(L' ')-first+1):line;
 }
 
 bool parseCharset(const std::uint8_t* data, std::size_t size, Charset& out) {

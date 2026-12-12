@@ -2,7 +2,6 @@
 #include "ffx2_config.hpp"
 #include "ffx2_table_text.hpp"
 #include "x2_boot.hpp"
-#include "ffx2_top_menu.hpp"
 #include "profile.hpp"
 #include "events.hpp"
 #include "speech_domains.hpp"
@@ -51,14 +50,6 @@ std::array<unsigned,SlotLimit> promptPages{};
 unsigned workerEpoch=0;
 uintptr_t target(Ffx2Only name) {return address(0)+ffx2Rva(name);}
 
-unsigned copyCharset(uintptr_t source,uint8_t* out,unsigned capacity) {
-    if(!source) return 0;
-    for(unsigned at=0;at<capacity;++at) {
-        if(!copy(source+at,out+at,1)) return 0;
-        if(!out[at]) return at+1;
-    }
-    return 0;
-}
 unsigned nameText(const ffx2text::FieldMacro& macro,uint8_t* text);
 bool captureFieldTime(unsigned slot,bool global,ffx2text::FieldTime& value) {
     if(ffx2text::validFieldTime(value)) return true;
@@ -198,7 +189,7 @@ void capturePage(unsigned slot,uintptr_t window,unsigned epoch,bool choice) {
     p.interrupt=same && previous.row!=~0u && focus;
     p.copiedAt=started;
     p.textLength=copyPage(source,slot,p,p.text.data(),static_cast<unsigned>(p.text.size()));
-    p.charsetLength=copyCharset(read<uintptr_t>(target(Ffx2Only::Charset)),p.charset.data(),static_cast<unsigned>(p.charset.size()));
+    p.charsetLength=captureFfx2Charset(p.charset.data(),static_cast<unsigned>(p.charset.size()),CharsetExtent::Terminated);
     if(!p.textLength || !p.charsetLength) return;
     p.captureMs=GetTickCount64()-started;
     if(speechq::captureDomain(speechq::Ffx2FieldTextDomain,p,epoch))
@@ -235,8 +226,8 @@ void numberUpdated(Event& e) {
     if(speechq::captureDomain(speechq::Ffx2FieldTextDomain,p,e.epoch)) last={window,lifetimes[slot],value,cursor,true};
 }
 void process(const speechq::Header& header,const std::wstring& owned) {
-    if(header.generation!=generation() || owned.size()*sizeof(wchar_t)!=sizeof(Packet)) return;
-    Packet p;std::memcpy(&p,owned.data(),sizeof(p));
+    Packet p;
+    if(!speechq::ownedSnapshot(header,owned,p)) return;
     if(p.slot>=SlotLimit || p.version!=versions[p.slot].load()) return;
     if(p.number) {
         const auto text=p.digitOnly?ffx2text::numberDigit(p.value,p.digits,p.cursor):ffx2text::numberText(p.value,p.digits);
@@ -253,11 +244,11 @@ void process(const speechq::Header& header,const std::wstring& owned) {
     const bool opening=promptPages[p.slot]!=p.page;
     // Voice qualification has no X-2 match yet. The experiment treats these
     // pages as unvoiced; do not enable it in a distributed build.
-    if(opening) speechq::emitOwned(ffx2menu::wideFromUtf8(page.prompt),header,"ffx2-field-prompt");
+    if(opening) speechq::emitOwned(wideFromUtf8(page.prompt),header,"ffx2-field-prompt");
     promptPages[p.slot]=p.page;
     if(page.selector && p.focus && p.row<page.choices.size() &&
        header.generation==generation() && p.version==versions[p.slot].load())
-        speechq::emitOwned(ffx2menu::wideFromUtf8(page.choices[p.row]),header,"ffx2-field-choice",false,p.interrupt && !opening);
+        speechq::emitOwned(wideFromUtf8(page.choices[p.row]),header,"ffx2-field-choice",false,p.interrupt && !opening);
 }
 struct Site {Ffx2Only name;Handler before,after;const uint8_t* signature;unsigned size;};
 }
