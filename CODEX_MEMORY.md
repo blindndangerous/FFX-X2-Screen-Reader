@@ -39,10 +39,9 @@ gets no game hook. See [the gate note](Docs/gameArchitecture.md).
 [FFX-2 main-story offline work](Docs/ffx2-addresses.md) in `feat/ffx2-menus`
 keeps game launch, debugger attachment, deployment, Steam writes, push and PRs
 prohibited for this task. F8/F11 and the existing top-menu hook remain the live
-scope. Charset/help capture now uses owned preparation-worker packets, the
-measured 310-byte English charset extent and terminated help copies. Pure
-submenu parsers and a [name-only battle-ready state machine](Docs/ffx2-battle-ready.md)
-have no new live hook. Grid nodes, Dressphere parent/list/help and nine Config
+scope. The X-2 table-text reader captures the 310-byte English menu charset,
+terminated field charsets and terminated help text for worker preparation.
+The pure submenu parsers have no new live hook. Grid nodes, Dressphere parent/list/help and nine Config
 label/value records have static bindings. Config's 16-byte arrays are animation,
 not text. Node-only Grid help refresh remains unresolved; every FFX-2
 address/offset remains UNVERIFIED in game.

@@ -55,13 +55,10 @@ and 0x3638a0). November 21: a default-off Config reader
 (`FFX2_EXPERIMENTAL_CONFIG=1`) speaks label, value and that help on row or value
 changes; the worker decodes owned bytes. Node-only Grid help refresh still needs
 producer evidence.
-The worker-only battle-ready design emits the displayed character name once per
-native ready edge, with no sound; native ready/name sources remain unresolved.
 No new submenu or battle hook exists. Every FFX-2 address/offset is UNVERIFIED in
 game. Main-story-only scope excludes Last Mission and minigames.
 
 Static bytes, provenance and limits: [addresses](ffx2-addresses.md).
-Ready transitions and future transport contract: [battle cue](ffx2-battle-ready.md).
 The sole nonvisual gameplay procedure is [the checklist](ffx2-ingame-checklist.md).
 The full native suite is not green: the reader links but requires separately
 supplied external replay inputs, first `native/hudTextureClipBody.bin`.

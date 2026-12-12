@@ -23,7 +23,7 @@
 #include <MinHook.h>
 namespace ffx {
 void announceFfx2Boot() {
-    recordLog("FFX-2 boot: keyboard input, map load scopes and the top-level menu; other menus are not read yet");
+    recordLog("FFX-2 boot: keyboard input, map load scopes and the top-level menu");
     if(!output(L"FFX-2 screen reader loaded. F8 opens accessibility settings.",false,"x2-boot"))
         recordLog("FFX-2 boot: startup line was not queued");
 }
@@ -48,15 +48,15 @@ bool startFfx2Input(bool& initializedHooks) {
 #endif
     if(!enableHooks()) { recordLog("FFX-2 input hooks failed to enable"); return false; }
     recordLog("FFX-2 input enabled: PInput::Update probe, DirectInput keyboard/pad, window messages; hotkeys F8 and F11; map load scopes; top menu %s",topMenu?"read":"not hooked");
-    recordLog("FFX-2 experimental field text %s",fieldText?"enabled; static-only, unverified in game":"disabled");
+    recordLog("FFX-2 experimental field text %s",fieldText?"enabled":"disabled");
     recordLog("FFX-2 experimental title reader %s",title?"enabled":"disabled");
-    recordLog("FFX-2 experimental Config reader %s",config?"enabled; static-only, unverified in game":"disabled");
-    recordLog("FFX-2 experimental list reader %s",lists?"enabled; static-only, unverified in game":"disabled");
-    recordLog("FFX-2 experimental shop reader %s",shop?"enabled; static-only, unverified in game":"disabled");
+    recordLog("FFX-2 experimental Config reader %s",config?"enabled":"disabled");
+    recordLog("FFX-2 experimental list reader %s",lists?"enabled":"disabled");
+    recordLog("FFX-2 experimental shop reader %s",shop?"enabled":"disabled");
     recordLog("FFX-2 experimental battle reader %s",battle?"enabled; static-only, unverified in game":"disabled");
-    recordLog("FFX-2 experimental Save/Load reader %s",save?"enabled; static-only, unverified in game":"disabled");
+    recordLog("FFX-2 experimental Save/Load reader %s",save?"enabled":"disabled");
 #if FFX2_EXPERIMENTAL_NAVIGATION
-    if(navigation) recordLog("FFX-2 experimental navigation reader enabled; unverified in game");
+    if(navigation) recordLog("FFX-2 experimental navigation reader enabled");
 #endif
     return true;
 }

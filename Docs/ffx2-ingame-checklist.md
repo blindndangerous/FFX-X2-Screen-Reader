@@ -322,6 +322,5 @@ to change category. Record the room, category, actual words and any delay.
     Mission`. Speech must not change. Report any other mode line or none.
 
 Offline limits and static instruction evidence:
-[addresses](ffx2-addresses.md). Battle design and missing integration evidence:
-[ready cue](ffx2-battle-ready.md). The code owner resolves pointers, callbacks,
+[addresses](ffx2-addresses.md). The code owner resolves pointers, callbacks,
 thread ownership and remaining bindings; gameplay feedback requires no code review.

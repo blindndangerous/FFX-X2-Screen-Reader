@@ -204,10 +204,6 @@ cl /nologo /W4 /WX /EHsc /std:c++17 /MT /Fe:ffx2_submenus_fixture.exe "%TEST_SRC
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_submenus_fixture.exe
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /W4 /WX /EHsc /std:c++17 /MT /Fe:ffx2_battle_ready_fixture.exe "%TEST_SRC%ffx2_battle_ready_fixture.cpp" "%TEST_SRC%..\ffx2_battle_ready.cpp"
-if not "%errorlevel%"=="0" goto failed
-.\ffx2_battle_ready_fixture.exe
-if not "%errorlevel%"=="0" goto failed
 :ffx2config
 cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_config_off_fixture.exe "%TEST_SRC%ffx2_config_fixture.cpp" "%TEST_SRC%..\ffx2_config_reader.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
 if not "%errorlevel%"=="0" goto failed
