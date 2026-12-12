@@ -290,6 +290,16 @@ cannot resolve stays silent on purpose.
     wrong, and any such page that stays silent. A button shown only as an
     icon may stay silent; report the page.
 
+## Celsius elevator
+
+Use the experimental build with a main-story Celsius save. For a three-row check, use the Bridge during the story interval 0x1194 through 0x1306. Reaching other story variants can require a different save.
+
+1. On the Bridge, turn on Menu indexing in F8 settings, open the elevator and pause. Expect "Deck, 1 of 4" once. Move down through Cabin, Engine Room and Cancel. Expect the new name and position on each move.
+2. Cancel and reopen. Expect the first row again. Move quickly in both directions, then pause. The last audible row should match the final selection. With Menu indexing off, expect just the name.
+3. In a three-row Bridge menu expect Cabin, Engine Room and Cancel. Confirm a destination and listen for its arrival name. Repeat from Cabin and Engine Room when each is available, checking the other floors in order with Deck omitted.
+4. On each floor, use Shift plus a bracket to select Exit and press a bracket to browse. Expect one Elevator. Use backslash for directions, reach the line and interact. From Deck expect a direct trip to Bridge.
+5. If speech is missing, repeated, late or names the wrong room, record the starting floor, chosen row, arrival words and whether Menu indexing was on.
+
 ## Field destination names
 
 These checks need the experimental navigation build and ordinary main-story

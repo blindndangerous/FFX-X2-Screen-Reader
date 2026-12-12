@@ -273,6 +273,7 @@ enum class Ffx2Only : unsigned {
     PanelIdCount,     // dword number of ids in that list
     DressphereTextRemap, // words per dressphere id and character class (0x21de90)
     MenuCharacter,    // dword character the menu shows (default of 0x1e5920)
+    FieldShowSprite, // ATEL 0x800f
     FieldNumberInput, // numeric entry callback (+0x130 when +0x147 is 2, set at 0x39bc63)
     NameTableIndex,   // dword selecting the character name table (0x20c470)
     NameTables,       // name table pointers indexed by (NameTableIndex - 1) / 2
@@ -364,6 +365,7 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::PanelIdCount, 0x9f502c},
     {Ffx2Only::DressphereTextRemap, 0x948288},
     {Ffx2Only::MenuCharacter, 0x9f5d80},
+    {Ffx2Only::FieldShowSprite, 0x3350a0},
     {Ffx2Only::FieldNumberInput, 0x392490},
     {Ffx2Only::NameTableIndex, 0x12bf6d4},
     {Ffx2Only::NameTables, 0xa0eb74},

@@ -1,6 +1,7 @@
 #include "ffx2_nav_scene.hpp"
 #include "ffx2_nav_names.hpp"
 #include "ffx2_table_text.hpp"
+#include "ffx2_celsius_lift.hpp"
 #include "x2_boot.hpp"
 #include <algorithm>
 #include <cmath>
@@ -36,6 +37,8 @@ bool scriptIs(const Target& t,const char* name,unsigned length,unsigned workers)
     return t.scriptLength==length && t.scriptWorkers==workers && std::strncmp(t.script,name,sizeof t.script)==0;
 }
 const wchar_t* chaseLine(const Target& t) {
+    if(const auto* lift=celsius::findScript(t.script,t.scriptLength,t.scriptWorkers);
+       lift && lift->elevator==t.local) return L"Elevator";
     if(t.local==14 && scriptIs(t,"open0100",6549,19)) return L"Continue chase";
     if(scriptIs(t,"open0200",14241,26)) {
         if(t.local==22) return L"Return to previous dock";

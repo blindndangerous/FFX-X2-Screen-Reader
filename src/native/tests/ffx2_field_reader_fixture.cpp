@@ -2,6 +2,9 @@
 #include "../ffx2_field_text.hpp"
 #include "../profile.hpp"
 #include "../events.hpp"
+#include "../log_capture.hpp"
+#include "../settings.hpp"
+#include <chrono>
 #include "../speech_domains.hpp"
 #include <cstdio>
 #include <cstring>
@@ -14,11 +17,12 @@ struct Listener {ffx::Handler before,after;};
 std::map<unsigned,Listener> hooks;
 std::map<uintptr_t,std::vector<uint8_t>> memory;
 ffx::speechq::DomainHandler receiver=nullptr;
-struct Pending {ffx::speechq::Header header{};std::wstring data;};
+ffx::speechq::DomainHandler liftReceiver=nullptr;
+struct Pending {ffx::speechq::DomainHandler handler;ffx::speechq::Header header{};std::wstring data;};
 std::vector<Pending> pending;
 std::vector<std::wstring> spoken;
 std::vector<bool> interruptions;
-unsigned epoch=1;
+unsigned epoch=1, liftLogs=0;
 bool accept=true;
 int failures=0;
 void expect(bool value,const char* what) {if(!value) {++failures;std::fprintf(stderr,"FAIL: %s\n",what);}}
@@ -29,7 +33,7 @@ void invoke(unsigned rva,uintptr_t argument) {
     if(it->second.before) it->second.before(e);
     if(it->second.after) it->second.after(e);
 }
-void drain() {auto packets=std::move(pending);pending.clear();for(const auto& p:packets) if(receiver) receiver(p.header,p.data);}
+void drain() {auto packets=std::move(pending);pending.clear();for(const auto& p:packets) if(p.handler) p.handler(p.header,p.data);}
 void image() {
     memory.clear();
     const std::map<unsigned,std::vector<uint8_t>> code={
@@ -37,6 +41,7 @@ void image() {
         {Open,{0x55,0x8b,0xec,0x56,0x8b,0x75,0x08}},
         {Ready,{0x55,0x8b,0xec,0x81,0xec,0x14,0x01,0x00,0x00}},
         {Choice,{0x55,0x8b,0xec,0x8b,0x55,0x08,0x66,0xa1}},
+        {0x3350a0,{0x55,0x8b,0xec,0xff,0x75,0x10,0xff,0x75,0x08,0xe8,0x32,0x38,0xff,0xff}},
         {Number,{0x55,0x8b,0xec,0x83,0xec,0x14}},
     };
     for(const auto& entry:code) memory[Base+entry.first]=entry.second;
@@ -64,10 +69,10 @@ bool hookAddress(uintptr_t target,unsigned id,Handler before,Handler after) {
     expect(target==Base+(id&0x00ffffff),"hook id retains X-2 address");hooks[id&0x00ffffff]={before,after};return true;
 }
 namespace speechq {
-void registerDomain(unsigned,DomainHandler handler,DomainReset) {receiver=handler;}
-bool captureDomain(unsigned,const void* data,unsigned bytes,const wchar_t*,unsigned,unsigned capturedEpoch) {
+void registerDomain(unsigned id,DomainHandler handler,DomainReset) {(id==Ffx2LiftDomain?liftReceiver:receiver)=handler;}
+bool captureDomain(unsigned id,const void* data,unsigned bytes,const wchar_t*,unsigned,unsigned capturedEpoch) {
     if(!accept) return false;
-    Pending p;p.header.generation=capturedEpoch;p.header.queuedAt=GetTickCount64();
+    Pending p;p.handler=id==Ffx2LiftDomain?liftReceiver:receiver;p.header.generation=capturedEpoch;p.header.queuedAt=GetTickCount64();
     p.data.assign(static_cast<const wchar_t*>(data),bytes/sizeof(wchar_t));pending.push_back(std::move(p));return true;
 }
 bool emitOwned(std::wstring text,const Header&,const char*,bool,bool interrupt) {
@@ -256,6 +261,7 @@ void numberChecks() {
     expect(spoken.size()==5 && spoken.back()==L"0127" && !interruptions.back(),"new window lifetime speaks the whole number again");
     invoke(Number,8);drain();expect(spoken.size()==5,"invalid slot never reads a window");
 }
+#include "ffx2_lift_fixture.inc"
 #endif
 int main() {
     using namespace ffx;
@@ -267,8 +273,8 @@ int main() {
 #else
     memory[Base+Ready][0]=0x90;
     expect(!installFfx2FieldText() && hooks.empty() && !receiver,"all signatures checked before any registration");
-    image();expect(installFfx2FieldText() && hooks.size()==5 && receiver,"explicit X-2 experiment installs five verified-role hooks");
-    if(hooks.size()!=5 || !receiver) return 1;
+    image();expect(installFfx2FieldText() && hooks.size()==6 && receiver,"explicit X-2 experiment installs six verified-role hooks");
+    if(hooks.size()!=6 || !receiver) return 1;
     invoke(Open,0);invoke(Ready,Window);
     expect(pending.size()==1,"ready page captured once");
     if(pending.size()!=1) return 1;
@@ -314,6 +320,7 @@ int main() {
     valueChecks();
     timeChecks();
     numberChecks();
+    liftChecks();
 #endif
     if(failures) return 1;
     std::puts(FFX2_EXPERIMENTAL_FIELD_TEXT?"FFX-2 field reader experiment fixture passed.":"FFX-2 field reader default-off fixture passed.");

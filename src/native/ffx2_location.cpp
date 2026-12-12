@@ -6,6 +6,7 @@
 #include "speech_domains.hpp"
 #include "runtime.hpp"
 #include "profile.hpp"
+#include "ffx2_table_text.hpp"
 #include <array>
 #include <atomic>
 #include <cstring>
@@ -42,23 +43,9 @@ unsigned currentArea() {
 }
 
 bool captureLocation(LocationSnapshot& snapshot,unsigned epoch,unsigned room,unsigned area) {
-    const auto banks=read<uintptr_t>(ffx2Address(Ffx2Only::TextBanks),0);
-    const auto table=banks?read<uintptr_t>(banks+0x2c,0):0;
-    if(!table) return false;
-    const auto firstWord=read<std::uint16_t>(table,0);
-    const auto count=static_cast<unsigned>(firstWord)>>2;
-    if(area>=count) return false;
-    std::uint32_t flags=0;
-    if(!copy(ffx2Address(Ffx2Only::FieldLanguageFlags),&flags,sizeof flags)) return false;
-    const auto language=(flags>>3)&1u;
-    const auto entryOffset=area*4+language*2;
-    if(table>UINTPTR_MAX-entryOffset-sizeof(std::uint16_t)) return false;
-    const auto offset=read<std::uint16_t>(table+entryOffset,0);
-    if(offset<firstWord || table>UINTPTR_MAX-offset) return false;
-
     snapshot={};
     snapshot.epoch=epoch;snapshot.room=room;snapshot.area=area;
-    snapshot.textBytes=captureFfx2Encoded(table+offset,snapshot.text.data(),static_cast<unsigned>(snapshot.text.size()));
+    snapshot.textBytes=captureFfx2AreaText(area,snapshot.text.data(),static_cast<unsigned>(snapshot.text.size()));
     if(!snapshot.textBytes) return false;
     snapshot.charsetBytes=captureFfx2Charset(snapshot.charset);
     return snapshot.charsetBytes!=0;

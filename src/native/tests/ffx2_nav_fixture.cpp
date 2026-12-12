@@ -297,6 +297,21 @@ void dockDoorways() {
     check(fieldEntities(pose,targets).size()==1 && fieldEntities(pose,targets).front().name==L"Exit 1",
         "unnamed trigger cannot hide a generic exit");
 }
+void celsiusElevator() {
+    using namespace x2nav;
+    Pose pose{};
+    Targets targets{};
+    targets.count=1;
+    auto& lift=targets.rows[0];
+    lift.kind=5;lift.local=37;lift.scriptLength=84310;lift.scriptWorkers=56;
+    strcpy_s(lift.script,"hiku2900");
+    lift.position={-4,0,12};lift.end={4,0,12};
+    auto rows=fieldEntities(pose,targets);
+    check(rows.size()==1 && rows.front().name==L"Elevator" && rows.front().category==L"Exit",
+        "Celsius elevator is named and categorized as an exit");
+    lift.local=36;
+    check(fieldEntities(pose,targets).empty(),"Celsius script rejects a non-elevator local");
+}
 // Optional original-floor replay prepared by ffx2_luca_replay.py.
 void replayDock(const char* filename) {
     std::ifstream file(filename,std::ios::binary);
@@ -385,6 +400,7 @@ int main(int argc,char** argv) {
     nativeProfile=NativeProfile::Ffx2;sceneData();check(installFfx2Navigation(),"install");
     if(argc==2) {replayDock(argv[1]);return 0;}
     dockDoorways();
+    celsiusElevator();
     unnamedPeople();
     Event event;event.epoch=epoch;
     auto tick=sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldMovement))).after;

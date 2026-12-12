@@ -113,15 +113,30 @@ unsigned captureFfx2CharacterName(unsigned index,std::uint8_t* out,unsigned capa
     return captureFfx2Encoded(table+index*40,out,std::min(capacity,40u));
 }
 
-unsigned captureFfx2BankText(unsigned bankOffset,unsigned index,std::uint8_t* out,unsigned capacity) {
+namespace {
+unsigned captureFfx2BankEntry(unsigned bankOffset,unsigned index,unsigned language,
+    std::uint8_t* out,unsigned capacity) {
     const auto bank=read<uintptr_t>(address(0)+ffx2Rva(Ffx2Only::TextBanks));
     if(!bank || bank>UINTPTR_MAX-bankOffset) return 0;
     const auto table=read<uintptr_t>(bank+bankOffset);
     const auto first=table?read<uint16_t>(table):0;
-    if(index>=static_cast<unsigned>(first)/4 || table>UINTPTR_MAX-index*4) return 0;
-    const auto offset=read<uint16_t>(table+index*4);
+    if(index>=static_cast<unsigned>(first)/4) return 0;
+    const auto entryOffset=index*4+language*2;
+    if(table>UINTPTR_MAX-entryOffset-sizeof(std::uint16_t)) return 0;
+    const auto offset=read<uint16_t>(table+entryOffset);
     if(offset<first || table>UINTPTR_MAX-offset) return 0;
     return captureFfx2Encoded(table+offset,out,capacity);
+}
+}
+
+unsigned captureFfx2BankText(unsigned bankOffset,unsigned index,std::uint8_t* out,unsigned capacity) {
+    return captureFfx2BankEntry(bankOffset,index,0,out,capacity);
+}
+
+unsigned captureFfx2AreaText(unsigned area,std::uint8_t* out,unsigned capacity) {
+    std::uint32_t flags=0;
+    if(!copy(address(0)+ffx2Rva(Ffx2Only::FieldLanguageFlags),&flags,sizeof flags)) return 0;
+    return captureFfx2BankEntry(0x2c,area,(flags>>3)&1u,out,capacity);
 }
 
 // HD chooses the device at 0x10dc54, keyboard layout at 0x10cdd4, and

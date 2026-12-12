@@ -263,7 +263,7 @@ cl /nologo /Gy /W4 /EHsc /std:c++17 /MT /Fe:ffx2_field_reader_off_fixture.exe "%
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_field_reader_off_fixture.exe
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /Gy /W4 /EHsc /std:c++17 /MT /DFFX2_EXPERIMENTAL_FIELD_TEXT=1 /Fe:ffx2_field_reader_fixture.exe "%TEST_SRC%ffx2_field_reader_fixture.cpp" "%TEST_SRC%..\ffx2_field_reader.cpp" "%TEST_SRC%..\ffx2_field_text.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_config.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
+cl /nologo /Gy /W4 /EHsc /std:c++17 /MT /DFFX2_EXPERIMENTAL_FIELD_TEXT=1 /Fe:ffx2_field_reader_fixture.exe "%TEST_SRC%ffx2_field_reader_fixture.cpp" "%TEST_SRC%..\ffx2_field_reader.cpp" "%TEST_SRC%..\ffx2_field_text.cpp" "%TEST_SRC%..\ffx2_celsius_lift.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_config.cpp" %FFX2_TEXT_SOURCES% "%TEST_SRC%..\settings.cpp" /link /OPT:REF user32.lib
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_field_reader_fixture.exe
 if not "%errorlevel%"=="0" goto failed

@@ -1,4 +1,5 @@
 #include "ffx2_field_text.hpp"
+#include "ffx2_celsius_lift.hpp"
 #include "ffx2_config.hpp"
 #include "ffx2_table_text.hpp"
 #include "x2_boot.hpp"
@@ -273,6 +274,7 @@ bool installFfx2FieldText() {
     }
     speechq::registerDomain(speechq::Ffx2FieldTextDomain,process,nullptr);
     for(const auto& site:sites) if(!hookAddress(target(site.name),ffx2HookId(ffx2Rva(site.name)),site.before,site.after)) return false;
+    if(!celsius::installReader()) recordLog("FFX-2 elevator sprite reader unavailable");
     return true;
 #else
     return false;
