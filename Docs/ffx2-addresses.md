@@ -1326,10 +1326,13 @@ experimental build flags.
   cannot alter that floor test. Run 9's composite stop message did not record
   which input changed. Same-room reselect uses a unique authored script/local
   identity plus callback and model. A new room visit retires the selection.
+- The shared FFX destination browser orders the captured rows, filters the
+  active category, and announces the count before its first row. X-2 supplies
+  the script and actor identity used to restore a selection after control returns.
 - Dock 2 event `open0200`, locals 20 and 22, both request room 0xb9,
   entrance 1. The generic line initializer is at event PC 0x344c, the named
   return at 0x3640. The generic line can move at 0x3490 in another branch.
-  The browser keeps the named crossing when the active spans overlap and
+  The X-2 field reader keeps the named crossing when the active spans overlap and
   keeps the alternate generic crossing when separated.
 - Location text getter 0x326b20 also serves menu previews. The current-room
   stores at 0x34c638/0x34c65c precede field readiness. The existing movement

@@ -25,6 +25,8 @@ FFX-2 auto walk refreshes moving c/n actor destinations on the preparation worke
 
 November 26, FFX-2 main story. Experimental shop, Save/Load, alternate Items and Potion target changes are documented with their [static bindings and gameplay limits](Docs/ffx2-addresses.md#november-26-shop). Scan, Spherechange, dedicated tutorial pages and timed FMV subtitles still lack confirmed reveal sites.
 
+FFX and X-2 share destination browsing and row speech in src/native/nav_browser.cpp. Game readers supply destinations and identity evidence.
+
 November 25, FFX-2 main story. Default-off field navigation and room-name
 speech now have [X-2 address evidence and coverage limits](Docs/ffx2-addresses.md#november-25-main-story-field-navigation-and-arrival).
 The recorded session reached Dock 2. Offline fixes and outstanding gameplay checks
