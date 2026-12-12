@@ -1635,15 +1635,27 @@ records verification of the implemented reader.
 
 ## Offline gap bindings and retest
 
-Shinra's bound `n063` Talk entry 2 at PC `0x6699` begins
-`AE 01 00 AE 0D 00 AE 06 00 36`: priority 1, local 13, entry 6.
+Shinra's bound `n063` Talk entry 2 at PC `0x6699` in `hiku2900.ebp` is
+`D8 5E 00 AE 01 00 AE 0D 00 AE 06 00 36 25 3C`.
+The zero-argument call precedes the literal priority 1, local 13, entry 6
+subroutine call: opcode `0x36` is at byte 12, not byte 9.
 That helper starts at PC `0x96cc`, opens message 4 and supplies speaker token
-`19 62 03`. Heading capture follows at most four literal priority-1 `0x36`
-handoffs within the same chunk, copying at most 512 bytes per entry. It rejects
+`19 62 03`. Its direct message/open pair takes precedence over its nested call.
+The open call ends at helper offset `0x4c`, so the fixture needs `0x4d` bytes,
+not `0x4a`. Entry and helper bytes were checked against the archive.
+Heading capture scans the direct message/open pair first, then literal `0x36`
+calls at instruction boundaries before the first return. It follows at most
+four levels within the same chunk, copying at most 512 bytes per entry, with
+16 delegated entry visits per target to bound sibling traversal too. It rejects
 revisited local/entry pairs, invalid locals, entry indexes, PCs and pool indexes.
 The helper's header supplies its literal pool; the original actor retains its
 identity. No delegated shop inference or arbitrary control-flow traversal occurs.
-Synthetic fixtures cover direct/delegated/pooled headings, loops and depth bounds.
+Fixtures retain the real script prefixes with synthetic message text and cover
+direct precedence, later helper calls, pooled headings, loops and depth bounds.
+An offline survey of 23,046 type-1 entry-2 records found 1,104 message selectors
+with the prefix-only rule and 1,141 with bounded body traversal: 37 additions,
+no changed or lost selectors, including Bridge worker 6 message 4. This measures
+script selection, not decoded speaker text or live name capture.
 Barkeep's direct heading `19 7f 03` is already supported and was observed spoken.
 
 The bound Bridge save sphere is model key `f001`; its Talk override selects

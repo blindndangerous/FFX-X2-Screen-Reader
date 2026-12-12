@@ -85,31 +85,35 @@ bool delegatedTalk(Target& context,const uint8_t* bytes,unsigned size,uintptr_t&
 // The first window set in the entry's own instruction order names the
 // speaker of the first line the player sees. It counts only when the same
 // window is opened afterwards, before the entry's first return.
-void captureFirstHeading(Target& t,const uint8_t* bytes,unsigned size) {
-    Target context=t;
-    std::pair<unsigned,unsigned> visited[5]{{t.local,t.entry}};
-    uint8_t delegated[512];
-    for(unsigned depth=0;size>=10 && bytes[9]==0x36;++depth) {
-        uintptr_t code=0;unsigned remaining=0;
-        if(depth==4 || !delegatedTalk(context,bytes,size,code,remaining)) return;
-        const auto key=std::make_pair(context.local,context.entry);
-        if(std::find(visited,visited+depth+1,key)!=visited+depth+1) return;
-        visited[depth+1]=key;
-        size=std::min(remaining,static_cast<unsigned>(sizeof delegated));
-        if(!copy(code,delegated,size)) return;
-        bytes=delegated;
-    }
+bool captureFirstHeading(Target& t,const Target& context,const uint8_t* bytes,unsigned size,
+                         std::pair<unsigned,unsigned>* visited,unsigned depth,unsigned& budget) {
+    // Prefer the entry's own first opened window, even when a helper call precedes it.
     for(unsigned i=0;i+9<=size && bytes[i]!=0x3c;i+=step(bytes[i])) {
         if(!literalCall(bytes+i,0x64)) continue;
         unsigned slot=0,message=0;
-        if(!literal(context,bytes+i,slot) || slot>=8 || !literal(context,bytes+i+3,message)) return;
+        if(!literal(context,bytes+i,slot) || slot>=8 || !literal(context,bytes+i+3,message)) return false;
         for(unsigned j=i+9;j+9<=size && bytes[j]!=0x3c;j+=step(bytes[j])) {
             unsigned opened=0,argument=0;
             if(literalCall(bytes+j,0x6a) && literal(context,bytes+j,opened) && opened==slot &&
-               literal(context,bytes+j+3,argument)) {captureHeading(t,message);return;}
+               literal(context,bytes+j+3,argument)) {captureHeading(t,message);return true;}
         }
-        return;
+        return false;
     }
+    if(depth==4) return false;
+    // Opcode 0x36 is a subroutine call, so its literal pushes may follow a prologue.
+    // A shared work budget also bounds sibling calls, not just recursion depth.
+    for(unsigned i=0;i+10<=size && bytes[i]!=0x3c && budget;i+=step(bytes[i])) {
+        if(bytes[i+9]!=0x36) continue;
+        Target next=context;uintptr_t code=0;unsigned remaining=0;
+        if(!delegatedTalk(next,bytes+i,size-i,code,remaining)) continue;
+        const auto key=std::make_pair(next.local,next.entry);
+        if(std::find(visited,visited+depth+1,key)!=visited+depth+1) continue;
+        visited[depth+1]=key;--budget;
+        uint8_t delegated[512];
+        const auto length=std::min(remaining,static_cast<unsigned>(sizeof delegated));
+        if(copy(code,delegated,length) && captureFirstHeading(t,next,delegated,length,visited,depth+1,budget)) return true;
+    }
+    return false;
 }
 void captureDirectTalk(Target& t,uintptr_t code,unsigned length) {
     // Inspect a fixed prefix of the selected entry. Heading capture follows only
@@ -118,7 +122,9 @@ void captureDirectTalk(Target& t,uintptr_t code,unsigned length) {
     uint8_t bytes[512];
     const auto size=std::min(length,static_cast<unsigned>(sizeof bytes));
     if(!copy(code,bytes,size)) return;
-    captureFirstHeading(t,bytes,size);
+    std::pair<unsigned,unsigned> visited[5]{{t.local,t.entry}};
+    unsigned budget=16;
+    captureFirstHeading(t,t,bytes,size,visited,0,budget);
     unsigned args[6]{},argc=0,slot=8;
     for(unsigned i=0;i+3<=size;i+=3) {
         const auto op=bytes[i];
