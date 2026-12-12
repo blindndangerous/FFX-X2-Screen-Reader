@@ -40,6 +40,12 @@ uintptr_t fieldActor=0;
 ULONGLONG lastField=0,lastGain=0,updateSince=0;
 unsigned pendingUpdate=0;
 Plan active;
+bool homing=false;
+// Match FFX's bounded arrival homing in auto_walk.cpp.
+constexpr ULONGLONG ArrivalHomeMs=1500,ArrivalBlockedMs=300;
+constexpr double ArrivalHomeUnits=11.13;
+ULONGLONG homeSince=0,homeStill=0;
+Point homeOrigin,homeSeen;
 double best=0;
 Point progressPlayer;
 unsigned firstLeg(const Plan& plan,Point player) {
@@ -165,7 +171,7 @@ void sampleWalkAxis(Event& e) {
         if(now-p.at>250 || distanceXZ(p.points[0],pose.player)>2) {
             stop(L"Route expired. Request the route again.");return;
         }
-        active=p;leg=firstLeg(p,pose.player);best=std::numeric_limits<double>::infinity();lastGain=now;progressPlayer=pose.player;pendingUpdate=0;updateSince=0;
+        active=p;homing=false;homeSince=0;leg=firstLeg(p,pose.player);best=std::numeric_limits<double>::infinity();lastGain=now;progressPlayer=pose.player;pendingUpdate=0;updateSince=0;
     } else if(pendingUpdate) {
         Plan p;
         if(offered.tryRead(p) && p.request==request && p.update==pendingUpdate && now-p.at<=250 &&
@@ -175,7 +181,7 @@ void sampleWalkAxis(Event& e) {
             if(distanceXZ(progressPlayer,pose.player)>.1 && distanceXZ(pose.player,active.points[leg])<best) {
                 lastGain=now;progressPlayer=pose.player;
             }
-            active=p;leg=firstLeg(p,pose.player);best=distanceXZ(pose.player,p.points[leg]);pendingUpdate=0;updateSince=0;
+            active=p;homing=false;leg=firstLeg(p,pose.player);best=distanceXZ(pose.player,p.points[leg]);pendingUpdate=0;updateSince=0;
         }
     }
     TargetChange change;
@@ -195,13 +201,26 @@ void sampleWalkAxis(Event& e) {
     bool turning=false;
     // The planner chose the endpoint so this target wins over competing talk zones. Elsewhere in
     // live range Enter may reach another NPC, unless target motion has made that endpoint stale.
-    if(refreshed.kind==1 && final && (moved || pendingUpdate || distanceXZ(pose.player,goal)<=2)) {
+    if(refreshed.kind==1 && final && (homing || moved || pendingUpdate || distanceXZ(pose.player,goal)<=2)) {
         auto distance=distanceXZ(pose.player,refreshed.talkCenter);
         const auto height=std::abs(pose.player.y-refreshed.talkCenter.y);
         if(refreshed.talkHeight<0) distance=std::hypot(distance,height);
         if(distance<refreshed.talkRange && (refreshed.talkHeight<0 || height<refreshed.talkHeight)) {
-            if(!facesAway(refreshed)) {stop(L"Arrived.");return;}
+            if(!homing) {
+                homing=true;best=distanceXZ(pose.player,refreshed.talkCenter);
+                // A replan restores only the static endpoint gate. The homing bounds and the blocked
+                // timeout belong to the request, so a wandering target cannot restart them.
+                if(!homeSince) {
+                    homeSince=homeStill=lastGain=now;homeOrigin=homeSeen=progressPlayer=pose.player;
+                }
+            }
+            if(distanceXZ(pose.player,homeSeen)>.1) {homeSeen=pose.player;homeStill=now;}
+            const bool homed=distance<refreshed.talkRange-ArrivalHomeUnits ||
+                distanceXZ(pose.player,homeOrigin)>=ArrivalHomeUnits ||
+                now-homeSince>=ArrivalHomeMs || now-homeStill>=ArrivalBlockedMs;
+            if(homed && !facesAway(refreshed)) {stop(L"Arrived.");return;}
             // In reach but facing away: the game ignores Enter, so turn toward the talk center.
+            // Keep homing after leaving the endpoint tolerance, as in FFX.
             turning=true;goal=refreshed.talkCenter;
         }
     }
@@ -229,7 +248,11 @@ void sampleWalkAxis(Event& e) {
         if(++leg==active.count) {stop(L"Arrived.");return;}
         best=std::numeric_limits<double>::infinity();lastGain=now;progressPlayer=pose.player;return;
     }
-    if(d+.5<best) {best=d;lastGain=now;progressPlayer=pose.player;}
+    if(d+.5<best) {
+        best=d;
+        // The homing goal follows the live talk center; its approach alone is not player progress.
+        if(distanceXZ(progressPlayer,pose.player)>.1) {lastGain=now;progressPlayer=pose.player;}
+    }
     if(now-lastGain>=1500) {stop(L"Auto walk stopped. Movement blocked.");return;}
     const double dx=goal.x-pose.player.x,dz=goal.z-pose.player.z;
     const auto octant=walkOctant(std::atan2(dx*pose.forward.z-dz*pose.forward.x,

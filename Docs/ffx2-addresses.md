@@ -1713,14 +1713,30 @@ Actor/model/worker/callback, room and collision-allocation/flag guards remain.
 Two steps is a conservative mod policy, not a measured native tolerance.
 Each update copies one owned target/pose packet and reuses the worker's owned
 floor snapshot. Native steering may follow the existing validated route while
-refresh is pending. Arrival and facing use the freshly validated talk center and
-native range/height, on the final leg only. For a static target the player must
-also be within two units of the route endpoint: the planner places it where the
-target wins over competing talk zones. While the target moves or a replan is
-pending that endpoint is stale, so the live zone alone decides. Proximity to an
-endpoint without the live zone cannot declare arrival. Adopted routes skip leading
+refresh is pending. Arrival requires freshly validated native range/height and
+current facing on the final leg. Inside that range, steering homes toward the live
+talk center until either the strict inner margin (`distance < talkRange - 11.13`)
+passes or one of FFX's homing bounds is reached: 11.13 units from the homing
+origin, 1500 ms elapsed, or 300 ms without more than 0.1-unit player movement.
+A 40-unit range aims for less than 28.87 units (about 2.6 steps), but a blocked
+inner margin can still arrive in native range and facing. Ranges at or below
+11.13 units, including five-unit ranges, use the same bounded fallback; they do
+not require an impossible negative inner margin. Each homing entry rebases best
+distance to the talk center; the first entry of a request also starts the homing
+origin, both homing clocks and the progress timer. A static target starts homing only within two
+units of the route endpoint: the planner places it where the target wins over
+competing talk zones. While the target moves or a replan is
+pending that endpoint is stale, so the live zone, homing bounds and facing decide.
+Once homing starts, it can continue beyond the endpoint tolerance; a new request
+or adopted replan clears that state and restores the static endpoint gate.
+An adopted replan keeps the homing origin and clocks, so a wandering target
+cannot restart the bounds; only a new request resets them.
+Proximity to an endpoint without the live zone cannot declare arrival. Adopted routes skip leading
 nonfinal points within two units without renewing progress or delaying steering.
-Only player progress can renew the blocked timeout during repeated replans.
+Replans, homing re-entry and target motion do not renew the 1500-ms blocked
+timeout: a gain counts only after more than 0.1 units of player movement. A
+player held in range by collision therefore ends with Arrived when facing, or
+Movement blocked when not.
 Updates must arrive within 250 ms and two units of their captured player position.
 Both bounds apply: at 18 units/second the displacement bound allows about 111 ms,
 not a guaranteed 250 ms. The two-unit bound prevents adopting a route whose
@@ -1754,17 +1770,28 @@ Live retest, in priority order (use `send-game-keys.ps1`):
    wandering near a corner and arrival while Barkeep is still moving inside talk
    range. Failure: repeated wandering stops, walking toward an obsolete endpoint,
    movement after cancellation, or repeated blocked stops despite player progress.
-3. From three steps away, request the route, then Enter after Arrived/within
-   reach. Record whether talk opens and the player/talk-center positions,
+3. Approach Barkeep from beyond talk range using backslash. Expect continued
+   movement at the outer edge, then Arrived inside the one-step margin, or at
+   a homing bound while still in range, while facing him. Press Enter promptly after Arrived; repeat while he wanders.
+   Separately check the existing within-reach response, which is unchanged.
+   Record whether talk opens and the player/talk-center positions,
    native range/height/angle and facing. Spoken steps measure model distance
    divided by 11.13, not interaction-center distance. X-2 leg arrival uses
    <=2 units for route waypoints; talk arrival uses the refreshed native
-   range/height and readable facing on the final leg, plus <=2 units to the
-   route endpoint unless the target moved or a replan is pending.
+   range/height and readable facing on the final leg, after the inner margin
+   (`talkRange - 11.13`) or an FFX homing bound described above. Static homing starts within <=2 units of the route endpoint, then
+   continues inward; moving targets and pending replans use the live zone.
    Range is worker +0x558+0x40 plus controller +0x1f0. Negative talk height
    means 3D distance. FFX also uses a 2-unit legacy close threshold, but its
    ordinary interaction path adds zone homing, settling and facing; it is not
    the same arrival algorithm.
+   Bridge: select seated Brother from the elevator and walk onto the pilot pad.
+   Preserve any `FFX-2 auto walk stop:` record with the speech. Both control-stop
+   sites record the site, first failed condition, expected/actual values, epochs,
+   field age and raw controller state/flags through bounded owned log capture.
+   Formatting and I/O stay on the existing log worker. A null observation means
+   the caller withdrew the pose; it does not distinguish the disable hook from
+   movement observation failure. Stop behavior and wording are unchanged.
 4. Open V, Garment Grids, First Steps, Enter. At question open, Down, Up,
    Backspace, then Enter on No: watch panel 0x16c9c40 +4/+5/+8, its callbacks,
    party-user flags and the exact text passed at 0x1f20a4. Expect cursor 0/1
@@ -1784,10 +1811,3 @@ Live retest, in priority order (use `send-game-keys.ps1`):
 
 Executable addresses in this section are RVAs; add the actual FFX-2 module base.
 ATEL PCs are relative to the script chunk's code section, not the module base.
-   Bridge: select seated Brother from the elevator and walk onto the pilot pad.
-   Preserve any `FFX-2 auto walk stop:` record with the speech. Both control-stop
-   sites record the site, first failed condition, expected/actual values, epochs,
-   field age and raw controller state/flags through bounded owned log capture.
-   Formatting and I/O stay on the existing log worker. A null observation means
-   the caller withdrew the pose; it does not distinguish the disable hook from
-   movement observation failure. Stop behavior and wording are unchanged.

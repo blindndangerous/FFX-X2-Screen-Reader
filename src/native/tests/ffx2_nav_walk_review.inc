@@ -60,11 +60,27 @@ void movingTargetReview() {
     }
     check(blocked && quiet-started<1500,"near leading waypoints cannot renew the stationary-player timeout");
 
+    // A wandering 40-unit talk zone must retain one step of room for the next Enter.
+    reset();put(worker+0x558+0x40,40.f);moveTarget(50.f,0.f);
+    sample();command(VK_OEM_3);command(VK_OEM_5);sample();spoken.clear();packet.clear();
+    put(ptr(Actors)+0xc,11.f);put(target(Ffx2Only::FieldController)+0x218,11.f);
+    moveTarget(50.5f,0.f);sample();
+    check(spoken.empty() && read<uint8_t>(axes+1)>128,
+        "wandering target at range minus 0.5 keeps steering instead of arriving");
+    complete();
+    put(ptr(Actors)+0xc,22.f);put(target(Ffx2Only::FieldController)+0x218,22.f);
+    put(worker+0x558+0x34,3.1416f);moveTarget(50.f,0.f);sample();
+    check(spoken.empty() && read<uint8_t>(axes+1)>128,"inside one-step margin still requires current facing");
+    put(worker+0x558+0x34,0.f);sample();
+    check(spoken==L"Arrived." && read<uint16_t>(axes)==0x8080,"inside one-step margin and facing arrives");
+    moveTarget(55.f,0.f);sample();
+    check(55.f-22.f<40.f && read<uint16_t>(axes)==0x8080,"five-unit drift retains talk range without restarting");
+
     // The old endpoint can be far away even though the live talk zone contains the player.
     reset();put(worker+0x558+0x40,40.f);moveTarget(50.f,0.f);
     sample();command(VK_OEM_3);command(VK_OEM_5);sample();spoken.clear();packet.clear();
     moveTarget(49.5f,0.f);sample();complete();
-    put(ptr(Actors)+0xc,15.f);put(target(Ffx2Only::FieldController)+0x218,15.f);
+    put(ptr(Actors)+0xc,25.f);put(target(Ffx2Only::FieldController)+0x218,25.f);
     moveTarget(49.f,0.f);sample();
     check(spoken==L"Arrived." && read<uint16_t>(axes)==0x8080,
         "NPC drifting every frame arrives inside live 40-unit talk range with a pending replan");
@@ -77,7 +93,7 @@ void movingTargetReview() {
     moveTarget(51.f,0.f);sample();
     check(spoken.empty(),"old talk range cannot announce arrival outside the refreshed strict range");
     complete();sample();
-    put(ptr(Actors)+0xc,15.f);put(target(Ffx2Only::FieldController)+0x218,15.f);
+    put(ptr(Actors)+0xc,25.f);put(target(Ffx2Only::FieldController)+0x218,25.f);
     put(worker+0x558+0x34,3.1416f);moveTarget(50.5f,0.f);sample();complete();sample();
     check(spoken.empty() && read<uint8_t>(axes+1)>128,"moving in-range target still requires facing");
     moveTarget(50.f,0.f);sample();complete();sample();
@@ -117,6 +133,12 @@ void movingTargetReview() {
         put(ptr(Actors)+0xc,x);put(ptr(Actors)+0x14,z);
         put(target(Ffx2Only::FieldController)+0x218,x);put(target(Ffx2Only::FieldController)+0x220,z);sample();
     }
-    check(spoken==L"Arrived.","static talk target arrives at the planned route endpoint");
+    for(unsigned i=1;i<=10 && spoken!=L"Arrived.";++i) {
+        const float x=static_cast<float>(path.back().x+(30-path.back().x)*i/10);
+        const float z=static_cast<float>(path.back().z*(1-i/10.));
+        put(ptr(Actors)+0xc,x);put(ptr(Actors)+0x14,z);
+        put(target(Ffx2Only::FieldController)+0x218,x);put(target(Ffx2Only::FieldController)+0x220,z);sample();
+    }
+    check(spoken==L"Arrived.","static talk target homes inward after the competing-safe endpoint");
     cancelWalk();automatic=false;
 }

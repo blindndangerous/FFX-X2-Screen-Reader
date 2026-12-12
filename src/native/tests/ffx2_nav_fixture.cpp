@@ -48,7 +48,7 @@ void sceneData() {
     put(w,chunk+0x90);put(w+4,chunk);put(w+0x34,uint16_t{0x80});put(w+0xaa,uint8_t{1});
     put(w+0xab,uint8_t{1});put(w+0x9c,ptr(Actors)+0x910);
     put(w+0x40,-1);put(ptr(Actors)+0x910+0x198,255);
-    put(w+0x558,30.f);put(w+0x558+0x40,5.f);put(w+0x558+0x2c,-1.f);put(w+0x558+0x3c,3.14f);
+    put(w+0x558,30.f);put(w+0x558+0x40,20.f);put(w+0x558+0x2c,-1.f);put(w+0x558+0x3c,3.14f);
     const auto line=w+0xb98;
     put(chunk+0x38+10*4,0xc0u);put(chunk+0xc0,uint8_t{2});put(line,chunk+0xc0);put(line+4,chunk);
     put(chunk+0xc8,uint16_t{8});
@@ -321,6 +321,7 @@ void replayDock(const char* filename) {
 // The moving-target cases share the same synthetic native scene and worker boundary.
 #include "ffx2_nav_moving_fixture.inc"
 #include "ffx2_nav_control_log.inc"
+#include "ffx2_nav_homing_fixture.inc"
 }
 namespace ffx {
 unsigned generation(){return epoch;}
@@ -405,6 +406,7 @@ int main(int argc,char** argv) {
     const auto field=target(Ffx2Only::FieldController),facing=ptr(Workers)+0xb98+0x558+0x34;
     put(ptr(Actors)+0x1a4,0x80u);put(field+0xa,uint16_t{1});put(facing,3.1416f);
     command(VK_OEM_5);put(axes,uint16_t{0x8080});axis(event);
+    put(ptr(Actors)+0xc,12.f);put(field+0x218,12.f);put(axes,uint16_t{0x8080});axis(event);
     put(ptr(Actors)+0xc,27.f);put(field+0x218,27.f);put(axes,uint16_t{0x8080});axis(event);
     check(spoken.find(L"Arrived")==spoken.npos && read<uint8_t>(axes+1)>128,
         "in reach but facing away keeps turning toward the talk center");
@@ -487,9 +489,10 @@ int main(int argc,char** argv) {
     command('M',true);check(spoken.find(L"Field heading")!=spoken.npos,"slots reusable after a burst");
     timeNamedRows(event);
     movingTargets();
+    boundedTalkHoming();
+    controlStopLogs();
     std::printf("FFX-2 navigation: %u checks passed\n",checks);return 0;
 }
-    controlStopLogs();
 #else
 int main(){return ffx::installFfx2Navigation()?1:0;}
 #endif

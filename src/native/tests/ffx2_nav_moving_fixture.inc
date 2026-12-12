@@ -45,7 +45,7 @@ void movingTargets() {
     drift(30.8f,20.f);owner=false;prepare(header,packet);prepare(olderHeader,older);owner=true;sample();
     check(read<uint8_t>(axes)<128,"an older same-request packet cannot overwrite the newer route offer");
     put(ptr(Actors)+0xc,27.f);put(ptr(Actors)+0x14,17.f);
-    put(target(Ffx2Only::FieldController)+0x218,27.f);put(target(Ffx2Only::FieldController)+0x220,17.f);sample();
+    put(target(Ffx2Only::FieldController)+0x218,27.f);put(target(Ffx2Only::FieldController)+0x220,17.f);drift(31.3f,20.f);
     check(spoken==L"Arrived.","arrival uses the refreshed talk center");
 
     begin();navigationCaptureAllowed=false;drift(30.8f,0.f);
