@@ -411,6 +411,10 @@ int main(int argc,char** argv) {
     check(spoken.find(L"Arrived")==spoken.npos && read<uint8_t>(axes+1)>128,
         "in reach but facing away keeps turning toward the talk center");
     put(facing,0.f);put(axes,uint16_t{0x8080});axis(event);
+    check(spoken.find(L"Arrived")==spoken.npos && read<uint16_t>(axes)==0x8080,
+        "current facing begins a neutral arrival settle");
+    waitForArrival([&] {put(axes,uint16_t{0x8080});tick(event);axis(event);});
+    const auto locationSamples=arrivals;
     check(spoken==L"Arrived.","facing the talk center ends the walk");
     put(ptr(Actors)+0xc,0.f);put(field+0x218,0.f);put(field+0xa,uint16_t{0});
     command(VK_OEM_5);
@@ -418,11 +422,11 @@ int main(int argc,char** argv) {
     put(axes,uint16_t{0x8080});axis(event);check(read<uint16_t>(axes)==0x8080,"manual cancellation persists");
     command(VK_OEM_5);put(target(Ffx2Only::ControlledActor),uintptr_t{0});
     axis(event);check(read<uint16_t>(axes)==0x8080,"loss of control cancels walk");
-    tick(event);check(arrivals==2,"no battle or scripted-control location");
+    tick(event);check(arrivals==locationSamples,"no battle or scripted-control location");
     put(target(Ffx2Only::ControlledActor),ptr(Actors));++epoch;event.epoch=epoch;tick(event);
     put(ptr(Workers)+0xb98+0xab,uint8_t{0});command(VK_OEM_3);
     check(spoken.find(L"Exit 1")==spoken.npos,"disabled crossing removed");
-    put(target(Ffx2Only::LastMissionFlag),uint8_t{1});tick(event);check(arrivals==3,"Last Mission excluded");
+    put(target(Ffx2Only::LastMissionFlag),uint8_t{1});tick(event);check(arrivals==locationSamples+1,"Last Mission excluded");
     put(target(Ffx2Only::LastMissionFlag),uint8_t{0});automatic=false;tick(event);
     const auto chunk=ptr(Chunk),worker=ptr(Workers);
     put(chunk,14241u);put(chunk+0x34,uint16_t{26});put(chunk+0x38+2*4,0x90u);put(worker+0x2e,uint16_t{2});

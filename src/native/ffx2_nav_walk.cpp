@@ -6,8 +6,9 @@
 #include "settings.hpp"
 #include "process_storage.hpp"
 #include "walk_octant.hpp"
+#include "walk_arrival.hpp"
+#include "walk_progress.hpp"
 #include <algorithm>
-#include <limits>
 
 #if FFX2_EXPERIMENTAL_NAVIGATION
 namespace ffx::x2nav {
@@ -37,21 +38,16 @@ std::atomic<unsigned> revision{1};
 // Serial, active plan and progress belong exclusively to the field/input owner.
 unsigned serial=0,fieldEpoch=0,leg=0,fieldRoom=0,roomVisit=0;
 uintptr_t fieldActor=0;
-ULONGLONG lastField=0,lastGain=0,updateSince=0;
+ULONGLONG lastField=0,updateSince=0;
 unsigned pendingUpdate=0;
 Plan active;
-bool homing=false;
-// Match FFX's bounded arrival homing in auto_walk.cpp.
-constexpr ULONGLONG ArrivalHomeMs=1500,ArrivalBlockedMs=300;
-constexpr double ArrivalHomeUnits=11.13;
-ULONGLONG homeSince=0,homeStill=0;
-Point homeOrigin,homeSeen;
-double best=0;
-Point progressPlayer;
+TalkArrival arrival;
+WalkProgress progress;
+WalkOctant steering;
 unsigned firstLeg(const Plan& plan,Point player) {
     unsigned next=1;
     // Re-adopting an already reached waypoint is not new player progress.
-    while(next+1<plan.count && distanceXZ(plan.points[next],player)<=2) ++next;
+    while(next+1<plan.count && distanceXZ(plan.points[next],player)<=ArrivalCloseUnits) ++next;
     return next;
 }
 void stop(const wchar_t* why) {
@@ -137,15 +133,11 @@ bool prepareWalkUpdate(const speechq::Header& h,const std::wstring& bytes) {
         context.completedUpdate=update.serial;
     return true;
 }
-// Both bytes have just been sampled from the native pad. The only reader of
-// this pair is field movement. The next sample replaces both unconditionally.
-void sampleWalkAxis(Event& e) {
-    const auto request=wanted.load();
-    if(!request || !nativeGameThread()) return;
-    Pose pose;
+namespace {
+bool fieldControl(unsigned epoch,Pose& pose) {
     TargetChange control;
     float angleOffset=0;
-    if(control.differs("recentField",1,recentField(e.epoch)) || control.differs("AutoWalk",1,!!setting(Setting::AutoWalk)) ||
+    if(control.differs("recentField",1,recentField(epoch)) || control.differs("AutoWalk",1,!!setting(Setting::AutoWalk)) ||
        control.differs("gameFocused",1,gameFocused()) || control.differs("modMenuActive",0,modMenuActive()) ||
        control.differs("fieldPose",1,fieldPose(pose)) || control.differs("room",fieldRoom,pose.room) ||
        control.differs("actor",fieldActor,pose.actor) || control.differs("camera",1,pose.camera) ||
@@ -153,10 +145,71 @@ void sampleWalkAxis(Event& e) {
        (!(std::abs(angleOffset=read<float>(fieldAddress(Ffx2Only::FieldAngleOffset),NAN))<.01) &&
         control.differs("angle offset",0,angleOffset))) {
         recordLog("FFX-2 auto walk stop: sampleWalkAxis field=%s old=%.17g new=%.17g epoch=%u field-epoch=%u field-age-ms=%llu controller-state=%u controller-flags=%u",
-            control.field,control.before,control.after,e.epoch,fieldEpoch,GetTickCount64()-lastField,
+            control.field,control.before,control.after,epoch,fieldEpoch,GetTickCount64()-lastField,
             read<uint8_t>(fieldAddress(Ffx2Only::FieldController),0xff),read<uint16_t>(fieldAddress(Ffx2Only::FieldController)+0x1a,0xffff));
-        stop(L"Auto walk stopped. Field control changed.");return;
+        stop(L"Auto walk stopped. Field control changed.");return false;
     }
+    return true;
+}
+bool adoptRoute(unsigned request,const Pose& pose,uint64_t now) {
+    if(active.request!=request) {
+        Plan p;
+        if(!offered.tryRead(p) || p.request!=request) return false;
+        if(now-p.at>250 || distanceXZ(p.points[0],pose.player)>2) {
+            stop(L"Route expired. Request the route again.");return false;
+        }
+        active=p;leg=firstLeg(p,pose.player);
+        arrival={};steering={};progress.start(p.points[leg],pose.player,now);
+        pendingUpdate=0;updateSince=0;
+    } else if(pendingUpdate) {
+        Plan p;
+        if(offered.tryRead(p) && p.request==request && p.update==pendingUpdate && now-p.at<=250 &&
+           distanceXZ(p.points[0],pose.player)<=2) {
+            // FFX measures player advance toward the previous goal before
+            // rebasing progress. Target motion alone must not reset the timer.
+            const unsigned next=firstLeg(p,pose.player);
+            progress.adopt(pose.player,p.points[next],now);
+            // A replacement leg may turn immediately. Its first sample selects
+            // a new octant before hysteresis applies to subsequent samples.
+            active=p;leg=next;pendingUpdate=0;updateSince=0;steering={};
+            arrival.followingCenter=false;
+        }
+    }
+    return true;
+}
+bool refreshRoute(unsigned request,unsigned epoch,const Pose& pose,const Target& refreshed,bool moved,bool steeringNeeded,uint64_t now) {
+    if(moved || pendingUpdate) {
+        if(!updateSince) updateSince=now;
+        // A neutral settle uses only the freshly checked target. Keep the
+        // original deadline so an expired route can never resume steering.
+        if(steeringNeeded && now-updateSince>250) {stop(L"Auto walk stopped. Destination update unavailable.");return false;}
+        if(!pendingUpdate) {
+            Update update;update.request=request;update.serial=active.update+1;update.epoch=epoch;
+            update.at=now;update.pose=pose;update.target=refreshed;
+            if(speechq::captureDomain(speechq::Ffx2NavigationDomain,update,epoch)) pendingUpdate=update.serial;
+        }
+    } else updateSince=0;
+    return true;
+}
+TalkStep talkStep(const Pose& pose,const Target& target,bool final,Point endpoint,bool moved,uint64_t now) {
+    // A static endpoint belongs to the selected target even where talk zones overlap.
+    const bool eligible=moved || pendingUpdate || distanceXZ(pose.player,endpoint)<=ArrivalCloseUnits;
+    double distance=distanceXZ(pose.player,target.talkCenter);
+    const double height=std::abs(pose.player.y-target.talkCenter.y);
+    if(target.talkHeight<0) distance=std::hypot(distance,height);
+    const bool inZone=final && target.kind==1 && distance<target.talkRange &&
+        (target.talkHeight<0 || height<target.talkHeight);
+    const bool facing=inZone && (arrival.followingCenter || eligible) && !facesAway(target);
+    return arrival.step(pose.player,inZone,eligible,distance<target.talkRange-ArrivalHomeUnits,facing,now);
+}
+}
+// Both bytes have just been sampled from the native pad. The only reader of
+// this pair is field movement. The next sample replaces both unconditionally.
+void sampleWalkAxis(Event& e) {
+    const auto request=wanted.load();
+    if(!request || !nativeGameThread()) return;
+    Pose pose;
+    if(!fieldControl(e.epoch,pose)) return;
     const auto axes=fieldAddress(Ffx2Only::FieldAxes);
     const unsigned input=read<uint16_t>(axes);
     const int horizontal=input>>8,vertical=input&255;
@@ -165,25 +218,7 @@ void sampleWalkAxis(Event& e) {
         stop(L"Auto walk stopped.");return;
     }
     const auto now=GetTickCount64();
-    if(active.request!=request) {
-        Plan p;
-        if(!offered.tryRead(p) || p.request!=request) return;
-        if(now-p.at>250 || distanceXZ(p.points[0],pose.player)>2) {
-            stop(L"Route expired. Request the route again.");return;
-        }
-        active=p;homing=false;homeSince=0;leg=firstLeg(p,pose.player);best=std::numeric_limits<double>::infinity();lastGain=now;progressPlayer=pose.player;pendingUpdate=0;updateSince=0;
-    } else if(pendingUpdate) {
-        Plan p;
-        if(offered.tryRead(p) && p.request==request && p.update==pendingUpdate && now-p.at<=250 &&
-           distanceXZ(p.points[0],pose.player)<=2) {
-            // FFX measures player advance toward the previous goal before
-            // rebasing progress. Target motion alone must not reset the timer.
-            if(distanceXZ(progressPlayer,pose.player)>.1 && distanceXZ(pose.player,active.points[leg])<best) {
-                lastGain=now;progressPlayer=pose.player;
-            }
-            active=p;homing=false;leg=firstLeg(p,pose.player);best=distanceXZ(pose.player,p.points[leg]);pendingUpdate=0;updateSince=0;
-        }
-    }
+    if(!adoptRoute(request,pose,now)) return;
     TargetChange change;
     const char* changed=change.differs("epoch",active.epoch,e.epoch)?"epoch":
         change.differs("room",active.room,pose.room)?"room":
@@ -198,45 +233,22 @@ void sampleWalkAxis(Event& e) {
         distanceXZ(active.target.talkCenter,refreshed.talkCenter)>.1;
     const bool final=leg+1==active.count;
     auto goal=active.points[leg];
-    bool turning=false;
-    // The planner chose the endpoint so this target wins over competing talk zones. Elsewhere in
-    // live range Enter may reach another NPC, unless target motion has made that endpoint stale.
-    if(refreshed.kind==1 && final && (homing || moved || pendingUpdate || distanceXZ(pose.player,goal)<=2)) {
-        auto distance=distanceXZ(pose.player,refreshed.talkCenter);
-        const auto height=std::abs(pose.player.y-refreshed.talkCenter.y);
-        if(refreshed.talkHeight<0) distance=std::hypot(distance,height);
-        if(distance<refreshed.talkRange && (refreshed.talkHeight<0 || height<refreshed.talkHeight)) {
-            if(!homing) {
-                homing=true;best=distanceXZ(pose.player,refreshed.talkCenter);
-                // A replan restores only the static endpoint gate. The homing bounds and the blocked
-                // timeout belong to the request, so a wandering target cannot restart them.
-                if(!homeSince) {
-                    homeSince=homeStill=lastGain=now;homeOrigin=homeSeen=progressPlayer=pose.player;
-                }
-            }
-            if(distanceXZ(pose.player,homeSeen)>.1) {homeSeen=pose.player;homeStill=now;}
-            const bool homed=distance<refreshed.talkRange-ArrivalHomeUnits ||
-                distanceXZ(pose.player,homeOrigin)>=ArrivalHomeUnits ||
-                now-homeSince>=ArrivalHomeMs || now-homeStill>=ArrivalBlockedMs;
-            if(homed && !facesAway(refreshed)) {stop(L"Arrived.");return;}
-            // In reach but facing away: the game ignores Enter, so turn toward the talk center.
-            // Keep homing after leaving the endpoint tolerance, as in FFX.
-            turning=true;goal=refreshed.talkCenter;
-        }
+    const bool following=arrival.followingCenter && arrival.episode;
+    const auto talk=talkStep(pose,refreshed,final,goal,moved,now);
+    if(talk==TalkStep::Home) {
+        goal=refreshed.talkCenter;
+        if(!following) progress.adopt(pose.player,goal,now);
+        else progress.goal=goal;
+    } else if(talk==TalkStep::FollowRoute && following) {
+        progress.adopt(pose.player,goal,now);
     }
-    if(moved || pendingUpdate) {
-        if(!updateSince) updateSince=now;
-        if(now-updateSince>250) {stop(L"Auto walk stopped. Destination update unavailable.");return;}
-        if(!pendingUpdate) {
-            Update update;update.request=request;update.serial=active.update+1;update.epoch=e.epoch;
-            update.at=now;update.pose=pose;update.target=refreshed;
-            if(speechq::captureDomain(speechq::Ffx2NavigationDomain,update,e.epoch)) pendingUpdate=update.serial;
-        }
-    } else updateSince=0;
+    if(talk==TalkStep::Arrived) {stop(L"Arrived.");return;}
+    if(!refreshRoute(request,e.epoch,pose,refreshed,moved,talk!=TalkStep::Hold,now)) return;
+    if(talk==TalkStep::Hold) return; // Leave the fresh native pad sample unassisted.
     const double d=distanceXZ(pose.player,goal);
     const auto side=[&](Point p) {const auto& t=active.target;
         return (p.x-t.position.x)*(t.end.z-t.position.z)-(p.z-t.position.z)*(t.end.x-t.position.x);};
-    bool reached=d<=2 && !turning;
+    bool reached=d<=ArrivalCloseUnits && talk==TalkStep::FollowRoute;
     if(reached && final) {
         const auto& t=active.target;
         if(t.kind!=1) {
@@ -246,17 +258,12 @@ void sampleWalkAxis(Event& e) {
     }
     if(reached) {
         if(++leg==active.count) {stop(L"Arrived.");return;}
-        best=std::numeric_limits<double>::infinity();lastGain=now;progressPlayer=pose.player;return;
+        progress.nextWaypoint(pose.player,active.points[leg],now);return;
     }
-    if(d+.5<best) {
-        best=d;
-        // The homing goal follows the live talk center; its approach alone is not player progress.
-        if(distanceXZ(progressPlayer,pose.player)>.1) {lastGain=now;progressPlayer=pose.player;}
-    }
-    if(now-lastGain>=1500) {stop(L"Auto walk stopped. Movement blocked.");return;}
+    if(progress.fieldBlocked(pose.player,d,now)) {stop(L"Auto walk stopped. Movement blocked.");return;}
     const double dx=goal.x-pose.player.x,dz=goal.z-pose.player.z;
-    const auto octant=walkOctant(std::atan2(dx*pose.forward.z-dz*pose.forward.x,
-        dx*pose.forward.x+dz*pose.forward.z)*180/3.141592653589793);
+    const auto octant=steering.choose(std::atan2(dx*pose.forward.z-dz*pose.forward.x,
+        dx*pose.forward.x+dz*pose.forward.z)*180/3.141592653589793,now);
     constexpr int right[]={0,1,1,1,0,-1,-1,-1},front[]={1,1,0,-1,-1,-1,0,1};
     const auto pair=static_cast<uint16_t>(((128+right[octant]*80)<<8) | (128-front[octant]*80));
     if(!write<uint16_t>(axes,pair)) stop(L"Auto walk stopped. Field input unavailable.");

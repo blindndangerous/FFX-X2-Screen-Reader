@@ -1,5 +1,12 @@
 #pragma once
 
+template<class Sample> bool waitForArrival(Sample sample) {
+    const auto started=GetTickCount64();
+    while(spoken!=L"Arrived." && GetTickCount64()-started<900) {Sleep(20);sample();}
+    if(spoken!=L"Arrived.") std::printf("Arrival wait ended with speech: %ls\n",spoken.c_str());
+    return spoken==L"Arrived.";
+}
+
 void movingTargetReview() {
     using namespace ffx;
     using namespace x2nav;
@@ -19,6 +26,9 @@ void movingTargetReview() {
     const auto complete=[&] {
         check(!packet.empty(),"review fixture has an owned refresh");
         const auto pending=packet;packet.clear();owner=false;prepare(header,pending);owner=true;
+    };
+    const auto settleArrival=[&] {
+        return waitForArrival([&] {sample();if(!packet.empty()) complete();}) && read<uint16_t>(axes)==0x8080;
     };
     // An L-shaped floor keeps a near portal in every worker-generated replan.
     reset();
@@ -72,7 +82,8 @@ void movingTargetReview() {
     put(worker+0x558+0x34,3.1416f);moveTarget(50.f,0.f);sample();
     check(spoken.empty() && read<uint8_t>(axes+1)>128,"inside one-step margin still requires current facing");
     put(worker+0x558+0x34,0.f);sample();
-    check(spoken==L"Arrived." && read<uint16_t>(axes)==0x8080,"inside one-step margin and facing arrives");
+    check(spoken.empty() && read<uint16_t>(axes)==0x8080,"inside one-step margin begins neutral settling");
+    check(settleArrival(),"inside one-step margin and facing arrives after settling");
     moveTarget(55.f,0.f);sample();
     check(55.f-22.f<40.f && read<uint16_t>(axes)==0x8080,"five-unit drift retains talk range without restarting");
 
@@ -82,8 +93,9 @@ void movingTargetReview() {
     moveTarget(49.5f,0.f);sample();complete();
     put(ptr(Actors)+0xc,25.f);put(target(Ffx2Only::FieldController)+0x218,25.f);
     moveTarget(49.f,0.f);sample();
-    check(spoken==L"Arrived." && read<uint16_t>(axes)==0x8080,
-        "NPC drifting every frame arrives inside live 40-unit talk range with a pending replan");
+    check(spoken.empty() && read<uint16_t>(axes)==0x8080,
+        "NPC drift inside live range begins neutral settling with a pending replan");
+    check(settleArrival(),"NPC drifting every frame arrives inside live 40-unit talk range with pending replans");
     moveTarget(48.5f,0.f);sample();
     check(read<uint16_t>(axes)==0x8080,"drift after arrival cannot restart steering");
 
@@ -99,7 +111,9 @@ void movingTargetReview() {
     moveTarget(50.f,0.f);sample();complete();sample();
     check(spoken.empty() && read<uint8_t>(axes+1)>128,"in-zone replan turns toward the live talk center");
     put(worker+0x558+0x34,0.f);moveTarget(49.5f,0.f);sample();
-    check(spoken==L"Arrived.","continuous drift arrives after facing the live talk center");
+    check(spoken.empty() && read<uint16_t>(axes)==0x8080,
+        "continuous drift begins neutral settling after facing the live talk center");
+    check(settleArrival(),"continuous drift arrives after facing the live talk center");
 
     reset();sample();command(VK_OEM_3);command(VK_OEM_5);sample();spoken.clear();packet.clear();
     navigationCaptureAllowed=false;moveTarget(30.8f,0.f);sample();
@@ -133,12 +147,12 @@ void movingTargetReview() {
         put(ptr(Actors)+0xc,x);put(ptr(Actors)+0x14,z);
         put(target(Ffx2Only::FieldController)+0x218,x);put(target(Ffx2Only::FieldController)+0x220,z);sample();
     }
-    for(unsigned i=1;i<=10 && spoken!=L"Arrived.";++i) {
+    for(unsigned i=1;i<=10;++i) {
         const float x=static_cast<float>(path.back().x+(30-path.back().x)*i/10);
         const float z=static_cast<float>(path.back().z*(1-i/10.));
         put(ptr(Actors)+0xc,x);put(ptr(Actors)+0x14,z);
         put(target(Ffx2Only::FieldController)+0x218,x);put(target(Ffx2Only::FieldController)+0x220,z);sample();
     }
-    check(spoken==L"Arrived.","static talk target homes inward after the competing-safe endpoint");
+    check(settleArrival(),"static talk target homes inward after the competing-safe endpoint");
     cancelWalk();automatic=false;
 }

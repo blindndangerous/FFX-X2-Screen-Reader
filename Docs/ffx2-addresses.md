@@ -1721,22 +1721,27 @@ origin, 1500 ms elapsed, or 300 ms without more than 0.1-unit player movement.
 A 40-unit range aims for less than 28.87 units (about 2.6 steps), but a blocked
 inner margin can still arrive in native range and facing. Ranges at or below
 11.13 units, including five-unit ranges, use the same bounded fallback; they do
-not require an impossible negative inner margin. Each homing entry rebases best
-distance to the talk center; the first entry of a request also starts the homing
-origin, both homing clocks and the progress timer. A static target starts homing only within two
-units of the route endpoint: the planner places it where the target wins over
-competing talk zones. While the target moves or a replan is
-pending that endpoint is stale, so the live zone, homing bounds and facing decide.
-Once homing starts, it can continue beyond the endpoint tolerance; a new request
-or adopted replan clears that state and restores the static endpoint gate.
-An adopted replan keeps the homing origin and clocks, so a wandering target
-cannot restart the bounds; only a new request resets them.
-Proximity to an endpoint without the live zone cannot declare arrival. Adopted routes skip leading
-nonfinal points within two units without renewing progress or delaying steering.
-Replans, homing re-entry and target motion do not renew the 1500-ms blocked
-timeout: a gain counts only after more than 0.1 units of player movement. A
-player held in range by collision therefore ends with Arrived when facing, or
-Movement blocked when not.
+not require an impossible negative inner margin. The shared arrival owner measures each continuous homing episode from its
+own origin. Leaving the live zone ends the episode. Re-entry starts fresh
+displacement, elapsed and stillness bounds. A new request or adopted route
+requires the player to be within two units of the selected static endpoint
+before homing. Moving targets and pending updates use the live zone.
+Once admitted, the walker can follow the center beyond the endpoint tolerance.
+
+At the inner margin or a homing bound, the walker releases assisted input for
+300 ms and samples range, height and facing through the final tick. Losing
+range or facing interrupts settlement. An in-zone refresh that still qualifies
+preserves both the homing and settlement clocks. A collision-held player can
+therefore arrive while facing the target. Facing away keeps steering active.
+An outstanding replan can finish during settlement. The 250-ms update deadline
+still applies before the walker can steer again.
+
+The shared progress owner initializes the 1500-ms movement deadline on the
+request and credits gains only after more than 0.1 units of player movement.
+Target drift, homing re-entry and adoption alone cannot renew it. Adopted
+routes skip already reached nonfinal points without delaying steering. The
+shared octant hysteresis feeds X-2's existing analog axes. X-2 retains its
+native facing reader, including its fallback when facing is unreadable.
 Updates must arrive within 250 ms and two units of their captured player position.
 Both bounds apply: at 18 units/second the displacement bound allows about 111 ms,
 not a guaranteed 250 ms. The two-unit bound prevents adopting a route whose
@@ -1783,8 +1788,8 @@ Live retest, in priority order (use `send-game-keys.ps1`):
    continues inward; moving targets and pending replans use the live zone.
    Range is worker +0x558+0x40 plus controller +0x1f0. Negative talk height
    means 3D distance. FFX also uses a 2-unit legacy close threshold, but its
-   ordinary interaction path adds zone homing, settling and facing; it is not
-   the same arrival algorithm.
+   ordinary interaction path also checks its modeled zone and minimum drain frames.
+   X-2 releases steering for 300 ms and rechecks the live talk target before Arrived.
    Bridge: select seated Brother from the elevator and walk onto the pilot pad.
    Preserve any `FFX-2 auto walk stop:` record with the speech. Both control-stop
    sites record the site, first failed condition, expected/actual values, epochs,

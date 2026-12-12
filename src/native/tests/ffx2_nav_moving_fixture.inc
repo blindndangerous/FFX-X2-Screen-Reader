@@ -46,7 +46,9 @@ void movingTargets() {
     check(read<uint8_t>(axes)<128,"an older same-request packet cannot overwrite the newer route offer");
     put(ptr(Actors)+0xc,27.f);put(ptr(Actors)+0x14,17.f);
     put(target(Ffx2Only::FieldController)+0x218,27.f);put(target(Ffx2Only::FieldController)+0x220,17.f);drift(31.3f,20.f);
-    check(spoken==L"Arrived.","arrival uses the refreshed talk center");
+    check(spoken.empty() && read<uint16_t>(axes)==0x8080,
+        "arrival using the refreshed talk center begins neutral settling");
+    check(waitForArrival([&] {sample();if(!packet.empty()) finishUpdate();}),"arrival uses the refreshed talk center after settling");
 
     begin();navigationCaptureAllowed=false;drift(30.8f,0.f);
     check(packet.empty() && spoken.empty(),"rejected refresh capture stays nonblocking");
