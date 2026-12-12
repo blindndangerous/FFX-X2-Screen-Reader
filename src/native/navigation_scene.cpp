@@ -1,4 +1,5 @@
 #include "navigation_scene.hpp"
+#include "nav_categories.hpp"
 #include "dev_focus.hpp"
 #include "floor_panels.hpp"
 #include "field_controls.hpp"
@@ -494,7 +495,6 @@ bool callPointTarget(const Scene& s,const WorkerFact& w,unsigned index,unsigned 
 }
 void buildPart(const OwnedAtelGuardView& view,void* opaque) {
     auto& context=*static_cast<BuildContext*>(opaque);const auto& s=context.scene;const auto& script=view.script;const auto catalog=navigationCatalog(script);const auto course=butterflyCourse(script);
-    const wchar_t* categories[]={L"",L"Exit",L"Event",L"Save Sphere",L"Treasure Chest",L"NPC",L"Object",L"Shop"};
     for(unsigned i=0;i<s.count;++i) {
         const auto& w=s.workers[i];const auto& row=context.rows[i];if(!row.valid || w.part!=context.part) continue;
         const auto index=w.local;butterflyTarget(s,w,row,course,context.butterflies);
@@ -536,11 +536,11 @@ void buildPart(const OwnedAtelGuardView& view,void* opaque) {
         if(nativeObject) {
             if(model==0x5002 && !target) {const auto result=scanWorker(script,index,&activeEntries);if(!result.interactive && !result.request && !result.exit && !result.truncated && !result.unresolved) continue;}
             e.category=saveSphere?L"Save Sphere":L"Treasure Chest";e.name=saveSphere?L"Save Sphere":navigationChestName(target);
-        } else if(target || presence) {e.category=categories[navigationEntityCategory(target,model,bound)];room=target?target->room:-1;e.name=navigationEntityName(target,model,bound,context.people);}
+        } else if(target || presence) {e.category=catalogCategoryName(navigationEntityCategory(target,model,bound));room=target?target->room:-1;e.name=navigationEntityName(target,model,bound,context.people);}
         else if(!catalog) {
             const auto result=scanWorker(script,index,&activeEntries);
             if(result.exit && w.type!=1) {e.category=e.name=L"Exit";room=result.room;}
-            else if(result.interactive) {e.category=categories[navigationEntityCategory(nullptr,model,bound)];e.name=navigationEntityName(nullptr,model,bound,context.people);}else continue;
+            else if(result.interactive) {e.category=catalogCategoryName(navigationEntityCategory(nullptr,model,bound));e.name=navigationEntityName(nullptr,model,bound,context.people);}else continue;
         } else continue;
         e.position=w.position;e.distance=distanceXZ(s.player,e.position);e.actor=w.actor;e.id=bound?model:e.category==L"Exit"?0xffff:0xfffe;
         configurePedestalTarget(e,catalog?catalog->name:nullptr,index);e.zone=sceneInteractionZone(w,channels?channels:trial || presence?(w.type==6?0x20u:1u):region?0x20u:0u,s.extraTalkRange);

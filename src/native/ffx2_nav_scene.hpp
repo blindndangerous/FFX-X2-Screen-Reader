@@ -34,6 +34,7 @@ struct Targets {
     std::array<uint8_t,ffx2menu::EnglishCharsetBytes> charset{};
     unsigned charsetBytes=0;
 };
+int reidentifiedWorker(const Targets&,const Target&,bool sameRevision);
 bool fieldPose(Pose&);
 bool fieldTargets(const Pose&,Targets&);
 // Owned scalar evidence for the first failed guard; formatting stays on the log worker.

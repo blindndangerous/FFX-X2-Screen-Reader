@@ -269,6 +269,27 @@ bool facesAway(const Target& row) {
         2*3.14159265358979323846);
     return std::isfinite(bearing) && std::abs(bearing)>=row.talkAngle;
 }
+int reidentifiedWorker(const Targets& targets,const Target& old,bool sameRevision) {
+    if(!old.kind) return -1;
+    int found=-1;
+    for(unsigned i=0;i<targets.count;++i) {
+        const auto& t=targets.rows[i];
+        if(t.kind!=old.kind || t.model!=old.model || t.local!=old.local || t.entry!=old.entry ||
+           t.scriptLength!=old.scriptLength || t.scriptWorkers!=old.scriptWorkers ||
+           t.party!=old.party || std::strncmp(t.script,old.script,sizeof t.script) || std::strcmp(t.modelKey,old.modelKey)) continue;
+        if(sameRevision) {
+            if(t.worker==old.worker && t.actor==old.actor && t.header==old.header)
+                return static_cast<int>(t.worker);
+            continue;
+        }
+        if(!t.scriptLength || !t.script[0]) continue;
+        // On control return native storage can be rebuilt. Only a unique
+        // matching script/local and model may take over the old selection.
+        if(found>=0) return -1;
+        found=static_cast<int>(t.worker);
+    }
+    return found;
+}
 std::vector<Entity> fieldEntities(const Pose& s,const Targets& targets) {
     std::vector<Entity> rows;
     ffx2text::Charset charset;

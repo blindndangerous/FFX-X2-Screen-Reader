@@ -23,12 +23,21 @@ std::map<unsigned,void(*)(bool)> keys;
 speechq::DomainHandler prepare;
 speechq::Header header;
 std::wstring packet,spoken;
+struct SpeechCall { std::wstring text; bool interrupt; };
+std::vector<SpeechCall> speechCalls;
 std::string logged;
 uintptr_t ptr(unsigned index) {return reinterpret_cast<uintptr_t>(memory.data()+index);}
 uintptr_t target(Ffx2Only key) {return ptr(ffx2Rva(key));}
 template<class T> void put(uintptr_t p,T v) {std::memcpy(reinterpret_cast<void*>(p),&v,sizeof v);}
 void check(bool ok,const char* name) {
     ++checks;if(!ok) {std::fprintf(stderr,"FAIL: %s\n",name);std::exit(1);}
+}
+void oneSpeech(const wchar_t* text,const char* name) {
+    check(speechCalls.size()==1 && speechCalls[0].text==text && speechCalls[0].interrupt,name);
+}
+void headingAndRow(const std::wstring& heading,const wchar_t* rowPrefix,const char* name) {
+    check(speechCalls.size()==2 && speechCalls[0].text==heading && speechCalls[0].interrupt &&
+        speechCalls[1].text.find(rowPrefix)==0 && !speechCalls[1].interrupt,name);
 }
 constexpr unsigned Actors=0x10000,Workers=0x16000,Chunk=0x20000,Camera=0x26000,Root=0x28000;
 void sceneData() {
@@ -67,7 +76,7 @@ void sceneData() {
     std::memcpy(reinterpret_cast<void*>(target(Key::DisableFieldControl)),disable,sizeof disable);
 }
 void command(unsigned vk,bool shift=false) {
-    packet.clear();spoken.clear();keys.at(vk)(shift);
+    packet.clear();spoken.clear();speechCalls.clear();keys.at(vk)(shift);
     if(!packet.empty()) {owner=false;prepare(header,packet);owner=true;}
 }
 void chaseLine(const char* script,unsigned length,uint16_t workers,uint16_t local) {
@@ -165,7 +174,8 @@ void destinationNames() {
     command(VK_OEM_3);
     check(spoken.find(L"Save Sphere,")!=spoken.npos,"bound sphere model names control-only tutorial heading");
     for(unsigned i=0;i<3;++i) command(VK_OEM_6,true);
-    check(spoken.find(L"Save Sphere, 1. Save Sphere,")==0,"sphere is listed in Save Sphere category");
+    headingAndRow(L"category: Save Sphere, 1",L"Save Sphere, ",
+        "sphere category heading interrupts before its noninterrupting row");
     for(unsigned i=0;i<3;++i) command(VK_OEM_4,true);
     put(target(Ffx2Only::Charset),uintptr_t{0});command(VK_OEM_3);
     check(spoken.find(L"Save Sphere,")!=spoken.npos,"proven sphere model does not need a dialogue charset");
@@ -184,10 +194,18 @@ void destinationNames() {
     std::memcpy(reinterpret_cast<void*>(code),menu,sizeof menu);
     command(VK_OEM_3);check(spoken.find(L"Shop 1,")!=spoken.npos,"direct shop request with inventory argument");
     for(unsigned i=0;i<5;++i) command(VK_OEM_6,true);
-    check(spoken.find(L"Shop, 1. Shop 1,")==0,"shop category selects its own target");
+    headingAndRow(L"category: Shop, 1",L"Shop 1, ","shop category selects its own target");
+    command('P');
+    oneSpeech(L"Shop 1: 2.7 steps east","distance uses FFX punctuation and omits index");
+    command(VK_OEM_6);
+    oneSpeech(L"Shop 1, 2.7 steps east, 1 of 1","indexed row uses the selected shop and full count");
     for(unsigned i=0;i<5;++i) command(VK_OEM_4,true);
-    command(VK_OEM_4,true);check(spoken==L"Object. No destinations.","previous category wraps to Object");
-    command(VK_OEM_6,true);check(spoken.find(L"All destinations,")==0,"next category wraps to All");
+    command(VK_OEM_4,true);
+    oneSpeech(L"category: Object, 0","previous category wraps to empty Object");
+    command(VK_OEM_3);
+    oneSpeech(L"0 Objects","empty scan speaks only its heading");
+    command(VK_OEM_6,true);
+    headingAndRow(L"category: All, 1",L"Shop 1, ","next category wraps to All");
     put(ptr(Chunk)+0x350,0x40200000u);command(VK_OEM_3);
     check(spoken.find(L"Object 1,")!=spoken.npos,"a save menu alone does not identify a sphere");
     put(ptr(Chunk)+0x350,0x40020007u);put(code,uint8_t{0xb0});command(VK_OEM_3);
@@ -225,21 +243,22 @@ void timeNamedRows(Event event) {
     }
     sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldMovement))).after(event);
     using Clock=std::chrono::steady_clock;
-    const auto timed=[&](uint16_t slots,const wchar_t* expected) {
+    const auto timed=[&](uint16_t slots,unsigned expectedCount) {
         put(ctrl+0xc,slots);
         const auto start=Clock::now();command(VK_OEM_3);
-        check(spoken.find(expected)==0,"named list includes all current talk actors");
+        headingAndRow(std::to_wstring(expectedCount)+L" All",L"Rikku, ","named list includes all current talk actors");
         return std::chrono::duration<double,std::milli>(Clock::now()-start).count();
     };
-    const auto cold=timed(1,L"All destinations, 1. Rikku,"),warm=timed(1,L"All destinations, 1. Rikku,");
-    const auto busy=timed(500,L"All destinations, 127. Rikku,");
+    const auto cold=timed(1,1),warm=timed(1,1);
+    const auto busy=timed(500,127);
     std::array<std::wstring,4> batch;
     const auto start=Clock::now();
     for(auto& request:batch) {keys.at(VK_OEM_3)(false);request=packet;}
     const auto queued=Clock::now();double first=0;
     owner=false;
     for(const auto& request:batch) {
-        spoken.clear();prepare(header,request);check(spoken.find(L"All destinations, 127. Rikku,")==0,"burst name list ready");
+        speechCalls.clear();spoken.clear();prepare(header,request);
+        headingAndRow(L"127 All",L"Rikku, ","burst name list ready");
         if(!first) first=std::chrono::duration<double,std::milli>(Clock::now()-start).count();
     }
     owner=true;
@@ -336,10 +355,14 @@ bool nativeReaderResourcesReady() noexcept{return true;}
 bool gameFocused(){return focused;}
 bool modMenuActive(){return false;}
 int setting(Setting s){return (s==Setting::AutoWalk && automatic) || s==Setting::AutoWalkPath;}
-std::wstring menuIndex(unsigned,unsigned){return {};}
+std::wstring menuIndex(unsigned selected,unsigned count){return L", "+std::to_wstring(selected+1)+L" of "+std::to_wstring(count);}
 std::wstring direction(Point d){check(nav::ownedCamera!=nullptr,"route uses owned camera");return cameraDirectionLabel(d,nav::ownedCamera->forward,nav::ownedCamera->valid);}
+bool cameraBasis(Point& forward,Point& right) {
+    if(!nav::ownedCamera || !nav::ownedCamera->valid) return false;
+    forward=nav::ownedCamera->forward;right=nav::ownedCamera->right;return true;
+}
 std::wstring join(const std::vector<std::wstring>& parts,const wchar_t* sep){std::wstring result;for(const auto& p:parts){if(!result.empty())result+=sep;result+=p;}return result;}
-bool output(const wchar_t* s,bool,const char*){spoken=s;return true;}
+bool output(const wchar_t* s,bool interrupt,const char*){spoken=s;speechCalls.push_back({s,interrupt});return true;}
 void hotkeyWhen(unsigned k,void(*h)(bool),bool(*)()){keys[k]=h;}
 bool hookAddress(uintptr_t,unsigned id,Handler b,Handler a){sites[id]={b,a};return true;}
 void installFfx2Location(){}
@@ -352,7 +375,9 @@ bool captureDomain(unsigned,const void* data,unsigned bytes,const wchar_t*,unsig
     if(!navigationCaptureAllowed) return false;
     header.generation=e;packet.assign(static_cast<const wchar_t*>(data),bytes/sizeof(wchar_t));return true;
 }
-bool emitOwned(std::wstring s,const Header&,const char*,bool,bool){check(!owner,"worker emits");spoken=std::move(s);return true;}
+bool emitOwned(std::wstring s,const Header&,const char*,bool,bool interrupt){
+    check(!owner,"worker emits");spoken=s;speechCalls.push_back({std::move(s),interrupt});return true;
+}
 }
 }
 int main(int argc,char** argv) {
@@ -434,7 +459,7 @@ int main(int argc,char** argv) {
     std::memcpy(reinterpret_cast<void*>(ptr(0x2a000)),"c008",5);command(VK_OEM_3);
     check(spoken.find(L"Moogle")!=spoken.npos,"Dock 2 NPC uses observed script, talk entry and costume");
     put(chunk+0x400,uint8_t{0x3c});command(VK_OEM_3);
-    check(spoken.find(L"No destinations")!=spoken.npos,"empty NPC talk callback excluded");
+    oneSpeech(L"0 All","empty NPC talk callback excluded");
     put(chunk+0x400,uint8_t{0xd8});put(chunk,5931u);put(chunk+0x34,uint16_t{13});
     std::memcpy(reinterpret_cast<void*>(chunk+0x200),"lchb0200",9);
     std::memcpy(reinterpret_cast<void*>(ptr(0x2a000)),"o123",5);command(VK_OEM_3);
@@ -465,11 +490,11 @@ int main(int argc,char** argv) {
     check(spoken.find(L"Continue chase")!=spoken.npos,"second chase progression trigger");
     chaseLine("open0300",34372,30,28);command(VK_OEM_3);
     check(spoken.find(L"Boss approach")!=spoken.npos,"last chase scripted contact");
-    command(VK_OEM_6,true);check(spoken==L"Exit. No destinations.","boss contact is not a door");
-    command(VK_OEM_6,true);check(spoken.find(L"Event, 1. Boss approach")==0,"boss contact in Event category");
+    command(VK_OEM_6,true);oneSpeech(L"category: Exit, 0","boss contact is not a door");
+    command(VK_OEM_6,true);headingAndRow(L"category: Event, 1",L"Boss approach, ","boss contact in Event category");
     command(VK_OEM_4,true);command(VK_OEM_4,true);
     put(ptr(0x430000)+0x284+0x28,uint16_t{3});command(VK_OEM_3);
-    check(spoken.find(L"No destinations")!=spoken.npos,"other-actor-only trigger hidden");
+    oneSpeech(L"0 All","other-actor-only trigger hidden");
     put(ptr(0x430000)+0x284+0x28,uint16_t{0xffff});
     // 500 allocated workers and a larger floor. Only the first trigger is active.
     const auto ctrl=target(Ffx2Only::FieldController),tri=ptr(0x500000),data=ptr(Root)+0x30;

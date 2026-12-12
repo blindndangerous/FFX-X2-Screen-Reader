@@ -5,7 +5,7 @@
 #include "camera_direction.hpp"
 #include "mod_menu.hpp"
 #include "nav_format.hpp"
-#include "navigation_order.hpp"
+#include "nav_browser.hpp"
 #include "process_storage.hpp"
 #include "settings.hpp"
 #include "speech_domains.hpp"
@@ -14,7 +14,7 @@
 
 namespace ffx::x2nav {
 namespace {
-enum class Query { List,Next,Previous,Distance,Route,Position,CategoryNext,CategoryPrevious };
+using Query=nav::BrowseAction;
 struct Frame {
     Pose pose;
     Targets targets;
@@ -30,38 +30,13 @@ std::array<std::atomic<unsigned>,SlotCount> tickets{};
 unsigned serial=0; // Native owner, distinct from selection state on preparation.
 bool installed=false;
 constexpr unsigned Writing=~0u;
-constexpr const wchar_t* categories[]={L"All destinations",L"Exit",L"Event",L"Save Sphere",L"Treasure Chest",L"Shop",L"NPC",L"Object"};
-struct Browser {
-    unsigned epoch=0,room=0,visit=0,category=0,revision=0;
-    Target selected{};
-    int worker=-1;
-    std::vector<Entity> previous;
+struct FieldBrowser : nav::Browser {
+    unsigned epoch=0,room=0,visit=0,revision=0;
+    Target identity{};
 };
-ProcessStorage<Browser> browser;
-int selectedWorker(const Browser& b,const Frame& f) {
-    if(b.worker<0) return -1;
-    const auto& old=b.selected;
-    int found=-1;
-    for(unsigned i=0;i<f.targets.count;++i) {
-        const auto& t=f.targets.rows[i];
-        if(t.kind!=old.kind || t.model!=old.model || t.local!=old.local || t.entry!=old.entry ||
-           t.scriptLength!=old.scriptLength || t.scriptWorkers!=old.scriptWorkers ||
-           t.party!=old.party || std::strncmp(t.script,old.script,sizeof t.script) || std::strcmp(t.modelKey,old.modelKey)) continue;
-        if(b.revision==f.revision) {
-            if(static_cast<int>(t.worker)==b.worker && t.actor==old.actor && t.header==old.header)
-                return b.worker;
-            continue;
-        }
-        if(!t.scriptLength || !t.script[0]) continue;
-        // On control return native storage can be rebuilt. Only a unique
-        // matching script/local and model may take over the old selection.
-        if(found>=0) return -1;
-        found=static_cast<int>(t.worker);
-    }
-    return found;
-}
-void say(const Frame& f,const speechq::Header& h,std::wstring text) {
-    if(h.generation==generation() && f.revision==fieldRevision()) speechq::emitOwned(std::move(text),h,"ffx2-navigation",false,true);
+ProcessStorage<FieldBrowser> browser;
+void say(const Frame& f,const speechq::Header& h,std::wstring text,bool interrupt=true) {
+    if(h.generation==generation() && f.revision==fieldRevision()) speechq::emitOwned(std::move(text),h,"ffx2-navigation",false,interrupt);
 }
 void retire() {
     for(unsigned i=0;i<SlotCount;++i) {
@@ -95,6 +70,38 @@ void route(const Frame& f,const Entity& target,const std::vector<Entity>& rows,c
     }
     say(f,h,std::move(text));
 }
+void browseField(const Frame& f,const speechq::Header& h) {
+    auto& b=browser.get();
+    if(b.epoch!=f.epoch || b.room!=f.pose.room || b.visit!=f.visit) {
+        b={};b.epoch=f.epoch;b.room=f.pose.room;b.visit=f.visit;
+    }
+    const bool sameRevision=b.revision==f.revision;
+    b.refresh([&]{return fieldEntities(f.pose,f.targets);},
+        [](const Entity& e){return std::make_pair(e.worker,e.id);},
+        sameRevision && b.identity.kind && f.query!=Query::List);
+    const int worker=reidentifiedWorker(f.targets,b.identity,sameRevision);
+    b.revision=f.revision;
+    const auto visible=[&](const Entity& e){return b.inCategory(e);};
+    const auto matches=[&](const Entity& e){return e.worker==worker;};
+    const auto forward=f.pose.forward;
+    nav::CameraScope camera(forward,{forward.z,0,-forward.x},f.pose.camera);
+    const auto remember=[&](const Entity& e){
+        const auto end=f.targets.rows.begin()+f.targets.count;
+        const auto target=std::find_if(f.targets.rows.begin(),end,[&](const Target& t){return static_cast<int>(t.worker)==e.worker;});
+        b.identity=*target; // fieldEntities emits only captured workers.
+    };
+    const bool selected=b.browse(f.query,visible,matches,
+        [&](std::wstring heading){say(f,h,std::move(heading));},
+        [&](const Entity& e,unsigned count,bool interrupt,bool indexed){
+            remember(e);
+            say(f,h,b.rowLine(e,f.pose.player,count,indexed,[]{return true;},L"",L""),interrupt);
+        },
+        [&](const Entity* e,unsigned count){
+            if(e) {remember(*e);route(f,*e,b.entities,h);}
+            else say(f,h,count?L"Select a destination first.":nav::NoEntitySelected);
+        });
+    if(!selected) {b.identity={};rejectWalk(f.walk);}
+}
 void prepare(const speechq::Header& h,const std::wstring& bytes) {
     if(prepareWalkUpdate(h,bytes)) return;
     if(bytes.size()*sizeof(wchar_t)!=sizeof(Ticket)) return;
@@ -110,50 +117,7 @@ void prepare(const speechq::Header& h,const std::wstring& bytes) {
             std::fmod(f.pose.yaw*180/3.141592653589793+360.0,360.0));
         say(f,h,text);return;
     }
-    auto& b=browser.get();
-    if(b.epoch!=f.epoch || b.room!=f.pose.room || b.visit!=f.visit) {
-        b={};b.epoch=f.epoch;b.room=f.pose.room;b.visit=f.visit;
-    }
-    if(b.revision!=f.revision) b.previous.clear();
-    auto rows=fieldEntities(f.pose,f.targets);
-    const auto key=[](const Entity& e){return std::make_pair(e.worker,e.id);};
-    nav::orderEntities(rows,b.previous,key,b.worker>=0 && f.query!=Query::List);
-    b.previous=rows;
-    if(f.query==Query::CategoryNext || f.query==Query::CategoryPrevious) {
-        constexpr unsigned count=_countof(categories);
-        b.category=(b.category+(f.query==Query::CategoryNext?1:count-1))%count;b.worker=-1;
-    }
-    if(b.category) rows.erase(std::remove_if(rows.begin(),rows.end(),
-        [&](const Entity& e){return e.category!=categories[b.category];}),rows.end());
-    const auto count=static_cast<unsigned>(rows.size());
-    if(!count) {b.worker=-1;rejectWalk(f.walk);say(f,h,std::wstring(categories[b.category])+L". No destinations.");return;}
-    const auto targetOf=[&](int worker) {
-        return std::find_if(f.targets.rows.begin(),f.targets.rows.begin()+f.targets.count,
-            [&](const Target& target){return static_cast<int>(target.worker)==worker;});
-    };
-    const auto selected=selectedWorker(b,f);
-    b.revision=f.revision;
-    auto found=std::find_if(rows.begin(),rows.end(),[&](const Entity& e){return e.worker==selected;});
-    if(f.query==Query::Route && found==rows.end()) {
-        b.worker=-1;rejectWalk(f.walk);say(f,h,L"Select a destination first.");return;
-    }
-    unsigned index=found==rows.end()?0:static_cast<unsigned>(found-rows.begin());
-    if(f.query==Query::List) index=0;
-    else if(found!=rows.end() && f.query==Query::Next) index=(index+1)%count;
-    else if(f.query==Query::Previous) index=(index+count-1)%count;
-    const auto& row=rows[index];b.worker=row.worker;
-    b.selected=*targetOf(row.worker);
-    const auto forward=f.pose.forward;
-    nav::CameraScope camera(forward,{forward.z,0,-forward.x},f.pose.camera);
-    if(f.query==Query::Route) {route(f,row,b.previous,h);return;}
-    const Point delta{row.position.x-f.pose.player.x,row.position.y-f.pose.player.y,row.position.z-f.pose.player.z};
-    std::wstring text;
-    if(f.query==Query::List || f.query==Query::CategoryNext || f.query==Query::CategoryPrevious)
-        text=std::wstring(categories[b.category])+L", "+std::to_wstring(count)+L". ";
-    const auto bearing=setting(Setting::ClockDirections)?destinationClockText(delta,forward,f.pose.camera):
-        std::wstring(cameraDirectionLabel(delta,forward,f.pose.camera));
-    say(f,h,text+row.name+L", "+routeDistanceText(row.distance/11.13,setting(Setting::PartialSteps)!=0)+L" steps, "+
-        bearing+menuIndex(index,count));
+    browseField(f,h);
 }
 bool available() {return nativeGameThread() && recentField(generation()) && !modMenuActive() && gameFocused();}
 void submit(Query q) {

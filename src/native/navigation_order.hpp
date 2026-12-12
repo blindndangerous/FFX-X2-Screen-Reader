@@ -6,6 +6,18 @@
 #include <set>
 
 namespace ffx::nav {
+struct EntityKey {
+    bool valid=false,workerKind=false;int index=-1;unsigned id=0,pushControl=0;
+    bool operator==(const EntityKey& b) const {return valid==b.valid && (!valid || (workerKind==b.workerKind && index==b.index && id==b.id && pushControl==b.pushControl));}
+    bool operator<(const EntityKey& b) const {return std::tie(valid,workerKind,index,id,pushControl)<std::tie(b.valid,b.workerKind,b.index,b.id,b.pushControl);}
+};
+inline EntityKey ffxEntityKey(const Entity& e) {
+    // Cid's dedicated model identifies one live actor in the scene. Retain
+    // selection when native story staging transfers him to another worker or
+    // actor slot; route/intention ownership still revalidates the fresh worker.
+    if(e.actor>=0 && e.id==0x2101 && e.category==L"NPC") return {true,false,-1,e.id,0};
+    return {true,e.worker>=0,e.worker>=0?e.worker:e.actor,e.id,e.pushControl};
+}
 template<class Key> void orderEntities(std::vector<Entity>& found,const std::vector<Entity>& previous,Key key,bool held) {
     std::map<decltype(key(Entity{})),size_t> order;
     if(held) for(size_t i=0;i<previous.size();++i) order[key(previous[i])]=i;

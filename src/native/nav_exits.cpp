@@ -1,4 +1,5 @@
 #include "owned_retirement.hpp"
+#include "nav_categories.hpp"
 #include "navigation.hpp"
 #include "butterfly.hpp"
 #include "atel.hpp"
@@ -122,7 +123,6 @@ void scanExits(Point player, std::vector<Entity>& entities) {
     if(scriptEpoch!=generation()) { scripts().clear(); scriptEpoch=generation(); }
     const auto actors = read<uintptr_t>(address(0x1fc44e4));
     const unsigned capacity = std::min(128u, read<unsigned>(address(0x1fc44e0), 128));
-    const wchar_t* categories[] = {L"",L"Exit",L"Event",L"Save Sphere",L"Treasure Chest",L"NPC",L"Object",L"Shop"};
     unsigned excluded = 0;
     using Worker = uintptr_t(__cdecl*)(int);
     for (unsigned i = 0; i < count; ++i) try {
@@ -183,14 +183,14 @@ void scanExits(Point player, std::vector<Entity>& entities) {
             entity.category = saveSphere ? L"Save Sphere" : L"Treasure Chest";
             entity.name = saveSphere ? L"Save Sphere" : navigationChestName(target);
         } else if (target || presence) {
-            entity.category = categories[navigationEntityCategory(target,model,bound)]; room = target?target->room:-1;
+            entity.category = ffx::nav::catalogCategoryName(navigationEntityCategory(target,model,bound)); room = target?target->room:-1;
             entity.name=navigationEntityName(target,model,bound);
         } else if (!catalog) {
             // Unknown/changed scripts retain proven direct interactions.
             // An arbitrary REQ alone never creates a navigation event.
             const auto result = scanWorker(script, index, &entries);
             if (result.exit && type != 1) { entity.category = L"Exit"; entity.name = L"Exit"; room = result.room; }
-            else if (result.interactive) { entity.category = categories[navigationEntityCategory(nullptr,model,bound)]; entity.name = navigationEntityName(nullptr,model,bound); }
+            else if (result.interactive) { entity.category = ffx::nav::catalogCategoryName(navigationEntityCategory(nullptr,model,bound)); entity.name = navigationEntityName(nullptr,model,bound); }
             else { ++excluded; continue; }
         } else { ++excluded; continue; }
         const unsigned geometry = type == 5 || type == 6 ? 0x284 : 0x558;
