@@ -6,6 +6,8 @@
 // line rejoin, octant hysteresis, bounded unstick and 15 s progress cap.
 #include "auto_walk.hpp"
 #include "walk_octant.hpp"
+#include "walk_arrival.hpp"
+#include "walk_progress.hpp"
 #include "floor_panels.hpp"
 #include "nav_audio.hpp"
 #include "settings.hpp"
@@ -40,11 +42,11 @@ std::atomic<unsigned> maskPanelRevision{0},maskPanelSample{0};
 std::atomic<uint64_t> maskPanelAt{0},stamp{0};
 uint64_t panelPendingSince=0;
 unsigned epoch=0,panelDrain=0,panelPulse=0,panelBits=0;
-uint64_t previous=0,octantSince=0,improved=0,movingSince=0,unstickUntil=0,collisionPendingSince=0;
-int octant=-1;
+uint64_t previous=0,unstickUntil=0,collisionPendingSince=0;
+WalkOctant octant;
 bool unstickRight=false;
-double best=-1;
-Point last,progressGoal;
+WalkProgress progress;
+WalkMotion motion;
 Point reachedWaypoint;
 bool waypointReached=false;
 uint64_t waypointAt=0;
@@ -168,19 +170,10 @@ bool safe() {return !unsafeReason();}
 // collision stops the player, then hold still and keep facing it for ArrivalSettleMs (a single
 // turn can be lost while the character is still moving). Pedestals are never walked into: that
 // would push them. An arrival that never gets inside the zone is reported, not ended as reached.
-constexpr uint64_t ArrivalHomeMs=1500,ArrivalBlockedMs=300,ArrivalSettleMs=300;
-// An edge endpoint needs another pulse/coast after flush and calibration.
-// The 33ms warm-ramp fixture exhausted 2000ms 0.035 units outside the zone.
-// Keep the entire correction bounded, including any repeated settlements.
-constexpr uint64_t InteractionHomeMs=3000;
-// The 3000ms limit is a lack-of-progress deadline, not a total pulse budget.
-// A cold correction from 4.5 units outside previously timed out while advancing.
-constexpr uint64_t InteractionHomeDeadlineMs=15000;
-constexpr double ArrivalHomeUnits=11.13,ArrivalCloseUnits=2.0;
 constexpr double BoardingBandSlack=ArrivalCloseUnits;
 constexpr uint64_t BandSteerMs=3000;
 uint64_t bandSteerSince=0;
-struct Arrival {bool active=false,settling=false,faced=false;uint64_t since=0,still=0,began=0,progressed=0,homingMs=0;unsigned frames=0;Point origin,seen,goal;double best=-1;const char* ended="initial settling";} arrival;
+struct Arrival : ArrivalHoming {bool active=false,faced=false;uint64_t began=0,progressed=0,homingMs=0;Point goal;double best=-1;const char* ended="initial settling";} arrival;
 void announceStop(const wchar_t* spokenReason) {
     if(stopAnnounced) return;
     stopAnnounced=true;
@@ -300,7 +293,7 @@ void cancelAutoWalk() {stopAutoWalk();resumePhase=ResumeNone;resumeCancel=true;r
 void setAutoWalkResume(AutoWalkResume handler) {resumeHandler=handler;}
 unsigned autoWalkInputRevision() {return manualRevision.load(std::memory_order_acquire);}
 bool autoWalkActive() { return engaged && !cancel; }
-bool autoWalkSteeringGoal(Point& goal) {if(!nativeGameThread() || !autoWalkActive()) return false;goal=progressGoal;return true;}
+bool autoWalkSteeringGoal(Point& goal) {if(!nativeGameThread() || !autoWalkActive()) return false;goal=progress.goal;return true;}
 unsigned autoWalkRouteFailureRevision() {return routeFailures.load(std::memory_order_acquire);}
 void startAutoWalk(bool announce) {
     stop("new route");takeover={};
@@ -325,10 +318,10 @@ void startAutoWalk(bool announce) {
     maskPanelRevision=leg.panelRevision;maskPanelSample=leg.panelSample;maskPanelAt=leg.panelCapturedAt;
     panelDrain=PedestalDrainFrames;panelPulse=panelBits=0;panelPendingSince=0;
     walking=leg.target; resumePhase=ResumeNone;
-    epoch=generation(); maskEpoch=epoch; previous=0; octant=-1; best=-1;collisionPendingSince=0;waypointReached=false;
+    epoch=generation(); maskEpoch=epoch; previous=0; octant={}; collisionPendingSince=0;waypointReached=false;
     precision={};precision.seen=playerPosition();inputTrace={};
-    const auto now=nowMs(); improved=movingSince=now; unstickUntil=0;
-    last=playerPosition();progressGoal=leg.goal;cancel=false;
+    const auto now=nowMs(); motion.since=now; unstickUntil=0;
+    motion.last=playerPosition();progress.start(leg.goal,motion.last,now);cancel=false;
     scans=movementKeys();
     if(announce || leg.panelRevision) {
         stopAnnounced=false;
@@ -412,13 +405,13 @@ void updateAutoWalk() {
         else if(now-collisionPendingSince>600) stop("collision route update unavailable",L"route blocked",true);
         return;
     }
-    if(collisionPendingSince) {collisionPendingSince=0;octant=-1;unstickUntil=0;movingSince=improved=now;best=-1;}
+    if(collisionPendingSince) {collisionPendingSince=0;octant={};unstickUntil=0;motion.since=progress.gained=now;progress.best=-1;}
     maskCollisionSerial=leg.collisionSerial;
     if(leg.target.inactive) { stop("destination inactive",L"destination inactive",true); return; }
     if(!leg.arrived && leg.epoch!=epoch) { stop("map changed"); return; }
     const auto player=playerPosition();
     if(!std::isfinite(player.x) || !std::isfinite(player.y) || !std::isfinite(player.z)) { stop("unreadable player",L"player position unavailable"); return; }
-    const double delta=distanceXZ(player,last);
+    const double delta=distanceXZ(player,motion.last);
     if(delta>55.65) { stop("player relocated",L"player relocated"); return; }
     precision.stride=std::max(precision.stride,distanceXZ(player,precision.seen));precision.seen=player;
     inputTrace.active=leg.target.pushControl>=1 && leg.target.pushControl<=2;
@@ -435,7 +428,7 @@ void updateAutoWalk() {
             stop("floor panel clearance",L"floor panel too close. Walk manually.",true);return;
         }
     }
-    if(pedestalWalkLeg(leg,player)) {mask=0;stamp=now;last=player;return;}
+    if(pedestalWalkLeg(leg,player)) {mask=0;stamp=now;motion.last=player;return;}
     if(!leg.arrived && arrival.active && leg.arrivalSerial) {arrival.settling=false;arrival.frames=0;}
     if(leg.arrived) {
         const auto& target=leg.target;
@@ -444,9 +437,9 @@ void updateAutoWalk() {
             stop("arrived");return;
         }
         const bool pushStand=target.pushControl && !pedestalSocketTarget(target);
-        if(!arrival.active) {arrival={};arrival.active=true;arrival.progressed=arrival.began=arrival.since=arrival.still=now;arrival.origin=arrival.seen=player;arrival.settling=pushStand || (!leg.arrivalSerial && target.zone.obstacleRadius>0);}
+        if(!arrival.active) {arrival={};arrival.active=true;arrival.start(player,now);arrival.progressed=arrival.began=now;arrival.settling=pushStand || (!leg.arrivalSerial && target.zone.obstacleRadius>0);}
         const Point center=pushStand?target.position:leg.arrivalSerial?leg.goal:target.zone.center;
-        progressGoal=center;
+        progress.goal=center;
         // Every ordinary target can carry the live pedestal keep-out, even
         // across the room. Only a correction that enters it is unsafe.
         const auto canHome=[&] {
@@ -468,7 +461,7 @@ void updateAutoWalk() {
                 arrival.ended,arrival.homingMs,now-arrival.began,now-arrival.progressed,static_cast<unsigned>(leg.arrivalUnreachable),zone.obstacle.x,zone.obstacle.z,zone.obstacleRadius);
         };
         if(!arrival.settling) {
-            if(distanceXZ(player,arrival.seen)>.1) {arrival.seen=player;arrival.still=now;last=player;}
+            if(arrival.observe(player,now)) motion.last=player;
             double pan=0,front=0;
             const double distance=distanceXZ(player,center);
             if(arrival.best<0 || distanceXZ(center,arrival.goal)>.01 || distance<arrival.best-.1) {
@@ -476,35 +469,27 @@ void updateAutoWalk() {
             }
             const char* ended=nullptr;
             if(leg.arrivalSerial) {
-                if(inInteractionZone(target.zone,player)) ended="inside interaction zone";
-                else if(!canHome()) ended=leg.arrivalUnreachable?"zone unreachable":"pedestal blocks correction";
-                else if(now-arrival.began>=InteractionHomeDeadlineMs) ended="whole homing deadline";
-                else if(now-arrival.progressed>=InteractionHomeMs) ended="no progress deadline";
-            } else {
-                if(distance<=ArrivalCloseUnits) ended="legacy target proximity";
-                else if(distanceXZ(player,arrival.origin)>=ArrivalHomeUnits) ended="legacy distance limit";
-                else if(now-arrival.still>=ArrivalBlockedMs) ended="legacy blocked";
-                else if(now-arrival.since>=ArrivalHomeMs) ended="legacy homing deadline";
-            }
+                ended=correctionEnd(inInteractionZone(target.zone,player),canHome(),leg.arrivalUnreachable,
+                    arrival.began,arrival.progressed,now);
+            } else ended=legacyHomingReason(arrival.boundedEnd(player,distance<=ArrivalCloseUnits,now));
             if(!ended && !relativeBearing({center.x-player.x,0,center.z-player.z},pan,front)) ended="camera unavailable";
             if(!ended) {
                 const auto degrees=std::atan2(pan,front)*180/3.14159265358979323846;
-                const auto bits=octMasks[(static_cast<int>(std::round(degrees/45))+8)&7];
+                const auto bits=octMasks[walkOctant(degrees)];
                 mask=leg.arrivalSerial?precisionInput(bits,leg,player,true):bits;stamp=now;return;
             }
             arrival.ended=ended;arrival.homingMs+=now-arrival.since;
             recordLog("auto walk homed %.2f units toward the target: %s, homing-ms %llu total-ms %llu",distanceXZ(player,arrival.origin),ended,arrival.homingMs,now-arrival.began);
-            arrival.settling=true;arrival.frames=0;arrival.since=now;
+            arrival.settle(now);
         }
         mask=0;stamp=now;
         const bool faced=faceNavigationTarget(target);arrival.faced=faced || arrival.faced;
-        ++arrival.frames;
-        if(now-arrival.since<ArrivalSettleMs || (leg.arrivalSerial && arrival.frames<PedestalDrainFrames)) return;
+        if(!arrival.settled(now,leg.arrivalSerial?PedestalDrainFrames:0)) return;
         if(leg.arrivalSerial) {
             const bool inside=inInteractionZone(target.zone,player);
-            if(!inside && canHome() && now-arrival.began<InteractionHomeDeadlineMs && now-arrival.progressed<InteractionHomeMs &&
+            if(!inside && canHome() && correctionTimeLeft(arrival.began,arrival.progressed,now) &&
                 std::strcmp(arrival.ended,"camera unavailable")) {
-                arrival.settling=false;arrival.since=arrival.still=now;arrival.origin=arrival.seen=player;return;
+                arrival.start(player,now);return;
             }
             if(!inside) {logOutside();stop("arrived outside the interaction zone",L"not in interaction range",true);return;}
             // Exact coincidence needs no turn; any other position must face
@@ -519,13 +504,13 @@ void updateAutoWalk() {
     if(leg.target.swimDepth) {
         if(!swimmingGoalActive(leg.target) || player.y>250) { stop("swimming transition",L"swimming transition"); return; }
         const double depth=std::max(0.0,251-player.y)+distanceXZ(player,leg.final);
-        if(best<0 || depth<best-1) { best=depth; improved=now; }
-        else if(now-improved>=15000) { stop("no diving progress",L"no diving progress"); return; }
-        last=player;
+        if(progress.best<0 || depth<progress.best-1) { progress.best=depth; progress.gained=now; }
+        else if(now-progress.gained>=15000) { stop("no diving progress",L"no diving progress"); return; }
+        motion.last=player;
         if(distanceXZ(player,leg.goal)<=.1) {mask=16;stamp=now;return;}
 
     }
-    if(!leg.target.swimDepth && delta>.1) { last=player; movingSince=now; }
+    if(!leg.target.swimDepth) motion.observe(player,delta,now);
     const bool pedestalRoute=leg.target.pushControl || leg.target.zone.obstacleRadius>0;
     if(leg.target.pushControl>=1 && leg.target.pushControl<=2 && distanceXZ(leg.goal,leg.final)>.01) {
         if(waypointReached && distanceXZ(reachedWaypoint,leg.goal)>.01) waypointReached=false;
@@ -534,7 +519,7 @@ void updateAutoWalk() {
         const bool passed=length>.001 && dx*x+dz*z>=0 && std::abs(dx*z-dz*x)/length<=1;
         if((distanceXZ(player,leg.goal)<=1 || passed) && std::abs(player.y-leg.goal.y)<=8 && !waypointReached) {
             waypointReached=true;reachedWaypoint=leg.goal;waypointAt=now;refreshNavCollision();
-            progressGoal=leg.goal;best=distanceXZ(player,leg.goal);improved=now;
+            progress.goal=leg.goal;progress.best=distanceXZ(player,leg.goal);progress.gained=now;
             mask=0;stamp=now;return;
         }
         // The worker may miss a waypoint crossed between observations. Hold
@@ -572,14 +557,14 @@ void updateAutoWalk() {
         if(reached && !waypointReached) {waypointReached=true;reachedWaypoint=leg.goal;waypointAt=now;}
         if(waypointReached && now-waypointAt<500) {mask=0;stamp=now;return;}
     } else waypointReached=false;
-    if(!leg.target.swimDepth && now-movingSince>1800 && now>=unstickUntil) {
+    if(!leg.target.swimDepth && motion.stalled(now,unstickUntil)) {
         if(leg.panelRevision) {stop("floor panel route stalled",L"safe floor panel route blocked. Walk manually.",true);return;}
         if(leg.target.butterfly) { stop("butterfly route stalled",L"butterfly route stalled"); return; }
         refreshNavCollision();
         if(leg.target.pushControl>=1 && leg.target.pushControl<=2) {pedestalRetryNoProgress();stop("pedestal stopped before handoff");return;}
         if(!navLeg(leg) || leg.arrived) { stop("replan unavailable",L"replan unavailable",true); return; }
         if(!pedestalRoute) unstickRight=!unstickRight;
-        unstickUntil=pedestalRoute?0:now+700;movingSince=now;
+        unstickUntil=pedestalRoute?0:now+700;motion.since=now;
         recordLog("auto walk %s at %.2f %.2f %.2f",pedestalRoute?"pedestal replan":"bounded sidestep/replan",player.x,player.y,player.z);
     }
     Point steer=leg.goal;
@@ -617,17 +602,10 @@ void updateAutoWalk() {
         // A detour can move away from its destination for longer than the cap.
         // Measure advance toward the current waypoint without rearming on replans.
         const Point goal=leg.target.pushControl>=1 && leg.target.pushControl<=2?steer:leg.goal;
-        const double distance=distanceXZ(player,goal);
-        if(distanceXZ(progressGoal,goal)>.1) {
-            const auto previousDistance=distanceXZ(player,progressGoal);
-            if(delta>.1 && (previousDistance<=1.5 || previousDistance<best)) improved=now;
-            progressGoal=goal;best=distance;
-        }
-        if(best<0 || distance<best-1) { best=distance; improved=now; }
-        else if(now-improved>=15000) {
+        if(progress.routeBlocked(player,goal,delta>.1,now)) {
             const auto pedestal=leg.target.pushControl?leg.target.position:leg.target.zone.obstacle;
             recordLog("auto walk no progress: player %.3f %.3f %.3f, pedestal %.3f %.3f %.3f, waypoint %.3f %.3f %.3f",
-                player.x,player.y,player.z,pedestal.x,pedestal.y,pedestal.z,progressGoal.x,progressGoal.y,progressGoal.z);
+                player.x,player.y,player.z,pedestal.x,pedestal.y,pedestal.z,progress.goal.x,progress.goal.y,progress.goal.z);
             const bool retry=pedestalRetryNoProgress();
             // A long leg can drift onto a stair side and slide there. A fresh
             // route from the current position recovers; try that once per 2 min.
@@ -643,13 +621,7 @@ void updateAutoWalk() {
     double pan=0,front=0;
     if(!relativeBearing({steer.x-player.x,0,steer.z-player.z},pan,front)) { stop("camera unavailable",L"camera unavailable"); return; }
     const auto degrees=std::atan2(pan,front)*180/3.14159265358979323846;
-    int desired=walkOctant(degrees);
-    if(octant>=0 && desired!=octant && !pedestalRoute && !leg.panelRevision) {
-        auto difference=degrees-octant*45; while(difference>180) difference-=360; while(difference< -180) difference+=360;
-        const int gap=std::abs(desired-octant);
-        if(std::abs(difference)<=32.5 || ((gap==1 || gap==7) && now-octantSince<250)) desired=octant;
-    }
-    if(desired!=octant) { octant=desired; octantSince=now; }
+    int desired=octant.choose(degrees,now,!pedestalRoute && !leg.panelRevision);
     if(now<unstickUntil) desired=(desired+(unstickRight?2:6))&7;
     inputTrace.target=steer;inputTrace.world={steer.x-player.x,0,steer.z-player.z};
     if(leg.panelRevision) {

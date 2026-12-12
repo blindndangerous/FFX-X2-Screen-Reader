@@ -288,7 +288,7 @@ cl /nologo /W4 /WX /EHa /Gy /std:c++17 /MT  /Fe:ffx2_nav_off.exe "%TEST_SRC%ffx2
 if errorlevel 1 goto failed
 .\ffx2_nav_off.exe
 if errorlevel 1 goto failed
-cl /nologo /W4 /WX /EHa /Gy /std:c++17 /MT /DFFX2_EXPERIMENTAL_NAVIGATION=1 /Fe:ffx2_nav.exe "%TEST_SRC%ffx2_nav_fixture.cpp" "%TEST_SRC%..\ffx2_nav.cpp" "%TEST_SRC%..\ffx2_nav_scene.cpp" "%TEST_SRC%..\ffx2_nav_names.cpp" "%TEST_SRC%..\ffx2_nav_walk.cpp" "%TEST_SRC%..\ffx2_nav_mesh.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\nav_geometry.cpp" "%TEST_SRC%..\nav_zones.cpp" /link /OPT:REF
+cl /nologo /W4 /WX /EHa /Gy /std:c++17 /MT /DFFX2_EXPERIMENTAL_NAVIGATION=1 /Fe:ffx2_nav.exe "%TEST_SRC%ffx2_nav_fixture.cpp" "%TEST_SRC%..\ffx2_nav.cpp" "%TEST_SRC%..\ffx2_nav_scene.cpp" "%TEST_SRC%..\ffx2_nav_names.cpp" "%TEST_SRC%..\ffx2_nav_walk.cpp" "%TEST_SRC%..\walk_arrival.cpp" "%TEST_SRC%..\walk_progress.cpp" "%TEST_SRC%..\ffx2_nav_mesh.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\nav_geometry.cpp" "%TEST_SRC%..\nav_zones.cpp" /link /OPT:REF
 if errorlevel 1 goto failed
 .\ffx2_nav.exe
 if errorlevel 1 goto failed
@@ -428,7 +428,7 @@ echo SKIP: navigation service needs retained field EV assets
 :navigationservice_done
 if /I "%~1"=="--navigation-service" goto success
 :navigationaudio
-cl /nologo /W4 /EHsc /std:c++17 /MT /DFFX_READER_TEST /Fe:navigation_cancel_fixture.exe "%TEST_SRC%navigation_cancel_fixture.cpp" "%TEST_SRC%..\auto_walk.cpp" "%TEST_SRC%..\movement_keys.cpp" "%TEST_SRC%..\game_binding_input.cpp" "%TEST_SRC%..\nav_cues.cpp" "%TEST_SRC%..\nav_geometry.cpp" "%TEST_SRC%..\nav_zones.cpp" "%TEST_SRC%..\butterfly_navigation.cpp" "%TEST_SRC%..\swimming_route.cpp" "%TEST_SRC%..\butterfly_paths.cpp" "%TEST_SRC%..\owned_retirement.cpp" /link user32.lib
+cl /nologo /W4 /EHsc /std:c++17 /MT /DFFX_READER_TEST /Fe:navigation_cancel_fixture.exe "%TEST_SRC%navigation_cancel_fixture.cpp" "%TEST_SRC%..\auto_walk.cpp" "%TEST_SRC%..\walk_arrival.cpp" "%TEST_SRC%..\walk_progress.cpp" "%TEST_SRC%..\movement_keys.cpp" "%TEST_SRC%..\game_binding_input.cpp" "%TEST_SRC%..\nav_cues.cpp" "%TEST_SRC%..\nav_geometry.cpp" "%TEST_SRC%..\nav_zones.cpp" "%TEST_SRC%..\butterfly_navigation.cpp" "%TEST_SRC%..\swimming_route.cpp" "%TEST_SRC%..\butterfly_paths.cpp" "%TEST_SRC%..\owned_retirement.cpp" /link user32.lib
 if not "%errorlevel%"=="0" goto failed
 navigation_cancel_fixture.exe
 if not "%errorlevel%"=="0" goto failed
@@ -605,17 +605,21 @@ cl /nologo /W4 /EHa /std:c++17 /MT /DFFX_READER_TEST /DFFX_RETIREMENT_TEST /Fe:p
 if not "%errorlevel%"=="0" goto failed
 pedestal_fixture.exe
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /W4 /EHa /std:c++17 /MT /DFFX_READER_TEST /DFFX_RETIREMENT_TEST /Fe:pedestal_walk_fixture.exe "%TEST_SRC%pedestal_walk_fixture.cpp" "%TEST_SRC%..\pedestal_rules.cpp" "%TEST_SRC%..\pedestal_state.cpp" "%TEST_SRC%..\pedestal_keys.cpp" "%TEST_SRC%..\game_binding_input.cpp" "%TEST_SRC%..\pedestal_input.cpp" "%TEST_SRC%..\auto_walk.cpp" "%TEST_SRC%..\nav_interactions.cpp" "%TEST_SRC%..\nav_geometry.cpp" "%TEST_SRC%..\nav_zones.cpp" "%TEST_SRC%..\owned_retirement.cpp" /link user32.lib
+cl /nologo /W4 /EHa /std:c++17 /MT /DFFX_READER_TEST /DFFX_RETIREMENT_TEST /Fe:pedestal_walk_fixture.exe "%TEST_SRC%pedestal_walk_fixture.cpp" "%TEST_SRC%..\pedestal_rules.cpp" "%TEST_SRC%..\pedestal_state.cpp" "%TEST_SRC%..\pedestal_keys.cpp" "%TEST_SRC%..\game_binding_input.cpp" "%TEST_SRC%..\pedestal_input.cpp" "%TEST_SRC%..\auto_walk.cpp" "%TEST_SRC%..\walk_arrival.cpp" "%TEST_SRC%..\walk_progress.cpp" "%TEST_SRC%..\nav_interactions.cpp" "%TEST_SRC%..\nav_geometry.cpp" "%TEST_SRC%..\nav_zones.cpp" "%TEST_SRC%..\owned_retirement.cpp" /link user32.lib
 if not "%errorlevel%"=="0" goto failed
 pedestal_walk_fixture.exe
 if not "%errorlevel%"=="0" goto failed
 if /I "%~1"=="--pedestal" goto success
 :review
+cl /nologo /W4 /WX /EHsc /std:c++17 /MT /Fe:walk_owner_fixture.exe "%TEST_SRC%walk_owner_fixture.cpp" "%TEST_SRC%..\walk_arrival.cpp" "%TEST_SRC%..\walk_progress.cpp"
+if errorlevel 1 goto failed
+walk_owner_fixture.exe
+if errorlevel 1 goto failed
 cl /nologo /W4 /EHsc /std:c++17 /MT /Fe:context_fixture.exe "%TEST_SRC%context_fixture.cpp" "%TEST_SRC%..\game_context.cpp"
 if not "%errorlevel%"=="0" goto failed
 context_fixture.exe
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /W4 /EHsc /std:c++17 /MT /DFFX_READER_TEST /Fe:auto_walk_fixture.exe "%TEST_SRC%auto_walk_fixture.cpp" "%TEST_SRC%..\auto_walk.cpp" "%TEST_SRC%..\movement_keys.cpp" "%TEST_SRC%..\game_binding_input.cpp" /link user32.lib
+cl /nologo /W4 /EHsc /std:c++17 /MT /DFFX_READER_TEST /Fe:auto_walk_fixture.exe "%TEST_SRC%auto_walk_fixture.cpp" "%TEST_SRC%..\auto_walk.cpp" "%TEST_SRC%..\walk_arrival.cpp" "%TEST_SRC%..\walk_progress.cpp" "%TEST_SRC%..\movement_keys.cpp" "%TEST_SRC%..\game_binding_input.cpp" /link user32.lib
 if not "%errorlevel%"=="0" goto failed
 auto_walk_fixture.exe
 if not "%errorlevel%"=="0" goto failed
