@@ -2041,3 +2041,16 @@ and jumps at `0x376207` (`ff 24 b5 38 63 77 00`). No standalone Status
 cursor or complete stat-label mapping was established. Compare the visible labels and values before and
 after an accessory preview, and identify the input owner if a separate
 Status page opens. No Status reader was added.
+
+### Accessories inventory focus
+
+**Proven statically.** Top ID 5 selects module 16 (`0x3762ba`, `6a 10`).
+The constructor sets Items input at `0x37c439` (`c7 46 0c 00 e1 77 00`),
+mode 2 at `0x37c454` (`66 c7 46 45 01 02`) and publishes the window
+at `0x37c498` (`89 35 14 f5 6b 01`). Phase 4 begins at `0x37e792`
+(`c7 46 28 04 00 00 00`). The existing reader follows the native index
+at `0x37eb50` (`0f bf 4e 4c 8b 44 96 5c 8d 0c 48`), accessory ID
+at `0x37ebbb` (`0f b7 04 8d 00 94 1b 01`) and stock at `0x37f80a`
+(`0f b6 44 b0 03`). A first observation already in phase 4 now speaks
+and an intervening move or close cancels the delayed row. Whether a
+missed phase edge caused the original silence remains unverified.

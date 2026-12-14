@@ -206,15 +206,18 @@ template<ListPane Pane> void listAfter(Event& e) {
     static unsigned visit=0; // Native input owner, one counter per pane.
     ListEntry entry;unsigned row=0;
     if(phase!=input || !readEntry(Pane,e.args[0],entry,row)) {
+        listFocus.leave(e.args[0]);
         if(beforePhase==input && e.before[1]) ++visit;
         return;
     }
     const bool same=e.before[1] && static_cast<unsigned>(e.before[2])==row && static_cast<unsigned>(e.before[3])==entry.id;
-    if(!ffx2menu::listShouldSpeak(Pane,beforePhase,phase,same)) return;
+    const auto state=(std::uint64_t{static_cast<unsigned>(Pane)}<<32)|entry.quantity;
+    const bool changed=listFocus.changed(e.args[0],e.epoch,e.arrival,row,entry.id,state);
+    if(!changed && !ffx2menu::listShouldSpeak(Pane,beforePhase,phase,same)) return;
     ListSnapshot s{};
     s.pane=static_cast<std::uint32_t>(Pane);s.quantity=entry.quantity;s.hasQuantity=entry.hasQuantity;
     s.window=e.args[0];s.row=row;s.id=entry.id;
-    s.visit=visit;
+    s.visit=visit;s.rowTicket=listFocus.revision.load();
     s.openingRow=beforePhase!=input || !e.before[1];
     s.hasProgress=entry.hasProgress;s.currentAp=entry.currentAp;s.maxAp=entry.maxAp;s.mastered=entry.mastered;
     s.mpCost=Pane==ListPane::Items && (entry.id>>12)==3 && read<std::uint8_t>(e.args[0]+0x46,0)==4;

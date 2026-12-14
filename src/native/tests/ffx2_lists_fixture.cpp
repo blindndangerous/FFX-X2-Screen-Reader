@@ -344,6 +344,18 @@ void otherItemChecks() {
     };
     row(accessories,0,0x9001,0,7);
     check(enter(ItemsObject)==L"Ring, 7. Raises defense.","accessory shows stock from +3 and help");
+    frame(Ffx2Only::ItemsInput,ItemsObject,[]{setPhase(ItemsObject,3);});
+    queuedAt+=100;
+    setPhase(ItemsObject,4);
+    check(say(Ffx2Only::ItemsInput,ItemsObject,[]{})==L"Ring, 7. Raises defense.",
+        "first observed active Accessories window reads stock without a prior phase change");
+    check(say(Ffx2Only::ItemsInput,ItemsObject,[]{}).empty(),"held Accessories focus stays silent");
+    row(accessories,2,0x9001,1,2);
+    frame(Ffx2Only::ItemsInput,ItemsObject,[]{setRow(ItemsObject,1);});
+    check(!packet.empty(),"second accessory queued before cancel");
+    check(say(Ffx2Only::ItemsInput,ItemsObject,[]{setPhase(ItemsObject,3);}).empty(),
+        "leaving Accessories drops a delayed row");
+    setPhase(ItemsObject,4);
     row(accessories,255,0x9001,1,0);w[0x45]=2;w[0x48]=1;w[0x60]=1;
     check(itemMove(0,127)==L"Ring, 0","last accessory shows zero stock without help");
     check(itemMove(127,128).empty(),"accessory past table end stays silent");
