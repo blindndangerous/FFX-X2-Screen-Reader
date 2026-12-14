@@ -1,4 +1,5 @@
 #include "ffx2_table_text.hpp"
+#include "ffx2_encoded_copy.hpp"
 #include "ffx2_config.hpp"
 #include "x2_boot.hpp"
 #include "runtime.hpp"
@@ -12,26 +13,14 @@ namespace ffx {
 unsigned captureFfx2Encoded(uintptr_t source,std::uint8_t* bytes,unsigned capacity,unsigned* battleValues) {
     if(battleValues) *battleValues=0;
     if(!source || !bytes || source>UINTPTR_MAX-capacity) return 0;
-    unsigned at=0;
-    while(at<capacity) {
-        std::uint8_t byte=0;
-        if(!copy(source+at,&byte,1)) return 0;
-        bytes[at++]=byte;
-        if(!byte) return at;
-        const bool valueControl=byte==0x12;
-        unsigned parameters=byte>=6 && byte<=0x2f?1u:0u;
-        if(byte==4) {
-            if(at==capacity || !copy(source+at,&byte,1)) return 0;
-            bytes[at++]=byte;parameters=byte<=0x2f?1u:0u;
-        }
-        if(parameters) {
-            if(at==capacity || !copy(source+at,bytes+at,1)) return 0;
-            if(battleValues && valueControl && bytes[at]>=0x30 && bytes[at]<=0x31)
-                *battleValues|=1u<<(bytes[at]-0x30);
-            ++at;
-        }
-    }
-    return 0; // Refuse an incomplete string; retain the known item label.
+    // Refuse an incomplete string; retain the known item label.
+    return ffx2copy::copyEncoded(bytes,capacity,ffx2copy::End::String,
+        [source](unsigned offset,uint8_t& value) {return copy(source+offset,&value,1);},
+        [battleValues](uint8_t code,uint8_t parameter,uint8_t*,unsigned) {
+            if(battleValues && code==0x12 && parameter>=0x30 && parameter<=0x31)
+                *battleValues|=1u<<(parameter-0x30);
+            return ffx2copy::KeepToken;
+        });
 }
 unsigned captureFfx2Encoded(uintptr_t source,std::uint8_t* bytes,unsigned capacity) {
     return captureFfx2Encoded(source,bytes,capacity,nullptr);
@@ -172,13 +161,15 @@ bool captureFfx2Icon(std::uint8_t token,ffx2text::FieldIconNames& icons) {
     return false;
 }
 
-void captureFfx2Icons(const std::uint8_t* text,unsigned length,ffx2text::FieldIconNames& icons) {
+bool captureFfx2Icons(const std::uint8_t* text,unsigned length,ffx2text::FieldIconNames& icons) {
+    bool complete=true;
     for(unsigned at=0;at<length && text[at];) {
         const unsigned code=text[at];
-        if(code==0x0b && at+1<length) captureFfx2Icon(text[at+1],icons);
+        if(code==0x0b && at+1<length && !captureFfx2Icon(text[at+1],icons)) complete=false;
         // Token widths follow ffx2text::decode.
         at+=code>=0x30 || code==1 || code==2 || code==3 || code==5?1:code==4 && at+1<length && text[at+1]<=0x2f?3:2;
     }
+    return complete;
 }
 
 bool parseFfx2Charset(const std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes>& bytes,unsigned size,ffx2text::Charset& out) {

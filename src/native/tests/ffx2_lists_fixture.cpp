@@ -27,6 +27,7 @@ std::map<uintptr_t,std::pair<ffx::Handler,ffx::Handler>> installed;
 ffx::speechq::DomainHandler receiver=nullptr;
 ffx::speechq::Header anchor{};
 std::wstring packet,spoken;
+std::vector<std::wstring> utterances;
 bool interrupted=false;
 ULONGLONG queuedAt=1000;
 std::map<uintptr_t,std::vector<unsigned char>> memory;
@@ -64,7 +65,7 @@ bool captureDomain(unsigned domain,const void* data,unsigned bytes,const wchar_t
     packet.assign(static_cast<const wchar_t*>(data),bytes/sizeof(wchar_t));anchor.generation=current;anchor.queuedAt=queuedAt;return true;
 }
 bool emitOwned(std::wstring text,const Header&,const char*,bool,bool interrupt) {
-    check(!nativeOwner,"speech assembled on preparation worker");spoken=std::move(text);interrupted=interrupt;return true;
+    check(!nativeOwner,"speech assembled on preparation worker");utterances.push_back(text);spoken=std::move(text);interrupted=interrupt;return true;
 }
 }
 }
@@ -85,6 +86,7 @@ std::vector<unsigned char> encode(const std::string& text) {
     for(char c:text) {
         if(c=='\x1b') {out.push_back(0x0b);out.push_back(0x89);continue;}
         if(c=='\x1c') {out.push_back(0x0b);out.push_back(0x33);continue;}
+        if(c>='\x11' && c<='\x13') {out.push_back(0x12);out.push_back(0x30+c-'\x11');continue;}
         out.push_back(static_cast<unsigned char>(0x30+Ascii.find(c)));
     }
     out.push_back(0);return out;
@@ -461,6 +463,8 @@ void hookChecks() {
     barChecks();
     gridFocusChecks();
     characterFocusChecks();
+    gridQuestionChecks();
+    gridHelpChecks();
 }
 #endif
 }

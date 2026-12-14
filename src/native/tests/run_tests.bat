@@ -95,7 +95,7 @@ cl /nologo /W4 /WX /EHsc /std:c++17 /MT /Fe:mod_toggle_fixture.exe "%TEST_SRC%mo
 if not "%errorlevel%"=="0" goto failed
 mod_toggle_fixture.exe
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /W4 /WX /EHsc /Gy /std:c++17 /MT /I"%MINHOOK_ROOT%\include" /Fe:mod_resume_fixture.exe "%TEST_SRC%mod_resume_fixture.cpp" "%TEST_SRC%..\ffx2_title_reader.cpp" "%TEST_SRC%..\mod_toggle.cpp" "%TEST_SRC%..\navigation_observations.cpp" /link /OPT:REF user32.lib
+cl /nologo /W4 /WX /EHsc /Gy /std:c++17 /MT /I"%MINHOOK_ROOT%\include" /Fe:mod_resume_fixture.exe "%TEST_SRC%mod_resume_fixture.cpp" "%TEST_SRC%..\mod_toggle.cpp" "%TEST_SRC%..\navigation_observations.cpp" "%TEST_SRC%..\ffx2_title_reader.cpp" /link /OPT:REF user32.lib
 if not "%errorlevel%"=="0" goto failed
 mod_resume_fixture.exe
 if not "%errorlevel%"=="0" goto failed
@@ -215,11 +215,11 @@ if not "%errorlevel%"=="0" goto failed
 if not "%errorlevel%"=="0" goto failed
 if /I "%~1"=="--ffx2-config" goto success
 :ffx2lists
-cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_lists_off_fixture.exe "%TEST_SRC%ffx2_lists_fixture.cpp" "%TEST_SRC%..\ffx2_list_reader.cpp" "%TEST_SRC%..\ffx2_lists.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
+cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_lists_off_fixture.exe "%TEST_SRC%ffx2_lists_fixture.cpp" "%TEST_SRC%..\ffx2_list_reader.cpp" "%TEST_SRC%..\ffx2_grid_question.cpp" "%TEST_SRC%..\ffx2_field_text.cpp" "%TEST_SRC%..\ffx2_lists.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_lists_off_fixture.exe
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /DFFX2_EXPERIMENTAL_LISTS=1 /Fe:ffx2_lists_fixture.exe "%TEST_SRC%ffx2_lists_fixture.cpp" "%TEST_SRC%..\ffx2_list_reader.cpp" "%TEST_SRC%..\ffx2_lists.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
+cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /DFFX2_EXPERIMENTAL_LISTS=1 /Fe:ffx2_lists_fixture.exe "%TEST_SRC%ffx2_lists_fixture.cpp" "%TEST_SRC%..\ffx2_list_reader.cpp" "%TEST_SRC%..\ffx2_grid_question.cpp" "%TEST_SRC%..\ffx2_field_text.cpp" "%TEST_SRC%..\ffx2_lists.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_lists_fixture.exe
 if not "%errorlevel%"=="0" goto failed
@@ -407,8 +407,6 @@ if errorlevel 1 goto failed
 ffx2_accessibility_fixture.exe
 if errorlevel 1 goto failed
 if /I "%~1"=="--accessibility" goto success
-copy /Y "%REPO_ROOT%\install\native\SDL3.dll" SDL3.dll >nul
-if not "%errorlevel%"=="0" goto failed
 :sphere
 cl /nologo /W4 /EHa /std:c++17 /MT /DFFX_READER_TEST /Fe:sphere_fixture.exe "%TEST_SRC%sphere_fixture.cpp" "%TEST_SRC%..\sphere_paths.cpp" "%TEST_SRC%..\sphere_sections.cpp" "%TEST_SRC%..\sphere_expert.cpp" "%TEST_SRC%..\sphere_orientation.cpp" "%TEST_SRC%..\sphere_planner.cpp" "%TEST_SRC%..\settings.cpp" "%TEST_SRC%..\owned_retirement.cpp" /link user32.lib
 if not "%errorlevel%"=="0" goto failed
@@ -416,6 +414,8 @@ sphere_fixture.exe
 if not "%errorlevel%"=="0" goto failed
 if /I "%~1"=="--sphere" goto success
 :controller
+copy /Y "%REPO_ROOT%\install\native\SDL3.dll" SDL3.dll >nul
+if not "%errorlevel%"=="0" goto failed
 cl /nologo /W4 /EHa /std:c++17 /MT /DFFX_READER_TEST /I"%SDL3_SOURCE%\include" /Fe:controller_bridge_fixture.exe "%TEST_SRC%controller_bridge_fixture.cpp" "%TEST_SRC%..\controller.cpp" "%TEST_SRC%..\controller_bindings.cpp" "%TEST_SRC%..\sdl_runtime.cpp" "%TEST_SRC%..\physical_gamepad.cpp" "%TEST_SRC%..\settings.cpp" /link "%REPO_ROOT%\install\sdl3-x86\SDL3.lib" xinput.lib user32.lib
 if not "%errorlevel%"=="0" goto failed
 controller_bridge_fixture.exe

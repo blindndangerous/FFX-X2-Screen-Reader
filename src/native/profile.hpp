@@ -281,6 +281,7 @@ enum class Ffx2Only : unsigned {
     TextBanks,        // pointer to language 0 text bank pointers (getter 0x399fd0)
     LastMissionFlag,  // byte 0x4526a0 sets once at startup: 1 for Last Mission, else 0
     PanelUpdate,      // per-panel update (0x1f0d06): activation call to +0x3c, then input 0x1ee590
+    GridQuestionPanel, GridLayoutQuestionPanel, GridUserFlags, GridEditMode, PartySlotCount, PartySlots,
     GridNodePanel,    // Garment Grids node panel: node cursor +8, grid +0xe, type 2, 32 nodes
     GridNodes,        // pointer to node bytes, 32 per grid (getter 0x1eb9e0)
     GridResources, KernelGridText, // layout resources (0x1ecc70) and grid text (0x21df60)
@@ -376,6 +377,12 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::TextBanks, 0x12d6200},
     {Ffx2Only::LastMissionFlag, 0x9c5570},
     {Ffx2Only::PanelUpdate, 0x1f0870},
+    {Ffx2Only::GridQuestionPanel, 0x16c9c40},
+    {Ffx2Only::GridLayoutQuestionPanel, 0x16c9ca0},
+    {Ffx2Only::GridUserFlags, 0x9f5fb4},
+    {Ffx2Only::GridEditMode, 0x9f5fb0},
+    {Ffx2Only::PartySlotCount, 0x12bdb48},
+    {Ffx2Only::PartySlots, 0x12bdb10},
     {Ffx2Only::GridNodePanel, 0x16c9a60},
     {Ffx2Only::GridNodes, 0x9f4fc0},
     {Ffx2Only::GridResources, 0x9f5c3c},
@@ -443,6 +450,7 @@ inline unsigned ffx2Rva(Ffx2Only name) {
     for(const auto& entry:ffx2OnlyAddresses) if(entry.name==name) return entry.rva;
     throw std::out_of_range("Unknown FFX-2-only address");
 }
+inline uintptr_t ffx2NativeAddress(Ffx2Only key) {return address(0)+ffx2Rva(key);}
 // Last Mission runs the same FFX-2.exe with argument FFX2_LASTMISSION. The
 // byte is written before the first map load. Last Mission can also have StoryMode 0.
 inline bool ffx2LastMission() {

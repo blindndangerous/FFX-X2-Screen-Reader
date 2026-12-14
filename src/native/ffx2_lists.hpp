@@ -14,7 +14,7 @@ namespace ffx::ffx2menu {
 // Dresspheres: the Abilities menu's wide ability pane, input phase 0x377190,
 // rows 0x11ba210 in 17-entry blocks per character. Abilities: the ability
 // list of the chosen dressphere, input phase 0x376ea0, rows 0x11bc400.
-enum class ListPane : std::uint32_t {None,Items,Dresspheres,Abilities,GridList,DressphereMenu,GridNode,Bar,GarmentGrids,AbilityDresspheres,Character};
+enum class ListPane : std::uint32_t {None,Items,Dresspheres,Abilities,GridList,DressphereMenu,GridNode,Bar,GarmentGrids,AbilityDresspheres,Character,GridQuestion,NodeHelp};
 struct ListLayout {unsigned inputPhase=0,stride=0,maxRows=0;};
 ListLayout listLayout(ListPane);
 
@@ -65,6 +65,9 @@ struct ListSnapshot {
     std::uint32_t pane=0,quantity=0,hasQuantity=0,nameBytes=0,helpBytes=0,charsetBytes=0;
     std::uint32_t openingRow=0,visit=0,row=0,id=0;
     uintptr_t window=0;
+    std::array<std::array<std::uint8_t,40>,3> users{};
+    std::array<unsigned,3> userBytes{};
+    unsigned gridTicket=0,focusTicket=0;
     std::uint32_t gridNameBytes=0,cannotPlace=0,mpCost=0;
     std::uint32_t currentAp=0,maxAp=0,hasProgress=0,mastered=0;
     std::array<std::uint8_t,EnglishCharsetBytes> charset{};

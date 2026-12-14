@@ -1,4 +1,6 @@
 #include "ffx2_field_text.hpp"
+#include "ffx2_encoded_copy.hpp"
+#include "message_speech.hpp"
 #include "ffx2_celsius_lift.hpp"
 #include "ffx2_config.hpp"
 #include "ffx2_table_text.hpp"
@@ -13,13 +15,14 @@
 namespace ffx {
 #if FFX2_EXPERIMENTAL_FIELD_TEXT
 namespace {
+constexpr auto target=ffx2NativeAddress;
 // All offsets are from X-2's own setters, page preparer and choice callback.
 // FFX uses separate window/cursor objects. See Docs/ffx2-addresses.md.
 constexpr unsigned SlotLimit=8,PageOffset=0xf4,CursorState=0x144,CursorEnabled=0x146,CursorRow=0x148;
 // Numeric entry 0x392490: callback +0x130, value +0x150, digit cursor +0x148,
 // digit count +0x14a.
 constexpr unsigned InputCallback=0x130,NumberValue=0x150,NumberDigits=0x14a,NumberView=0x158;
-constexpr unsigned NoMacro=~0u,MacroBytes=256;
+constexpr unsigned NoMacro=ffx2copy::KeepToken,MacroBytes=256;
 // Token 12: 16-byte value records per slot; button entries with offset 0xa
 // show a device placeholder (VA 0xd63f68 or 0xd63f78) instead of text.
 constexpr unsigned ValueRecordBytes=16,ButtonPlaceholder=0xa;
@@ -49,7 +52,6 @@ std::array<std::atomic<unsigned>,SlotLimit> versions{};
 // Preparation owner only. A superseded first capture cannot lose the prompt.
 std::array<unsigned,SlotLimit> promptPages{};
 unsigned workerEpoch=0;
-uintptr_t target(Ffx2Only name) {return address(0)+ffx2Rva(name);}
 
 unsigned nameText(const ffx2text::FieldMacro& macro,uint8_t* text);
 bool captureFieldTime(unsigned slot,bool global,ffx2text::FieldTime& value) {
@@ -124,35 +126,21 @@ unsigned resolveMacro(uint8_t code,uint8_t parameter,unsigned slot,uint8_t* out,
     if(macro.source==ffx2text::MacroSource::Value) length=valueText(slot,macro.index,text);
     else if(macro.source==ffx2text::MacroSource::Button) length=buttonText(macro.index,text);
     else length=nameText(macro,text);
-    if(!length || length-1>capacity) return NoMacro;
-    std::memcpy(out,text,length-1);
-    return length-1;
+    return ffx2copy::replaceWithEncoded(out,capacity,text,length);
 }
 unsigned copyPage(uintptr_t source,unsigned slot,Packet& packet,uint8_t* out,unsigned capacity) {
-    if(!source) return 0;
-    for(unsigned at=0,from=0;at<capacity && from<capacity;) {
-        if(!copy(source+from,out+at,1)) return 0;
-        const auto code=out[at];
-        if(code<=2) return at+1;
-        unsigned width=1;
-        if(code==4 || (code>=6 && code<=0x2f)) {
-            if(at+1>=capacity || !copy(source+from+1,out+at+1,1)) return 0;
-            width=code==4 && out[at+1]<=0x2f?3:2;
-        }
-        if(width>capacity-at || (width==3 && !copy(source+from+2,out+at+2,1))) return 0;
-        from+=width;
-        if(code==0x12 && out[at+1]>=0xe0 && out[at+1]<=0xef) {
-            const bool global=out[at+1]<0xe4;
-            if(!captureFieldTime(slot,global,global?packet.times.global:packet.times.slot)) return 0;
-            at+=width;
-            continue;
-        }
-        // Copy just the labels used by this page.
-        if(code==0x0b && !captureFfx2Icon(out[at+1],packet.icons)) return 0;
-        const auto resolved=width==2?resolveMacro(code,out[at+1],slot,out+at,capacity-at):NoMacro;
-        at+=resolved==NoMacro?width:resolved;
-    }
-    return 0;
+    if(!source || source>UINTPTR_MAX-capacity) return 0;
+    return ffx2copy::copyEncoded(out,capacity,ffx2copy::End::Page,
+        [source](unsigned offset,uint8_t& value) { return copy(source+offset,&value,1); },
+        [&](uint8_t code,uint8_t parameter,uint8_t* destination,unsigned available) {
+            if(code==0x12 && parameter>=0xe0 && parameter<=0xef) {
+                const bool global=parameter<0xe4;
+                return captureFieldTime(slot,global,global?packet.times.global:packet.times.slot)
+                    ? ffx2copy::KeepToken : ffx2copy::FailToken;
+            }
+            if(code==0x0b && !captureFfx2Icon(parameter,packet.icons)) return ffx2copy::FailToken;
+            return resolveMacro(code,parameter,slot,destination,available);
+        });
 }
 void beginLifetime(Event& e) {
     if(e.epoch!=generation()) return;
@@ -245,11 +233,11 @@ void process(const speechq::Header& header,const std::wstring& owned) {
     const bool opening=promptPages[p.slot]!=p.page;
     // Voice qualification has no X-2 match yet. The experiment treats these
     // pages as unvoiced; do not enable it in a distributed build.
-    if(opening) speechq::emitOwned(wideFromUtf8(page.prompt),header,"ffx2-field-prompt");
+    if(opening) emitMessageLine(wideFromUtf8(page.prompt),header,"ffx2-field-prompt");
     promptPages[p.slot]=p.page;
     if(page.selector && p.focus && p.row<page.choices.size() &&
        header.generation==generation() && p.version==versions[p.slot].load())
-        speechq::emitOwned(wideFromUtf8(page.choices[p.row]),header,"ffx2-field-choice",false,p.interrupt && !opening);
+        emitChoiceFocus(wideFromUtf8(page.choices[p.row]),header,"ffx2-field-choice",opening,p.interrupt);
 }
 struct Site {Ffx2Only name;Handler before,after;const uint8_t* signature;unsigned size;};
 }

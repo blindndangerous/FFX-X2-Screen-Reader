@@ -95,3 +95,106 @@ void characterFocusChecks() {
     check(step([&]{bytes[0x60]=2;}).empty(),"Last Mission cannot claim story character selection");
     put(at(Ffx2Only::LastMissionFlag),uint8_t{0});
 }
+
+void gridQuestionChecks() {
+    const uintptr_t first=address(0x16c9c40),second=address(0x16c9ca0);
+    const uintptr_t flags=address(0x9f5fb4),party=address(0x12bdb10);
+    put(address(0x12bdb48),3u);
+    for(unsigned i=0;i<3;++i) {
+        put(party+4*i,0x550000u+4*i);
+        put(0x550000u+4*i,static_cast<uint8_t>((i+2)%3));
+    }
+    memory[MenuText]=kernelTable(0x93,8,{
+        {0x108b,{"\x11 uses this grid?",""}},{0x108c,{"\x11 and \x12 use this grid?",""}},
+        {0x108d,{"\x11, \x12, and \x13 use this grid?",""}},{0x108e,{"Keep this layout?",""}},
+        {0x1092,{"Yes",""}},{0x1093,{"No",""}}});
+    // Hold a captured parent row across the complete lifetime of a question.
+    setPanel(Ffx2Only::GridListPanel,0,0,7);
+    frame(Ffx2Only::GridListSelect,at(Ffx2Only::GridListPanel),[]{});
+    const auto parentPacket=packet;
+    check(!parentPacket.empty(),"captured underlying dressphere row before modal");
+    packet.clear();
+    for(unsigned mask:{2u,5u,7u}) {
+        auto& panel=memory[first];panel.assign(0x60,0);
+        const uint32_t draw=static_cast<uint32_t>(address(0x1f1eb0));
+        std::memcpy(panel.data()+0x30,&draw,4);
+        for(unsigned i=0;i<3;++i) put(flags+4*i,(mask>>i)&1u);
+        utterances.clear();
+        say(Ffx2Only::PanelUpdate,first,[&]{panel[5]=1;});
+        const wchar_t* prompt=mask==2?L"Yuna uses this grid?":mask==5?L"Paine and Rikku use this grid?":
+            L"Paine, Yuna, and Rikku use this grid?";
+        check(utterances==std::vector<std::wstring>{prompt,L"Yes"},"question uses flagged party slots in draw order, then Yes");
+        utterances.clear();
+        check(say(Ffx2Only::PanelUpdate,first,[&]{panel[8]=1;})==L"No" && utterances.size()==1 && interrupted,
+            "moving speaks only the newly focused choice");
+        check(say(Ffx2Only::PanelUpdate,first,[]{}).empty(),"held question stays quiet");
+        check(say(Ffx2Only::PanelUpdate,first,[&]{panel[6]=5;panel[8]=0;}).empty(),"No closes without stale selection");
+    }
+    utterances.clear();packet=parentPacket;drain();
+    check(utterances.empty(),"closing No retires queued speech from the underlying grid row");
+    // A rapid No can close the native panel before the worker sees the move.
+    auto& firstPanel=memory[first];firstPanel[5]=1;firstPanel[6]=0;firstPanel[8]=0;
+    say(Ffx2Only::PanelUpdate,first,[]{});
+    utterances.clear();
+    frame(Ffx2Only::PanelUpdate,first,[&]{firstPanel[8]=1;});
+    frame(Ffx2Only::PanelUpdate,first,[&]{firstPanel[6]=5;firstPanel[8]=0;});
+    drain();
+    check(utterances.empty(),"pending No row retires on close");
+    firstPanel[6]=0;
+    frame(Ffx2Only::PanelUpdate,first,[]{});
+    const auto opening=packet;
+    frame(Ffx2Only::PanelUpdate,first,[&]{firstPanel[8]=1;});
+    const auto move=packet;
+    packet=opening;drain();packet=move;drain();
+    check(utterances==std::vector<std::wstring>{L"Paine, Yuna, and Rikku use this grid?",L"No"},
+        "a move before preparation preserves the question but drops the superseded Yes");
+    firstPanel[8]=2;
+    check(say(Ffx2Only::PanelUpdate,first,[]{}).empty(),"unknown choice has no guessed label");
+    check(panelSay(Ffx2Only::GridListSelect,Ffx2Only::GridListPanel,0).empty(),
+        "an unknown choice cannot uncover the grid behind an active dialog");
+    say(Ffx2Only::PanelUpdate,first,[&]{firstPanel[6]=5;});
+    auto& panel=memory[second];panel.assign(0x60,0);
+    const uint32_t draw=static_cast<uint32_t>(address(0x1f2150));
+    std::memcpy(panel.data()+0x30,&draw,4);
+    utterances.clear();
+    say(Ffx2Only::PanelUpdate,second,[&]{panel[5]=1;});
+    check(utterances==std::vector<std::wstring>{L"Keep this layout?",L"Yes"},"layout warning uses the second question");
+    check(panelSay(Ffx2Only::GridListSelect,Ffx2Only::GridListPanel,0).empty(),"background dressphere row stays quiet under the layout warning");
+    say(Ffx2Only::PanelUpdate,second,[&]{panel[6]=5;});
+}
+
+void gridHelpChecks() {
+    const auto node=at(Ffx2Only::GridNodePanel),mode=address(0x9f5fb0),help=at(Ffx2Only::HelpText);
+    constexpr uint32_t place=0x570000,switchNodes=0x570100;
+    memory[place]=encode("Place dressphere");memory[switchNodes]=encode("Switch dresspheres");
+    // Actual 0b 35 button token resolved through the synthetic keyboard binding.
+    put(at(Ffx2Only::InputConfig),0x580000u);put(at(Ffx2Only::IconDevice),0u);
+    put(at(Ffx2Only::BindingLayout),uint8_t{0});put(0x580000+0x1a4+4*4,7u);
+    const uint32_t label=0x580400;
+    auto& keys=memory[at(Ffx2Only::KeyNames)];keys.assign(8*4,0);
+    std::memcpy(keys.data()+4*7,&label,4);memory[label]={'K',0};
+    memory[place].insert(memory[place].begin(),{0x0b,0x35,0x30});
+    put(help,place);
+    const auto entry=say(Ffx2Only::PanelUpdate,node,[&]{put(mode,uint8_t{3});});
+    check(entry==L"K Place dressphere","edit mode speaks current help");
+    check(say(Ffx2Only::PanelUpdate,node,[]{}).empty(),"idle node does not repeat help");
+    check(say(Ffx2Only::PanelUpdate,node,[&]{put(help,switchNodes);})==L"Switch dresspheres","changed pointer on same node speaks new help");
+    check(say(Ffx2Only::PanelUpdate,node,[&]{put(mode,uint8_t{2});}).empty(),"Auto mode leaves node help silent");
+    check(say(Ffx2Only::PanelUpdate,node,[&]{put(mode,uint8_t{3});})==L"Switch dresspheres","new edit visit repeats its help");
+    utterances.clear();
+    frame(Ffx2Only::PanelUpdate,node,[&]{put(help,place);});
+    frame(Ffx2Only::PanelUpdate,node,[&]{put(mode,uint8_t{2});});
+    drain();
+    check(utterances.empty(),"help captured before leaving node editing retires before speech");
+    memory[label].clear();
+    check(say(Ffx2Only::PanelUpdate,node,[&]{put(mode,uint8_t{3});}).empty(),
+        "missing button name cannot produce incomplete control help");
+    memory[label]={'K',0};
+    check(say(Ffx2Only::PanelUpdate,node,[]{})==L"K Place dressphere",
+        "same help pointer retries once the binding is ready");
+    utterances.clear();
+    say(Ffx2Only::PanelUpdate,node,[&]{put(help,switchNodes);setCursor(Ffx2Only::GridNodePanel,1);});
+    check(utterances==std::vector<std::wstring>{L"Empty",L"Switch dresspheres"} && !interrupted,
+        "new help follows a simultaneous node change without interrupting it");
+    check(nodeSay(0)==L"Gunner","moving with the same help pointer reads only the node");
+}

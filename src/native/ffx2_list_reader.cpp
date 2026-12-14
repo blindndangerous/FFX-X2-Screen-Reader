@@ -13,6 +13,8 @@
 // windows, rows and phases. See Docs/ffx2-addresses.md (Native submenu
 // investigation).
 #include "ffx2_lists.hpp"
+#include "ffx2_grid_question.hpp"
+#include "message_speech.hpp"
 #include "ffx2_config.hpp"
 #include "ffx2_submenus.hpp"
 #include "ffx2_table_text.hpp"
@@ -27,6 +29,7 @@
 namespace ffx {
 #if FFX2_EXPERIMENTAL_LISTS
 namespace {
+constexpr auto ffx2Address=ffx2NativeAddress;
 using ffx2menu::ListEntry;
 using ffx2menu::ListPane;
 using ffx2menu::ListSnapshot;
@@ -42,7 +45,6 @@ const PaneSite& siteFor(ListPane pane) {
     for(const auto& site:Sites) if(site.pane==pane) return site;
     return Sites[0];
 }
-uintptr_t ffx2Address(Ffx2Only name) {return address(0)+ffx2Rva(name);}
 std::uint32_t readPhase(uintptr_t window) {return read<std::uint32_t>(window+PhaseOffset,0xffffffffu);}
 
 // The dressphere pane's rows start at block [0xd62e78 + 2 * character] * 17
@@ -114,15 +116,26 @@ Ffx2Only textTable(unsigned id) {
     }
 }
 
-void prepareList(const speechq::Header& header,const std::wstring& owned) {
+void prepareList(const speechq::Header& source,const std::wstring& owned) {
+    auto header=source;
     ListSnapshot s;
-    if(!speechq::ownedSnapshot(header,owned,s)) return;
+    if(!speechq::ownedSnapshot(header,owned,s) || !currentGridRow(s.gridTicket,header)) return;
     if(s.nameBytes>s.name.size() || s.helpBytes>s.help.size() || s.gridNameBytes>s.gridName.size()) return;
     ffx2text::Charset charset;
-    // Only an empty grid node is queued without a name (nodeAfter).
+    // Empty nodes can speak without a charset when they carry no grid heading or help.
     const bool gridNode=s.pane==static_cast<std::uint32_t>(ListPane::GridNode);
     const bool empty=gridNode && !s.nameBytes;
-    if((!empty || s.gridNameBytes) && !parseFfx2Charset(s.charset,s.charsetBytes,charset)) return;
+    if((!empty || s.gridNameBytes || s.helpBytes) && !parseFfx2Charset(s.charset,s.charsetBytes,charset)) return;
+    if(s.pane==static_cast<unsigned>(ListPane::GridQuestion)) {
+        prepareGridQuestion(s,charset,header);return;
+    }
+    const bool helpOnly=s.pane==static_cast<unsigned>(ListPane::NodeHelp);
+    auto speakHelp=[&] {
+        if(s.focusTicket!=gridHelpVisit.load()) return;
+        header.ticketSource=&gridHelpVisit;header.ticket=s.focusTicket;
+        emitControlHelp(ffx2text::menuLine(ffx2text::decode(s.help.data(),s.helpBytes,charset,s.icons)),header);
+    };
+    if(helpOnly) {speakHelp();return;}
     std::wstring speech;
     if(gridNode) {
         const auto heading=wideFromUtf8(ffx2text::decode(s.gridName.data(),s.gridNameBytes,charset));
@@ -143,11 +156,16 @@ void prepareList(const speechq::Header& header,const std::wstring& owned) {
     if(speechq::emitOwned(speech,header,"ffx2-list",false,true)) {
         if(s.openingRow) previous={header.generation,s.pane,s.visit,s.row,s.id,s.window,header.queuedAt,std::move(speech)};
         else previous={};
+        if(gridNode && s.helpBytes) speakHelp();
     }
 }
 
 // Name, then the help line when wanted, then the charset; silent without a name.
 void captureText(ListSnapshot& s,uintptr_t table,unsigned id,bool help,unsigned epoch) {
+    if(s.pane==static_cast<unsigned>(ListPane::GridList) || s.pane==static_cast<unsigned>(ListPane::GarmentGrids)) {
+        s.gridTicket=gridRowTicket();
+        if(!s.gridTicket) return;
+    }
     s.nameBytes=captureFfx2TableText(table,id,ffx2menu::TextNameField,s.name.data(),static_cast<unsigned>(s.name.size()));
     if(!s.nameBytes) return;
     if(help) s.helpBytes=captureFfx2TableText(table,id,ffx2menu::TextHelpField,s.help.data(),static_cast<unsigned>(s.help.size()));
@@ -221,7 +239,7 @@ bool readNode(uintptr_t panel,ffx2menu::GridSelection& node,unsigned& active) {
     active=bytes[4]==0 && bytes[5]!=0;
     const unsigned grid=bytes[0xe]|(unsigned{bytes[0xf]}<<8);
     const auto table=read<uintptr_t>(ffx2Address(Ffx2Only::GridNodes),0);
-    return table && grid<0x8000 && copy(table+grid*32,nodes,sizeof nodes) &&
+    return table && grid<0x8000 && table<=UINTPTR_MAX-(grid+1)*32 && copy(table+grid*32,nodes,sizeof nodes) &&
         ffx2menu::parseGridSelection(bytes,sizeof bytes,nodes,node);
 }
 intptr_t nodeKey(const ffx2menu::GridSelection& n) {return static_cast<intptr_t>((n.grid<<16)|(n.node<<8)|n.dressphere);}
@@ -235,12 +253,7 @@ void nodeBefore(Event& e) {
     const bool ok=readNode(e.args[0],node,active);
     e.before[0]=1;e.before[1]=ok && active;e.before[2]=ok?nodeKey(node):-1;
 }
-void nodeAfter(Event& e) {
-    if(e.before[0]!=1 || e.args[0]!=ffx2Address(Ffx2Only::GridNodePanel) ||
-        !ffx2MainStory()) return;
-    ffx2menu::GridSelection node;unsigned active=0;
-    if(!readNode(e.args[0],node,active) || !active || (e.before[1] && e.before[2]==nodeKey(node))) return;
-    ListSnapshot s{};s.pane=static_cast<std::uint32_t>(ListPane::GridNode);
+void captureNodeSelection(const Event& e,const ffx2menu::GridSelection& node,ListSnapshot& s) {
     const bool gridChanged=!e.before[1] || ((static_cast<unsigned>(e.before[2])>>16)!=node.grid);
     if(gridChanged) s.gridNameBytes=captureFfx2TableText(
         read<uintptr_t>(ffx2Address(Ffx2Only::KernelGridText),0),node.grid,
@@ -254,8 +267,50 @@ void nodeAfter(Event& e) {
     }
     std::int16_t type=0;
     s.cannotPlace=ffx2GridNodeType(node.grid,node.node,type) && type!=0;
+}
+void nodeAfter(Event& e) {
+    if(e.args[0]!=ffx2Address(Ffx2Only::GridNodePanel)) return;
+    static uintptr_t announcedHelp=0; // Native panel owner, reset on each edit visit.
+    static unsigned helpEpoch=0,helpVisit=0;
+    static bool warned=false;
+    const auto retireHelp=[] {
+        if(announcedHelp) ++gridHelpVisit;
+        announcedHelp=0;warned=false;
+    };
+    ffx2menu::GridSelection node;unsigned active=0;
+    if(!e.before[0] || !ffx2MainStory() || !readNode(e.args[0],node,active) || !active) {
+        retireHelp();return;
+    }
+    const bool editing=read<uint8_t>(ffx2Address(Ffx2Only::GridEditMode),0)==3;
+    const auto help=editing?read<uintptr_t>(ffx2Address(Ffx2Only::HelpText),0):0;
+    if(!help || !e.before[1] || helpEpoch!=e.epoch || helpVisit!=gridHelpVisit.load() ||
+       (announcedHelp && announcedHelp!=help)) retireHelp();
+    helpEpoch=e.epoch;
+    helpVisit=gridHelpVisit.load();
+    const bool changed=!e.before[1] || e.before[2]!=nodeKey(node);
+    if(!changed && help==announcedHelp) return;
+    ListSnapshot s{};
+    s.gridTicket=gridRowTicket();
+    if(!s.gridTicket) return;
+    if(help!=announcedHelp) {
+        s.helpBytes=captureFfx2Encoded(help,s.help.data(),static_cast<unsigned>(s.help.size()));
+        if(s.helpBytes<2 || !captureFfx2Icons(s.help.data(),s.helpBytes,s.icons)) {
+            if(!warned) recordLog("FFX-2 grid edit help unavailable: grid=%u node=%u",node.grid,node.node);
+            warned=true;s.helpBytes=0;
+        }
+        s.focusTicket=helpVisit;
+    }
+    if(!changed && !s.helpBytes) return;
+    s.pane=static_cast<unsigned>(changed?ListPane::GridNode:ListPane::NodeHelp);
+    if(changed) captureNodeSelection(e,node,s);
+    if(changed && node.populated && !s.nameBytes) {
+        if(!s.helpBytes) return;
+        s.pane=static_cast<unsigned>(ListPane::NodeHelp);
+    }
     s.charsetBytes=captureFfx2Charset(s.charset);
-    speechq::captureDomain(speechq::Ffx2ListDomain,s,e.epoch);
+    if(speechq::captureDomain(speechq::Ffx2ListDomain,s,e.epoch) && s.helpBytes && s.charsetBytes) {
+        announcedHelp=help;warned=false;
+    }
 }
 
 // Shared command bar input 0x38ab20: Items Use/Sort/Key Items, shop Buy/Sell/Done
@@ -308,6 +363,7 @@ ListPane focusedPanel(uintptr_t panel,unsigned& key,bool& active) {
     return grid?ListPane::GarmentGrids:ListPane::AbilityDresspheres;
 }
 void panelUpdateBefore(Event& e) {
+    gridQuestionUpdate(e,false);
     nodeBefore(e);
     if(!ffx2MainStory() || (e.args[0]!=ffx2Address(Ffx2Only::GarmentGridChooserPanel) &&
        e.args[0]!=ffx2Address(Ffx2Only::GridListPanel))) return;
@@ -316,6 +372,7 @@ void panelUpdateBefore(Event& e) {
     e.before[4]=active;e.before[5]=key;
 }
 void panelUpdateAfter(Event& e) {
+    gridQuestionUpdate(e,true);
     nodeAfter(e);
     if(!ffx2MainStory() || (e.args[0]!=ffx2Address(Ffx2Only::GarmentGridChooserPanel) &&
        e.args[0]!=ffx2Address(Ffx2Only::GridListPanel))) return;

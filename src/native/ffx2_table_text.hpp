@@ -42,7 +42,8 @@ uintptr_t ffx2MenuTextTable(unsigned space);
 // then speaks nothing for them.
 bool captureFfx2Icon(std::uint8_t token,ffx2text::FieldIconNames& icons);
 // Native owner only. Captures the label of every icon token in encoded `text`.
-void captureFfx2Icons(const std::uint8_t* text,unsigned length,ffx2text::FieldIconNames& icons);
+// Returns false if a bound button label was unavailable.
+bool captureFfx2Icons(const std::uint8_t* text,unsigned length,ffx2text::FieldIconNames& icons);
 // Preparation worker only. Parses an owned charset capture; false unless it
 // is the complete English table (310 bytes, 192 glyphs, no NUL).
 bool parseFfx2Charset(const std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes>& bytes,unsigned size,ffx2text::Charset& out);

@@ -1,3 +1,4 @@
+#include "message_speech.hpp"
 #include "events.hpp"
 #include "settings.hpp"
 #include "dialogue_voice.hpp"
@@ -68,7 +69,6 @@ void remember(const std::wstring& text,const Review& review,bool tutorial) {
     auto& s=storage.get();s.review=review;s.reviewText=text;
     if(tutorial) protectTutorialSpeech(true);
 }
-void emit(const std::wstring& text,const speechq::Header& header,const char* producer,bool interrupt=false) {speechq::emitOwned(text,header,producer,false,interrupt);}
 void jechtSubtitle(const std::wstring& text,const speechq::Header& header,const JechtCaption& token) {
     auto& state=storage.get();const auto voice=jechtCaptionState(token);
     if(!voice.ready && state.captions.size()<16 && text.size()<=speechq::CharacterLimit-state.captionCharacters) {
@@ -83,21 +83,21 @@ void selector(const speechq::Header& header,SelectionDetailToken detail,bool aut
     if(c.title) {static const wchar_t* labels[]={L"New Game",L"Load"};focus=c.tk.row<2?labels[c.tk.row]:L"?";}
     else if(c.tk.row>=0 && c.tk.row<static_cast<int>(page.choices.size())) focus=page.choices[c.tk.row];
     if(c.opening && c.title) {
-        emit(L"Title Screen",header,"title",true);emit(focus,header,"title");
+        emitMessageLine(L"Title Screen",header,"title",true);emitMessageLine(focus,header,"title");
         if(detail.serial) emitSelectionDetailOwned({},detail,false,header);return;
     }
     auto& announced=state.announced[c.slot];
     if(c.opening || c.changed) {
-        if(announced.window!=c.tk.window || announced.text!=c.tk.text) {emit(page.prompt,header,"window-prompt",true);announced={c.tk.window,c.tk.text};}
+        if(announced.window!=c.tk.window || announced.text!=c.tk.text) {emitMessageLine(page.prompt,header,"window-prompt",true);announced={c.tk.window,c.tk.text};}
     }
     const bool moving=!c.opening && !c.changed;
-    emit(focus,header,"window-focus",moving);
+    emitChoiceFocus(focus,header,"window-focus",c.opening || c.changed,c.moved);
     if(detail.serial) emitSelectionDetailOwned(page.prompt,detail,moving && automatic,header);
 }
 void processPage(const PendingPage& item) {
     const auto& header=item.header;const auto& c=item.context;const auto& page=item.page;auto& state=storage.get();
     if(header.generation!=generation() || c.slot>=8) return;
-    if(observeFieldControlsOwned(page,c.field)) {emit(page.prompt,header,"field-controls");return;}
+    if(observeFieldControlsOwned(page,c.field)) {emitControlHelp(page.prompt,header);return;}
     if(observeBlitzMessageOwned(c.slot,page,c.blitz)) return;
     // These exact original memory-show producers are plain taunt captions,
     // regardless of a TK cursor left visible by another window operation.
@@ -113,7 +113,7 @@ void processPage(const PendingPage& item) {
     if(page.selector && state.review.window==c.tk.window) clearDialogueReviewOwned();
     if(page.prompt.empty()) return;
     if(!page.selector) remember(page.prompt,c.review,c.tutorial);
-    if(page.selector) emit(page.prompt,header,"window-prompt");
+    if(page.selector) emitMessageLine(page.prompt,header,"window-prompt");
     else if(page.prompt!=state.lastDialogue) {
         state.lastDialogue=page.prompt;
         submitDialogueOwned(page.prompt,header,"npc-dialogue");
@@ -123,7 +123,7 @@ void processPage(const PendingPage& item) {
 void receive(const speechq::Header& header,const TextPlan& p,std::wstring line,std::wstring) {
     if(p.batch!=stateRevision.load(std::memory_order_acquire)) return;
     maintain();auto& state=storage.get();Context c;static_assert(sizeof(c)<=sizeof(p.context));std::memcpy(&c,p.context.data(),sizeof(c));
-    if(p.command==Repeat) {if(sameReview(c.review,state.review)) emit(state.reviewText,header,"dialogue-repeat",true);return;}
+    if(p.command==Repeat) {if(sameReview(c.review,state.review)) emitMessageLine(state.reviewText,header,"dialogue-repeat",true);return;}
     if(p.command==Subtitle) {
         if(!line.empty() && line!=state.lastDialogue) {
             if(c.eventActive) remember(line,c.review,false);
