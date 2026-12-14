@@ -135,6 +135,8 @@ void gridQuestionChecks() {
         auto& panel=memory[first];panel.assign(0x60,0);
         const uint32_t draw=static_cast<uint32_t>(address(0x1f1eb0));
         std::memcpy(panel.data()+0x30,&draw,4);
+        const auto accept=address(0x1f3800);
+        std::memcpy(panel.data()+0x34,&accept,4);
         for(unsigned i=0;i<3;++i) put(flags+4*i,(mask>>i)&1u);
         utterances.clear();
         say(Ffx2Only::PanelUpdate,first,[&]{panel[5]=1;});
@@ -149,6 +151,21 @@ void gridQuestionChecks() {
     }
     utterances.clear();packet=parentPacket;drain();
     check(utterances.empty(),"closing No retires queued speech from the underlying grid row");
+    // Both addresses are reused in Equip. A stale draw pointer alone
+    // cannot authorize reading a question from another panel.
+    auto& reused=memory[first];reused[6]=0;reused[8]=0;
+    const auto confirm=address(0x1f3800);
+    std::memset(reused.data()+0x34,0,4);
+    check(say(Ffx2Only::PanelUpdate,first,[]{}).empty(),"unpaired draw callback cannot claim a reused panel");
+    std::memcpy(reused.data()+0x34,&confirm,4);
+    const auto missing=at(Ffx2Only::CharacterNames)+80;
+    const auto saved=memory[missing];memory[missing].clear();
+    check(say(Ffx2Only::PanelUpdate,first,[]{}).empty(),"unready party name cannot produce a bare choice");
+    memory[missing]=saved;utterances.clear();
+    say(Ffx2Only::PanelUpdate,first,[&]{reused[8]=1;});
+    check(utterances==std::vector<std::wstring>{L"Paine, Yuna, and Rikku use this grid?",L"No"},
+        "question retries with ready names and current choice, never stale Yes");
+    say(Ffx2Only::PanelUpdate,first,[&]{reused[6]=5;});
     // A rapid No can close the native panel before the worker sees the move.
     auto& firstPanel=memory[first];firstPanel[5]=1;firstPanel[6]=0;firstPanel[8]=0;
     say(Ffx2Only::PanelUpdate,first,[]{});
@@ -173,6 +190,8 @@ void gridQuestionChecks() {
     auto& panel=memory[second];panel.assign(0x60,0);
     const uint32_t draw=static_cast<uint32_t>(address(0x1f2150));
     std::memcpy(panel.data()+0x30,&draw,4);
+    const auto keep=address(0x1f3830);
+    std::memcpy(panel.data()+0x34,&keep,4);
     utterances.clear();
     say(Ffx2Only::PanelUpdate,second,[&]{panel[5]=1;});
     check(utterances==std::vector<std::wstring>{L"Keep this layout?",L"Yes"},"layout warning uses the second question");

@@ -2085,3 +2085,19 @@ Draw tests +3 at `0x3781d6` (`80 7c f7 03 01`), Master +2 at
 `0x378341` (`ff 74 f7 0c`) and `0x378348` (`ff 74 f7 08`). **Inferred
 wording.** "Learning" names the selected target. Verify the marker after
 confirming, returning and changing dresspheres. Hidden rows remain silent.
+
+### Rearrange confirmation identity
+
+**Proven statically.** The equipped-grid path marks affected users at
+`0x1f346c` (`c7 04 bd b4 5f df 00 01 00 00 00`) and opens the panel at
+`0x1f348e` (`68 40 9c ac 01`). The prompt uses record 0x108a plus the
+count at `0x1f1fe2` (`8d 87 8a 10 00 00`). The first panel installs draw
+and confirm callbacks at +0x30 and +0x34. See `0x1f2f63` (`68 b0 1e 5f 00`),
+`0x1f2f6d` (`68 00 38 5f 00`), `0x1f2f72` (`a3 70 9c ac 01`) and
+`0x1f2f85` (`a3 74 9c ac 01`). Confirm tests row zero at `0x1f3806`
+(`66 83 78 08 00`). The layout panel uses `0x1f2ffa` (`68 50 21 5f 00`),
+`0x1f3004` (`a3 d0 9c ac 01`), `0x1f3009` (`68 30 38 5f 00`) and
+`0x1f3013` (`a3 d4 9c ac 01`). Both panels share storage with Equip.
+Require both callbacks before covering grid speech or announcing a question.
+**Unverified live.** Confirm actual party names, the default choice, repeat
+visits and cancellation during rapid input.

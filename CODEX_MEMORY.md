@@ -4,6 +4,8 @@ FFX and experimental main-story X-2 share T, H, O and shifted battle review in `
 
 Experimental main-story X-2 navigation uses the shared F6 and F8 audio controls, collision-route beacon, wall tones, arrival cue, remembered camera target and battle resume rules. Selection stays in the game-specific browser. See the [battle phase evidence and limits](Docs/ffx2-addresses.md#main-story-navigation-audio-and-battle-return) and [nonvisual checks](Docs/ffx2-ingame-checklist.md#navigation-audio-and-battle-return). Gameplay and NVDA delivery remain unverified.
 
+The experimental X-2 menu reader covers Equip slots and pickers, active Accessories rows, Garment Grid focus and questions, and the learning target with AP. Status remains unbound. See [static menu bindings and live checks](Docs/ffx2-addresses.md#experimental-equipment-and-menu-focus).
+
 The experimental X-2 battle reader captures queue text, numeric HP/MP popups, KO latch transitions and opening reward totals for the shared results review. F7 toggles Autodetail. F8 also offers it under Miscellaneous. Confirm preserves accepted totals. A new encounter cancels queued speech from the last battle. See the [static bindings and live limits](Docs/ffx2-addresses.md#x-2-battle-sites-december-12-static-evidence).
 
 FFX-2 Celsius elevator focus uses the field-text experiment's room-script sprite hook. The navigation experiment lists the elevator in Exit. The Deck transitions directly. See [bindings and remaining live checks](Docs/ffx2-addresses.md#celsius-elevator-bindings).

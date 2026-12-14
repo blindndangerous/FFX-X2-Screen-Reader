@@ -7,6 +7,8 @@
 namespace ffx {
 // Native panel changes invalidate pending help even after worker preparation.
 inline std::atomic<unsigned> gridHelpVisit{1};
+// Small failure snapshot for the same preparation worker as grid speech.
+struct GridCaptureFailure {unsigned question,id;int cursor;};
 void gridQuestionUpdate(Event&,bool after);
 void retireGridRow(uintptr_t panel);
 unsigned gridRowTicket(uintptr_t panel,bool changed=true); // Zero while a Yes/No panel covers the grid.

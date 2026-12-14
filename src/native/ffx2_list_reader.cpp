@@ -123,7 +123,13 @@ Ffx2Only textTable(unsigned id) {
 void prepareList(const speechq::Header& source,const std::wstring& owned) {
     auto header=source;
     ListSnapshot s;
-    if(!speechq::ownedSnapshot(header,owned,s)) return;
+    if(!speechq::ownedSnapshot(header,owned,s)) {
+        GridCaptureFailure failure;
+        if(!speechq::ownedSnapshot(header,owned,failure)) return;
+        if(failure.question) recordLog("FFX-2 grid question unavailable: layout=%u cursor=%d",failure.id,failure.cursor);
+        else recordLog("FFX-2 grid edit help unavailable: grid=%u node=%d",failure.id,failure.cursor);
+        return;
+    }
     if(s.rowTicket) {
         if(s.rowTicket!=listFocus.revision.load()) return;
         header.ticketSource=&listFocus.revision;header.ticket=s.rowTicket;
@@ -323,7 +329,8 @@ void nodeAfter(Event& e) {
     if(help!=announcedHelp) {
         s.helpBytes=captureFfx2Encoded(help,s.help.data(),static_cast<unsigned>(s.help.size()));
         if(s.helpBytes<2 || !captureFfx2Icons(s.help.data(),s.helpBytes,s.icons)) {
-            if(!warned) recordLog("FFX-2 grid edit help unavailable: grid=%u node=%u",node.grid,node.node);
+            if(!warned) speechq::captureDomain(speechq::Ffx2ListDomain,
+                GridCaptureFailure{0,node.grid,static_cast<int>(node.node)},e.epoch);
             warned=true;s.helpBytes=0;
         }
         s.focusTicket=helpVisit;
