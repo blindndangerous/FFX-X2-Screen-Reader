@@ -71,6 +71,7 @@ std::wstring panelSay(Ffx2Only select,Ffx2Only panel,int cursor) {
 
 void barChecks() {
     constexpr uintptr_t Bar=0x3000000,Labels=0x3100000;
+    put(0x1cce804,Bar);
     auto& bar=memory[Bar];bar.assign(0x100,0);
     const char* labels[][2]={{"Use","Use an item."},{"Sort","Sort items."},{"Key Items","View key items."}};
     for(unsigned i=0;i<3;++i) {
@@ -85,9 +86,59 @@ void barChecks() {
     check(say(Ffx2Only::BarInput,Bar,[&]{state(5);})==L"Use. Use an item.","focusing the bar speaks its entry and help");
     check(say(Ffx2Only::BarInput,Bar,[]{}).empty(),"an idle bar frame stays silent");
     check(say(Ffx2Only::BarInput,Bar,[&]{cursor(1);})==L"Sort. Sort items.","Right speaks the next entry");
+    check(say(Ffx2Only::BarInput,Bar,[&]{cursor(2);})==L"Key Items. View key items.","Right speaks Key Items");
     check(say(Ffx2Only::BarInput,Bar,[&]{cursor(0);})==L"Use. Use an item.","wrapping Left speaks the first entry");
     check(say(Ffx2Only::BarInput,Bar,[&]{state(6);}).empty(),"confirming leaves the bar silent");
+    state(5);
+    check(say(Ffx2Only::BarInput,Bar,[]{})==L"Use. Use an item.","already active bar reads restored focus");
+    put(at(Ffx2Only::LastMissionFlag),uint8_t{1});
+    check(say(Ffx2Only::BarInput,Bar,[&]{cursor(1);}).empty(),"Last Mission cannot use the main-story bar");
+    put(at(Ffx2Only::LastMissionFlag),uint8_t{0});
+    bar[0x48]=1;
+    check(say(Ffx2Only::BarInput,Bar,[&]{cursor(2);}).empty(),"inactive parent bar cannot interrupt its list");
+    bar[0x48]=0;
     state(5);cursor(5);
     check(say(Ffx2Only::BarInput,Bar,[&]{cursor(4);}).empty(),"a cursor past the count speaks nothing");
+}
+
+void shopBarChecks() {
+    constexpr uintptr_t mainBar=0x3200000,sellBar=0x3300000,labels=0x3400000;
+    auto makeBar=[&](uintptr_t object,unsigned first,unsigned count) {
+        const char* rows[][2]={{"Buy","Buy goods."},{"Sell","Sell goods."},{"Done","Leave."},
+            {"Items","Sell items."},{"Accessories","Sell accessories."}};
+        auto& bar=memory[object];bar.assign(0x100,0);bar[0x28]=5;bar[0x44]=1;
+        bar[0x30]=static_cast<uint8_t>(count);
+        for(unsigned i=0;i<count;++i) {
+            const uintptr_t name=labels+(first+i)*256,help=name+128;
+            memory[name]=encode(rows[first+i][0]);memory[help]=encode(rows[first+i][1]);
+            std::memcpy(bar.data()+0x5c+12*i,&name,4);std::memcpy(bar.data()+0x60+12*i,&help,4);
+        }
+    };
+    makeBar(mainBar,0,3);makeBar(sellBar,3,2);
+    put(0x1cce804,mainBar);put(0x1cce800,sellBar);
+    auto& parent=memory[mainBar];auto& child=memory[sellBar];
+    auto focus=[&](uintptr_t object,uint8_t cursor) {
+        return say(Ffx2Only::BarInput,object,[&]{memory[object][0x4c]=cursor;});
+    };
+    check(focus(mainBar,0)==L"Buy. Buy goods.","first active shop frame speaks Buy");
+    check(focus(mainBar,0).empty(),"held Buy stays silent");
+    check(focus(mainBar,2)==L"Done. Leave.","shop bar wraps to Done");
+    check(focus(mainBar,1)==L"Sell. Sell goods.","shop bar speaks Sell");
+    parent[0x28]=7;parent[0x48]=1;
+    check(focus(sellBar,0)==L"Items. Sell items.","Sell sub-bar gets independent focus");
+    check(focus(mainBar,1).empty() && focus(sellBar,0).empty(),"hidden parent does not rearm the child");
+    check(focus(sellBar,1)==L"Accessories. Sell accessories.","sub-bar reads its own help");
+    child[0x28]=8;check(focus(sellBar,1).empty(),"cancel leaves the sub-bar silent");
+    parent[0x28]=5;parent[0x48]=0;
+    check(focus(mainBar,1)==L"Sell. Sell goods.","return from Sell restores parent focus");
+    child[0x28]=5;put(0x1cce800,uintptr_t{0});
+    check(focus(sellBar,0).empty(),"retired sub-bar is silent");
+    makeBar(mainBar,0,2);parent[0x28]=3;
+    const uintptr_t done=labels+512,leave=done+128;
+    std::memcpy(parent.data()+0x68,&done,4);std::memcpy(parent.data()+0x6c,&leave,4);
+    check(say(Ffx2Only::BarInput,mainBar,[&]{parent[0x28]=5;})==L"Buy. Buy goods.","two-entry shop opens");
+    frame(Ffx2Only::BarInput,mainBar,[&]{parent[0x4c]=1;});
+    memory[done].clear();memory[leave].clear();spoken.clear();drain();
+    check(spoken==L"Done. Leave.","two-entry shop owns Done and help through native release");
 }
 

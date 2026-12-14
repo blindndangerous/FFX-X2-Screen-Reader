@@ -7,8 +7,11 @@ namespace ffx::ffx2menu {
 // No game pointer survives capture; a failed copy leaves the label only.
 constexpr unsigned EnglishCharsetBytes=310;
 constexpr unsigned EnglishCharsetGlyphs=192;
+// 0x38a6a0/0x38b2a0 and 0x38b390/0x38b2f0 publish these two owners.
+constexpr unsigned PrimaryBar=0x18ce804,SecondaryBar=0x18ce800;
 struct MenuSnapshot {
-    unsigned id=0,charsetBytes=0,helpBytes=0;
+    unsigned id=0,charsetBytes=0,helpBytes=0,characterBytes=0;
+    std::array<std::uint8_t,40> character;
     std::array<std::uint8_t,EnglishCharsetBytes> charset;
     std::array<std::uint8_t,256> help;
 };

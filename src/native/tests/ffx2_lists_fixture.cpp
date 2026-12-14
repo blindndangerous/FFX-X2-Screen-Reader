@@ -461,6 +461,7 @@ void hookChecks() {
     panelChecks();
     nodeChecks();
     barChecks();
+    shopBarChecks();
     gridFocusChecks();
     characterFocusChecks();
     gridQuestionChecks();

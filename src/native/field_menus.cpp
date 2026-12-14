@@ -1,4 +1,5 @@
 #include "events.hpp"
+#include "field_menu_focus.hpp"
 #include "profile.hpp"
 #include "settings.hpp"
 #include "sphere_grid.hpp"
@@ -69,7 +70,7 @@ void itemAfter(Event& e) {
     }
     auto name=planRecordName(p,getter,static_cast<unsigned>(k[7]));
     p.headline=k[8]>=0?planCountedName(p,name,k[8]):name;
-    if(k[12]) p.headline=planConcat(p,p.headline,planLiteral(p,L", unavailable"));
+    if(k[12]) p.headline=planConcat(p,p.headline,planLiteral(p,FieldUnavailable));
     p.headline=planConcat(p,p.headline,planMenuIndex(p,static_cast<unsigned>(k[5]),static_cast<unsigned>(k[11])));
     planSelectionDetail(p,planRecordDescription(p,getter,static_cast<unsigned>(k[7])),setting(Setting::AutoDetail)!=0);
     commitTextPlan(p);
@@ -130,7 +131,7 @@ void listAfter(Event& e) {
 void barBefore(Event& e) { e.before = windowKey(e.args[0]);if(e.arrival) e.before.fill(-1); }
 void barAfter(Event& e) {
     auto k = windowKey(e.args[0]);
-    if (k[0] != 5 || k[3] < 0 || k[1] < 0 || k[1] >= k[2] || k[1] >= 64 || k == e.before) return;
+    if (!commandBarFocused(k[0],k[1],k[2],k[3],k!=e.before)) return;
     TextPlan p;prepareTextPlan(p,"command-bar");
     p.headline=planEncoded(p,read<uintptr_t>(e.args[0]+0x58+k[1]*12));
     planSelectionDetail(p,planEncoded(p,read<uintptr_t>(e.args[0]+0x5c+k[1]*12),1024,TextPlanOp::Lines),setting(Setting::AutoDetail)!=0);
@@ -169,7 +170,7 @@ void mainBefore(Event& e) { e.before = mainKey(e.args[0]);if(e.arrival) e.before
 void mainAfter(Event& e) {
     const auto k = mainKey(e.args[0]);
     if(k!=e.before && (k[0]==5 || k[0]==7)) resetSelectionDetail();
-    if (k[0] == 5 && (e.before[0] != 5 || k[1] != e.before[1]) && k[1] >= 0 && k[1] < 16) {
+    if (fieldFocusChanged(5,e.before[0],k[0],k[1]!=e.before[1]) && k[1]>=0 && k[1]<16) {
         const int logical = read<int>(address(0x1471528) + k[1] * 8, -1);
         if (logical >= 0) {
             TextPlan p;prepareTextPlan(p,"main-menu");
@@ -178,7 +179,7 @@ void mainAfter(Event& e) {
             commitTextPlan(p);
         }
     }
-    if (k[0] == 7 && (e.before[0] != 7 || k[2] != e.before[2])) {
+    if (fieldFocusChanged(7,e.before[0],k[0],k[2]!=e.before[2])) {
         TextPlan p;prepareTextPlan(p,"main-character");
         p.headline=planPlayerName(p,static_cast<int>(k[2]));
         planSelectionDetail(p,planCharacterDescription(p,static_cast<unsigned>(k[2])),setting(Setting::AutoDetail)!=0);

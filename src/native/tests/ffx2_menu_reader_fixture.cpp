@@ -31,6 +31,45 @@ void drain() {
     if(receiver && !packet.empty()) receiver(anchor,packet);
     packet.clear();nativeOwner=true;
 }
+void partyChecks() {
+    using namespace ffx;
+    constexpr uintptr_t phase=0x50001c,shown=0x16beef0,cursor=0x16bef10,party=0x16bdb54;
+    auto& rows=memory[address(ffx2Rva(Ffx2Only::TopMenuItems))];
+    rows[0]=1;rows[4]=1;rows[6]=1;global(Ffx2Only::TopMenuCursor,0);
+    put(shown,uint8_t{1});put(cursor,0u);memory[party]={2,0xff,0};
+    global(Ffx2Only::NameTableIndex,0);
+    auto& glyphs=memory[0x600000];
+    std::memcpy(glyphs.data(),"PaineYu",7);
+    const auto names=address(ffx2Rva(Ffx2Only::CharacterNames));
+    memory[names+2*40]={0x30,0x31,0x32,0x33,0x34,0};
+    memory[names]={0x35,0x36,0x33,0x31,0};
+    auto step=[&](unsigned next,unsigned index,bool arrival=false) {
+        Event e;e.args[0]=0x500000;e.epoch=epoch;e.arrival=arrival;spoken.clear();
+        enter(e);put(phase,next);put(cursor,index);leave(e);drain();return spoken;
+    };
+    put(phase,6u);
+#if FFX2_EXPERIMENTAL_LISTS
+    check(step(7,0)==L"Paine","White Magic reads the displayed party order, not roster order");
+    check(step(7,0).empty(),"idle party cursor stays silent");
+    check(step(7,2)==L"Yuna","party selection skips empty slots");
+    check(step(7,2,true)==L"Yuna","resume restores party focus");
+    check(step(7,1).empty(),"empty party slot stays silent");
+    memory[party][1]=0xfe;
+    check(step(7,1).empty(),"hidden slot stays silent");
+    check(step(7,3).empty(),"party cursor outside three slots stays silent");
+    put(shown,uint8_t{0});check(step(7,0).empty(),"hidden cursor stays silent");
+    put(shown,uint8_t{1});global(Ffx2Only::LastMissionFlag,1);
+    check(step(7,2).empty(),"Last Mission cannot claim party selection");
+    global(Ffx2Only::LastMissionFlag,0);rows[0]=4;
+    check(step(7,0).empty(),"Abilities has a separate roster selector");
+    rows[0]=1;
+#else
+    check(step(7,0).empty(),"party selection requires the list experiment");
+#endif
+    check(step(8,0).empty(),"party departure is silent");
+    check(step(5,0)==L"White Magic. P","return restores the parent row and its help");
+    rows[0]=0;rows[4]=rows[6]=0;glyphs[0]='A';
+}
 }
 namespace ffx {
 uintptr_t address(unsigned rva) {return 0x400000+rva;}
@@ -80,12 +119,19 @@ int main() {
     memory[0x610000]={0x30,0};
     check(installFfx2TopMenu(),"verified prologue installs hook");
     check(receiver!=nullptr,"bootstrap registers preparation receiver");
+    move(0,0);drain();
+    check(spoken==L"Items. A","first observation already in input phase reads focus");
+    spoken.clear();move(0,0);drain();check(spoken.empty(),"steady focus is not repeated");
     {
         Event e;e.epoch=epoch;e.args[0]=0x500000;
         global(Ffx2Only::TopMenuCursor,0);put(0x50001c,4u);enter(e);
         put(0x50001c,5u);leave(e);drain();
         check(spoken==L"Items. A","opening top menu reads unchanged first focus");
+        spoken.clear();e.arrival=true;enter(e);leave(e);drain();
+        check(spoken==L"Items. A","resume reads the active top row once");
+        spoken.clear();move(0,0);drain();check(spoken.empty(),"idle after resume stays silent");
     }
+    partyChecks();
     move(0,1);
     check(nativeOutputs==0,"hook does not decode or emit speech");
     check(!packet.empty(),"hook captures owned charset and help");
@@ -114,7 +160,9 @@ int main() {
     memory[0x600000].assign(310,'x');memory[0x600000][96]=0xff;
     move(0,1);drain();check(spoken==L"Config","malformed file after a valid prefix is not mistaken for loader padding");
     spoken.clear();queueAccepted=false;move(1,0);drain();check(spoken.empty(),"queue pressure drops without native fallback");
-    queueAccepted=true;move(0,1);++epoch;drain();check(spoken.empty(),"retired observation stays silent");
+    queueAccepted=true;move(0,0);drain();check(spoken==L"Items","unchanged focus retries after rejected capture");
+    spoken.clear();move(0,1);++epoch;drain();check(spoken.empty(),"retired observation stays silent");
+    move(1,1);drain();check(spoken==L"Config","new generation reads unchanged top row");
     std::printf("FFX-2 reader fixture: %d checks, %d failures.\n",checks,failures);
     return failures?1:0;
 }

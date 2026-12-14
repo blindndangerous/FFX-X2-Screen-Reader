@@ -8,10 +8,10 @@ defines `FFX2_EXPERIMENTAL_FIELD_TEXT=1` and `FFX2_EXPERIMENTAL_CONFIG=1`.
 
 ### FFX-2 title menu
 
-The default-off `FFX2_EXPERIMENTAL_TITLE` reader observes the magic dispatcher at
+The title reader defaults to `FFX2_SUPPORT` and observes the magic dispatcher at
 FFX-2 RVA `0x2214e0`. It resolves and qualifies the late-loaded title module,
-then captures owned cursor/count/ticket values. `--ffx2-experimental` enables
-the reader; `--ffx2` does not. The existing preparation and
+then captures owned cursor/count/ticket values. Both `--ffx2` and
+`--ffx2-experimental` include it. The existing preparation and
 speech queue owns all label construction and output. It introduces no timer
 or worker native-memory reads. A lock-free preparation receipt settles attempted
 emission, including refusal; only pre-emission retirement rearms pending focus.
@@ -22,6 +22,15 @@ focus history. A confirmed Load departure carries a one-shot cursor exception
 through DLL reload; a completed field load clears it. Unchanged Load return is silent. Rows 0/1 have confirmed
 English labels. Unresolved row 3 stays silent and logs once.
 See [bindings and limits](ffx2-addresses.md#title-menu-reader).
+
+### FFX-2 field menus
+
+Both games use the phase, command bar and availability rules in
+`field_menu_focus.hpp`. X-2 retains native capture history per active window
+and generation. The top menu handles the White Magic party cursor in the
+list experiment. Abilities uses a separate roster. Items and both shop bars
+share one input hook. The shop reader takes over on lists and quantities.
+See [field menu bindings](ffx2-addresses.md#silent-menu-focus-bindings).
 
 ### FFX-2 field navigation, November 25
 

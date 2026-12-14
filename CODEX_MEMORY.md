@@ -6,10 +6,12 @@ FFX-2 Celsius elevator focus uses the field-text experiment's room-script sprite
 
 FFX-2 experimental Last Mission readers cover shared save/load, whole floors, the object browser, player vitals and script dialogue. See [bindings and live limits](Docs/ffx2-addresses.md#last-mission-dungeon-readers).
 
-FFX-2 silent-menu maintenance: top-menu entry/return and the experimental
-Abilities character/dressphere and Garment Grids choosers use the existing
-menu/list readers. See [bindings and remaining limits](Docs/ffx2-addresses.md#silent-menu-focus-bindings).
-The default-off title reader (`FFX2_EXPERIMENTAL_TITLE=1`) observes the native
+FFX-2 top-menu focus includes first active observation, return and resume.
+The list experiment reads White Magic from the displayed party and Abilities
+from the roster, including the native mode 2 availability check. Items and
+both shop bars share the field-menu input rules and track each bar separately.
+See [bindings and remaining limits](Docs/ffx2-addresses.md#silent-menu-focus-bindings).
+Both X-2 builds enable the title reader. It observes the native
 dispatcher with DLL signature checks and owned worker speech. Rows 0/1 use the
 confirmed English labels New Game and Load Game. Row 3 has unresolved sprite
 text, stays silent and logs once. Title restarts reset focus history; unchanged

@@ -188,11 +188,15 @@ cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_menu_reader_fixture.exe "%TE
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_menu_reader_fixture.exe
 if not "%errorlevel%"=="0" goto failed
+cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /DFFX2_SUPPORT=1 /DFFX2_EXPERIMENTAL_LISTS=1 /Fe:ffx2_party_menu_fixture.exe "%TEST_SRC%ffx2_menu_reader_fixture.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_config.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
+if not "%errorlevel%"=="0" goto failed
+.\ffx2_party_menu_fixture.exe
+if not "%errorlevel%"=="0" goto failed
 cl /nologo /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_title_off_fixture.exe "%TEST_SRC%ffx2_title_reader_fixture.cpp"
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_title_off_fixture.exe disabled
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /W4 /WX /EHa /std:c++17 /MT /DFFX2_EXPERIMENTAL_TITLE=1 /Fe:ffx2_title_reader_fixture.exe "%TEST_SRC%ffx2_title_reader_fixture.cpp"
+cl /nologo /W4 /WX /EHa /std:c++17 /MT /DFFX2_SUPPORT=1 /Fe:ffx2_title_reader_fixture.exe "%TEST_SRC%ffx2_title_reader_fixture.cpp"
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_title_reader_fixture.exe
 if not "%errorlevel%"=="0" goto failed

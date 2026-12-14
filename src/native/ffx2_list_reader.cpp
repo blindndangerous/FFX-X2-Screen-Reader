@@ -15,6 +15,7 @@
 #include "ffx2_lists.hpp"
 #include "ffx2_grid_question.hpp"
 #include "message_speech.hpp"
+#include "field_menu_focus.hpp"
 #include "ffx2_config.hpp"
 #include "ffx2_submenus.hpp"
 #include "ffx2_table_text.hpp"
@@ -144,7 +145,10 @@ void prepareList(const speechq::Header& source,const std::wstring& owned) {
     } else speech=ffx2menu::listSpeech(ffx2text::decode(s.name.data(),s.nameBytes,charset),
         s.hasQuantity!=0,s.quantity,ffx2text::decode(s.help.data(),s.helpBytes,charset,s.icons),s.mpCost!=0,
         s.hasProgress!=0,s.currentAp,s.maxAp,s.mastered!=0);
-    recordLog("FFX-2 list pane=%u",s.pane);
+    // Mode 2 accepts only IDs below three (0x3864b4..0x3864d1).
+    if(s.pane==static_cast<unsigned>(ListPane::Character) && s.id>=3 && !speech.empty())
+        speech+=FieldUnavailable;
+    recordLog("FFX-2 list pane=%u row=%u id=%u",s.pane,s.row,s.id);
     if(header.generation!=generation() || speech.empty()) return;
     // Both reported entry echoes arrived 33 ms apart. Only coalesce consecutive
     // opening observations of the same row, window and rendered contents.
@@ -318,26 +322,47 @@ void nodeAfter(Event& e) {
 // each move stores the help of entry +0x4c (signed word) through 0x365a50.
 // Entry i holds its label pointer at +0x5c+12*i and help pointer at +0x60+12*i;
 // the word at +0x30 counts entries.
-constexpr unsigned BarInputState=5,BarEntryLimit=8;
+constexpr unsigned BarEntryLimit=8;
+bool barWindow(uintptr_t bar) {
+    return bar>=0x10000 && bar<=UINTPTR_MAX-(0x5c+12*BarEntryLimit);
+}
 void barBefore(Event& e) {
+    if(!barWindow(e.args[0])) return;
     e.before[0]=readPhase(e.args[0]);
     e.before[1]=read<std::int16_t>(e.args[0]+0x4c,-1);
+    e.before[2]=read<std::uint16_t>(e.args[0]+0x30);
+    e.before[3]=read<std::int8_t>(e.args[0]+0x48,-1);
 }
 void barAfter(Event& e) {
     const auto bar=e.args[0];
+    if(!barWindow(bar) || !ffx2MainStory()) return;
+    // Both callbacks run while the Sell sub-bar is open. An inactive parent
+    // must neither take focus nor rearm the child on each input tick.
+    static FieldMenuVisit primary,secondary;
+    FieldMenuVisit* visit=nullptr;
+    if(read<uintptr_t>(address(0)+ffx2menu::PrimaryBar)==bar) visit=&primary;
+    else if(read<uintptr_t>(address(0)+ffx2menu::SecondaryBar)==bar) visit=&secondary;
+    else return;
+    const auto phase=readPhase(bar);
     const auto cursor=read<std::int16_t>(bar+0x4c,-1);
     const auto count=read<std::uint16_t>(bar+0x30,0);
-    if(readPhase(bar)!=BarInputState ||
-       (e.before[0]==BarInputState && e.before[1]==cursor)) return;
-    if(cursor<0 || cursor>=count || count>BarEntryLimit) return;
+    const auto state=read<std::int8_t>(bar+0x48,-1);
+    if(count>BarEntryLimit || state>0 || read<uint8_t>(bar+0x41,1)) {*visit={};return;}
+    const bool changed=!visit->current(bar,e.epoch,e.arrival) || e.before[0]!=static_cast<intptr_t>(phase) ||
+        e.before[1]!=cursor || e.before[2]!=count || e.before[3]!=state;
+    if(!commandBarFocused(phase,cursor,count,state,changed)) {
+        if(changed || phase!=5) *visit={};
+        return;
+    }
+    *visit={};
     const auto entry=bar+0x5c+12*static_cast<unsigned>(cursor);
-    ListSnapshot s{};s.pane=static_cast<std::uint32_t>(ListPane::Bar);s.row=static_cast<unsigned>(cursor);s.window=bar;
+    ListSnapshot s{};s.pane=static_cast<std::uint32_t>(ListPane::Bar);s.row=static_cast<unsigned>(cursor);
     s.nameBytes=captureFfx2Encoded(read<uintptr_t>(entry,0),s.name.data(),static_cast<unsigned>(s.name.size()));
     if(!s.nameBytes) return;
     s.helpBytes=captureFfx2Encoded(read<uintptr_t>(entry+4,0),s.help.data(),static_cast<unsigned>(s.help.size()));
     captureFfx2Icons(s.help.data(),s.helpBytes,s.icons);
     s.charsetBytes=captureFfx2Charset(s.charset);
-    speechq::captureDomain(speechq::Ffx2ListDomain,s,e.epoch);
+    if(s.charsetBytes && speechq::captureDomain(speechq::Ffx2ListDomain,s,e.epoch)) *visit={bar,e.epoch};
 }
 
 // These panels are reused by other screens. Qualify their selection callback
@@ -390,7 +415,8 @@ void panelUpdateAfter(Event& e) {
 // row uses roster index +0x60 (0x3869db), then the character-name getter.
 // Other selector modes have separate party/sentinel semantics; leave them alone.
 bool selectedCharacter(uintptr_t window,unsigned& id) {
-    if(!window || !ffx2MainStory() || read<uintptr_t>(ffx2Address(Ffx2Only::CharacterSelectWindow),0)!=window ||
+    if(window<0x10000 || window>UINTPTR_MAX-0x94 || !ffx2MainStory() ||
+       read<uintptr_t>(ffx2Address(Ffx2Only::CharacterSelectWindow),0)!=window ||
        readPhase(window)!=6 || read<unsigned>(window+0x84,0)!=2 ||
        read<unsigned>(window+0x90,0)!=1 || read<std::int8_t>(window+0x48,-1)!=0 ||
        read<std::uint8_t>(window+0x45,0)!=1 || read<unsigned>(window+0x5c,1)!=0) return false;
@@ -398,20 +424,23 @@ bool selectedCharacter(uintptr_t window,unsigned& id) {
         count=read<unsigned>(ffx2Address(Ffx2Only::CharacterRosterCount),0);
     if(!count || count>14 || index>=count) return false;
     const auto record=read<uintptr_t>(ffx2Address(Ffx2Only::CharacterRoster)+4*index,0);
-    if(!record) return false;
+    if(record<0x10000) return false;
     id=read<std::uint8_t>(record,0xff);return id<=0x16;
 }
 void characterBefore(Event& e) {
     unsigned id=0;e.before[0]=selectedCharacter(e.args[0],id);e.before[1]=id;
 }
 void characterAfter(Event& e) {
+    static FieldMenuVisit visit;
     unsigned id=0;
-    if(!selectedCharacter(e.args[0],id) || (e.before[0] && static_cast<unsigned>(e.before[1])==id)) return;
-    ListSnapshot s{};s.pane=static_cast<unsigned>(ListPane::Character);s.window=e.args[0];s.id=id;
+    if(!selectedCharacter(e.args[0],id)) {visit={};return;}
+    if(visit.current(e.args[0],e.epoch,e.arrival) && e.before[0] && static_cast<unsigned>(e.before[1])==id) return;
+    visit={};
+    ListSnapshot s{};s.pane=static_cast<unsigned>(ListPane::Character);s.id=id;
     s.nameBytes=captureFfx2CharacterName(id,s.name.data(),static_cast<unsigned>(s.name.size()));
     if(!s.nameBytes) return;
     s.charsetBytes=captureFfx2Charset(s.charset);
-    speechq::captureDomain(speechq::Ffx2ListDomain,s,e.epoch);
+    if(s.charsetBytes && speechq::captureDomain(speechq::Ffx2ListDomain,s,e.epoch)) visit={e.args[0],e.epoch};
 }
 
 struct ListHook {Ffx2Only input;const std::uint8_t* prologue;std::size_t size;Handler before,after;};

@@ -89,6 +89,17 @@ void characterFocusChecks() {
     check(step([&]{setPhase(object,7);}).empty(),"character selection close stays silent");
     check(step([&]{setPhase(object,6);})==L"Rikku","character selection return speaks unchanged focus");
     check(step([&]{bytes[0x60]=3;}).empty(),"character selector rejects out-of-range roster index");
+    put(0x16bdaf8,4u);put(roster+12,0x54000cu);put(0x54000c,uint8_t{3});
+    memory[at(Ffx2Only::CharacterNames)+3*40]=encode("Brother");
+    check(step([]{})==L"Brother, unavailable","mode 2 rejects character ids from 3 onward");
+    check(step([]{}).empty(),"idle unavailable character stays quiet");
+    check(step([&]{bytes[0x60]=2;})==L"Paine","an available character loses the unavailable suffix");
+    put(0x54000c,uint8_t{0xff});
+    check(step([&]{bytes[0x60]=3;}).empty(),"invalid name id never becomes an unavailable row");
+    put(0x54000c,uint8_t{3});bytes[0x90]=0;
+    check(step([&]{bytes[0x60]=1;}).empty(),"a hidden roster cannot announce");
+    bytes[0x90]=1;
+    check(step([]{})==L"Rikku","already active roster speaks after reappearing");
     bytes[0x60]=0;bytes[0x84]=0;
     check(step([&]{bytes[0x60]=1;}).empty(),"unqualified selector mode stays silent");
     bytes[0x84]=2;put(at(Ffx2Only::LastMissionFlag),uint8_t{1});

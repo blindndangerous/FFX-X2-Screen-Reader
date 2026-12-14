@@ -27,7 +27,9 @@ constexpr unsigned MessageDispatch=0x38a6f0,ShopLimitReturn=0x382eb3;
 constexpr unsigned BuyListObject=0x12d5e20,SellListObject=0x12d5e24;
 constexpr unsigned BuyQuantityObject=0x12d5e28,SellQuantityObject=0x12d5e2c;
 constexpr unsigned BuyStockTable=0x12d5e18,BuyStockKey=0x12d5e0c;
-constexpr unsigned BuyParentWindow=0x18ce804,SellParentWindow=0x18ce800;
+// The shared command-bar hook owns both shop bars. These same objects
+// hand focus to the Buy and Sell lists when their +0x48 flag becomes positive.
+constexpr unsigned BuyParentWindow=ffx2menu::PrimaryBar,SellParentWindow=ffx2menu::SecondaryBar;
 constexpr unsigned ItemTextTable=0x9f8170,AccessoryTextTable=0x9f8190;
 constexpr unsigned SellItemRows=0xdb8e00,SellAccessoryRows=0xdb9400;
 constexpr unsigned ItemOwned=0xdb9200,AccessoryOwned=0xdb9800;

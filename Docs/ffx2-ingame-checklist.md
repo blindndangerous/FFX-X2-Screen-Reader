@@ -18,7 +18,8 @@ Do not infer a pass from a log or a normal game sound.
 
 ## Title and Load evidence gate
 
-Use a build with `FFX2_EXPERIMENTAL_TITLE=1` after authorized deployment.
+Both X-2 builds include title focus. Use `--ffx2-experimental` for the Load
+list and the field menu checks below after authorized deployment.
 No debugger is needed for the speech acceptance check.
 See [current bindings](ffx2-addresses.md#title-menu-reader).
 
@@ -87,14 +88,17 @@ not proof of sound. Stop on an unspoken selection. Preserve saves and settings.
    movement follows items 9–16. The original game actions must still occur.
    Repeat one hold/release and one quick press/release; no stuck key is acceptable.
 
-9. Phase 2b, top-menu entry. Open the normal field menu, then move onto Items.
-   Expected speech: `Items. Use items.` Opening the list without moving is not
-   itself an announcement trigger in this build.
+9. Press V in the field. Expect the focused row once without moving, usually
+   `Items. Use items.` Wait a few seconds. There should be no repeat.
+   Enter Config, then press Backspace. Expect the restored Config row once.
 
 10. If White Magic is normally available, move onto it. Expected speech:
     `White Magic. Access recovery magic using the White Mage dressphere.`
     Its availability depends on the native party/equipment state. Do not change
     story progress solely to expose it.
+    With the list experiment, press Enter. Expect one party name. Press Down
+    then Up. Expect the newly focused names in party order, skipping empty
+    slots. Backspace restores White Magic and its help.
 
 11. If Equip is present, move onto it. Expected speech: `Equip. Change equipment.`
 
@@ -218,14 +222,16 @@ sighted helper or the help window is the reference.
     the list has two columns. Each move speaks the newly focused item in the
     same form. An item the game greys out speaks only `Name, quantity` with
     no help line. Holding still speaks nothing more.
-32. Items sub-panes. Press Confirm on a usable item, then cancel back to the
-    list without using it. Expected: the target or confirm pane is silent
-    (not read yet), and returning to the list repeats the focused item once.
-    Also open the sort or key-item views if the screen offers them: expected
-    silence there (other list modes are not claimed). Report any speech that
-    names an item not on screen.
+32. Items sub-panes. Press Backspace from the inventory to reach the command
+    bar. Expect `Use. Use an item.` Right should read `Sort. Sort items.`,
+    then the key-item command and its help. Left reverses the sequence.
+    Return to Use and press Enter. The item list should speak once. Cancel
+    without consuming or sorting anything. Report any parent bar echo.
 33. Abilities dressphere pane. Open Abilities (top-menu speech as item 13)
-    and pick a character if the game asks. When the dressphere list is ready,
+    and listen for a character name. Move Down and Up. The main three
+    characters speak by name. If Brother is present, expect
+    `Brother, unavailable`. Press Enter on an available character.
+    When the dressphere list is ready,
     expect the focused dressphere once as `Name. Help`, for example
     `Gunner. ` followed by the help line on screen. Move Up and Down: each
     move speaks the new dressphere. Switch characters with the game's
@@ -262,6 +268,17 @@ sighted helper or the help window is the reference.
     node from the list if the game offers it, then return to the node: the
     new name is spoken. Report any node that names a dressphere not shown,
     and any silent move. The log shows `FFX-2 list pane=6` for each line.
+
+### Shop bars in the list experiment
+
+At the first available shop, enter the shopping menu and wait for one Buy
+announcement with the game's help. Press Right through Sell and Done, then
+Left back to Sell. A shop without Sell should move directly from Buy to Done.
+If Sell is available, press Enter. Expect the focused sale category and its
+help. Press Right and Left to hear both the item and accessory categories.
+Press Backspace to restore Sell once. Enter Buy and listen for the first
+product, price and stock. Cancel back to Buy without purchasing anything.
+Report silence, parent echoes, missing help or speech after closing the shop.
 
 ## Experimental field text build (`FFX2_EXPERIMENTAL_FIELD_TEXT=1`)
 

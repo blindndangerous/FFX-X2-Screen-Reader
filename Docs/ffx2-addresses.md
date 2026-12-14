@@ -1488,8 +1488,28 @@ Items 2 and 6 use one horizontal bar object. These offsets come from static code
 These bindings extend the existing menu/list readers and remain unverified for
 audible gameplay. All addresses below are RVAs unless explicitly marked VA.
 
-- Top menu: input 0x373170 reaches phase 5 at 0x3731d8. Entry and return now
-  capture the focused row even without a cursor change. Phase exits remain silent.
+- Top menu input 0x373170 reaches phase 5 at 0x3731d8. First observation,
+  entry, return and resume capture the focused row even without a cursor move.
+  Leaving the input phase clears the visit. Rejected captures can retry on
+  the next active tick. The native callback never waits for a receipt.
+- White Magic uses the top menu. With 0x392ee0 returning zero, 0x375a1e
+  sets the member-selection flag for ID 1. At 0x37323d confirm enters phase
+  6. Code at 0x37324a sets the cursor flag (0x12beef0), chooses the first
+  occupied slot and enters phase 7. Up/Down at 0x3733f0 and 0x373430 wrap
+  the dword at 0x12bef10 over three slots, skipping 0xff via 0x362ca0.
+  Rendering checks the flag and cursor at 0x374db3. The name comes from
+  0x373c81 calling 0x362cd0 (byte array 0x12bdb54, populated at 0x3633e3)
+  and 0x373d54 calling 0x20c470. The list experiment copies the displayed
+  slot's name only, rejecting empty 0xff, hidden 0xfe and all other IDs
+  outside 0..0x16 (0x210470). No roster order or spell eligibility is inferred.
+- Items and shop bars share 0x38ab20. The shop constructor calls 0x38a6a0
+  at 0x383dd6 for three entries or 0x383e13 for two (Buy and Done).
+  Both it and the Items wrapper publish the primary bar at 0x18ce804.
+  Sell calls 0x38b390 at 0x382dc7 and publishes the secondary at 0x18ce800.
+  The two bars keep separate focus histories. Positive +0x48 hands control
+  to a child (0x38ac99, 0x38af5f, 0x38b18a). 0x38b5b0 and 0x38b5d0 clear
+  it on return. 0x38aae0 and 0x38ab00 mark +0x41 and detach retiring bars.
+  Labels and help always come from the native entry, including two-entry shops.
 - Abilities character selection: 0x3768c9 constructs selector mode 2 through
   0x388190, installing input 0x385f50. The window pointer is 0x12d5e48;
   phase +0x28 is 6 while interactive, +0x90 is the visible flag, +0x48 is
@@ -1499,6 +1519,9 @@ audible gameplay. All addresses below are RVAs unless explicitly marked VA.
   byte. Rendering 0x3869db..0x386a0e uses that ID and name getter 0x20c470.
   The reader copies that name with the existing character-name helper. It
   excludes other selector modes, hidden states and invalid roster indices.
+  The mode 2 confirm branch at 0x38647b and 0x3864b4 accepts character
+  IDs below 3. Higher valid IDs reach the refusal at 0x3864c4, so their
+  names take the same unavailable suffix as FFX field items.
 - Abilities dressphere chooser: initializer 0x75a8a0 installs callback
   0x75c630 at VA 0x1ac9b80 +0x3c. It reads the sorted dressphere ID through
   0x1ea7a0 and refreshes help through 0x1e59b0. This is separate from the
@@ -1528,8 +1551,8 @@ The dword cursor is at `magic_0353.dll+0xc504`:
 from `magicFiles/FFX-2/magic_0353.dll` has 1,515,008 file bytes, image size
 `0xb81000`, and SHA-256
 `d6e0566b07f80290a627a5c1706662150a23d3f4b41e944795931976bc21948c`.
-`FFX2_EXPERIMENTAL_TITLE` defaults to 0. `--ffx2-experimental` enables the
-reader; the ordinary `--ffx2` build installs no title hook or speech domain.
+`FFX2_EXPERIMENTAL_TITLE` defaults to `FFX2_SUPPORT`. Both X-2 builds
+enable title focus. The FFX-only build installs no title hook or domain.
 
 - `FFX-2.exe+0x2214e0` dispatches the active magic overlay. Its phase at
   `+0xa11f5c` must be 5 or 6; argument 1 calls table `+0xa11f58`, slot `+0x10`.
