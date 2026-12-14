@@ -304,6 +304,9 @@ enum class Ffx2Only : unsigned {
     BattleActor,      // word: battle character index of the actor choosing a command
     BattleTargetMask, // dword: one bit per battle character index under the target cursor
     BattleCharacters, // pointer to battle characters 0..0x1e, 0x17e0 bytes each
+    BattleMessageTick, BattleMessageQueue,
+    BattlePopup, BattleDeath, BattleStart,
+    BattleResultsOpen, BattleResultsUpdate, BattleResultsState, BattleRewards,
 };
 struct Ffx2OnlyRva { Ffx2Only name; unsigned rva; };
 inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
@@ -425,6 +428,15 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::BattleActor, 0x18ce28c},
     {Ffx2Only::BattleTargetMask, 0xdb64b8},
     {Ffx2Only::BattleCharacters, 0xa0ebac},
+    {Ffx2Only::BattleMessageTick, 0x354da0},
+    {Ffx2Only::BattleMessageQueue, 0xdb7be0},
+    {Ffx2Only::BattlePopup, 0x35d3c0},
+    {Ffx2Only::BattleDeath, 0x2424b0},
+    {Ffx2Only::BattleStart, 0x2076c0},
+    {Ffx2Only::BattleResultsOpen, 0x3712c0},
+    {Ffx2Only::BattleResultsUpdate, 0x370390},
+    {Ffx2Only::BattleResultsState, 0x12bed90},
+    {Ffx2Only::BattleRewards, 0x16cca20},
 };
 inline unsigned ffx2Rva(Ffx2Only name) {
     if(nativeProfile!=NativeProfile::Ffx2) throw std::out_of_range("FFX-2-only address outside the FFX-2 profile");

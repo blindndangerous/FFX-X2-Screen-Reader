@@ -8,10 +8,14 @@
 #include "../events.hpp"
 #include "../profile.hpp"
 #include "../speech_domains.hpp"
+#include "../battle_reward_snapshot.hpp"
+#include "../log_capture.hpp"
 #include <cstdio>
+#include <chrono>
 #include <cstring>
 #include <map>
 #include <string>
+#include <utility>
 #include <vector>
 
 #ifndef FFX2_EXPERIMENTAL_BATTLE
@@ -23,14 +27,34 @@ int checks=0,failures=0;
 bool nativeOwner=true,queueReady=true;
 unsigned nativeOutputs=0,epoch=7,hooks=0;
 std::map<uintptr_t,std::pair<ffx::Handler,ffx::Handler>> installed;
-ffx::speechq::DomainHandler receiver=nullptr;
-ffx::speechq::Header anchor{};
-std::wstring packet,spoken;
+std::map<unsigned,ffx::speechq::DomainHandler> receivers;
+struct Pending {unsigned domain;ffx::speechq::Header header;std::wstring bytes;};
+std::vector<Pending> packets;
+std::wstring spoken;
+std::vector<std::wstring> emitted;
+using Clock=std::chrono::steady_clock;
+Clock::time_point firstOutput;
 bool interrupted=false;
+std::vector<ffx::BattleRewardSnapshot> presentedRewards;
+unsigned reviewCloses=0,reviewControls=0;
+bool acceptRewards=true;
+uintptr_t refuseHook=0;
+unsigned popupLogs=0,lastPopupLog=0;
 std::map<uintptr_t,std::vector<unsigned char>> memory;
 void check(bool ok,const char* name) {++checks;if(!ok){++failures;std::fprintf(stderr,"FAIL: %s [%ls]\n",name,spoken.c_str());}}
+bool registered() {return !receivers.empty();}
+void captureTestLog(const ffx::LogCapture& packet) noexcept {
+    check(!nativeOwner,"battle diagnostics deferred to worker");
+    constexpr char Prefix[]="FFX-2 battle popup label=";
+    if(std::strncmp(packet.format.data(),Prefix,sizeof Prefix-1)==0) {
+        ++popupLogs;lastPopupLog=static_cast<unsigned>(packet.arguments[0].bits);
+    }
+}
 template<class T> void put(uintptr_t at,T value) {
     auto& bytes=memory[at];bytes.resize(sizeof value);std::memcpy(bytes.data(),&value,sizeof value);
+}
+void putBytes(uintptr_t at,const unsigned char* bytes,size_t count) {
+    memory[at]=std::vector<unsigned char>(bytes,bytes+count);
 }
 }
 namespace ffx {
@@ -44,21 +68,36 @@ bool copy(uintptr_t source,void* out,size_t count) {
     }
     return false;
 }
-bool hookAddress(uintptr_t target,unsigned,Handler before,Handler after){++hooks;installed[target]={before,after};return true;}
+bool hookAddress(uintptr_t target,unsigned,Handler before,Handler after){
+    if(target==refuseHook) return false;
+    ++hooks;installed[target]={before,after};return true;
+}
 bool outputAt(const std::wstring&,bool,const char*,unsigned){++nativeOutputs;return true;}
 void formatLogCapture(LogCapture&,char*,size_t){}
 namespace speechq {
-void registerDomain(unsigned domain,DomainHandler fn,DomainReset){check(domain==Ffx2BattleDomain,"battle worker domain");receiver=fn;}
+void registerDomain(unsigned domain,DomainHandler fn,DomainReset){
+    check(domain==Ffx2BattleDomain || domain==Ffx2BattleEventsDomain,"battle worker domain");
+    receivers[domain]=fn;
+}
 bool captureDomain(unsigned domain,const void* data,unsigned bytes,const wchar_t*,unsigned,unsigned current) {
     check(nativeOwner,"snapshot enqueued by native owner");
-    check(domain==Ffx2BattleDomain,"battle snapshot domain");
+    check(domain==Ffx2BattleDomain || domain==Ffx2BattleEventsDomain,"battle snapshot domain");
     if(!queueReady) return false;
-    packet.assign(static_cast<const wchar_t*>(data),bytes/sizeof(wchar_t));anchor.generation=current;return true;
+    Header header{};header.generation=current;
+    packets.push_back({domain,header,std::wstring(static_cast<const wchar_t*>(data),bytes/sizeof(wchar_t))});
+    return true;
 }
 bool emitOwned(std::wstring text,const Header&,const char*,bool,bool interrupt) {
-    check(!nativeOwner,"speech assembled on preparation worker");spoken=std::move(text);interrupted=interrupt;return true;
+    if(emitted.empty()) firstOutput=Clock::now();
+    check(!nativeOwner,"speech assembled on preparation worker");spoken=std::move(text);emitted.push_back(spoken);interrupted=interrupt;return true;
 }
 }
+bool presentBattleRewards(const BattleRewardSnapshot& rewards) {
+    if(!acceptRewards) return false;
+    presentedRewards.push_back(rewards);return true;
+}
+void closeBattleReview(){++reviewCloses;}
+void installBattleReviewControls(){++reviewControls;}
 }
 
 namespace {
@@ -127,6 +166,23 @@ void setupMemory() {
     memory[at(Ffx2Only::BattleTargetInput)]={0x55,0x8b,0xec,0x83,0xec,0x08,0x80,0x3d};
     memory[at(Ffx2Only::BattleGridTitle)]={0x55,0x8b,0xec,0x83,0xec,0x08,0x56,0x57};
     memory[at(Ffx2Only::BattleGridTick)]={0x83,0x3d,0x00,0x60,0xdf,0x00,0x00};
+    // Static hook bytes from the reported x86 layouts; the tick absolute
+    // operand is checked separately against BattleMessageQueue.
+    const unsigned char messageTick[]={0x8a,0x15,0xe0,0x7b,0x1b,0x01,0x84,0xd2,0x74,0x1f};
+    const unsigned char popup[]={0x55,0x8b,0xec,0x83,0xec,0x2c,0xa1,0,0,0,0};
+    const unsigned char death[]={0x55,0x8b,0xec,0x83,0xec,0x10,0x53,0x56,0x57,0xff,0x75,0x08,0x33,0xdb};
+    const unsigned char start[]={0x55,0x8b,0xec,0x83,0xec,0x08,0x53,0x8b,0x5d,0x08,0x56,0x57,0x85,0xdb,0x75,0x0e};
+    const unsigned char resultsOpen[]={0x55,0x8b,0xec,0x83,0xec,0x14,0xc6,0x05,0,0,0,0,0};
+    const unsigned char resultsUpdate[]={0x53,0x56,0x57,0xe8,0xa8,0xae,0x00,0x00,0xe8,0xc3,0xae,0x00,0x00};
+    putBytes(at(Ffx2Only::BattleMessageTick),messageTick,sizeof messageTick);
+    putBytes(at(Ffx2Only::BattlePopup),popup,sizeof popup);
+    putBytes(at(Ffx2Only::BattleDeath),death,sizeof death);
+    putBytes(at(Ffx2Only::BattleStart),start,sizeof start);
+    putBytes(at(Ffx2Only::BattleResultsOpen),resultsOpen,sizeof resultsOpen);
+    putBytes(at(Ffx2Only::BattleResultsUpdate),resultsUpdate,sizeof resultsUpdate);
+    memory[at(Ffx2Only::BattleMessageQueue)].assign(8*0x10,0);
+    put(at(Ffx2Only::BattleResultsState),0u);
+    memory[at(Ffx2Only::BattleRewards)].assign(0x1c8,0);
     put(at(Ffx2Only::StoryMode),0u);
     put(at(Ffx2Only::LastMissionFlag),uint8_t{0});
     memory[ItemText]=kernelTable(0x10,0x14,{{0x2000,{"Potion","Restores HP."}}});
@@ -136,6 +192,7 @@ void setupMemory() {
     put(at(Ffx2Only::BattleCharacters),static_cast<std::uint32_t>(Characters));
     setCharacter(0,0,"Yuna",120,340);setCharacter(1,1,"Rikku",95,300);setCharacter(0x14,2,"Paine",200,410);
     setCharacter(0x10,0x1001,"Goon",600,600);setCharacter(0x18,0x1002,"Thug",500,500);
+    put(chr(0x10)+0x13,uint8_t{1});put(chr(0x10)+0x1787,uint8_t{0});
     put(at(Ffx2Only::BattleActor),std::uint16_t{1});
     put(at(Ffx2Only::BattleTargetMask),0u);
     memory[0x600000]=charset();put(at(Ffx2Only::Charset),0x600000u);
@@ -154,9 +211,13 @@ void callGridTitle(unsigned grid,uintptr_t caller=0) {
     if(hook.second) hook.second(e);
 }
 std::wstring drain() {
-    spoken.clear();nativeOwner=false;
-    if(receiver && !packet.empty()) receiver(anchor,packet);
-    packet.clear();nativeOwner=true;
+    spoken.clear();emitted.clear();nativeOwner=false;
+    for(auto& entry:packets) {
+        const auto receiver=receivers.find(entry.domain);
+        if(receiver!=receivers.end() && receiver->second) receiver->second(entry.header,entry.bytes);
+    }
+    packets.clear();
+    nativeOwner=true;
     return spoken;
 }
 std::wstring help(unsigned id) {call(Ffx2Only::BattleCommandHelp,id);return drain();}
@@ -302,20 +363,36 @@ void gridChecks() {
     check(drain().empty(),"special-change mode does not classify ordinary locks");
 }
 
+#include "ffx2_battle_event_checks.inc"
+
 void hookChecks() {
     nativeProfile=NativeProfile::Ffx2;
     setupMemory();
     auto& prologue=memory[at(Ffx2Only::BattleTargetInput)];
-    prologue[3]=0x81;check(!installFfx2Battle() && !hooks && !receiver,"one prologue mismatch installs nothing");prologue[3]=0x83;
+    prologue[3]=0x81;check(!installFfx2Battle() && !hooks && !registered(),"one prologue mismatch installs nothing");prologue[3]=0x83;
     auto& title=memory[at(Ffx2Only::BattleGridTitle)];title[0]=0x90;
-    check(!installFfx2Battle() && !hooks && !receiver,"grid title signature mismatch installs nothing");title[0]=0x55;
+    check(!installFfx2Battle() && !hooks && !registered(),"grid title signature mismatch installs nothing");title[0]=0x55;
     auto& tick=memory[at(Ffx2Only::BattleGridTick)];tick[0]=0x90;
-    check(!installFfx2Battle() && !hooks && !receiver,"grid tick signature mismatch installs nothing");tick[0]=0x83;
-    prologue[7]=0x00;check(installFfx2Battle() && hooks==6 && receiver,"six guarded battle hooks install");
+    check(!installFfx2Battle() && !hooks && !registered(),"grid tick signature mismatch installs nothing");tick[0]=0x83;
+    auto& load=memory[at(Ffx2Only::BattleMessageTick)];load[2]^=1;
+    check(!installFfx2Battle() && !hooks && !registered(),"wrong queue operand refuses every hook");load[2]^=1;
+    auto& open=memory[at(Ffx2Only::BattleResultsOpen)];open[12]=1;
+    check(!installFfx2Battle() && !hooks && !registered(),"wrong results initializer refuses the batch");open[12]=0;
+    refuseHook=at(Ffx2Only::BattleResultsUpdate);
+    check(!installFfx2Battle() && !reviewControls && !registered(),"failed attachment publishes no battle owners");
+    call(Ffx2Only::BattleResultsOpen,0,2);
+    check(presentedRewards.empty(),"queued callbacks from a partial install stay inert");
+    installed.clear();hooks=0;refuseHook=0;
+    prologue[7]=0x00;
+    const bool ready=installFfx2Battle() && hooks==12 && registered();
+    check(ready,"twelve guarded battle hooks install");
+    if(!ready) return;
+    check(reviewControls==1,"battle installation registers shared results review controls");
     commandChecks();
     targetChecks();
     potionChecks();
     gridChecks();
+    messageChecks();popupChecks();deathChecks();rewardChecks();
 }
 #endif
 }
@@ -323,12 +400,12 @@ void hookChecks() {
 int main() {
     pureChecks();
     nativeProfile=NativeProfile::Reference;
-    check(!installFfx2Battle() && !hooks && !receiver,"FFX profile installs no battle reader or worker");
+    check(!installFfx2Battle() && !hooks && !registered(),"FFX profile installs no battle reader or worker");
 #if FFX2_EXPERIMENTAL_BATTLE
     hookChecks();
 #else
     nativeProfile=NativeProfile::Ffx2;
-    check(!installFfx2Battle() && !hooks && !receiver,"default build installs no battle hook even under FFX-2");
+    check(!installFfx2Battle() && !hooks && !registered(),"default build installs no battle hook even under FFX-2");
 #endif
     std::printf("FFX-2 battle fixture (%s): %d checks, %d failures.\n",FFX2_EXPERIMENTAL_BATTLE?"experiment":"default-off",checks,failures);
     return failures?1:0;

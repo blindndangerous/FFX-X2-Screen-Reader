@@ -1,6 +1,10 @@
 #include "events.hpp"
+#if FFX2_EXPERIMENTAL_BATTLE
+#include "battle_reward_snapshot.hpp"
+#include "profile.hpp"
+#endif
 #include "ready_game_text.hpp"
-#include "status_review.hpp"
+#include "battle_result_rows.hpp"
 #include "esc_details.hpp"
 #include "equipment_overflow.hpp"
 namespace ffx {
@@ -21,9 +25,6 @@ int activePage() {
     const int state=read<int>(address(0x1469ec8),-1);
     return state>=9 && state<=0x14?0:state>=0x15 && state<=0x1a?1:-1;
 }
-TextRef labelNumber(TextPlan& p,const wchar_t* label,unsigned number) {
-    return planConcat(p,planLiteral(p,label),planInteger(p,number));
-}
 void apRows(StatusBatch& batch,uintptr_t reward) {
     const unsigned count=read<uint8_t>(address(0x1469ed8));
     if(count>8) batch.valid=false;
@@ -35,12 +36,12 @@ void apRows(StatusBatch& batch,uintptr_t reward) {
         {
             TextPlan total;prepareTextPlan(total,"battle-results",false);total.context[6]=1;
             addStatusRow(batch,total,planConcat(total,planConcat(total,planPlayerName(total,id),planLiteral(total,L". ")),
-                labelNumber(total,L"AP earned: ",earnedAp[id])));
+                battleResultNumber(total,L"AP earned: ",earnedAp[id])));
         }
         TextPlan p;prepareTextPlan(p,"battle-results",false);
         auto line=planConcat(p,planPlayerName(p,id),planLiteral(p,L". "));
-        line=planConcat(p,line,labelNumber(p,L"AP: ",read<unsigned>(reward+0x80+id*4)));
-        line=planConcat(p,line,labelNumber(p,L". Sphere Level: ",levels));
+        line=planConcat(p,line,battleResultNumber(p,L"AP: ",read<unsigned>(reward+0x80+id*4)));
+        line=planConcat(p,line,battleResultNumber(p,L". Sphere Level: ",levels));
         line=planConcat(p,line,planLiteral(p,L". Next AP: "));
         const auto next=levels>=99?planLiteral(p,L"-----"):
             planInteger(p,static_cast<int>(value(0x384f50,id)-value(0x385370,id)));
@@ -48,22 +49,15 @@ void apRows(StatusBatch& batch,uintptr_t reward) {
         if(levels>initialLevels[id]) {
             TextPlan gained;prepareTextPlan(gained,"battle-results",false);
             addStatusRow(batch,gained,planConcat(gained,planConcat(gained,planPlayerName(gained,id),planLiteral(gained,L". ")),
-                labelNumber(gained,L"Sphere levels gained: ",levels-initialLevels[id])));
+                battleResultNumber(gained,L"Sphere levels gained: ",levels-initialLevels[id])));
         }
     }
 }
-void numberRow(StatusBatch& batch,const wchar_t* label,unsigned number) {
-    TextPlan p;prepareTextPlan(p,"battle-results",false);
-    addStatusRow(batch,p,labelNumber(p,label,number));
-}
 void rewardRows(StatusBatch& batch,uintptr_t reward) {
-    {
-        TextPlan total;prepareTextPlan(total,"battle-results",false);total.context[6]=1;
-        addStatusRow(batch,total,labelNumber(total,L"Gil earned: ",earnedGil));
-    }
-    numberRow(batch,L"Gil: ",read<unsigned>(address(0x1469ed4)));
+    addBattleResultNumber(batch,L"Gil earned: ",earnedGil,true);
+    addBattleResultNumber(batch,L"Gil: ",read<unsigned>(address(0x1469ed4)));
     const auto wallet=reinterpret_cast<unsigned(__cdecl*)()>(address(0x384f40))();
-    numberRow(batch,L"Total Gil: ",wallet);
+    addBattleResultNumber(batch,L"Total Gil: ",wallet);
     const unsigned items=read<uint8_t>(reward+0xd0),keys=read<uint8_t>(reward+0xd1),gear=read<uint8_t>(reward+0xd2);
     if(items>8 || keys>1 || gear>8) {batch.valid=false;return;}
     // One bounded plan at a time, even in the unoptimized offline host. Keep
@@ -80,12 +74,7 @@ void rewardRows(StatusBatch& batch,uintptr_t reward) {
 }
 void assemble(bool present,bool replace) {
     if(page<0 || activePage()!=page) return;
-    auto batch=beginStatusRows(0,page,false,replace,replace);
-    batch.battle=true;batch.present=present;
-    {
-        TextPlan heading;prepareTextPlan(heading,"battle-results",false);
-        addStatusRow(batch,heading,planLiteral(heading,page?L"Gil and items":L"AP"));
-    }
+    auto batch=beginBattleResultPage(page,page?L"Gil and items":L"AP",present,replace);
     const auto reward=address(0x1f10ea0);
     if(page) rewardRows(batch,reward);else apRows(batch,reward);
     if(finishStatusRows(batch)) dirty=false;
@@ -116,7 +105,7 @@ void gainedLevels() {
         if(levels<=initialLevels[id]) continue;
         TextPlan p;prepareTextPlan(p,"battle-results-levels",false);
         p.headline=planConcat(p,planConcat(p,planPlayerName(p,id),planLiteral(p,L". ")),
-            labelNumber(p,L"Sphere levels gained: ",levels-initialLevels[id]));
+            battleResultNumber(p,L"Sphere levels gained: ",levels-initialLevels[id]));
         commitTextPlan(p);
     }
 }
@@ -138,7 +127,12 @@ void advanced(Event&) {
     previousState=state;
 }
 }
-bool battleResultsReviewActive() {return page>=0 && activePage()==page;}
+bool battleResultsReviewActive() {
+#if FFX2_EXPERIMENTAL_BATTLE
+    if(nativeProfile==NativeProfile::Ffx2) return ffx2BattleRewardsActive();
+#endif
+    return page>=0 && activePage()==page;
+}
 void refreshBattleResultReview() {
     // Review input runs on the same serialized native owner as 8BA620.
     // Refresh on demand during rolling animation; never enqueue a page per frame.

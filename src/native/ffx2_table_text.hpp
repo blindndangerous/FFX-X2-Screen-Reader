@@ -17,6 +17,8 @@ inline unsigned captureFfx2Charset(std::array<std::uint8_t,ffx2menu::EnglishChar
     return captureFfx2Charset(bytes.data(),static_cast<unsigned>(bytes.size()),CharsetExtent::EnglishFile);
 }
 unsigned captureFfx2Encoded(uintptr_t source,std::uint8_t* bytes,unsigned capacity);
+// Report referenced battle-window variables while copying control parameters.
+unsigned captureFfx2Encoded(uintptr_t source,std::uint8_t* bytes,unsigned capacity,unsigned* battleValues);
 bool copyUtf8Bytes(uintptr_t source,char* bytes,unsigned capacity,unsigned& length,bool allowEmpty=false);
 // Native owner only. Resolve a bounded kernel-table record and its string base.
 bool ffx2TableRecord(uintptr_t table,unsigned id,unsigned requiredBytes,uintptr_t& record,uintptr_t& strings);

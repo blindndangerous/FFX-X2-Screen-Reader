@@ -25,7 +25,7 @@ enum class Kind : std::uint32_t {Command=1,Target=2,Grid=3};
 struct Target {std::uint32_t hp=0,maxHp=0,ally=0,nameBytes=0;std::array<std::uint8_t,NameBytes> name{};};
 struct Snapshot {
     std::uint32_t kind=0,actorBytes=0,nameBytes=0,helpBytes=0,targetCount=0,charsetBytes=0;
-    unsigned gridVisit=0,gridVersion=0,node=32;
+    unsigned episode=0,unboundCommand=~0u,gridVisit=0,gridVersion=0,node=32;
     bool locked=false;
     std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes> charset{};
     std::array<std::uint8_t,NameBytes> actor{};

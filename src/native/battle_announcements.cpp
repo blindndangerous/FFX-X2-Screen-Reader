@@ -1,4 +1,5 @@
 #include "events.hpp"
+#include "battle_speech.hpp"
 #include "ready_game_text.hpp"
 #include "message_text.hpp"
 #include "process_storage.hpp"
@@ -45,7 +46,7 @@ void form(const speechq::Header& header,const TextPlan& p,State& s,bool complete
     speechq::emitOwned(L"Enemies: "+join(names),protectedHeader,"battle-formation",false,false);
     for(auto& message:s.opening) {
         message.header.context|=speechq::QueueProtected;
-        speechq::emitOwned(std::move(message.text),message.header,"battle-message",false,false);
+        emitBattleMessage(std::move(message.text),message.header);
     }
     s.opening.clear();s.characters=0;
 }
@@ -60,7 +61,7 @@ void receive(const speechq::Header& header,const TextPlan& p,std::wstring text,s
     // An empty opening message did not trigger the old formation producer.
     // Capturing both operands lets preparation retain that exact decision.
     if(p.flags&2) form(header,p,s,true);
-    if(s.formationRead || !(p.flags&1)) speechq::emitOwned(std::move(text),header,"battle-message",false,false);
+    if(s.formationRead || !(p.flags&1)) emitBattleMessage(std::move(text),header);
     else if(s.opening.size()<speechq::EventLimit && text.size()<=speechq::CharacterLimit-s.characters) {
         s.characters+=static_cast<unsigned>(text.size());s.opening.push_back({std::move(text),header});
     } else recordLog("battle opening buffer capacity refused revision=%u",p.serial);
@@ -84,7 +85,7 @@ void deathAfter(Event& e) {
     TextPlan p;prepareTextPlan(p,"battle-ko",false);
     const auto actor=planEncoded(p,reinterpret_cast<uintptr_t>(name.actor.data()),name.actorLength);
     const auto player=planEncoded(p,reinterpret_cast<uintptr_t>(name.player.data()),name.playerLength);
-    p.headline=planConcat(p,planPair(p,TextPlanOp::Or,actor,player),planLiteral(p,L": KO"));commitTextPlan(p);
+    p.headline=planConcat(p,planPair(p,TextPlanOp::Or,actor,player),planLiteral(p,battleKoSuffix));commitTextPlan(p);
 }
 }
 void resetBattleAnnouncements() {revision.fetch_add(1,std::memory_order_acq_rel);protectSpeech(false);}

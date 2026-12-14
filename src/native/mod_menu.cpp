@@ -79,6 +79,9 @@ void captureSpeechStatus() {
 // X-2 exposes speech settings and, in the field experiment, its four navigation settings.
 bool ffx2() { return nativeProfile==NativeProfile::Ffx2; }
 bool visible(unsigned item) {
+#if FFX2_EXPERIMENTAL_BATTLE
+    if(ffx2() && (item==MiscMenu || item==option(Setting::AutoDetail))) return true;
+#endif
 #if FFX2_EXPERIMENTAL_NAVIGATION
     if(ffx2() && (item==NavigationMenu || item==option(Setting::AutoWalk) ||
         item==option(Setting::AutoWalkPath) || item==option(Setting::PartialSteps) ||
@@ -212,6 +215,9 @@ void description() {
         else if(item==SpeechOptionsMenu) emitReady(L"Open speech settings for naming glyphs.");
         else if(item==AudioMenu) emitReady(L"Open beacon, wall and arrival sounds, volumes, wall range, race pickup cues, lightning warnings and sound previews.");
         else if(item==NavigationMenu) emitReady(L"Open Auto walk, path announcements, the unreachable destination filter, Partial steps and Clock directions.");
+#if FFX2_EXPERIMENTAL_BATTLE
+        else if(item==MiscMenu && ffx2()) emitReady(L"Open Autodetail settings for battle rewards.");
+#endif
         else if(item==MiscMenu) emitReady(L"Open speech detail, voiced dialogue, menu indexing, translation text, timing assistance, Chocobo and Remiem races, butterfly hunts and Blitzball when available, controller bindings, trial controls, Gagazet cave puzzles and Sin object collection when available.");
         else if(item==Back) emitReady(L"Return to the parent menu and its selected submenu entry. Settings remain open.");
         else if(nativeInputUsesController()) emitReady(L"D-pad up and down select. D-pad left and right change a value. D-pad right or South face opens a submenu. South face activates. West face reads the description. East face returns. Left and Right shoulder go to the first and last row.");
@@ -438,7 +444,7 @@ void modMenuKey(unsigned vk,bool shift) {
     case VK_F8: close(); break;
     case VK_OEM_2: if(shift && !ffx2()) contextHelpKey(true); break;
     case VK_F6: if(!ffx2()) beaconKey(false); break;
-    case VK_F7: if(!ffx2()) detailKey(false); break;
+    case VK_F7: if(visible(option(Setting::AutoDetail))) detailKey(false); break;
     case VK_ESCAPE: case VK_BACK:
         back(); break;
     case VK_UP: row=(row+count()-1)%count(); announce(); break;
@@ -460,6 +466,9 @@ void ffx2MenuKey(bool) {
 void installFfx2ModMenu() {
     // F8 opens the speech settings menu and F11 repeats the last speech.
     hotkey(VK_F8,ffx2MenuKey);
+#if FFX2_EXPERIMENTAL_BATTLE
+    hotkey(VK_F7,detailKey);
+#endif
     hotkey(VK_F11,[](bool shift) { repeatSpeech(shift); });
 }
 void installModMenu() {

@@ -36,6 +36,12 @@ std::wstring target(uint16_t permanent,uint16_t temporal,uint16_t extra,unsigned
 }
 }
 int main() {
+    const auto popup=[](int value,bool mp,bool healing) {
+        ffx::TextPlan p;ffx::prepareTextPlan(p,"battle-damage",false);
+        return ffx::renderTextPlan(p,ffx::planBattleDamage(p,ffx::planLiteral(p,L"Kimahri"),value,mp,healing),{});
+    };
+    check(popup(0,false,true)==L"Kimahri: healed for 0","FFX healing color survives a zero popup");
+    check(popup(INT32_MIN,true,true)==L"Kimahri: restored 2147483648 MP","signed MP magnitude is widened before negation");
     check(target(0,0,0,0)==L"Kimahri: HP 340/340","no ailment adds no suffix");
     check(target(1u<<3,0,0,0)==L"Kimahri: HP 340/340, poison","poison follows HP");
     check(target(1u<<3|1u<<5,1u<<2|1u<<12,0,0)==L"Kimahri: HP 340/340, poison, magic break, darkness, slow","table order");

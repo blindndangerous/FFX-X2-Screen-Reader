@@ -30,6 +30,7 @@ int fieldIconAction(std::uint8_t icon);
 
 // Decodes at most `length` bytes, stopping at 0x00. Controls produce no text,
 // except 0x03, which becomes "\n", and icon tokens with a label in `icons`.
+// Battle windows can also supply the two copied 0x12 substitutions.
 std::string decode(const std::uint8_t* source, std::size_t length, const Charset& charset,
-                   const FieldIconNames& icons={});
+                   const FieldIconNames& icons={},const std::array<std::string,2>* values=nullptr);
 }

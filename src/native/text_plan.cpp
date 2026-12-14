@@ -1,4 +1,9 @@
 #include "text_plan.hpp"
+#include "battle_speech.hpp"
+#if FFX2_EXPERIMENTAL_BATTLE
+#include "battle_reward_snapshot.hpp"
+#include "ffx2_table_text.hpp"
+#endif
 #include "events.hpp"
 #include "settings.hpp"
 #include "owned_message_decoder.hpp"
@@ -49,6 +54,9 @@ std::wstring render(TextRef root) {
             continue;
         }
         if(n.op==TextPlanOp::Integer) {out=std::to_wstring(n.value);continue;}
+        if(n.op==TextPlanOp::BattleDamage) {
+            out=battleDamageText(left,static_cast<int>(n.value),n.offset!=0,n.length!=0);continue;
+        }
         if(n.op==TextPlanOp::MenuIndex) {out=menuIndex(static_cast<unsigned>(n.value),n.offset);continue;}
         if(n.op==TextPlanOp::OrderedRows) {
             // Sort copied presentation coordinates on preparation, never on
@@ -102,6 +110,17 @@ std::wstring render(TextRef root) {
             continue;
         }
         if(n.offset>p.used || n.length>p.used-n.offset) return {};
+#if FFX2_EXPERIMENTAL_BATTLE
+        if(n.op==TextPlanOp::Ffx2RewardName) {
+            if(n.length!=sizeof(BattleRewardName)) return {};
+            BattleRewardName encoded;std::memcpy(&encoded,p.bytes.data()+n.offset,sizeof encoded);
+            ffx2text::Charset charset;
+            if(encoded.size && encoded.size<=encoded.name.size() && parseFfx2Charset(encoded.charset,static_cast<unsigned>(encoded.charset.size()),charset))
+                out=ffx2text::menuLine(ffx2text::decode(encoded.name.data(),encoded.size,charset));
+            if(out.empty()) recordLog("FFX-2 battle reward unavailable id=%x count=%u",encoded.id,encoded.count);
+            continue;
+        }
+#endif
         if(n.op==TextPlanOp::Literal) {
             if(n.length%sizeof(wchar_t)) return {};
             out.resize(n.length/sizeof(wchar_t));std::memcpy(out.data(),p.bytes.data()+n.offset,n.length);continue;
@@ -183,6 +202,16 @@ TextRef planSettingValue(TextPlan& p,int value,unsigned style) {TextPlanNode n;n
 TextRef planBattleTarget(TextPlan& p,TextRef name,int current,int maximum,unsigned kind) {
     TextPlanNode n;n.op=TextPlanOp::BattleTarget;n.left=name;n.value=current;n.offset=static_cast<unsigned>(maximum);n.length=kind;return node(p,n);
 }
+TextRef planBattleDamage(TextPlan& p,TextRef name,int value,bool mp,bool healing) {
+    TextPlanNode n;n.op=TextPlanOp::BattleDamage;n.left=name;n.value=value;n.offset=mp;n.length=healing;return node(p,n);
+}
+#if FFX2_EXPERIMENTAL_BATTLE
+TextRef planRewardName(TextPlan& p,const BattleRewardName& name) {
+    if(sizeof(name)>p.bytes.size()-p.used) {p.valid=false;return 0;}
+    TextPlanNode n;n.op=TextPlanOp::Ffx2RewardName;n.offset=p.used;n.length=sizeof(name);
+    std::memcpy(p.bytes.data()+p.used,&name,sizeof(name));p.used+=sizeof(name);return node(p,n);
+}
+#endif
 TextRef planBattleAilments(TextPlan& p,uint16_t permanent,uint16_t temporal,uint16_t extra,unsigned doomTurns) {
     if(!(permanent&battleAilmentPermanent) && !(temporal&battleAilmentTemporal) && !(extra&battleAilmentExtra)) return 0;
     TextPlanNode n;n.op=TextPlanOp::BattleAilments;n.offset=doomTurns;

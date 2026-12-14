@@ -2,6 +2,10 @@
 #include "settings.hpp"
 #include "sphere_grid.hpp"
 #include "status_review.hpp"
+#if FFX2_EXPERIMENTAL_BATTLE
+#include "profile.hpp"
+#include "ffx2_battle_events.hpp"
+#endif
 #include "ready_game_text.hpp"
 #include "process_storage.hpp"
 #include "nonblocking_snapshots.hpp"
@@ -32,6 +36,10 @@ ProcessStorage<State> storage;
 thread_local bool collecting=false;
 thread_local StatusBatch drawn;
 bool available() {
+#if FFX2_EXPERIMENTAL_BATTLE
+    if(nativeProfile==NativeProfile::Ffx2)
+        return nativeView.visible && nativeView.epoch==generation() && nativeView.battle && battleResultsReviewActive();
+#endif
     return !escMenuActive() && nativeView.visible && nativeView.epoch==generation() &&
         (nativeView.battle?battleResultsReviewActive():nativeView.help?helpMenuContext():nativeView.grid?sphereGridOpen():scene==(nativeView.aeon?7:6));
 }
@@ -51,8 +59,17 @@ void retireWorker() {
         std::vector<StatusRow>{}.swap(s.pending);s.pendingValid=false;s.batch=0;
     }
 }
-void receive(const speechq::Header& header,const TextPlan& p,std::wstring text,std::wstring detail) {
+void receive(const speechq::Header& source,const TextPlan& p,std::wstring text,std::wstring detail) {
     if(p.epoch!=generation()) return;
+#if FFX2_EXPERIMENTAL_BATTLE
+    auto header=source;
+    if(nativeProfile==NativeProfile::Ffx2 && (p.command==Finish || p.command==Move)) {
+        header.ticketSource=&ffx2battle::episode;header.ticket=static_cast<unsigned>(p.context[7]);
+        if(header.ticket!=ffx2battle::episode.load()) return;
+    }
+#else
+    const auto& header=source;
+#endif
     auto& s=storage.get();
     if(p.command==Begin) {
         s.epoch=p.epoch;s.batch=p.batch;s.pendingSerial=p.serial;s.received=0;s.pendingValid=true;
@@ -118,7 +135,13 @@ void receive(const speechq::Header& header,const TextPlan& p,std::wstring text,s
             std::vector<std::wstring> lines;lines.reserve(s.pending.size());
             for(const auto& row:s.pending) if(!row.text.empty()) lines.push_back(row.text);
             const auto separator=(p.flags&HelpPage)?L"\n":L". ";
-            const auto buffer=join(lines,separator);s.pending.front().detail=buffer;
+            // The X-2 results heading already ends in a period.
+#if FFX2_EXPERIMENTAL_BATTLE
+            const auto buffer=nativeProfile==NativeProfile::Ffx2?join(lines,separator,JoinSpacing::Sentence):join(lines,separator);
+#else
+            const auto buffer=join(lines,separator);
+#endif
+            s.pending.front().detail=buffer;
             emitSelectionDetailOwned(buffer,p.detail,false,header);
             const auto headline=lines.empty()?std::wstring{}:lines[focus]+(noAbilities && !p.automatic?L". "+text:L"");
             if(p.flags&HelpMenu) {
@@ -159,6 +182,9 @@ void receive(const speechq::Header& header,const TextPlan& p,std::wstring text,s
 }
 void prepareCommand(TextPlan& p,unsigned command,unsigned serial,unsigned batch=0) {
     prepareTextPlan(p,"status-buffer",false);p.receiver=Receiver;p.command=command;p.serial=serial;p.batch=batch;
+#if FFX2_EXPERIMENTAL_BATTLE
+    if(nativeProfile==NativeProfile::Ffx2) p.context[7]=ffx2battle::episode.load();
+#endif
 }
 using Value=unsigned(__cdecl*)(unsigned);
 unsigned value(unsigned getter,unsigned id) {return reinterpret_cast<Value>(address(getter))(id);}
@@ -303,15 +329,27 @@ bool finishStatusRows(StatusBatch& batch) {
     if(!complete && batch.replaceContext) {nativeView.visible=false;published.publish(nativeView);}
     return complete;
 }
-void installStatusReview() {
+namespace {
+void installReviewControls() {
     storage.prepare();registerTextPlanReceiver(Receiver,receive);
     registerTextPlanMaintenance(Receiver,retireWorker);
-    installGridStatus();hook(0x4d1dd0,nullptr,controller);hook(0x4d2760,drawBefore,drawAfter);
-    hook(0x4f4f10,ability,nullptr);hook(0x4f5000,ability,nullptr);
     hotkeyWhen(VK_UP,previous,verticalBuffer);hotkeyWhen(VK_DOWN,next,verticalBuffer);
     hotkeyWhen(VK_LEFT,previous,horizontalBuffer);hotkeyWhen(VK_RIGHT,next,horizontalBuffer);
     hotkeyWhen(VK_OEM_COMMA,previous,reviewable);hotkeyWhen(VK_OEM_PERIOD,next,reviewable);
 }
+}
+void installStatusReview() {
+    installReviewControls();
+    installGridStatus();hook(0x4d1dd0,nullptr,controller);hook(0x4d2760,drawBefore,drawAfter);
+    hook(0x4f4f10,ability,nullptr);hook(0x4f5000,ability,nullptr);
+}
+#if FFX2_EXPERIMENTAL_BATTLE
+void installBattleReviewControls() {
+    installSelectionDetails();
+    installReviewControls();
+    hotkeyWhen('I',[](bool){readSelectionDetail();},reviewable);
+}
+#endif
 void resetStatusReview() {
     activeBatch.store(0,std::memory_order_release);
     nativeView={generation(),++nextSerial,-1,-1,false,false};published.publish(nativeView);

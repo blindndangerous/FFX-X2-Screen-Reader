@@ -298,15 +298,8 @@ void damage(Event& e) {
     // The renderer retains the healing color for a zero result when the
     // original amount (arg3) was negative, e.g. restoration at full vitals.
     const bool healing=value<0 || (value==0 && static_cast<int>(e.args[3])<0);
-    const auto amount=static_cast<int64_t>(value<0?-static_cast<int64_t>(value):value);
     TextPlan p;prepareTextPlan(p,"battle-damage",false);
-    const auto unit=e.args[1]==1;
-    const auto tail=unit
-        ? planConcat(p,planLiteral(p,healing?L"restored ":L""),
-            planConcat(p,planInteger(p,amount),planLiteral(p,healing?L" MP":L" MP damage")))
-        : planConcat(p,planLiteral(p,healing?L"healed for ":L""),
-            planConcat(p,planInteger(p,amount),planLiteral(p,healing?L"":L" damage")));
-    p.headline=planConcat(p,planConcat(p,planBattleName(p,e.args[0]&255),planLiteral(p,L": ")),tail);
+    p.headline=planBattleDamage(p,planBattleName(p,e.args[0]&255),value,e.args[1]==1,healing);
     commitTextPlan(p);
 }
 void actionBefore(Event& e) {

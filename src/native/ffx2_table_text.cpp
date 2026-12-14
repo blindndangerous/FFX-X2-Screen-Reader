@@ -9,7 +9,8 @@
 namespace ffx {
 // Copy a terminated encoded string without reading past its terminator. Control
 // parameters may contain NUL; this copies their widths without decoding text.
-unsigned captureFfx2Encoded(uintptr_t source,std::uint8_t* bytes,unsigned capacity) {
+unsigned captureFfx2Encoded(uintptr_t source,std::uint8_t* bytes,unsigned capacity,unsigned* battleValues) {
+    if(battleValues) *battleValues=0;
     if(!source || !bytes || source>UINTPTR_MAX-capacity) return 0;
     unsigned at=0;
     while(at<capacity) {
@@ -17,6 +18,7 @@ unsigned captureFfx2Encoded(uintptr_t source,std::uint8_t* bytes,unsigned capaci
         if(!copy(source+at,&byte,1)) return 0;
         bytes[at++]=byte;
         if(!byte) return at;
+        const bool valueControl=byte==0x12;
         unsigned parameters=byte>=6 && byte<=0x2f?1u:0u;
         if(byte==4) {
             if(at==capacity || !copy(source+at,&byte,1)) return 0;
@@ -24,10 +26,15 @@ unsigned captureFfx2Encoded(uintptr_t source,std::uint8_t* bytes,unsigned capaci
         }
         if(parameters) {
             if(at==capacity || !copy(source+at,bytes+at,1)) return 0;
+            if(battleValues && valueControl && bytes[at]>=0x30 && bytes[at]<=0x31)
+                *battleValues|=1u<<(bytes[at]-0x30);
             ++at;
         }
     }
     return 0; // Refuse an incomplete string; retain the known item label.
+}
+unsigned captureFfx2Encoded(uintptr_t source,std::uint8_t* bytes,unsigned capacity) {
+    return captureFfx2Encoded(source,bytes,capacity,nullptr);
 }
 
 namespace {

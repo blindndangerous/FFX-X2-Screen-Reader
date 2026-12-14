@@ -9,6 +9,7 @@
 #include "../settings.hpp"
 #include "../speech_backends.hpp"
 #include "../mod_menu.hpp"
+#include "../profile.hpp"
 #include "../minigame_completion.hpp"
 #include "../zanarkand_patterns.hpp"
 #include "../sin_collection.hpp"
@@ -589,5 +590,20 @@ int main() {
     menuKeyForTest(VK_RETURN);patternReady=false;menuKeyForTest(VK_DOWN);check(!modMenuActive(),"retired pattern context closes the review buffer");
     fixtureZanarkand=false;pressForTest(VK_F8);selectRow(L"Miscellaneous, submenu");menuKeyForTest(VK_RETURN);selectRow(L"Cloister of Trials, submenu");menuKeyForTest(VK_RETURN);menuKeyForTest(VK_END);
     check(said.back()==L"Back, 7 of 7","other trials keep their existing menu without a Zanarkand review entry");menuKeyForTest(VK_F8);
+    nativeProfile=NativeProfile::Ffx2;
+    keys.clear();contexts.clear();installFfx2ModMenu();
+#if FFX2_EXPERIMENTAL_BATTLE
+    check(keys.count(VK_F7)==1,"X-2 battle profile registers the shared Autodetail toggle");
+    setSetting(Setting::AutoDetail,0);pressForTest(VK_F7);
+    check(setting(Setting::AutoDetail)==1 && said.back()==L"Autodetail: On","X-2 F7 reports the changed setting");
+    pressForTest(VK_F8);selectRow(L"Miscellaneous, submenu");menuKeyForTest(VK_RETURN);
+    check(said.back().find(L"Miscellaneous. Autodetail: On")==0,"X-2 F8 shares the F7 preference");
+    menuKeyForTest(VK_LEFT);check(!setting(Setting::AutoDetail),"X-2 result setting can be changed from its row");
+    menuKeyForTest(VK_F7);check(setting(Setting::AutoDetail),"X-2 F7 works inside the menu");
+    menuKeyForTest(VK_DOWN);check(said.back().find(L"Back")==0,"no unsupported FFX settings leak into X-2");
+    menuKeyForTest(VK_F8);
+#else
+    check(!keys.count(VK_F7),"X-2 without battle experiment leaves F7 free");
+#endif
     puts("PASS: modifier ownership, focus/neutral drain, gestures, spoken menu, settings persistence, reel-choice routing, bindings and scoped Zanarkand glyph review.");
 }

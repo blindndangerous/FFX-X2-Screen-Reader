@@ -1,0 +1,173 @@
+// Literal event layouts for the experimental hook fixture.
+constexpr uintptr_t MessageText=0x610000,PopupBytes=0x620000;
+void putSlot(unsigned slot,const unsigned char (&bytes)[16]) {
+    std::memcpy(memory[at(Ffx2Only::BattleMessageQueue)].data()+slot*16,bytes,sizeof bytes);
+}
+template<class Capture,class BeforeDrain>
+void timedEvents(const char* scenario,Capture capture,BeforeDrain beforeDrain) {
+    const auto start=Clock::now();capture();
+    const auto copied=Clock::now();beforeDrain();
+    const auto ready=Clock::now();drain();
+    const auto done=Clock::now();
+    check(!emitted.empty(),"timed capture produces prepared speech");
+    if(emitted.empty()) return;
+    auto ms=[](auto a,auto b){return std::chrono::duration<double,std::milli>(b-a).count();};
+    std::printf("Battle %s (ms): native %.3f, held %.3f, first prepared %.3f, all prepared %.3f\n",
+        scenario,ms(start,copied),ms(copied,ready),ms(start,firstOutput),ms(start,done));
+}
+void busyChecks(const unsigned char (&learned)[16],const unsigned char (&steal)[16]) {
+    const auto tick=[] {call(Ffx2Only::BattleMessageTick);};
+    for(unsigned i=0;i<8;i+=2) {putSlot(i,learned);putSlot(i+1,steal);}
+    timedEvents("eight occupied slots",tick,[]{memory[MessageText]=encode("Replacement");});
+    check(emitted.size()==8,"all eight active slots survive one delayed drain");
+    for(unsigned i=0;i<emitted.size();++i)
+        check(emitted[i]==(i%2?L"Steal 20 gil":L"Learned X"),"queue order and owned pre-replacement text");
+    call(Ffx2Only::BattleCommandOpen);call(Ffx2Only::BattleCommandHelp,0x3000);
+    call(Ffx2Only::BattleStart);check(drain().empty(),"new encounter retires pending menu speech");
+}
+void messageChecks() {
+    // Queue slot 0: active, actor 0, encoded pointer 0x610000, 16 frames.
+    const unsigned char learned[16]={1,0,0,0,0x00,0x00,0x61,0x00,0,0,0,0,16,0,0,0};
+    const unsigned char sameFewerFrames[16]={1,0,0,0,0x00,0x00,0x61,0x00,0,0,0,0,8,0,0,0};
+    memory[MessageText]=encode("Learned X");putSlot(0,learned);
+    const auto tick=[] {call(Ffx2Only::BattleMessageTick);};
+    timedEvents("cold queue line",tick,[]{});check(spoken==L"Learned X","literal queue slot speaks a new battle message");
+    putSlot(0,sameFewerFrames);call(Ffx2Only::BattleMessageTick);
+    check(drain().empty(),"decreasing frames on the same active queue entry do not repeat");
+    // A repeated action can reuse its pointer and actor. Once a renewed
+    // countdown is observed, the old frame count cannot veto a retry.
+    putSlot(0,learned);queueReady=false;tick();queueReady=true;
+    check(drain().empty(),"busy speech queue declines a repeated action");
+    putSlot(0,sameFewerFrames);tick();
+    check(drain()==L"Learned X","retry a renewed action after its frames fall to the previous count");
+    const unsigned char steal[16]={1,0,0,0,0x00,0x01,0x61,0x00,0,0,0,0,16,0,0,0};
+    memory[MessageText+0x100]=encode("Steal 20 gil");putSlot(0,steal);
+    timedEvents("warm queue line",tick,[]{});check(spoken==L"Steal 20 gil","new queue pointer speaks independently");
+
+    // Exercise the actual 0x12 0x30 / 0x12 0x31 substitution controls.
+    auto variableLine=encode("Learned ");variableLine.pop_back();
+    variableLine.insert(variableLine.end(),{0x12,0x30});
+    auto middle=encode(" from ");variableLine.insert(variableLine.end(),middle.begin(),middle.end()-1);
+    variableLine.insert(variableLine.end(),{0x12,0x31});
+    auto suffix=encode("!");variableLine.insert(variableLine.end(),suffix.begin(),suffix.end());
+    memory[MessageText+0x200]=std::move(variableLine);
+    constexpr uintptr_t ValueString=0x640000,ValueRecords=0x650000;
+    memory[ValueString]=encode("Potion");
+    std::vector<unsigned char> values(36,0);const std::uint32_t recordBase=ValueRecords;
+    std::memcpy(values.data()+32,&recordBase,4);memory[at(Ffx2Only::ValueRecords)]=std::move(values);
+    std::vector<unsigned char> records(32,0);records[1]=1;const std::int32_t learnedCount=17;
+    std::memcpy(records.data()+4,&learnedCount,4);records[17]=0;
+    const std::uint32_t valueString=ValueString;std::memcpy(records.data()+20,&valueString,4);
+    memory[ValueRecords]=std::move(records);
+    const unsigned char substituted[16]={1,0,0,0,0x00,0x02,0x61,0x00,0,0,0,0,16,0,0,0};
+    putSlot(0,substituted);call(Ffx2Only::BattleMessageTick);
+    memory[ValueRecords][4]=18;
+    memory[ValueString]=encode("Ether");
+    check(drain()==L"Learned 17 from Potion!","literal 12 30 numeric and 12 31 string substitutions decode");
+
+    call(Ffx2Only::BattleMessageTick);
+    check(drain()==L"Learned 18 from Ether!","same message with changed value owns a new line");
+    call(Ffx2Only::BattleMessageTick);
+    check(drain().empty(),"unchanged substituted message is not repeated");
+
+    // An incomplete text pointer does not commit the seen slot. A later tick
+    // retries and speaks once its owned bytes are available.
+    const unsigned char unavailable[16]={1,0,0,0,0x00,0x03,0x61,0x00,0,0,0,0,16,0,0,0};
+    putSlot(0,unavailable);call(Ffx2Only::BattleMessageTick);
+    check(drain().empty(),"unreadable queue text remains silent without poisoning dedupe");
+    memory[MessageText+0x300]=encode("Oversoul!");call(Ffx2Only::BattleMessageTick);
+    check(drain()==L"Oversoul!","same queue slot retries when text becomes readable");
+
+    // Battle start retires per-battle queue dedupe so the same native slot in
+    // the next encounter is a fresh event.
+    call(Ffx2Only::BattleStart);putSlot(0,unavailable);call(Ffx2Only::BattleMessageTick);
+    check(drain()==L"Oversoul!","battle start resets message dedupe for the next battle");
+    putSlot(0,steal);call(Ffx2Only::BattleMessageTick);call(Ffx2Only::BattleStart);
+    check(drain().empty(),"battle start retires a queued old-episode message before worker drain");
+    call(Ffx2Only::BattleMessageTick);check(drain()==L"Steal 20 gil","fresh queue sample recovers after old-episode retirement");
+    busyChecks(learned,steal);
+}
+void popupChecks() {
+    // Popup: target 0x10, HP label, flags bit 0, signed HP damage 123.
+    const unsigned char popup[20]={0x10,0,0,0,0,0,1,0,123,0,0,0,0,0,0,0,0,0,0,0};
+    logCaptureHandler.store(captureTestLog);
+    memory.erase(PopupBytes);call(Ffx2Only::BattlePopup,PopupBytes);
+    check(drain().empty(),"unreadable popup bytes are not spoken");
+    putBytes(PopupBytes,popup,sizeof popup);call(Ffx2Only::BattlePopup,PopupBytes);
+    check(drain()==L"Goon: 123 damage" && !interrupted,"literal HP popup uses noninterrupting shared damage wording");
+    const unsigned char both[20]={0x18,0,0,0,0,0,3,0,123,0,0,0,0xf4,0xff,0xff,0xff,0,0,0,0};
+    putBytes(PopupBytes,both,sizeof both);call(Ffx2Only::BattlePopup,PopupBytes);drain();
+    check(emitted.size()==2 && emitted[0]==L"Thug: 123 damage" && emitted[1]==L"Thug: restored 12 MP",
+        "HP then signed MP popup results preserve native field order and shared wording");
+    const unsigned char heal[20]={0x10,0,0,0,0,0,1,0,0xed,0xff,0xff,0xff,0,0,0,0,0,0,0,0};
+    putBytes(PopupBytes,heal,sizeof heal);call(Ffx2Only::BattlePopup,PopupBytes);
+    check(drain()==L"Goon: healed for 19","negative popup amount uses shared healing wording");
+    const unsigned char mpDamage[20]={0x10,0,0,0,0,0,2,0,0,0,0,0,7,0,0,0,0,0,0,0};
+    putBytes(PopupBytes,mpDamage,sizeof mpDamage);call(Ffx2Only::BattlePopup,PopupBytes);
+    check(drain()==L"Goon: 7 MP damage","positive MP popup uses shared damage wording");
+    const unsigned char silentLabel[20]={0x10,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
+    putBytes(PopupBytes,silentLabel,sizeof silentLabel);call(Ffx2Only::BattlePopup,PopupBytes);
+    check(drain().empty() && popupLogs==1 && lastPopupLog==1,"unknown label stays silent and logs its value");
+    auto silentLabelTwo=std::array<unsigned char,20>{0x10,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
+    putBytes(PopupBytes,silentLabelTwo.data(),silentLabelTwo.size());call(Ffx2Only::BattlePopup,PopupBytes);
+    check(drain().empty() && popupLogs==2 && lastPopupLog==2,"second unresolved label also stays silent and logs its value");
+    auto unknown=silentLabelTwo;unknown[1]=9;
+    putBytes(PopupBytes,unknown.data(),unknown.size());call(Ffx2Only::BattlePopup,PopupBytes);
+    check(drain().empty() && popupLogs==3 && lastPopupLog==9,"other unbound labels log without guessed words");
+    logCaptureHandler.store(nullptr);
+
+    putBytes(PopupBytes,both,sizeof both);
+    timedEvents("eight rapid popups",[]{for(unsigned i=0;i<8;++i) call(Ffx2Only::BattlePopup,PopupBytes);},[]{});
+    check(emitted.size()==16,"rapid HP and MP events keep all numeric results");
+}
+void deathChecks() {
+    // Death hook is split around native mutation: the first half copies the
+    // name and sees latch 0; only the after half sees the native latch become 1.
+    const auto death=installed.at(at(Ffx2Only::BattleDeath));Event e;e.epoch=epoch;e.args[1]=0x10;
+    death.first(e);memory[chr(0x10)+NameOffset]=encode("Thug");
+    put(chr(0x10)+0x1787,uint8_t{1});death.second(e);
+    check(drain()==L"Goon: KO","before/after death transition speaks the shared KO suffix");
+    e={};e.epoch=epoch;e.args[1]=0x10;death.first(e);death.second(e);
+    check(drain().empty(),"already-latched actor does not announce another death");
+
+    put(chr(0x10)+0x1787,uint8_t{0});e={};e.epoch=epoch;e.args[1]=0x10;
+    death.first(e);call(Ffx2Only::BattleStart);put(chr(0x10)+0x1787,uint8_t{1});death.second(e);
+    check(drain().empty(),"an old death cannot follow a nested encounter reset");
+}
+void rewardChecks() {
+    // Rewards: exp/gil at +0/+4; each item is count + id; names use the
+    // already-built synthetic grid/dressphere tables.
+    std::array<unsigned char,0x1c8> reward{};
+    reward[0]=0x34;reward[1]=0x12;reward[4]=0x78;reward[5]=0x56;
+    reward[0x182]=1;reward[0x184]=1;reward[0x185]=0x60;
+    reward[0x1a4]=1;reward[0x1a6]=4;reward[0x1a7]=0x50;
+    std::memcpy(memory[at(Ffx2Only::BattleRewards)].data(),reward.data(),reward.size());
+    const auto beforeWrongSource=presentedRewards.size();call(Ffx2Only::BattleResultsOpen,0,1);
+    check(presentedRewards.size()==beforeWrongSource,"non-battle results source is ignored");
+    call(Ffx2Only::BattleResultsOpen,0,2);
+    check(presentedRewards.size()==beforeWrongSource+1,"battle results opening snapshots shared FFX review once");
+    if(!presentedRewards.empty()) {
+        const auto& got=presentedRewards.back();
+        check(got.exp==0x1234 && got.gil==0x5678 && got.gridCount==1 && got.dressCount==1,
+            "results snapshot retains totals and both reward counts");
+        check(got.gridBytes && got.dressBytes,"results snapshot captures owned reward names");
+    }
+    call(Ffx2Only::BattleResultsUpdate);check(presentedRewards.size()==beforeWrongSource+1,"ready review does not resubmit unchanged totals");
+    put(at(Ffx2Only::BattleResultsState),0x18u);call(Ffx2Only::BattleResultsUpdate);
+    check(reviewCloses==1 && !ffx2BattleRewardsActive(),"terminal results state closes the shared review");
+    put(at(Ffx2Only::BattleResultsState),0u);
+    reward[0]=0xcd;reward[1]=0xab;std::memcpy(memory[at(Ffx2Only::BattleRewards)].data(),reward.data(),reward.size());
+    call(Ffx2Only::BattleResultsOpen,0,2);
+    check(presentedRewards.size()==beforeWrongSource+2 && presentedRewards.back().exp==0xabcd,
+        "reopened results capture fresh totals");
+    acceptRewards=false;call(Ffx2Only::BattleResultsOpen,0,2);
+    memory[at(Ffx2Only::BattleRewards)].assign(0x1c8,0);acceptRewards=true;
+    call(Ffx2Only::BattleResultsUpdate);
+    check(presentedRewards.size()==beforeWrongSource+3 && presentedRewards.back().exp==0xabcd,
+        "retry keeps opening totals after the native countdown");
+    call(Ffx2Only::BattleStart);
+    check(!ffx2BattleRewardsActive(),"next battle retires a review even without the final results update");
+    put(at(Ffx2Only::LastMissionFlag),uint8_t{1});call(Ffx2Only::BattleResultsOpen,0,2);
+    check(!ffx2BattleRewardsActive() && presentedRewards.size()==beforeWrongSource+3,"Last Mission stays silent");
+    put(at(Ffx2Only::LastMissionFlag),uint8_t{0});
+}

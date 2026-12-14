@@ -12,6 +12,7 @@
 // Built only with FFX2_EXPERIMENTAL_BATTLE=1 until a live test confirms the
 // hooks and offsets. See Docs/ffx2-addresses.md (Battle command menu and targets).
 #include "ffx2_battle.hpp"
+#include "ffx2_battle_events.hpp"
 #include "ffx2_config.hpp"
 #include "ffx2_lists.hpp"
 #include "ffx2_table_text.hpp"
@@ -38,11 +39,6 @@ std::uint32_t lastMask=NoMask;
 
 uintptr_t ffx2Address(Ffx2Only name) {return address(0)+ffx2Rva(name);}
 
-uintptr_t character(unsigned index) {
-    if(index>=CharacterSlots) return 0;
-    const auto base=read<uintptr_t>(ffx2Address(Ffx2Only::BattleCharacters),0);
-    return base?base+index*CharacterStride:0;
-}
 unsigned characterName(unsigned index,std::uint8_t* out) {
     const auto chr=character(index);
     return chr?captureFfx2Encoded(chr+NameOffset,out,NameBytes):0;
@@ -66,12 +62,14 @@ struct GridFocus {
 GridFocus lastGrid;
 std::atomic<unsigned> gridVersion{0};
 unsigned gridVisit=0,spokenVisit=0,spokenEpoch=0;
-void prepareBattle(const speechq::Header& header,const std::wstring& owned) {
+void prepareBattle(const speechq::Header& original,const std::wstring& owned) {
     Snapshot s;
-    if(!speechq::ownedSnapshot(header,owned,s)) return;
+    if(!speechq::ownedSnapshot(original,owned,s) || s.episode!=episode.load()) return;
+    auto header=original;header.ticketSource=&episode;header.ticket=s.episode;
     if(s.actorBytes>s.actor.size() || s.nameBytes>s.name.size() || s.helpBytes>s.help.size() || s.targetCount>MaxTargets) return;
     ffx2text::Charset charset;
     if(!parseFfx2Charset(s.charset,s.charsetBytes,charset)) return;
+    if(s.unboundCommand!=~0u) recordLog("FFX-2 battle command id=%x has no kernel text",s.unboundCommand);
     std::wstring speech;
     if(s.kind==static_cast<std::uint32_t>(Kind::Command)) {
         speech=commandSpeech(ffx2text::decode(s.actor.data(),s.actorBytes,charset),
@@ -110,12 +108,12 @@ void prepareBattle(const speechq::Header& header,const std::wstring& owned) {
         }
         return;
     }
-    recordLog("FFX-2 battle kind=%u",s.kind);
     if(header.generation==generation() && !speech.empty())
         speechq::emitOwned(speech,header,"ffx2-battle",false,true);
 }
 
 bool capture(Snapshot& s,unsigned epoch) {
+    s.episode=episode.load();
     s.charsetBytes=captureFfx2Charset(s.charset);
     return s.charsetBytes && speechq::captureDomain(speechq::Ffx2BattleDomain,s,epoch);
 }
@@ -133,8 +131,8 @@ void helpBefore(Event& e) {
     if(const auto table=commandTable(id)) {
         s.nameBytes=captureFfx2TableText(table,id,ffx2menu::TextNameField,s.name.data(),static_cast<unsigned>(s.name.size()));
         if(s.nameBytes) s.helpBytes=captureFfx2TableText(table,id,ffx2menu::TextHelpField,s.help.data(),static_cast<unsigned>(s.help.size()));
-    } else recordLog("FFX-2 battle command id=%x has no kernel text",id);
-    if(s.actorBytes || s.nameBytes) capture(s,e.epoch);
+    } else s.unboundCommand=id;
+    if(s.actorBytes || s.nameBytes || s.unboundCommand!=~0u) capture(s,e.epoch);
 }
 
 // Target selection began: forget the last mask so the first one speaks, and
@@ -225,6 +223,10 @@ void gridTitleBefore(Event& e) {
     if(capture(s,e.epoch)) {lastGrid=next;gridVisit=s.gridVisit;}
 }
 
+// MinHook can keep the preceding callbacks queued after one target fails.
+// No callback may touch a battle owner until the entire batch is attached.
+bool battleInstalled=false;
+template<Handler reader> void ifInstalled(Event& e) {if(battleInstalled) reader(e);}
 struct BattleHook {Ffx2Only site;const std::uint8_t* prologue;std::size_t size;Handler before,after;};
 constexpr std::uint8_t OpenPrologue[]={0x55,0x8b,0xec,0x56,0x8b,0x75,0x08};
 constexpr std::uint8_t HelpPrologue[]={0x55,0x8b,0xec,0x51,0x56,0x68,0x00,0x01,0x00,0x00};
@@ -234,35 +236,63 @@ constexpr std::uint8_t TargetInputPrologue[]={0x55,0x8b,0xec,0x83,0xec,0x08};
 constexpr std::uint8_t GridTitlePrologue[]={0x55,0x8b,0xec,0x83,0xec,0x08,0x56,0x57};
 constexpr std::uint8_t GridTickOpcode[]={0x83,0x3d};
 const BattleHook Hooks[]={
-    {Ffx2Only::BattleGridTitle,GridTitlePrologue,sizeof GridTitlePrologue,gridTitleBefore,nullptr},
-    {Ffx2Only::BattleGridTick,GridTickOpcode,sizeof GridTickOpcode,nullptr,gridTickAfter},
-    {Ffx2Only::BattleCommandOpen,OpenPrologue,sizeof OpenPrologue,openBefore,nullptr},
-    {Ffx2Only::BattleCommandHelp,HelpPrologue,sizeof HelpPrologue,helpBefore,nullptr},
-    {Ffx2Only::BattleTargetInit,TargetInitPrologue,sizeof TargetInitPrologue,targetInitBefore,nullptr},
-    {Ffx2Only::BattleTargetInput,TargetInputPrologue,sizeof TargetInputPrologue,nullptr,targetAfter},
+    {Ffx2Only::BattleGridTitle,GridTitlePrologue,sizeof GridTitlePrologue,ifInstalled<gridTitleBefore>,nullptr},
+    {Ffx2Only::BattleGridTick,GridTickOpcode,sizeof GridTickOpcode,nullptr,ifInstalled<gridTickAfter>},
+    {Ffx2Only::BattleCommandOpen,OpenPrologue,sizeof OpenPrologue,ifInstalled<openBefore>,nullptr},
+    {Ffx2Only::BattleCommandHelp,HelpPrologue,sizeof HelpPrologue,ifInstalled<helpBefore>,nullptr},
+    {Ffx2Only::BattleTargetInit,TargetInitPrologue,sizeof TargetInitPrologue,ifInstalled<targetInitBefore>,nullptr},
+    {Ffx2Only::BattleTargetInput,TargetInputPrologue,sizeof TargetInputPrologue,nullptr,ifInstalled<targetAfter>},
 };
+constexpr uint8_t MessageLoad[]={0x8a,0x15};
+constexpr uint8_t MessageTest[]={0x84,0xd2,0x74,0x1f};
+constexpr uint8_t PopupFrame[]={0x55,0x8b,0xec,0x83,0xec,0x2c,0xa1};
+constexpr uint8_t DeathFrame[]={0x55,0x8b,0xec,0x83,0xec,0x10,0x53,0x56,0x57,0xff,0x75,0x08,0x33,0xdb};
+constexpr uint8_t StartFrame[]={0x55,0x8b,0xec,0x83,0xec,0x08,0x53,0x8b,0x5d,0x08,0x56,0x57,0x85,0xdb,0x75,0x0e};
+constexpr uint8_t ResultsFrame[]={0x55,0x8b,0xec,0x83,0xec,0x14,0xc6,0x05};
+constexpr uint8_t ResultsCalls[]={0x53,0x56,0x57,0xe8,0xa8,0xae,0,0,0xe8,0xc3,0xae,0,0};
+const BattleHook EventHooks[]={
+    {Ffx2Only::BattleMessageTick,MessageLoad,sizeof MessageLoad,ifInstalled<messageTick>,nullptr},
+    {Ffx2Only::BattlePopup,PopupFrame,sizeof PopupFrame,ifInstalled<popup>,nullptr},
+    {Ffx2Only::BattleDeath,DeathFrame,sizeof DeathFrame,ifInstalled<deathBefore>,ifInstalled<deathAfter>},
+    {Ffx2Only::BattleStart,StartFrame,sizeof StartFrame,nullptr,ifInstalled<battleStart>},
+    {Ffx2Only::BattleResultsOpen,ResultsFrame,sizeof ResultsFrame,nullptr,ifInstalled<resultsOpen>},
+    {Ffx2Only::BattleResultsUpdate,ResultsCalls,sizeof ResultsCalls,nullptr,ifInstalled<resultsUpdate>},
+};
+bool matches(const BattleHook& hook) {
+    std::uint8_t actual[16]{};
+    const auto site=ffx2Address(hook.site);
+    if(hook.size<=sizeof actual && copy(site,actual,hook.size) && !std::memcmp(actual,hook.prologue,hook.size) &&
+       (hook.site!=Ffx2Only::BattleResultsOpen || read<uint8_t>(site+12,1)==0)) return true;
+    recordLog("FFX-2 battle hooks refused: prologue mismatch at rva=%x",ffx2Rva(hook.site));
+    return false;
+}
+bool attach(const BattleHook& hook) {
+    const auto rva=ffx2Rva(hook.site);
+    return hookAddress(address(0)+rva,ffx2HookId(rva),hook.before,hook.after);
+}
+}
+void ffx2battle::resetMenuFocus() {
+    focus.reset();turnPending=false;lastMask=NoMask;lastGrid={};++gridVersion;
 }
 #endif
 
 bool installFfx2Battle() {
 #if FFX2_EXPERIMENTAL_BATTLE
     if(nativeProfile!=NativeProfile::Ffx2) return false;
-    for(const auto& hook:Hooks) {
-        std::uint8_t actual[16]{};
-        const auto rva=ffx2Rva(hook.site);
-        if(!copy(address(0)+rva,actual,hook.size) || std::memcmp(actual,hook.prologue,hook.size)) {
-            recordLog("FFX-2 battle hooks refused: prologue mismatch at rva=%x",rva);return false;
-        }
-    }
+    for(const auto& hook:Hooks) if(!matches(hook)) return false;
+    for(const auto& hook:EventHooks) if(!matches(hook)) return false;
     const auto tick=ffx2Address(Ffx2Only::BattleGridTick);
     if(read<uintptr_t>(tick+2)!=ffx2Address(Ffx2Only::BattleGridActive) || read<uint8_t>(tick+6,1)!=0) return false;
+    const auto load=ffx2Address(Ffx2Only::BattleMessageTick);
+    uint8_t test[sizeof MessageTest]{};
+    if(read<uintptr_t>(load+2)!=ffx2Address(Ffx2Only::BattleMessageQueue) ||
+       !copy(load+6,test,sizeof test) || std::memcmp(test,MessageTest,sizeof test)) return false;
+    for(const auto& hook:Hooks) if(!attach(hook)) return false;
+    for(const auto& hook:EventHooks) if(!attach(hook)) return false;
     speechq::registerDomain(speechq::Ffx2BattleDomain,prepareBattle,nullptr);
-    bool installed=true;
-    for(const auto& hook:Hooks) {
-        const auto rva=ffx2Rva(hook.site);
-        installed=hookAddress(address(0)+rva,ffx2HookId(rva),hook.before,hook.after) && installed;
-    }
-    return installed;
+    ffx2battle::installEventOwners();
+    battleInstalled=true;
+    return true;
 #else
     return false;
 #endif
