@@ -4,6 +4,8 @@ The experimental X-2 battle reader captures queue text, numeric HP/MP popups, KO
 
 FFX-2 Celsius elevator focus uses the field-text experiment's room-script sprite hook. The navigation experiment lists the elevator in Exit. The Deck transitions directly. See [bindings and remaining live checks](Docs/ffx2-addresses.md#celsius-elevator-bindings).
 
+FFX-2 experimental Last Mission readers cover shared save/load, whole floors, the object browser, player vitals and script dialogue. See [bindings and live limits](Docs/ffx2-addresses.md#last-mission-dungeon-readers).
+
 FFX-2 silent-menu maintenance: top-menu entry/return and the experimental
 Abilities character/dressphere and Garment Grids choosers use the existing
 menu/list readers. See [bindings and remaining limits](Docs/ffx2-addresses.md#silent-menu-focus-bindings).

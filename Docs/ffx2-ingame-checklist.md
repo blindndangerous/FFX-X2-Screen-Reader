@@ -1,10 +1,9 @@
-# FFX-2 main-story in-game checklist
+# FFX-2 in-game checklist
 
 Gameplay testing is pending. Run this later, when the current FFX test has
 finished and the owner has installed the intended test build. This work did not
 launch, attach to, control or deploy either game. Use the normal main story,
-English game text and the existing save's normal progression. Last Mission,
-minigames, warps and save edits are outside this checklist.
+English game text and the existing save's normal progression. The final section covers Last Mission separately. Minigames, warps and save edits remain outside the procedure.
 
 Expected speech below is the exact queued text. A screen reader may pronounce
 punctuation differently. Baseline: Speech On, Speak punctuation names Off,
@@ -324,12 +323,19 @@ to change category. Record the room, category, actual words and any delay.
     Expect current targets and names. A removed chest, a former shop or an NPC
     from the previous room should never lend a name to the next destination.
 
-## Last Mission detection (any build)
+## Last Mission (FFX-2 enabled builds)
 
 42. Mode log line. Start the main game, load a save, then quit. Start Last
     Mission from the launcher, load or start a file, then quit. Expect one
     line per run in the mod log: `FFX-2 mode: main game`, then `FFX-2 mode: Last
-    Mission`. Speech must not change. Report any other mode line or none.
+    Mission`. Report any other mode line or none.
+
+With the experimental build, continue in this order. Use normal progression and a disposable save slot. Record the action, exact words, missing or repeated lines and noticeable delays.
+
+1. Open Last Mission Load. Move between populated rows. Expect the displayed slot, floor, level and play time. Listen for the separate count out of 100. Reopen the list and confirm the current row returns. On Save, listen for the game's new-save label. Recheck a main-story save for unchanged wording and no added count.
+2. Start or load a dungeon. Listen for the opening scene, a tutorial and its choices. Move the choice cursor once. Expect just the new choice. Ride the elevator from floor 1 to 2. Expect the game's name once per whole floor. Half and secret floor names await confirmation.
+3. Press grave to scan explored cells. Use right and left bracket to browse, Shift with either bracket to change category, and P to repeat distance. One straight cell is one step. Walk and repeat P. Check that distance updates. On a busy floor, press next three times quickly and listen for the final row. Expect “unknown” for unverified bearings. Report stale rows or any hidden trap. Trap reveal, facing and wall routes await verification.
+4. Take damage, heal and gain a level. Expect each changed value once, for example “HP 19/60” and “Level 7. HP 19/61”. An unchanged attack should stay quiet. Ability, Equip, Job, result and dungeon-menu cursor speech require additional bindings.
 
 Offline limits and static instruction evidence:
 [addresses](ffx2-addresses.md). The code owner resolves pointers, callbacks,

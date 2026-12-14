@@ -56,7 +56,9 @@ and 0x3638a0). November 21: a default-off Config reader
 changes; the worker decodes owned bytes. Node-only Grid help refresh still needs
 producer evidence.
 No new submenu or battle hook exists. Every FFX-2 address/offset is UNVERIFIED in
-game. Main-story-only scope excludes Last Mission and minigames.
+game. These main-story readers exclude Last Mission and minigames.
+
+The experimental Last Mission build separately reads dungeon floors, browsable objects, player HP and level, shared save/load and scripted dialogue. See the [Last Mission bindings](ffx2-addresses.md#last-mission-dungeon-readers).
 
 Static bytes, provenance and limits: [addresses](ffx2-addresses.md).
 The sole nonvisual gameplay procedure is [the checklist](ffx2-ingame-checklist.md).
