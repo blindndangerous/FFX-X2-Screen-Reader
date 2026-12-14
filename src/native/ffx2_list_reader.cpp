@@ -15,7 +15,8 @@
 #include "ffx2_lists.hpp"
 #include "ffx2_grid_question.hpp"
 #include "message_speech.hpp"
-#include "field_menu_focus.hpp"
+#include "field_menu_speech.hpp"
+#include "ffx2_equipment_reader.hpp"
 #include "ffx2_config.hpp"
 #include "ffx2_submenus.hpp"
 #include "ffx2_table_text.hpp"
@@ -34,6 +35,7 @@ constexpr auto ffx2Address=ffx2NativeAddress;
 using ffx2menu::ListEntry;
 using ffx2menu::ListPane;
 using ffx2menu::ListSnapshot;
+FieldMenuFocus listFocus;
 constexpr unsigned PhaseOffset=0x28,BlockRows=17,MaxBlock=0x18,MenuTextSpace=1;
 
 struct PaneSite {ListPane pane;Ffx2Only input,window,rows;};
@@ -121,6 +123,10 @@ void prepareList(const speechq::Header& source,const std::wstring& owned) {
     auto header=source;
     ListSnapshot s;
     if(!speechq::ownedSnapshot(header,owned,s) || !currentGridRow(s.gridTicket,header)) return;
+    if(s.rowTicket) {
+        if(s.rowTicket!=listFocus.revision.load()) return;
+        header.ticketSource=&listFocus.revision;header.ticket=s.rowTicket;
+    }
     if(s.nameBytes>s.name.size() || s.helpBytes>s.help.size() || s.gridNameBytes>s.gridName.size()) return;
     ffx2text::Charset charset;
     // Empty nodes can speak without a charset when they carry no grid heading or help.
@@ -142,12 +148,13 @@ void prepareList(const speechq::Header& source,const std::wstring& owned) {
         const auto heading=wideFromUtf8(ffx2text::decode(s.gridName.data(),s.gridNameBytes,charset));
         const auto node=empty?std::wstring(L"Empty"):wideFromUtf8(ffx2text::decode(s.name.data(),s.nameBytes,charset));
         speech=join({heading,node,s.cannotPlace?L"Cannot place a dressphere.":L""},L". ");
-    } else speech=ffx2menu::listSpeech(ffx2text::decode(s.name.data(),s.nameBytes,charset),
-        s.hasQuantity!=0,s.quantity,ffx2text::decode(s.help.data(),s.helpBytes,charset,s.icons),s.mpCost!=0,
-        s.hasProgress!=0,s.currentAp,s.maxAp,s.mastered!=0);
-    // Mode 2 accepts only IDs below three (0x3864b4..0x3864d1).
-    if(s.pane==static_cast<unsigned>(ListPane::Character) && s.id>=3 && !speech.empty())
-        speech+=FieldUnavailable;
+    } else {
+        if(s.slot>=std::size(ffx2menu::EquipSlots)) return;
+        speech=ffx2menu::listSpeech(s.empty?"Empty":ffx2text::decode(s.name.data(),s.nameBytes,charset),
+            s.hasQuantity!=0,s.quantity,ffx2text::decode(s.help.data(),s.helpBytes,charset,s.icons),s.mpCost!=0,
+            s.hasProgress!=0,s.currentAp,s.maxAp,s.mastered!=0,
+            ffx2menu::EquipSlots[s.slot],s.unavailable!=0);
+    }
     recordLog("FFX-2 list pane=%u row=%u id=%u",s.pane,s.row,s.id);
     if(header.generation!=generation() || speech.empty()) return;
     // Both reported entry echoes arrived 33 ms apart. Only coalesce consecutive
@@ -165,17 +172,23 @@ void prepareList(const speechq::Header& source,const std::wstring& owned) {
 }
 
 // Name, then the help line when wanted, then the charset; silent without a name.
+bool submitRow(ListSnapshot& s,unsigned epoch) {
+    s.charsetBytes=captureFfx2Charset(s.charset);
+    if(!s.charsetBytes || !speechq::captureDomain(speechq::Ffx2ListDomain,s,epoch)) return false;
+    if(s.rowTicket) listFocus.visit={s.window,epoch};
+    return true;
+}
 void captureText(ListSnapshot& s,uintptr_t table,unsigned id,bool help,unsigned epoch) {
     if(s.pane==static_cast<unsigned>(ListPane::GridList) || s.pane==static_cast<unsigned>(ListPane::GarmentGrids)) {
         s.gridTicket=gridRowTicket();
         if(!s.gridTicket) return;
     }
+    if(s.empty) {submitRow(s,epoch);return;}
     s.nameBytes=captureFfx2TableText(table,id,ffx2menu::TextNameField,s.name.data(),static_cast<unsigned>(s.name.size()));
-    if(!s.nameBytes) return;
+    if(s.nameBytes<2) return;
     if(help) s.helpBytes=captureFfx2TableText(table,id,ffx2menu::TextHelpField,s.help.data(),static_cast<unsigned>(s.help.size()));
     captureFfx2Icons(s.help.data(),s.helpBytes,s.icons);
-    s.charsetBytes=captureFfx2Charset(s.charset);
-    speechq::captureDomain(speechq::Ffx2ListDomain,s,epoch);
+    submitRow(s,epoch);
 }
 
 template<ListPane Pane> void listBefore(Event& e) {
@@ -210,11 +223,11 @@ template<ListPane Pane> void listAfter(Event& e) {
 }
 
 // The dressphere text id 0x1e5920 would show for a byte id and the menu character.
-bool dressphereText(unsigned id,unsigned& textId) {
+bool dressphereText(unsigned id,unsigned& textId,bool equipment=false) {
     std::uint8_t remap[ffx2menu::DressphereRemapBytes]{};
     const auto character=read<std::uint32_t>(ffx2Address(Ffx2Only::MenuCharacter),0xffffffffu);
     return copy(ffx2Address(Ffx2Only::DressphereTextRemap),remap,sizeof remap) &&
-        ffx2menu::dressphereTextId(id,character,remap,sizeof remap,textId);
+        ffx2menu::dressphereTextId(id,character,remap,sizeof remap,textId,equipment);
 }
 
 // Panel lists speak from the selection callback's return: the game called it
@@ -240,10 +253,10 @@ template<ListPane Pane,Ffx2Only Panel> void panelAfter(Event& e) {
 bool readNode(uintptr_t panel,ffx2menu::GridSelection& node,unsigned& active) {
     std::uint8_t bytes[ffx2menu::PanelBytes]{},nodes[32]{};
     if(!copy(panel,bytes,sizeof bytes)) return false;
-    active=bytes[4]==0 && bytes[5]!=0;
+    active=bytes[4]==0 && bytes[5]!=0 && bytes[6]!=5;
     const unsigned grid=bytes[0xe]|(unsigned{bytes[0xf]}<<8);
     const auto table=read<uintptr_t>(ffx2Address(Ffx2Only::GridNodes),0);
-    return table && grid<0x8000 && table<=UINTPTR_MAX-(grid+1)*32 && copy(table+grid*32,nodes,sizeof nodes) &&
+    return table && grid<64 && table<=UINTPTR_MAX-(grid+1)*32 && copy(table+grid*32,nodes,sizeof nodes) &&
         ffx2menu::parseGridSelection(bytes,sizeof bytes,nodes,node);
 }
 intptr_t nodeKey(const ffx2menu::GridSelection& n) {return static_cast<intptr_t>((n.grid<<16)|(n.node<<8)|n.dressphere);}
@@ -365,61 +378,57 @@ void barAfter(Event& e) {
     if(s.charsetBytes && speechq::captureDomain(speechq::Ffx2ListDomain,s,e.epoch)) *visit={bar,e.epoch};
 }
 
-// These panels are reused by other screens. Qualify their selection callback
-// (+0x3c), not just their address. 0x7509e0 preserves callback pointers.
-// Grid rows: 0x1eb2d0, populated with at most 64 ids by 0x1eb2e0.
-// Abilities dresspheres: 0x75c630 reads 0x1ea7a0 and refreshes their help.
-ListPane focusedPanel(uintptr_t panel,unsigned& key,bool& active) {
-    const auto callback=read<uintptr_t>(panel+0x3c,0);
-    const bool grid=panel==ffx2Address(Ffx2Only::GarmentGridChooserPanel) &&
-        callback==ffx2Address(Ffx2Only::GarmentGridChooserCallback);
-    const bool dresses=panel==ffx2Address(Ffx2Only::GridListPanel) &&
-        callback==ffx2Address(Ffx2Only::AbilityDressphereChooserCallback);
-    if(!grid && !dresses) return ListPane::None;
-    const auto cursor=read<std::int16_t>(panel+8,-1),count=read<std::int16_t>(panel+0x1e,0);
-    const unsigned limit=grid?64u:ffx2menu::PanelIdBytes;
-    if(cursor<0 || cursor>=count || count>static_cast<int>(limit)) return ListPane::None;
-    const auto ids=grid?ffx2Address(Ffx2Only::GarmentGridChooserIds):ffx2Address(Ffx2Only::PanelIds);
-    const auto id=read<std::uint8_t>(ids+cursor,0xff);
-    if((grid && id>=64) || (!grid && static_cast<unsigned>(cursor)>=read<unsigned>(ffx2Address(Ffx2Only::PanelIdCount),0)))
-        return ListPane::None;
-    key=(unsigned{id}<<16)|static_cast<unsigned>(cursor);
-    active=read<std::uint8_t>(panel+4,1)==0 && read<std::uint8_t>(panel+5,0)!=0;
-    return grid?ListPane::GarmentGrids:ListPane::AbilityDresspheres;
+// 0x75c490 uses the same node memory as grid editing, but for the
+// currently equipped grid. Require its selection callback and resource type.
+bool readPanel(uintptr_t panel,ffx2menu::PanelEntry& entry) {
+    if(!ffx2menu::panelEntry(panel,entry)) return false;
+    if(entry.pane!=ListPane::EquipDress) return true;
+    ffx2menu::GridSelection node;unsigned active=0;
+    int16_t type=0;
+    if(!readNode(panel,node,active) || !active ||
+       node.grid!=read<unsigned>(ffx2Address(Ffx2Only::CurrentGrid),~0u) ||
+       !ffx2GridNodeType(node.grid,node.node,type) || type!=0) return false;
+    entry.id=node.dressphere;entry.empty=!node.populated;
+    entry.table=Ffx2Only::KernelDressphereText;
+    return entry.id<=0x21;
 }
 void panelUpdateBefore(Event& e) {
+    const auto panel=e.args[0];
+    if(listFocus.visit.window==panel && (!read<uint8_t>(panel+5) || read<uint8_t>(panel+4,1)))
+        listFocus.leave(panel);
     gridQuestionUpdate(e,false);
     nodeBefore(e);
-    if(!ffx2MainStory() || (e.args[0]!=ffx2Address(Ffx2Only::GarmentGridChooserPanel) &&
-       e.args[0]!=ffx2Address(Ffx2Only::GridListPanel))) return;
-    unsigned key=0;bool active=false;
-    e.before[3]=static_cast<intptr_t>(focusedPanel(e.args[0],key,active));
-    e.before[4]=active;e.before[5]=key;
 }
 void panelUpdateAfter(Event& e) {
     gridQuestionUpdate(e,true);
     nodeAfter(e);
-    if(!ffx2MainStory() || (e.args[0]!=ffx2Address(Ffx2Only::GarmentGridChooserPanel) &&
-       e.args[0]!=ffx2Address(Ffx2Only::GridListPanel))) return;
-    unsigned key=0;bool active=false;
-    const auto pane=focusedPanel(e.args[0],key,active);
-    if(pane==ListPane::None || !active || (e.before[3]==static_cast<intptr_t>(pane) && e.before[4] && static_cast<unsigned>(e.before[5])==key)) return;
-    unsigned id=key>>16;
-    const bool grid=pane==ListPane::GarmentGrids;
-    if(!grid && !dressphereText(id,id)) return;
-    ListSnapshot s{};s.pane=static_cast<unsigned>(pane);s.window=e.args[0];s.row=key&0xffff;s.id=id;
-    captureText(s,read<uintptr_t>(ffx2Address(grid?Ffx2Only::KernelGridText:Ffx2Only::KernelDressphereText),0),id,true,e.epoch);
+    const auto panel=e.args[0];
+    ffx2menu::PanelEntry entry;
+    if(!readPanel(panel,entry)) {listFocus.leave(panel);return;}
+    const auto state=(std::uint64_t{entry.character}<<32)|static_cast<unsigned>(entry.pane);
+    if(!listFocus.changed(panel,e.epoch,e.arrival,entry.row,entry.id,state)) return;
+    unsigned id=entry.id;
+    if(!entry.empty && entry.table==Ffx2Only::KernelDressphereText && !dressphereText(id,id,true)) return;
+    ListSnapshot s{};s.pane=static_cast<unsigned>(entry.pane);s.window=panel;s.row=entry.row;s.id=id;
+    s.rowTicket=listFocus.revision.load();s.slot=entry.slot;s.empty=entry.empty;
+    const auto table=entry.menuText?ffx2MenuTextTable(MenuTextSpace):read<uintptr_t>(ffx2Address(entry.table),0);
+    // For creatures the game can select alternate help fields. Keep their
+    // names without borrowing a party member's description.
+    const bool help=!entry.menuText && (entry.pane==ListPane::GarmentGrids || entry.character<3);
+    captureText(s,table,id,help,e.epoch);
 }
 
-// Abilities constructs selector mode 2 at 0x3768c9. In phase 6 its visible
+// Equip and Abilities construct selector modes 1 and 2 (0x380ab0, 0x3768cb). In phase 6 its visible
 // row uses roster index +0x60 (0x3869db), then the character-name getter.
 // Other selector modes have separate party/sentinel semantics; leave them alone.
-bool selectedCharacter(uintptr_t window,unsigned& id) {
+bool selectedCharacter(uintptr_t window,unsigned& id,unsigned& mode) {
     if(window<0x10000 || window>UINTPTR_MAX-0x94 || !ffx2MainStory() ||
        read<uintptr_t>(ffx2Address(Ffx2Only::CharacterSelectWindow),0)!=window ||
-       readPhase(window)!=6 || read<unsigned>(window+0x84,0)!=2 ||
+       readPhase(window)!=6 ||
        read<unsigned>(window+0x90,0)!=1 || read<std::int8_t>(window+0x48,-1)!=0 ||
        read<std::uint8_t>(window+0x45,0)!=1 || read<unsigned>(window+0x5c,1)!=0) return false;
+    mode=read<unsigned>(window+0x84,0);
+    if(mode!=1 && mode!=2) return false;
     const auto index=read<unsigned>(window+0x60,0xffffffffu),
         count=read<unsigned>(ffx2Address(Ffx2Only::CharacterRosterCount),0);
     if(!count || count>14 || index>=count) return false;
@@ -428,21 +437,23 @@ bool selectedCharacter(uintptr_t window,unsigned& id) {
     id=read<std::uint8_t>(record,0xff);return id<=0x16;
 }
 void characterBefore(Event& e) {
-    unsigned id=0;e.before[0]=selectedCharacter(e.args[0],id);e.before[1]=id;
+    if(readPhase(e.args[0])!=6) listFocus.leave(e.args[0]);
 }
 void characterAfter(Event& e) {
-    static FieldMenuVisit visit;
-    unsigned id=0;
-    if(!selectedCharacter(e.args[0],id)) {visit={};return;}
-    if(visit.current(e.args[0],e.epoch,e.arrival) && e.before[0] && static_cast<unsigned>(e.before[1])==id) return;
-    visit={};
-    ListSnapshot s{};s.pane=static_cast<unsigned>(ListPane::Character);s.id=id;
+    const auto window=e.args[0];
+    unsigned id=0,mode=0;
+    if(!selectedCharacter(window,id,mode)) {listFocus.leave(window);return;}
+    if(!listFocus.changed(window,e.epoch,e.arrival,mode,id)) return;
+    ListSnapshot s{};s.pane=static_cast<unsigned>(ListPane::Character);s.id=id;s.window=window;
+    s.rowTicket=listFocus.revision.load();
+    // Only mode 2 refuses IDs above two (0x38647b..0x3864c4).
+    s.unavailable=mode==2 && id>=3;
     s.nameBytes=captureFfx2CharacterName(id,s.name.data(),static_cast<unsigned>(s.name.size()));
-    if(!s.nameBytes) return;
-    s.charsetBytes=captureFfx2Charset(s.charset);
-    if(s.charsetBytes && speechq::captureDomain(speechq::Ffx2ListDomain,s,e.epoch)) visit={e.args[0],e.epoch};
+    if(s.nameBytes>=2) submitRow(s,e.epoch);
 }
 
+bool listsInstalled=false;
+template<Handler reader> constexpr Handler guarded=installedHandler<listsInstalled,reader>;
 struct ListHook {Ffx2Only input;const std::uint8_t* prologue;std::size_t size;Handler before,after;};
 // Each prologue ends in the call to the input getter 0x37b250.
 constexpr std::uint8_t ItemsPrologue[]={0x55,0x8b,0xec,0x83,0xec,0x08,0x53,0x56,0x57,0xe8};
@@ -456,18 +467,18 @@ constexpr std::uint8_t PanelUpdatePrologue[]={0x55,0x8b,0xec,0x83,0xec,0x08,0x53
 constexpr std::uint8_t BarPrologue[]={0x55,0x8b,0xec,0x56,0x57,0xe8};
 constexpr std::uint8_t CharacterPrologue[]={0x55,0x8b,0xec,0x51,0xe8};
 const ListHook Hooks[]={
-    {Ffx2Only::ItemsInput,ItemsPrologue,sizeof ItemsPrologue,listBefore<ListPane::Items>,listAfter<ListPane::Items>},
+    {Ffx2Only::ItemsInput,ItemsPrologue,sizeof ItemsPrologue,guarded<listBefore<ListPane::Items>>,guarded<listAfter<ListPane::Items>>},
     {Ffx2Only::DressphereListInput,DressphereListPrologue,sizeof DressphereListPrologue,
-        listBefore<ListPane::Dresspheres>,listAfter<ListPane::Dresspheres>},
+        guarded<listBefore<ListPane::Dresspheres>>,guarded<listAfter<ListPane::Dresspheres>>},
     {Ffx2Only::AbilityListInput,AbilityListPrologue,sizeof AbilityListPrologue,
-        listBefore<ListPane::Abilities>,listAfter<ListPane::Abilities>},
+        guarded<listBefore<ListPane::Abilities>>,guarded<listAfter<ListPane::Abilities>>},
     {Ffx2Only::GridListSelect,GridListPrologue,sizeof GridListPrologue,
-        nullptr,panelAfter<ListPane::GridList,Ffx2Only::GridListPanel>},
+        nullptr,guarded<panelAfter<ListPane::GridList,Ffx2Only::GridListPanel>>},
     {Ffx2Only::DressphereMenuSelect,DressphereMenuPrologue,sizeof DressphereMenuPrologue,
-        nullptr,panelAfter<ListPane::DressphereMenu,Ffx2Only::DressphereMenuPanel>},
-    {Ffx2Only::PanelUpdate,PanelUpdatePrologue,sizeof PanelUpdatePrologue,panelUpdateBefore,panelUpdateAfter},
-    {Ffx2Only::BarInput,BarPrologue,sizeof BarPrologue,barBefore,barAfter},
-    {Ffx2Only::CharacterSelectInput,CharacterPrologue,sizeof CharacterPrologue,characterBefore,characterAfter},
+        nullptr,guarded<panelAfter<ListPane::DressphereMenu,Ffx2Only::DressphereMenuPanel>>},
+    {Ffx2Only::PanelUpdate,PanelUpdatePrologue,sizeof PanelUpdatePrologue,guarded<panelUpdateBefore>,guarded<panelUpdateAfter>},
+    {Ffx2Only::BarInput,BarPrologue,sizeof BarPrologue,guarded<barBefore>,guarded<barAfter>},
+    {Ffx2Only::CharacterSelectInput,CharacterPrologue,sizeof CharacterPrologue,guarded<characterBefore>,guarded<characterAfter>},
 };
 }
 #endif
@@ -482,13 +493,13 @@ bool installFfx2Lists() {
             recordLog("FFX-2 list hooks refused: prologue mismatch at rva=%x",rva);return false;
         }
     }
-    speechq::registerDomain(speechq::Ffx2ListDomain,prepareList,nullptr);
-    bool installed=true;
     for(const auto& hook:Hooks) {
         const auto rva=ffx2Rva(hook.input);
-        installed=hookAddress(address(0)+rva,ffx2HookId(rva),hook.before,hook.after) && installed;
+        if(!hookAddress(address(0)+rva,ffx2HookId(rva),hook.before,hook.after)) return false;
     }
-    return installed;
+    speechq::registerDomain(speechq::Ffx2ListDomain,prepareList,nullptr);
+    listsInstalled=true;
+    return true;
 #else
     return false;
 #endif

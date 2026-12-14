@@ -1,7 +1,7 @@
 #include "ffx2_lists.hpp"
 #include "ffx2_config.hpp"
 #include "ffx2_text.hpp"
-#include "events.hpp"
+#include "field_menu_speech.hpp"
 
 namespace ffx::ffx2menu {
 namespace {
@@ -81,13 +81,14 @@ bool panelRow(const std::uint8_t* panel,std::size_t size,const std::uint8_t* ids
     out.id=ids[cursor];return true;
 }
 
-bool dressphereTextId(unsigned id,unsigned current,const std::uint8_t* remap,std::size_t size,unsigned& textId) {
+bool dressphereTextId(unsigned id,unsigned current,const std::uint8_t* remap,std::size_t size,unsigned& textId,bool equipment) {
     textId=0;
     // 0x1e5920: ids 0xc..0x1b name a character (table 0x1e5998, 3 = the
     // menu's character); every other id uses the menu's character.
-    constexpr std::uint8_t Owner[]={0,3,0,0,0,0,1,1,1,2,2,2,1,2,1,2};
+    constexpr std::uint8_t Owner[]={0,3,0,0,0,0,1,1,1,2,2,2,1,2,1,2,3,0,1,2};
     const auto slot=(id|0x5000u)-0x500cu;
-    unsigned character=slot<sizeof Owner?Owner[slot]:3u;
+    // The Equip/Abilities helper 0x1e59b0 has four more entries.
+    unsigned character=slot<(equipment?sizeof Owner:16u)?Owner[slot]:3u;
     if(character==3) character=current;
     // 0x20c250 folds characters 3..8 onto classes 0..2; 0x210450 remaps
     // only classes 0..2 through the word table (0x21deb5).
@@ -109,15 +110,8 @@ bool listShouldSpeak(ListPane pane,unsigned phaseBefore,unsigned phaseAfter,bool
 }
 
 std::wstring listSpeech(const std::string& nameUtf8,bool hasQuantity,unsigned quantity,const std::string& helpUtf8,bool mpCost,
-    bool hasProgress,unsigned currentAp,unsigned maxAp,bool mastered) {
-    auto name=ffx2text::menuLine(nameUtf8);
-    if(name.empty()) return {};
-    if(hasQuantity) {
-        name+=L", "+std::to_wstring(quantity);
-        if(mpCost) name+=L" MP";
-    }
-    std::wstring progress;
-    if(hasProgress) progress=mastered?L"Master":std::to_wstring(currentAp)+L"/"+std::to_wstring(maxAp)+L" AP";
-    return join({name,progress,ffx2text::menuLine(helpUtf8)},L". ");
+    bool hasProgress,unsigned currentAp,unsigned maxAp,bool mastered,const wchar_t* slot,bool unavailable) {
+    return fieldListSpeech(ffx2text::menuLine(nameUtf8),ffx2text::menuLine(helpUtf8),
+        hasQuantity,quantity,mpCost,hasProgress,currentAp,maxAp,mastered,slot,unavailable);
 }
 }

@@ -1987,3 +1987,57 @@ The experimental build uses the pinned executable and the relocated image base. 
 - Grave, brackets, Shift+bracket and P use the shared destination browser. One horizontal or vertical cell measures one step. Distances are Euclidean. The shared unknown-bearing fallback applies until the dungeon basis is verified. Object selection runs on preparation. The next native input tick rechecks the slot ID, exploration and both positions, then copies the selected name. Missing names stay silent and log on preparation. Every accepted key advances selection. Newer commands and floor changes invalidate older output. Worker timing records the key request through queued row speech and the age of the rechecked positions. It excludes backend and audible delay.
 - Rules-side list head VA `0x1acaa48` (RVA `0x16caa48`) links nodes at +0 with UID at +4 and ID at +8. Player lookup at VA `0x6006b0` accepts low-word IDs 0 through 2. Level, HP and maximum HP are dwords at +0x10, +0x14 and +0x18. The reader compares owned entry and return values at battle VA `0x5fb010` (RVA `0x1fb010`) and change-level VA `0x5feac0` (RVA `0x1feac0`). Only the same UID, player ID, generation and dungeon visit qualify. The shared formatter speaks changed level and current/maximum HP. Damage result bits, misses, criticals and target identity await verification.
 - Script-driven field dialogue and tutorials retain their field text and choice readers. The dungeon top menu, Config, Items and bar use separate native code. Dungeon cursor and help bindings need separate evidence.
+
+## Experimental equipment and menu focus
+
+### Equip and item previews
+
+**Proven statically on the pinned EXE.** Top ID 2 selects module 7 at
+`0x37625e` (`6a 07`). Its mode 1 roster call at `0x380aae`
+(`6a 01 e8 db 76 00 00`) uses the same phase 6, visible, single-column
+selector as Abilities. Only mode 2 rejects a character ID of 3 or higher
+(`0x386481`, `83 e8 02 74 2e`, and `0x3864bf`, `83 f8 03`).
+All Equip captures use the existing experimental PanelUpdate hook. Match
+the panel and its +0x3c selection callback together. Signed cursor +8,
+count +0x1e, +4 zero, +5 set and +6 other than 5 qualify focus.
+
+- Slots panel `0x16c9b20` has seven rows (`0x75b87c`,
+  `c7 05 3c 9b ac 01 07 00 07 00`). The constructor supplies `0x75c420`
+  at `0x75b919` (`68 20 c4 b5 00`) and stores it at `0x75b92a`
+  (`a3 5c 9b ac 01`). The selector reads +8 (`0x75c426`, `0f bf 40 08`).
+  Rows 1, 3, 5 and 6 pass dwords to grid, dressphere and accessory help.
+  The pushes are at `0x75c43d` (`ff 35 18 5b a6 01`),
+  `0x75c452` (`ff 35 84 5d df 00`), `0x75c467` (`ff 35 ac 5e df 00`)
+  and `0x75c47c` (`ff 35 b0 5e df 00`). The draw at `0x75ceb0` uses
+  the same fields. Rows 0, 2 and 4 are headings. Zero accessory uses
+  menu record `0x106d` (`0x1e37cb`, `68 6d 10 00 00`).
+- Grid picker `0x16c9be0` selects through `0x75aef0` (`0x75bb3e`,
+  `68 f0 ae b5 00`, `0x75bb52`, `a3 1c 9c ac 01`). It calls the same sorted
+  ID getter as Garment Grids (`0x75af05`, `e8 c6 03 a9 ff`).
+- Dressphere picker `0x16c9c40` selects through `0x75c490` (`0x75a67e`,
+  `68 90 c4 b5 00`, `0x75a692`, `a3 7c 9c ac 01`). For a type-zero node
+  it passes current grid `0x9f5d78` and cursor to the node getter
+  (`0x75c4bf`, `ff 35 78 5d df 00 e8 16 f5 a8 ff`). Require matching
+  panel grid and resource. The Equip and Abilities help remap extends
+  the owner list by `03 00 01 02` at `0x1e5a54`.
+- Accessory picker `0x16c9ca0` selects through `0x75c520` (`0x75bc11`,
+  `68 20 c5 b5 00`, `0x75bc25`, `a3 dc 9c ac 01`). The builder uses up
+  to 128 IDs (`0x21db4a`, `c7 00 80 00 00 00`) plus one final row
+  (`0x1e52ed`, `8d 78 01`). The selector compares cursor against word
+  +0xe minus one at `0x75c52b` (`0f bf 40 0e 48 3b c8`). That last row
+  draws menu record `0x1071` at `0x1e344e` (`68 71 10 00 00`). Other
+  rows read byte IDs at `0x9f5030` (`0x1ea5d6`, `0f b6 80 30 50 df 00`)
+  and add family 9 (`0x75c5b7`, `81 cf 00 90 00 00`).
+
+**Inferred and unverified live.** English slot terms, transitions and
+audible timing need a native menu check. Creature previews keep names
+only because grid, dressphere and accessory help can use alternate fields.
+The stat display at `0x75d200` calls `0x20cc40` at `0x75d26b`
+(`e8 d0 f9 aa ff`), reads bytes +0x2d, +0x2e, +0x31, +0x33, +0x2f,
++0x30, +0x32, +0x34 in display order, then compares with
+`0x1665b48 + 4*esi` (`0x75d55b`, `8b 04 b5 48 5b a6 01`). This establishes
+a preview panel only. Top-level dispatch bounds IDs at 9 (`0x3761fe`, `83 fe 09`)
+and jumps at `0x376207` (`ff 24 b5 38 63 77 00`). No standalone Status
+cursor or complete stat-label mapping was established. Compare the visible labels and values before and
+after an accessory preview, and identify the input owner if a separate
+Status page opens. No Status reader was added.

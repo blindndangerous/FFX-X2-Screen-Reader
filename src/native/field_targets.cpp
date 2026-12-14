@@ -1,4 +1,5 @@
 #include "events.hpp"
+#include "field_menu_focus.hpp"
 #include "settings.hpp"
 #include "ready_game_text.hpp"
 #include <algorithm>
@@ -75,7 +76,7 @@ void slotAfter(Event& e) {
     const auto label=planMenuText(p,11,k[1]?6:5);
     const auto name=planEquippedItemName(p,static_cast<unsigned>(k[2]),k[1]!=0);
     recordLog("equipment slot character=%u armor=%d index=%u",static_cast<unsigned>(k[2]),k[1]!=0,id);
-    p.headline=planSuffix(p,label,name,L": ");
+    p.headline=planSuffix(p,label,name,EquipmentSeparator);
     using Gear=uintptr_t(__cdecl*)(unsigned,uintptr_t*);
     planSelectionDetail(p,id>=200?0:planEquipmentDetails(p,reinterpret_cast<Gear>(address(0x3abbf0))(id,nullptr)),setting(Setting::AutoDetail)!=0);
     commitTextPlan(p);

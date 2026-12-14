@@ -226,7 +226,7 @@ void gridTitleBefore(Event& e) {
 // MinHook can keep the preceding callbacks queued after one target fails.
 // No callback may touch a battle owner until the entire batch is attached.
 bool battleInstalled=false;
-template<Handler reader> void ifInstalled(Event& e) {if(battleInstalled) reader(e);}
+template<Handler reader> constexpr Handler ifInstalled=installedHandler<battleInstalled,reader>;
 struct BattleHook {Ffx2Only site;const std::uint8_t* prologue;std::size_t size;Handler before,after;};
 constexpr std::uint8_t OpenPrologue[]={0x55,0x8b,0xec,0x56,0x8b,0x75,0x08};
 constexpr std::uint8_t HelpPrologue[]={0x55,0x8b,0xec,0x51,0x56,0x68,0x00,0x01,0x00,0x00};

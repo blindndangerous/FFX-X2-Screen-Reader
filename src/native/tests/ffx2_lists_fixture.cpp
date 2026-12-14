@@ -21,6 +21,7 @@
 namespace {
 int checks=0,failures=0;
 bool nativeOwner=true;
+uintptr_t failedHook=0;
 unsigned nativeOutputs=0,epoch=7,hooks=0,capturedPackets=0;
 unsigned abilityTextReads=0,autoTextReads=0;
 std::map<uintptr_t,std::pair<ffx::Handler,ffx::Handler>> installed;
@@ -53,7 +54,10 @@ bool copy(uintptr_t source,void* out,size_t count) {
     }
     return false;
 }
-bool hookAddress(uintptr_t target,unsigned,Handler before,Handler after){++hooks;installed[target]={before,after};return true;}
+bool hookAddress(uintptr_t target,unsigned,Handler before,Handler after){
+    if(target==failedHook) return false;
+    ++hooks;installed[target]={before,after};return true;
+}
 bool outputAt(const std::wstring&,bool,const char*,unsigned){++nativeOutputs;return true;}
 void formatLogCapture(LogCapture&,char*,size_t){}
 namespace speechq {
@@ -448,12 +452,18 @@ void nodeChecks() {
 // Items Use/Sort/Key Items bar: state +0x28, cursor +0x4c, count +0x30,
 // entry i label +0x5c+12*i and help +0x60+12*i.
 #include "ffx2_grid_focus_checks.inc"
+#include "ffx2_equip_checks.inc"
 
 void hookChecks() {
     nativeProfile=NativeProfile::Ffx2;
     setupMemory();
     auto& prologue=memory[at(Ffx2Only::AbilityListInput)];
     prologue[3]=0x51;check(!installFfx2Lists() && !hooks && !receiver,"one prologue mismatch installs nothing");prologue[3]=0x53;
+    failedHook=at(Ffx2Only::CharacterSelectInput);
+    check(!installFfx2Lists() && !receiver,"partial list installation publishes no worker");
+    frame(Ffx2Only::ItemsInput,ItemsObject,[]{setRow(ItemsObject,1);});
+    check(!capturedPackets,"a partial install leaves earlier callbacks inert");
+    installed.clear();hooks=0;failedHook=0;packet.clear();setRow(ItemsObject,0);
     check(installFfx2Lists() && hooks==8 && receiver,"verified prologues install eight hooks and the worker");
     itemChecks();
     otherItemChecks();
@@ -464,6 +474,7 @@ void hookChecks() {
     shopBarChecks();
     gridFocusChecks();
     characterFocusChecks();
+    equipChecks();
     gridQuestionChecks();
     gridHelpChecks();
 }

@@ -25,6 +25,11 @@ struct Event {
     bool arrival = false; // First live observation at this hook after enabling.
 };
 using Handler = void(*)(Event&);
+// MinHook may retain earlier targets after one attachment fails. Publish the
+// group once at startup, before enabling hooks, or leave every callback inert.
+template<bool& Installed,Handler Reader> void installedHandler(Event& e) {
+    if(Installed) Reader(e);
+}
 bool hook(unsigned rva, Handler enter, Handler leave);
 // A reviewed capture-only listener copies ready data/POD on the originating
 // native owner; it never touches shared reader containers or waits.

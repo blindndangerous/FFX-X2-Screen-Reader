@@ -1,0 +1,83 @@
+// Synthetic menu panels, driven through the shared update hook.
+void equipChecks() {
+    const auto input=Ffx2Only::PanelUpdate;
+    auto panel=[](unsigned rva,unsigned select,unsigned count,unsigned cursor) {
+        const auto object=address(rva);
+        auto& bytes=memory[object];bytes.assign(0x60,0);
+        const auto callback=address(select);
+        std::memcpy(bytes.data()+0x3c,&callback,4);
+        bytes[5]=1;bytes[8]=static_cast<uint8_t>(cursor);bytes[0x1e]=static_cast<uint8_t>(count);
+        return object;
+    };
+    const auto object=address(0x1300000);
+    memory[object]=window(6,0);memory[object][0x84]=1;memory[object][0x90]=1;
+    put(at(Ffx2Only::CharacterSelectWindow),object);
+    check(say(Ffx2Only::CharacterSelectInput,object,[]{})==L"Yuna","Equip mode 1 opens on the roster");
+    check(say(Ffx2Only::CharacterSelectInput,object,[&]{memory[object][0x60]=3;})==L"Brother",
+        "Equip does not borrow the Abilities refusal for Brother");
+    frame(Ffx2Only::CharacterSelectInput,object,[&]{memory[object][0x60]=1;});
+    check(say(Ffx2Only::CharacterSelectInput,object,[&]{setPhase(object,7);}).empty(),
+        "leaving the character selector retires an unspoken move");
+
+    constexpr uint32_t gridTable=0x2b00000,accessories=0x2c00000;
+    put(at(Ffx2Only::KernelGridText),gridTable);
+    memory[gridTable]=kernelTable(3,8,{{1,{"First Steps","Grid with six nodes."}},{2,{"Grid Two","Second help."}}});
+    put(at(Ffx2Only::KernelAccessoryText),accessories);
+    memory[accessories]=kernelTable(8,0x30,{{0x9001,{"Ring","Raises defense."}},{0x9002,{"Charm","Raises luck."}}});
+    memory[MenuText]=kernelTable(0x90,8,{{0x106d,{"Empty",""}},{0x1071,{"Remove",""}}});
+    put(at(Ffx2Only::MenuCharacter),0u);
+    put(address(0x1665b18),1u);put(address(0x9f5d84),0x5004u);
+    put(address(0x9f5eac),0x9001u);put(address(0x9f5eb0),0u);
+    const auto slots=panel(0x16c9b20,0x75c420,7,1);
+    auto& slot=memory[slots];
+    const auto focus=[&](uint8_t row) {return say(input,slots,[&]{slot[8]=row;});};
+    check(focus(1)==L"Garment Grid: First Steps. Grid with six nodes.","already active Equip reads grid slot");
+    check(focus(1).empty(),"idle Equip is silent");
+    check(focus(3)==L"Dressphere: Gunner. Ranged attacks.","Equip resolves the native dressphere family");
+    check(focus(5)==L"Accessory 1: Ring. Raises defense.","first equipped accessory");
+    check(focus(6)==L"Accessory 2: Empty","zero selects the empty label rather than accessory zero");
+    check(focus(4).empty(),"section headings do not name an item");
+    check(focus(7).empty(),"Equip rejects an out-of-range cursor");
+    slot[8]=5;
+    put(address(0x9f5eac),0x3001u);
+    check(focus(5).empty(),"reject an accessory with an unrelated family");
+    put(address(0x9f5eac),0x9001u);put(at(Ffx2Only::KernelAccessoryText),0u);
+    check(focus(5).empty(),"unready equipment name stays silent");
+    put(at(Ffx2Only::KernelAccessoryText),accessories);
+    check(focus(5)==L"Accessory 1: Ring. Raises defense.","retry an unchanged slot once text is ready");
+    frame(input,slots,[&]{slot[8]=6;});
+    check(say(input,slots,[&]{slot[4]=1;}).empty(),"child retires queued slot");
+    const auto pick=panel(0x16c9ca0,0x75c520,3,0);
+    auto& list=memory[pick];list[0xe]=3;
+    memory[address(0x9f5030)]={2,1};
+    check(say(input,pick,[]{})==L"Charm. Raises luck.","Equip reads the sorted accessory preview, not inventory order");
+    frame(input,pick,[&]{list[8]=1;});
+    const auto old=packet;
+    frame(input,pick,[&]{list[8]=2;});
+    const auto latest=packet;
+    packet=old;spoken.clear();drain();
+    check(!old.empty() && spoken.empty(),"moving before preparation drops the previous accessory");
+    packet=latest;drain();check(spoken==L"Remove","final row uses the native remove record");
+    check(say(input,pick,[&]{list[0xe]=4;}).empty(),"inconsistent removal bound rejected");
+    list[0xe]=3;list[6]=5;
+    check(say(input,pick,[&]{list[8]=0;}).empty(),"closing accessory picker cannot speak a stale preview");
+    put(address(0x9f5eb0),0x9002u);
+    check(say(input,slots,[&]{slot[4]=0;})==L"Accessory 2: Charm. Raises luck.","slot reads changed gear on return");
+    slot[4]=1;frame(input,slots,[]{});
+    const auto grids=panel(0x16c9be0,0x75aef0,2,1);
+    check(say(input,grids,[]{})==L"Grid Two. Second help.","Equip grid picker follows sorted ids");
+    memory[grids][4]=1;frame(input,grids,[]{});
+    const auto nodes=panel(0x16c9c40,0x75c490,32,0);
+    memory[nodes][0xe]=1;memory[nodes][0x18]=2;
+    put(address(0x9f5d78),1u);
+    memory[GridNodeBytes][32]=4;memory[GridNodeBytes][33]=0;
+    check(say(input,nodes,[]{})==L"Gunner. Ranged attacks.","Equip dressphere picker follows the grid node");
+    check(say(input,nodes,[&]{memory[nodes][8]=1;})==L"Empty","empty node has no stale help");
+    memory[nodes][4]=1;frame(input,nodes,[]{});
+    slot[4]=0;slot[8]=1;
+    put(at(Ffx2Only::LastMissionFlag),uint8_t{1});
+    check(focus(3).empty(),"Last Mission cannot claim Equip");
+    put(at(Ffx2Only::LastMissionFlag),uint8_t{0});
+    slot[0x3c]=0;
+    check(focus(5).empty(),"a reused seven-row panel is not Equip");
+}

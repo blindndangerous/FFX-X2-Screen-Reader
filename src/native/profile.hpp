@@ -267,6 +267,8 @@ enum class Ffx2Only : unsigned {
     GridListPanel,    // that list's panel: signed cursor +8, kind +0xe, count +0x1e
     GarmentGridChooserPanel, GarmentGridChooserCallback, GarmentGridChooserIds,
     AbilityDressphereChooserCallback,
+    EquipPanel, EquipSelect, EquipGridPanel, EquipGridSelect, EquipDressPanel, EquipDressSelect,
+    EquipAccessoryPanel, EquipAccessorySelect, EquipGrid, EquipDress, EquipAccessories, EquipAccessoryIds, CurrentGrid,
     DressphereMenuSelect, // Dresspheres menu selection callback (panel +0x3c, 0x75e5c6)
     DressphereMenuPanel,  // that menu's parent panel
     PanelIds,         // sorted byte dressphere ids both panels index (getter 0x1ea7a0)
@@ -365,6 +367,19 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::GarmentGridChooserCallback, 0x1f1c10},
     {Ffx2Only::GarmentGridChooserIds, 0x9f4fd8},
     {Ffx2Only::AbilityDressphereChooserCallback, 0x75c630},
+    {Ffx2Only::EquipPanel, 0x16c9b20},
+    {Ffx2Only::EquipSelect, 0x75c420},
+    {Ffx2Only::EquipGridPanel, 0x16c9be0},
+    {Ffx2Only::EquipGridSelect, 0x75aef0},
+    {Ffx2Only::EquipDressPanel, 0x16c9c40},
+    {Ffx2Only::EquipDressSelect, 0x75c490},
+    {Ffx2Only::EquipAccessoryPanel, 0x16c9ca0},
+    {Ffx2Only::EquipAccessorySelect, 0x75c520},
+    {Ffx2Only::EquipGrid, 0x1665b18},
+    {Ffx2Only::EquipDress, 0x9f5d84},
+    {Ffx2Only::EquipAccessories, 0x9f5eac},
+    {Ffx2Only::EquipAccessoryIds, 0x9f5030},
+    {Ffx2Only::CurrentGrid, 0x9f5d78},
     {Ffx2Only::DressphereMenuSelect, 0x75e6b0},
     {Ffx2Only::DressphereMenuPanel, 0x16c9a00},
     {Ffx2Only::PanelIds, 0x9f4fc4},

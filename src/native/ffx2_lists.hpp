@@ -14,7 +14,7 @@ namespace ffx::ffx2menu {
 // Dresspheres: the Abilities menu's wide ability pane, input phase 0x377190,
 // rows 0x11ba210 in 17-entry blocks per character. Abilities: the ability
 // list of the chosen dressphere, input phase 0x376ea0, rows 0x11bc400.
-enum class ListPane : std::uint32_t {None,Items,Dresspheres,Abilities,GridList,DressphereMenu,GridNode,Bar,GarmentGrids,AbilityDresspheres,Character,GridQuestion,NodeHelp};
+enum class ListPane : std::uint32_t {None,Items,Dresspheres,Abilities,GridList,DressphereMenu,GridNode,Bar,GarmentGrids,AbilityDresspheres,Character,GridQuestion,NodeHelp,Equip,EquipGrid,EquipDress,EquipAccessory};
 struct ListLayout {unsigned inputPhase=0,stride=0,maxRows=0;};
 ListLayout listLayout(ListPane);
 
@@ -54,7 +54,7 @@ bool panelRow(const std::uint8_t* panel,std::size_t size,const std::uint8_t* ids
 // The dressphere text id the help helper 0x1e5920 resolves for a list id:
 // 0x5000 plus the id remapped for the owning character class (0x21de90).
 // False when the remapped id is outside the dressphere table (above 0x21).
-bool dressphereTextId(unsigned id,unsigned menuCharacter,const std::uint8_t* remap,std::size_t size,unsigned& textId);
+bool dressphereTextId(unsigned id,unsigned menuCharacter,const std::uint8_t* remap,std::size_t size,unsigned& textId,bool equipment=false);
 
 // Speak when the call ends in the input phase, and it began elsewhere (entry
 // or return from a sub-pane) or the focused entry changed.
@@ -67,7 +67,8 @@ struct ListSnapshot {
     uintptr_t window=0;
     std::array<std::array<std::uint8_t,40>,3> users{};
     std::array<unsigned,3> userBytes{};
-    unsigned gridTicket=0,focusTicket=0;
+    unsigned gridTicket=0,focusTicket=0,rowTicket=0;
+    unsigned slot=0,unavailable=0,empty=0;
     std::uint32_t gridNameBytes=0,cannotPlace=0,mpCost=0;
     std::uint32_t currentAp=0,maxAp=0,hasProgress=0,mastered=0;
     std::array<std::uint8_t,EnglishCharsetBytes> charset{};
@@ -80,7 +81,8 @@ struct ListSnapshot {
 // "Potion, 12. Restores 200 HP." Name only when the help is empty (the game
 // clears the help line for an entry it greys out). Silent without a name.
 std::wstring listSpeech(const std::string& name,bool hasQuantity,unsigned quantity,const std::string& help,bool mpCost=false,
-    bool hasProgress=false,unsigned currentAp=0,unsigned maxAp=0,bool mastered=false);
+    bool hasProgress=false,unsigned currentAp=0,unsigned maxAp=0,bool mastered=false,
+    const wchar_t* slot=nullptr,bool unavailable=false);
 }
 // ffx2_list_reader.cpp: false unless built with FFX2_EXPERIMENTAL_LISTS=1 and
 // the FFX-2 profile matched every list input phase and panel callback prologue.
