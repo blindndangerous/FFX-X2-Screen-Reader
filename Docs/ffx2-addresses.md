@@ -2054,3 +2054,13 @@ at `0x37ebbb` (`0f b7 04 8d 00 94 1b 01`) and stock at `0x37f80a`
 (`0f b6 44 b0 03`). A first observation already in phase 4 now speaks
 and an intervening move or close cancels the delayed row. Whether a
 missed phase edge caused the original silence remains unverified.
+
+### Garment Grid focus lifetime
+
+**Proven statically.** The chooser reads the signed cursor at `0x1f1c16`
+(`0f bf 40 08`) and calls the sorted grid getter at `0x1f1c20`
+(`e8 ab 96 ff ff`). Activation sets +5 at `0x1f08a7` (`c6 43 05 01`).
+Closing sets +6 to 5 at `0x1edc0c` (`c6 46 06 05`). The experimental reader
+accepts an already active chooser, retries incomplete names and retires
+stale rows on movement, cover or close. The existing edit and picker
+bindings still require an audible return and rapid-move check.

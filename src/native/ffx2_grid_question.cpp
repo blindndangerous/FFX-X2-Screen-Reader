@@ -21,6 +21,7 @@ struct Question {
 };
 Question questions[2];
 std::atomic<unsigned> gridRowsVisit{1};
+uintptr_t gridRowOwner=0; // Native owner only. Never dereferenced.
 constexpr Ffx2Only QuestionPanels[]={Ffx2Only::GridQuestionPanel,Ffx2Only::GridLayoutQuestionPanel};
 bool questionActive(uintptr_t panel,bool layout) {
     return read<uint8_t>(panel+4,1)==0 && read<uint8_t>(panel+5,0) && read<uint8_t>(panel+6,5)!=5 &&
@@ -69,10 +70,18 @@ std::wstring questionPrompt(const ListSnapshot& s,const ffx2text::Charset& chars
     return ffx2text::menuLine(ffx2text::decode(expanded.data(),length,charset));
 }
 }
-unsigned gridRowTicket() {
+void retireGridRow(uintptr_t panel) {
+    if(panel && panel==gridRowOwner) {
+        gridRowOwner=0;
+        ++gridRowsVisit;
+    }
+}
+unsigned gridRowTicket(uintptr_t panel,bool changed) {
     for(unsigned i=0;i<2;++i)
         if(questionActive(ffx2NativeAddress(QuestionPanels[i]),i!=0)) return 0;
-    return gridRowsVisit.load();
+    if(!changed && panel==gridRowOwner) return gridRowsVisit.load();
+    gridRowOwner=panel;
+    return ++gridRowsVisit;
 }
 bool currentGridRow(unsigned ticket,speechq::Header& header) {
     if(!ticket) return true; // Ordinary list outside the Garment Grid.

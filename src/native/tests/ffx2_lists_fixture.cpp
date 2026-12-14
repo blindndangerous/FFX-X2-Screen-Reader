@@ -26,7 +26,7 @@ unsigned nativeOutputs=0,epoch=7,hooks=0,capturedPackets=0;
 unsigned abilityTextReads=0,autoTextReads=0;
 std::map<uintptr_t,std::pair<ffx::Handler,ffx::Handler>> installed;
 ffx::speechq::DomainHandler receiver=nullptr;
-ffx::speechq::Header anchor{};
+ffx::speechq::Header anchor{},lastOutput{};
 std::wstring packet,spoken;
 std::vector<std::wstring> utterances;
 bool interrupted=false;
@@ -68,7 +68,8 @@ bool captureDomain(unsigned domain,const void* data,unsigned bytes,const wchar_t
     ++capturedPackets;
     packet.assign(static_cast<const wchar_t*>(data),bytes/sizeof(wchar_t));anchor.generation=current;anchor.queuedAt=queuedAt;return true;
 }
-bool emitOwned(std::wstring text,const Header&,const char*,bool,bool interrupt) {
+bool emitOwned(std::wstring text,const Header& header,const char*,bool,bool interrupt) {
+    lastOutput=header;
     check(!nativeOwner,"speech assembled on preparation worker");utterances.push_back(text);spoken=std::move(text);interrupted=interrupt;return true;
 }
 }
@@ -455,6 +456,12 @@ void nodeChecks() {
     check(say(Ffx2Only::PanelUpdate,panel,[&]{p[0xe]=2;setCursor(Ffx2Only::GridNodePanel,0);})==
         L"Standard Grid. Floral Fallal","grid change speaks localized grid then current node");
     check(nodeSay(1)==L"Empty","same-grid move omits repeated grid name");
+    const auto oldNode=lastOutput;
+    frame(Ffx2Only::PanelUpdate,panel,[&]{setCursor(Ffx2Only::GridNodePanel,0);});
+    check(oldNode.ticketSource && oldNode.ticketSource->load()!=oldNode.ticket,
+        "a new node retires the last prepared row in the output queue");
+    check(say(Ffx2Only::PanelUpdate,panel,[&]{p[6]=5;}).empty(),"closing panel drops an unprepared node");
+    p[6]=0;
     check(say(Ffx2Only::PanelUpdate,panel,[&]{p[0xe]=1;setCursor(Ffx2Only::GridNodePanel,0);})==
         L"Floral Fallal Grid. Gunner","returning to a grid announces it again");
     p[5]=0;check(say(Ffx2Only::PanelUpdate,panel,[&]{p[5]=1;setCursor(Ffx2Only::GridNodePanel,0);})==

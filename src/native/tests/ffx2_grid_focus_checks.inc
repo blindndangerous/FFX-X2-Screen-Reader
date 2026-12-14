@@ -18,6 +18,12 @@ void gridFocusChecks() {
         "grid chooser Down speaks selected grid and help");
     check(say(Ffx2Only::PanelUpdate,panel,[&]{bytes[8]=0;})==L"Grid One. First help.",
         "grid chooser Up speaks selected grid and help");
+    frame(Ffx2Only::PanelUpdate,panel,[&]{bytes[8]=1;});
+    check(say(Ffx2Only::PanelUpdate,panel,[&]{bytes[6]=5;}).empty(),
+        "a closing chooser drops queued grid focus even before deactivation");
+    bytes[6]=0;bytes[8]=0;
+    check(say(Ffx2Only::PanelUpdate,panel,[]{})==L"Grid One. First help.",
+        "first already-active grid observation speaks without a move");
     check(say(Ffx2Only::PanelUpdate,panel,[&]{bytes[4]=1;bytes[5]=0;}).empty(),
         "closing grid chooser does not announce a retired row");
     check(say(Ffx2Only::PanelUpdate,panel,[&]{bytes[4]=0;bytes[5]=1;})==L"Grid One. First help.",
@@ -208,4 +214,9 @@ void gridHelpChecks() {
     check(utterances==std::vector<std::wstring>{L"Empty",L"Switch dresspheres"} && !interrupted,
         "new help follows a simultaneous node change without interrupting it");
     check(nodeSay(0)==L"Gunner","moving with the same help pointer reads only the node");
+    const auto currentNode=lastOutput;
+    frame(Ffx2Only::PanelUpdate,node,[&]{put(help,place);});
+    check(currentNode.ticketSource && currentNode.ticketSource->load()==currentNode.ticket,
+        "help changing without movement preserves the current node through output");
+    drain();
 }

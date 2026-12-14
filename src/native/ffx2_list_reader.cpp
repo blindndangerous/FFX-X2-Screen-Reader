@@ -122,11 +122,13 @@ Ffx2Only textTable(unsigned id) {
 void prepareList(const speechq::Header& source,const std::wstring& owned) {
     auto header=source;
     ListSnapshot s;
-    if(!speechq::ownedSnapshot(header,owned,s) || !currentGridRow(s.gridTicket,header)) return;
+    if(!speechq::ownedSnapshot(header,owned,s)) return;
     if(s.rowTicket) {
         if(s.rowTicket!=listFocus.revision.load()) return;
         header.ticketSource=&listFocus.revision;header.ticket=s.rowTicket;
     }
+    // A modal can retire a prepared grid row before the output worker plays it.
+    if(!currentGridRow(s.gridTicket,header)) return;
     if(s.nameBytes>s.name.size() || s.helpBytes>s.help.size() || s.gridNameBytes>s.gridName.size()) return;
     ffx2text::Charset charset;
     // Empty nodes can speak without a charset when they carry no grid heading or help.
@@ -180,7 +182,7 @@ bool submitRow(ListSnapshot& s,unsigned epoch) {
 }
 void captureText(ListSnapshot& s,uintptr_t table,unsigned id,bool help,unsigned epoch) {
     if(s.pane==static_cast<unsigned>(ListPane::GridList) || s.pane==static_cast<unsigned>(ListPane::GarmentGrids)) {
-        s.gridTicket=gridRowTicket();
+        s.gridTicket=gridRowTicket(s.window);
         if(!s.gridTicket) return;
     }
     if(s.empty) {submitRow(s,epoch);return;}
@@ -238,12 +240,13 @@ bool dressphereText(unsigned id,unsigned& textId,bool equipment=false) {
 template<ListPane Pane,Ffx2Only Panel> void panelAfter(Event& e) {
     const auto panel=e.args[0];
     if(panel!=ffx2Address(Panel) || !ffx2MainStory()) return;
+    retireGridRow(panel);
     std::uint8_t bytes[ffx2menu::PanelBytes]{},ids[ffx2menu::PanelIdBytes]{};
     const auto count=read<std::uint32_t>(ffx2Address(Ffx2Only::PanelIdCount),0xffffffffu);
     ffx2menu::PanelRow row;
     if(count>sizeof ids || !copy(panel,bytes,sizeof bytes) || !copy(ffx2Address(Ffx2Only::PanelIds),ids,sizeof ids) ||
         !ffx2menu::panelRow(bytes,sizeof bytes,ids,count,row)) return;
-    ListSnapshot s{};s.pane=static_cast<std::uint32_t>(Pane);
+    ListSnapshot s{};s.pane=static_cast<std::uint32_t>(Pane);s.window=panel;
     // Action rows show their menu text as the help line (0x1f30fa); speak it once.
     if(row.actionText) {captureText(s,ffx2MenuTextTable(MenuTextSpace),row.actionText,false,e.epoch);return;}
     unsigned textId=0;
@@ -299,7 +302,7 @@ void nodeAfter(Event& e) {
     };
     ffx2menu::GridSelection node;unsigned active=0;
     if(!e.before[0] || !ffx2MainStory() || !readNode(e.args[0],node,active) || !active) {
-        retireHelp();return;
+        retireGridRow(e.args[0]);retireHelp();return;
     }
     const bool editing=read<uint8_t>(ffx2Address(Ffx2Only::GridEditMode),0)==3;
     const auto help=editing?read<uintptr_t>(ffx2Address(Ffx2Only::HelpText),0):0;
@@ -310,7 +313,7 @@ void nodeAfter(Event& e) {
     const bool changed=!e.before[1] || e.before[2]!=nodeKey(node);
     if(!changed && help==announcedHelp) return;
     ListSnapshot s{};
-    s.gridTicket=gridRowTicket();
+    s.gridTicket=gridRowTicket(e.args[0],changed);
     if(!s.gridTicket) return;
     if(help!=announcedHelp) {
         s.helpBytes=captureFfx2Encoded(help,s.help.data(),static_cast<unsigned>(s.help.size()));
@@ -407,7 +410,15 @@ void panelUpdateAfter(Event& e) {
     nodeAfter(e);
     const auto panel=e.args[0];
     ffx2menu::PanelEntry entry;
-    if(!readPanel(panel,entry)) {listFocus.leave(panel);return;}
+    if(!readPanel(panel,entry)) {
+        listFocus.leave(panel);
+        // The edit list submits from its nested +0x3c callback. Keep its
+        // ticket until the panel stops taking input, just like node focus.
+        if(panel==ffx2Address(Ffx2Only::GarmentGridChooserPanel) ||
+           (panel==ffx2Address(Ffx2Only::GridListPanel) && (read<uint8_t>(panel+4,1) ||
+            !read<uint8_t>(panel+5) || read<uint8_t>(panel+6,5)==5))) retireGridRow(panel);
+        return;
+    }
     const auto state=(std::uint64_t{entry.character}<<32)|static_cast<unsigned>(entry.pane);
     if(!listFocus.changed(panel,e.epoch,e.arrival,entry.row,entry.id,state)) return;
     unsigned id=entry.id;
