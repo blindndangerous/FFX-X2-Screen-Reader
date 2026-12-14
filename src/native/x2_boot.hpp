@@ -19,9 +19,9 @@ bool startFfx2Input(bool& initializedHooks);
 // scopes that invalidate pending speech.
 void installFfx2LoadBoundaries();
 // ffx2_menu_reader.cpp: hooks the top-level menu update and speaks the
-// focused item on cursor moves. False when the hook was not installed.
+// focused item on entry, return and movement. False if no hook was installed.
 bool installFfx2TopMenu();
-// Title sprites: false unless FFX2_EXPERIMENTAL_TITLE=1.
+// Title sprites are enabled with FFX2_SUPPORT unless explicitly disabled.
 bool installFfx2Title();
 // Native map-load completion retires the one-shot title Load-return exception.
 void resetFfx2TitleLoadReturn();

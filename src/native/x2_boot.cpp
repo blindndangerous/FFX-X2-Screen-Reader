@@ -53,7 +53,7 @@ bool startFfx2Input(bool& initializedHooks) {
     if(!enableHooks()) { recordLog("FFX-2 input hooks failed to enable"); return false; }
     recordLog("FFX-2 input enabled: PInput::Update probe, DirectInput keyboard/pad, window messages; hotkeys F8 and F11; map load scopes; top menu %s",topMenu?"read":"not hooked");
     recordLog("FFX-2 experimental field text %s",fieldText?"enabled":"disabled");
-    recordLog("FFX-2 experimental title reader %s",title?"enabled":"disabled");
+    recordLog("FFX-2 title reader %s",title?"enabled":"disabled");
     recordLog("FFX-2 experimental Config reader %s",config?"enabled":"disabled");
     recordLog("FFX-2 experimental list reader %s",lists?"enabled":"disabled");
     recordLog("FFX-2 experimental shop reader %s",shop?"enabled":"disabled");

@@ -105,6 +105,8 @@ int main(int argc,char** argv) {
     put(Module+0xc664,-1);put(Module+0x170634,0u);put(Module+0x970690,0u);
     logCaptureHandler=[](const LogCapture& value) noexcept {
         if(std::strstr(value.format.data(),"refused")) ++refusals;
+        if(std::strstr(value.format.data(),"image/signature") || std::strstr(value.format.data(),"unresolved sprite"))
+            check(!nativeOwner,"title diagnostics run on the worker");
         if(std::strstr(value.format.data(),"unresolved sprite")) ++unknownRows;
     };
     if(argc==2 && !std::strcmp(argv[1],"disabled")) {

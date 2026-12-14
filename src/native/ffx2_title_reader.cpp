@@ -8,7 +8,7 @@
 #include <atomic>
 
 #ifndef FFX2_EXPERIMENTAL_TITLE
-#define FFX2_EXPERIMENTAL_TITLE 0
+#define FFX2_EXPERIMENTAL_TITLE FFX2_SUPPORT
 #endif
 
 namespace ffx {
@@ -17,7 +17,8 @@ namespace {
 // magic_0353.dll: d6e0566b07f80290a627a5c1706662150a23d3f4b41e944795931976bc21948c.
 // Rows are sprites, not encoded strings. See Docs/ffx2-addresses.md.
 constexpr unsigned TableOffset=0xc248,UpdateOffset=0x6800,CursorOffset=0xc504;
-struct TitleSnapshot { unsigned cursor=0,count=0,ticket=0; };
+enum class TitleReport : unsigned { Focus, ImageMismatch, UnknownSprite };
+struct TitleSnapshot { unsigned cursor=0,count=0,ticket=0; TitleReport report=TitleReport::Focus; };
 uintptr_t observedTable=0,module=0;
 unsigned lastCursor=~0u,nextTicket=0,pendingTicket=0,pendingEpoch=0;
 unsigned loadReturnCursor=~0u;
@@ -56,12 +57,15 @@ bool imageMatches(uintptr_t base) {
     return nt>=0x40 && nt<=0x1000 && read<unsigned>(base+nt)==0x4550 &&
         read<std::uint16_t>(base+nt+4)==0x14c && read<unsigned>(base+nt+0x50)==0xb81000 && writersMatch(base);
 }
+void reportOnce(TitleReport report,bool& submitted) {
+    if(submitted) return;
+    TitleSnapshot snapshot;
+    snapshot.report=report;
+    submitted=speechq::captureDomain(speechq::Ffx2TitleDomain,snapshot,generation());
+}
 void refuse() {
     qualified=false;
-    if(refusalLogged) return;
-    refusalLogged=true;
-    // recordLog only captures owned data; formatting and I/O run on the worker.
-    recordLog("FFX-2 title reader refused: magic_0353 image/signature mismatch");
+    reportOnce(TitleReport::ImageMismatch,refusalLogged);
 }
 uintptr_t titleModule() {
     const auto table=read<uintptr_t>(address(0)+ffx2Rva(Ffx2Only::MagicDispatchTable));
@@ -72,7 +76,8 @@ uintptr_t titleModule() {
         const auto base=loadedImageBase(table);
         // Resolve the native callback's owner, as the existing magic readers do.
         // Other magic overlays are ordinary dispatch traffic, not failures.
-        if(!base || table!=base+TableOffset || read<uintptr_t>(table+0x10)!=base+UpdateOffset) return 0;
+        if(!base || base>UINTPTR_MAX-0xb81000 || table!=base+TableOffset ||
+           read<uintptr_t>(table+0x10)!=base+UpdateOffset) return 0;
         module=base;
         if(!imageMatches(base)) {refuse();return 0;}
         qualified=true;
@@ -134,10 +139,7 @@ void titleAfter(Event& e) {
     if(snapshot.cursor>=snapshot.count || snapshot.cursor==2 || snapshot.cursor==lastCursor) return;
     if(snapshot.cursor==3) {
         suspendTitle();lastCursor=3;
-        if(!unknownRowLogged) {
-            unknownRowLogged=true;
-            recordLog("FFX-2 title row 3 silent: unresolved sprite label");
-        }
+        reportOnce(TitleReport::UnknownSprite,unknownRowLogged);
         return;
     }
     nextTicket=(nextTicket+1)&0x7fffffffu;
@@ -151,6 +153,14 @@ void titleAfter(Event& e) {
 void prepareTitle(const speechq::Header& header,const std::wstring& owned) {
     TitleSnapshot snapshot;
     if(!speechq::ownedSnapshot(header,owned,snapshot)) return;
+    if(snapshot.report==TitleReport::ImageMismatch) {
+        recordLog("FFX-2 title reader refused: magic_0353 image/signature mismatch");
+        return;
+    }
+    if(snapshot.report==TitleReport::UnknownSprite) {
+        recordLog("FFX-2 title row 3 silent: unresolved sprite label");
+        return;
+    }
     if((snapshot.count!=2 && snapshot.count!=4) || snapshot.cursor>1 ||
         snapshot.ticket!=activeTicket.load(std::memory_order_acquire)) return;
     // Two labels were confirmed in the live cursor receipt. The optional third

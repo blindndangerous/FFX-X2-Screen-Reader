@@ -12,9 +12,9 @@ rem --no-deploy is accepted and ignored: deploying is opt-in.
 if /I "%~1"=="--release" set "DEV_DEFINE="
 if /I "%~1"=="--test-build" set "DEV_DEFINE="
 rem FFX-2 support is off by default. --ffx2 enables the FFX-2.exe path;
-rem --ffx2-experimental also enables title, field text, Config, lists, battle and field navigation.
+rem Both X-2 builds include title focus. Experimental adds field text, Config, lists, battle and navigation.
 if /I "%~1"=="--ffx2" set "FFX2_DEFINE=/DFFX2_SUPPORT=1"
-if /I "%~1"=="--ffx2-experimental" set "FFX2_DEFINE=/DFFX2_SUPPORT=1 /DFFX2_EXPERIMENTAL_FIELD_TEXT=1 /DFFX2_EXPERIMENTAL_CONFIG=1 /DFFX2_EXPERIMENTAL_LISTS=1 /DFFX2_EXPERIMENTAL_BATTLE=1 /DFFX2_EXPERIMENTAL_NAVIGATION=1 /DFFX2_EXPERIMENTAL_TITLE=1"
+if /I "%~1"=="--ffx2-experimental" set "FFX2_DEFINE=/DFFX2_SUPPORT=1 /DFFX2_EXPERIMENTAL_FIELD_TEXT=1 /DFFX2_EXPERIMENTAL_CONFIG=1 /DFFX2_EXPERIMENTAL_LISTS=1 /DFFX2_EXPERIMENTAL_BATTLE=1 /DFFX2_EXPERIMENTAL_NAVIGATION=1"
 shift /1
 goto arguments
 :configured
