@@ -21,7 +21,7 @@ using namespace ffx;
 uintptr_t fixtureImageBase=0x500000;
 int checks=0,failures=0;
 bool nativeOwner=true;
-bool queueAccepted=true;
+bool queueAccepted=true,interrupted=false;
 unsigned epoch=7,hooks=0;
 using HookPair=std::pair<ffx::Handler,ffx::Handler>;
 std::map<uintptr_t,HookPair> installed;
@@ -67,7 +67,8 @@ bool captureDomain(unsigned domain,const void* data,unsigned size,const wchar_t*
     packet.assign(static_cast<const wchar_t*>(data),size/sizeof(wchar_t));
     anchor.generation=current;return true;
 }
-bool emitOwned(std::wstring text,const Header&,const char*,bool,bool) {
+bool emitOwned(std::wstring text,const Header&,const char*,bool,bool interrupt) {
+    interrupted=interrupt;
     check(!nativeOwner,"save speech prepared away from native hook");spoken=std::move(text);return true;
 }
 }
@@ -75,8 +76,9 @@ bool emitOwned(std::wstring text,const Header&,const char*,bool,bool) {
 
 namespace {
 using namespace ffx;
+constexpr unsigned LmPopulate=0x12b190,LmNew=0x12aeb0;
 constexpr unsigned Populate=0x12b070,NewRow=0x12adb0,Open=0x12b380,Refresh=0x12ac40,Focus=0x12afa0;
-constexpr unsigned Result=0x12b290,Question=0x12b2f0,Button=0x12ac20,PopupClose=0x12ac80,HideResult=0x12ac60,Destroy=0x12b440;
+constexpr unsigned Result=0x12b290,Question=0x12b2f0,Button=0x12ac20,PopupClose=0x12ac80,HideResult=0x12ac60,Destroy=0x12b440,Counter=0x12aff0;
 uintptr_t at(unsigned rva){return address(0)+rva;}
 void relocate(unsigned site,unsigned offset,unsigned targetRva) {
     const std::uint32_t operand=static_cast<std::uint32_t>(at(targetRva));
@@ -95,6 +97,9 @@ void drain() {
 std::wstring focus(unsigned index) {
     spoken.clear();Event e;e.epoch=epoch;e.args[0]=index;invoke(Focus,e,[]{});drain();return spoken;
 }
+std::wstring saveCounter(unsigned value) {
+    spoken.clear();Event e;e.epoch=epoch;e.args[0]=value;invoke(Counter,e,[]{});drain();return spoken;
+}
 void populate(unsigned uiIndex,const char* displayed,const char* location,const char* playtime) {
     bytes(0x600000,displayed);bytes(0x601000,location);bytes(0x602000,playtime);
     Event e;e.epoch=epoch;e.args[0]=uiIndex;e.args[1]=0x600000;e.args[2]=0x601000;e.args[7]=0x602000;
@@ -103,10 +108,14 @@ void populate(unsigned uiIndex,const char* displayed,const char* location,const 
 void setup() {
     memory.clear();installed.clear();hooks=0;receiver=nullptr;queueAccepted=true;
     memory[at(Populate)]={0x55,0x8b,0xec,0xff,0x75,0x08,0x68};
+    memory[at(LmPopulate)]={0x55,0x8b,0xec,0xff,0x75,0x08,0x68,0,0,0,0};
+    memory[at(LmNew)]={0x6a,0x00,0x68,0,0,0,0};
+    relocate(LmPopulate,7,0x9efa68);relocate(LmNew,3,0x9ef7c8);
     memory[at(NewRow)]={0x6a,0x00,0x68,0x68,0xf6,0xde,0x00};
     memory[at(Open)]={0x55,0x8b,0xec,0x83,0xec,0x20,0x56};
     memory[at(Refresh)]={0x8b,0x0d,0x50,0xee,0xde,0x00};
     memory[at(Focus)]={0x55,0x8b,0xec,0xff,0x75,0x08,0x68};
+    memory[at(Counter)]={0x55,0x8b,0xec,0x68,0,0,0,0};
     memory[at(Result)]={0x55,0x8b,0xec,0x68,0x68,0xf0,0xde,0x00};
     memory[at(Question)]={0x55,0x8b,0xec,0x68,0xa8,0xf2,0xde,0x00};
     memory[at(Button)]={0x8b,0x0d,0x50,0xee,0xde,0x00,0x6a,0x01};
@@ -114,10 +123,47 @@ void setup() {
     memory[at(HideResult)]=memory[at(PopupClose)];memory[at(Destroy)]={0x56,0x8b,0x35,0x50,0xee,0xde,0x00};
     relocate(HideResult,2,0x9eee50);relocate(Destroy,3,0x9eee50);
     relocate(NewRow,3,0x9ef668);relocate(Refresh,2,0x9eee50);
+    relocate(Counter,4,0x9ef5e0);
     relocate(Result,4,0x9ef068);relocate(Question,4,0x9ef2a8);
     relocate(Button,2,0x9eee50);relocate(PopupClose,2,0x9eee50);
     put(at(ffx2Rva(Ffx2Only::StoryMode)),0u);
     put(at(ffx2Rva(Ffx2Only::LastMissionFlag)),std::uint8_t{0});
+}
+
+void lastMissionRows(Event& open) {
+    put(at(ffx2Rva(Ffx2Only::LastMissionFlag)),std::uint8_t{1});
+    check(focus(5).empty(),"LM cannot repeat a main-story row");
+    put(at(ffx2Rva(Ffx2Only::StoryMode)),1u);
+    check(saveCounter(37)==L"37/100" && !interrupted,"Last Mission counter speaks setter arg0, independently of row focus");
+    check(saveCounter(37).empty(),"repeated Last Mission counter value is suppressed");
+    check(saveCounter(0)==L"0/100"&&saveCounter(100)==L"100/100","Last Mission counter includes both valid bounds");
+    check(saveCounter(101).empty(),"Last Mission counter rejects values above 100");
+    Event pendingCounter{};pendingCounter.epoch=epoch;pendingCounter.args[0]=38;invoke(Counter,pendingCounter,[]{});
+    check(!packet.empty(),"counter setter queues an owned worker snapshot");
+    invoke(Open,open,[]{});spoken.clear();drain();
+    check(spoken.empty(),"list invalidation cancels queued counter speech");
+    check(saveCounter(38)==L"38/100","list invalidation resets counter duplicate suppression");
+    invoke(Open,open,[]{});
+    Event lm{};lm.epoch=epoch;
+    bytes(at(0x9ef888),"New Last Mission save");invoke(LmNew,lm,[]{});
+    check(focus(0)==L"New Last Mission save","dungeon-specific new row uses its own populated label");
+    lm.args[0]=99;lm.args[1]=0x600000;lm.args[2]=0x601000;lm.args[5]=0x603000;lm.args[7]=0x602000;
+    bytes(lm.args[1],"100");bytes(lm.args[2],"Floor 80");bytes(lm.args[5],"Level 99");bytes(lm.args[7],"Play time: 01:23:45");
+    invoke(LmPopulate,lm,[]{});
+    check(focus(99)==L"Slot 100. Floor 80. Level 99. Play time: 01:23:45","Last Mission row callback speaks through the shared save path");
+    check(focus(99).empty(),"same Last Mission row is suppressed");
+    lm.args[0]=1;bytes(lm.args[1],"0");invoke(LmPopulate,lm,[]{});
+    check(focus(1)==L"Floor 80. Level 99. Play time: 01:23:45","unproven slot zero label is omitted in LM");
+    lm.args[0]=100;invoke(LmPopulate,lm,[]{});
+    check(focus(100).empty(),"Last Mission rejects UI rows beyond its 100-slot counter");
+    check(focus(199).empty(),"Last Mission rejects main-story-only rows");
+    check(focus(0)==L"New Last Mission save","preserve new-save label after scrolling");
+    memory.erase(at(ffx2Rva(Ffx2Only::LastMissionFlag)));
+    check(focus(99).empty(),"unreadable Last Mission flag fails closed");
+    put(at(ffx2Rva(Ffx2Only::LastMissionFlag)),std::uint8_t{0});
+    put(at(ffx2Rva(Ffx2Only::StoryMode)),0u);
+    check(focus(99).empty()&&focus(198).empty()&&focus(200).empty(),"same row, unpopulated row, and extra-row edge stay silent");
+    check(saveCounter(38).empty(),"main-story setter calls do not add Last Mission counter speech");
 }
 
 void hookChecks() {
@@ -125,13 +171,20 @@ void hookChecks() {
     auto& prologue=memory[at(Populate)];prologue[0]=0;
     check(!installFfx2SaveReader()&&!hooks&&!receiver,"prologue mismatch refuses reader as a unit");
     prologue[0]=0x55;
-    const std::pair<unsigned,unsigned> relocations[]={{NewRow,3},{Refresh,2},{Result,4},{Question,4},{Button,2},{PopupClose,2},{Destroy,3},{HideResult,2}};
+    const std::pair<unsigned,unsigned> relocations[]={{LmPopulate,7},{LmNew,3},{NewRow,3},{Refresh,2},{Result,4},{Question,4},{Button,2},{PopupClose,2},{Destroy,3},{HideResult,2},{Counter,4}};
     for(const auto& relocation:relocations) {
         setup();memory[at(relocation.first)][relocation.second]^=0x01;
-        check(!installFfx2SaveReader()&&!hooks&&!receiver,"relocated operand mismatch refuses reader");
+        if(relocation.first==LmPopulate || relocation.first==LmNew || relocation.first==Counter) {
+            check(installFfx2SaveReader() && hooks==11 && receiver && !installed.count(at(Counter)),
+                "a bad dungeon signature cannot disable main-story saves");
+            populate(0,"1","Kilika","00:09:01");
+            check(focus(0)==L"Slot 1. Kilika. 00:09:01","main-story focus survives unavailable dungeon hooks");
+            ++epoch;
+        } else check(!installFfx2SaveReader()&&!hooks&&!receiver,"relocated operand mismatch refuses reader");
     }
     setup();
-    check(installFfx2SaveReader()&&hooks==11&&receiver,"all eleven guarded sites install with worker");
+    check(installFfx2SaveReader()&&hooks==14&&receiver,"all fourteen guarded sites install with worker");
+    check(saveCounter(37).empty(),"main-story counter remains native-owned");
 
     // Same-generation reopen must invalidate cached slot facts.
     Event open{};open.epoch=epoch;invoke(Open,open,[]{});
@@ -151,10 +204,7 @@ void hookChecks() {
     put(at(ffx2Rva(Ffx2Only::StoryMode)),1u);
     check(focus(5).empty(),"other story mode stays silent");
     put(at(ffx2Rva(Ffx2Only::StoryMode)),0u);
-    put(at(ffx2Rva(Ffx2Only::LastMissionFlag)),std::uint8_t{1});
-    check(focus(5).empty(),"Last Mission stays silent");
-    put(at(ffx2Rva(Ffx2Only::LastMissionFlag)),std::uint8_t{0});
-    check(focus(6).empty()&&focus(198).empty()&&focus(200).empty(),"same row, unpopulated row, and extra-row edge stay silent");
+    lastMissionRows(open);
 
     // Reopening/refreshing clears cached row metadata even when generation is unchanged.
     invoke(Open,open,[]{});check(focus(5).empty(),"reopened list cannot speak prior population");
