@@ -8,6 +8,7 @@
 #include "settings.hpp"
 #include "owned_message_decoder.hpp"
 #include "battle_status_names.hpp"
+#include "vitals_text.hpp"
 #include <cmath>
 #include <cstring>
 #include <algorithm>
@@ -83,7 +84,7 @@ std::wstring render(TextRef root) {
         if(n.op==TextPlanOp::Or) {out=left.empty()?right:left;continue;}
         if(n.op==TextPlanOp::Hp || n.op==TextPlanOp::Mp) {
             // Speaks exactly the current/maximum numbers the native target renderer draws.
-            out=(n.op==TextPlanOp::Mp?L"MP ":L"HP ")+std::to_wstring(n.value)+L"/"+std::to_wstring(static_cast<int64_t>(n.offset));
+            out=resourcePairText(n.op==TextPlanOp::Mp,n.value,static_cast<int64_t>(n.offset));
             continue;
         }
         if(n.op==TextPlanOp::BattleTarget) {

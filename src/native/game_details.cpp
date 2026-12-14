@@ -1,4 +1,5 @@
 #include "events.hpp"
+#include "vitals_text.hpp"
 #include "settings.hpp"
 #include <algorithm>
 #include <array>
@@ -75,8 +76,8 @@ std::wstring characterDescription(unsigned id) {
     using Saved=uintptr_t(__cdecl*)(unsigned);
     const auto record=reinterpret_cast<Saved>(address(0x3853f0))(id);
     if(!record) return {};
-    return L"HP "+std::to_wstring(read<unsigned>(record+0x1c))+L"/"+std::to_wstring(read<unsigned>(record+0x24))+
-        L", MP "+std::to_wstring(read<unsigned>(record+0x20))+L"/"+std::to_wstring(read<unsigned>(record+0x28))+
+    return resourcePairText(false,read<unsigned>(record+0x1c),read<unsigned>(record+0x24))+
+        L", "+resourcePairText(true,read<unsigned>(record+0x20),read<unsigned>(record+0x28))+
         L", Sphere Levels "+std::to_wstring(read<uint8_t>(record+0x3b));
 }
 std::wstring battleSelectionVitals(unsigned command) {
