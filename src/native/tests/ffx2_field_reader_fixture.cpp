@@ -257,9 +257,10 @@ void numberChecks() {
     numberImage(127,4);invoke(Number,0);drain();expect(spoken.size()==4,"cursor past the digits stays silent");
     numberImage(127,0);memory[Window][0x14a]=9;invoke(Number,0);drain();expect(spoken.size()==4,"too many digits stays silent");
     numberImage(127,0);put<uint32_t>(Base+0x12ef654,0,1);invoke(Number,0);drain();expect(spoken.size()==4,"other story mode stays silent");
+    memory[Base+0x9c5570]={1};invoke(Number,0);drain();expect(spoken.size()==5 && spoken.back()==L"0127","Last Mission admits numeric entry with nonzero story mode");
     put<uint32_t>(Base+0x12ef654,0,0);invoke(Open,0);invoke(Number,0);drain();
-    expect(spoken.size()==5 && spoken.back()==L"0127" && !interruptions.back(),"new window lifetime speaks the whole number again");
-    invoke(Number,8);drain();expect(spoken.size()==5,"invalid slot never reads a window");
+    expect(spoken.size()==6 && spoken.back()==L"0127" && !interruptions.back(),"new window lifetime speaks the whole number again");
+    invoke(Number,8);drain();expect(spoken.size()==6,"invalid slot never reads a window");
 }
 #include "ffx2_lift_fixture.inc"
 #endif
@@ -299,7 +300,11 @@ int main() {
     memory[Text]={0x31,0x13,0x30,0};invoke(Open,0);invoke(Ready,Window);drain();expect(spoken.size()==6,"unresolved name suppresses whole page");
     image();memory[Window][0]=0;invoke(Open,0);invoke(Ready,Window);drain();expect(spoken.size()==6,"inactive window remains silent");
     image();put<uint32_t>(Base+0x12ef654,0,1);invoke(Open,0);invoke(Ready,Window);drain();expect(spoken.size()==6,"unsupported story mode remains silent");
-    image();invoke(Open,8);invoke(Choice,8);drain();expect(spoken.size()==6,"invalid native slot never reads a window");
+    spoken.clear();image();memory[Base+0x9c5570]={1};put<uint32_t>(Base+0x12ef654,0,1);
+    memory[Text]={0x31,0x10,0x30,0x31,0x10,0x31,0x32,0};memory[Window][0x146]=1;put<uint16_t>(Window,0x144,1);
+    invoke(Open,0);invoke(Ready,Window);memory[Window][0x148]=1;invoke(Choice,0);drain();
+    expect(spoken==std::vector<std::wstring>({L"A",L"B"}),"Last Mission admits field pages and choices with nonzero story mode");
+    spoken.clear();image();invoke(Open,8);invoke(Choice,8);drain();expect(spoken.empty(),"invalid native slot never reads a window");
     spoken.clear();image();memory[Text]={0x31,0x10,0x30,0x31,0x10,0x31,0x32,0};
     memory[Window][0x146]=1;put<uint16_t>(Window,0x144,1);
     invoke(Open,0);invoke(Ready,Window);memory[Window][0x148]=1;invoke(Choice,0);drain();

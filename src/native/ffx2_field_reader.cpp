@@ -128,6 +128,9 @@ unsigned resolveMacro(uint8_t code,uint8_t parameter,unsigned slot,uint8_t* out,
     else length=nameText(macro,text);
     return ffx2copy::replaceWithEncoded(out,capacity,text,length);
 }
+bool fieldTextModeAllowed() {
+    return read<unsigned>(target(Ffx2Only::StoryMode),~0u)==0 || ffx2LastMission();
+}
 unsigned copyPage(uintptr_t source,unsigned slot,Packet& packet,uint8_t* out,unsigned capacity) {
     if(!source || source>UINTPTR_MAX-capacity) return 0;
     return ffx2copy::copyEncoded(out,capacity,ffx2copy::End::Page,
@@ -149,7 +152,7 @@ void beginLifetime(Event& e) {
 }
 void capturePage(unsigned slot,uintptr_t window,unsigned epoch,bool choice) {
     if(epoch!=generation() || slot>=SlotLimit || !window || !nativeGameThread()) return;
-    if(read<unsigned>(target(Ffx2Only::StoryMode),~0u)!=0 ||
+    if(!fieldTextModeAllowed() ||
        read<uintptr_t>(target(Ffx2Only::FieldTextWindows)+slot*4)!=window) return;
     std::array<uint8_t,0x14c> view;
     const auto started=GetTickCount64();
@@ -197,7 +200,7 @@ void choiceUpdated(Event& e) {
 void numberUpdated(Event& e) {
     const auto slot=static_cast<unsigned>(e.args[0]);
     if(e.epoch!=generation() || slot>=SlotLimit || !nativeGameThread()) return;
-    if(read<unsigned>(target(Ffx2Only::StoryMode),~0u)!=0) return;
+    if(!fieldTextModeAllowed()) return;
     const auto window=read<uintptr_t>(target(Ffx2Only::FieldTextWindows)+slot*4);
     std::array<uint8_t,NumberView> view;
     if(!window || !copy(window,view.data(),view.size()) || view[0]!=1 || view[1]!=slot) return;
