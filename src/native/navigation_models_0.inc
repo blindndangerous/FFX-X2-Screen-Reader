@@ -1,3 +1,4 @@
+// Generated file. Do not edit. Run python -B src/navigation/finish_targets.py
     {0x1, L"Tidus", 1},
     {0x2, L"Yuna", 1},
     {0x3, L"Auron", 1},

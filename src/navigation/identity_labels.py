@@ -69,8 +69,8 @@ def speaker_name(strings):
 
 SAVE_SPHERE_MODELS = frozenset((0x5001,0x50ab))
 
-def model_identity(model,asset,description):
-    if model in NAMED_CHARACTER_MODELS: return NAMED_CHARACTER_MODELS[model]
+def model_identity(model,asset,description,*,bound=True):
+    if bound and model in NAMED_CHARACTER_MODELS: return NAMED_CHARACTER_MODELS[model]
     if model in CHARACTER_EXCEPTIONS: return CHARACTER_EXCEPTIONS[model]
     if model in SAVE_SPHERE_MODELS: return "Save Sphere"
     if model==0x5002: return "Treasure chest"
@@ -105,11 +105,13 @@ def model_identity(model,asset,description):
         return re.sub(r"(?<=[a-z])(?=[A-Z])"," ",value)
     return ""
 
-def npc_identity(strings,models,service=""):
+def npc_identity(strings,models,service="",*,bound=True):
     # A different speaker can appear in this actor's conversation. Dedicated
     # model families establish whose body is actually loaded before text does.
-    model_names={label for model,asset,desc in models if (label:=model_identity(model,asset,desc))}
-    if len(model_names)==1 and next(iter(model_names)) in set(PARTY.values())|set(NAMED_CHARACTER_MODELS.values()):
+    # The static target only has possible model loads. navigationEntityName
+    # applies the dedicated model identity once the actor is actually bound.
+    model_names={label for model,asset,desc in models if (label:=model_identity(model,asset,desc,bound=bound))}
+    if bound and len(model_names)==1 and next(iter(model_names)) in set(PARTY.values())|set(NAMED_CHARACTER_MODELS.values()):
         return next(iter(model_names)),4,"dedicated character model family"
     name=authored_name(strings)
     if name: return name,4,"authored interaction name"
@@ -122,8 +124,7 @@ def npc_identity(strings,models,service=""):
       (r"\b(?:I am|I'm) (?:a |the )?sailor\b","Sailor")]
     for pattern,label in roles:
         if re.search(pattern,body,re.I): return label,2,"actor-local role dialogue"
-    labels={label for model,asset,desc in models if (label:=model_identity(model,asset,desc))}
-    if len(labels)==1: return next(iter(labels)),1,"sprite family"
+    if len(model_names)==1: return next(iter(model_names)),1,"sprite family"
     return "NPC",0,"unknown character identity"
 
 def object_identity(strings,calls,models):

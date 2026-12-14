@@ -7,6 +7,7 @@ verified. Keep proposals separate until the user runs the validation probe.
 import argparse
 import csv
 import json
+import os
 from pathlib import Path
 import re
 from field_text import TextEvidence
@@ -14,27 +15,39 @@ from field_text import TextEvidence
 ROOT = Path(__file__).resolve().parents[3]
 
 
+def read_models():
+    """Load https://github.com/Karifean/FFXDataParser.git at 1a874b9f4161dcb9b2129ff2498056c3ab7cd5a3."""
+    clone = Path(os.environ.get("FFX_DATA_PARSER", ROOT.parent / "FFXDataParser"))
+    path = clone / "src/main/resources/enums/models.csv"
+    if not path.is_file():
+        raise FileNotFoundError(f"Missing {path}. Set FFX_DATA_PARSER to the FFXDataParser clone.")
+    with path.open(encoding="utf-8") as stream:
+        return {int(row[1], 16): (row[2], row[3] if len(row) >= 4 else "")
+                for row in csv.reader(stream) if len(row) >= 3 and row[0] == "model"}
+
+
+def worker_models(calls):
+    return {c["literals"][-1] & 0xffff for c in calls
+            if c["call"] in (1, 0x134) and c["literals"] and isinstance(c["literals"][-1], int)}
+
+
 def infer(directory):
     directory = Path(directory)
     data = json.loads((directory / "npc_calls.json").read_text())
     text = TextEvidence(directory / "text")
-    models = {}
-    with (ROOT.parent / "FFXDataParser/src/main/resources/enums/models.csv").open(encoding="utf-8") as stream:
-        for row in csv.reader(stream):
-            if len(row) >= 4 and row[0] == "model":
-                models[int(row[1], 16)] = row[3]
+    models = read_models()
     strings_by_map, records = {}, []
     for worker in data:
         script = worker["script"]
-        if script not in strings_by_map:
-            strings_by_map[script] = text.field_strings(directory / "files" / worker["source"])
-        strings = strings_by_map[script]
-        model_ids, dialogue, menus = set(), [], set()
+        source = worker["source"]
+        if source not in strings_by_map:
+            strings_by_map[source] = text.field_strings(directory / "files" / source)
+        strings = strings_by_map[source]
+        model_ids = worker_models(worker["calls"])
+        dialogue, menus = [], set()
         is_player, prices = False, False
         for call in worker["calls"]:
             values = call["literals"]
-            if call["call"] in (1, 0x134) and values and values[-1] is not None:
-                model_ids.add(values[-1] & 0xFFFF)
             if call["call"] == 0x43:
                 is_player = True
             if call["call"] == 0x401D and values and values[-1] is not None:
@@ -47,7 +60,7 @@ def infer(directory):
                     dialogue.append({"id": string_id, "text": strings[string_id], "offset": call["offset"]})
         if is_player or not model_ids:
             continue
-        labels = [models.get(i, f"model 0x{i:04X}") for i in sorted(model_ids)]
+        labels = [models.get(i, ("", ""))[1] or f"model 0x{i:04X}" for i in sorted(model_ids)]
         combined = "\n".join(d["text"] for d in dialogue)
         # A choice with a service verb plus a modular-menu call supports a
         # provisional role. It still requires menu-id and actor binding proof.
@@ -63,7 +76,7 @@ def infer(directory):
                 prefixes.setdefault(first, set()).add(d["id"])
         named = list(prefixes) if len(prefixes) == 1 else []
         speaker = named[0] if named and len(prefixes[named[0]]) >= 2 else None
-        records.append({"script": script, "worker": worker["worker"], "models": sorted(model_ids),
+        records.append({"script": script, "source": source, "worker": worker["worker"], "models": sorted(model_ids),
                         "model_descriptions": labels, "proposed_role": role,
                         "proposed_speaker": speaker, "speaker_string_ids": sorted(prefixes.get(speaker, [])),
                         "modular_menu_ids": sorted(menus), "changes_shop_prices": prices,

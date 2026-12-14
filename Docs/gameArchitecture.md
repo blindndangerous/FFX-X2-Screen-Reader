@@ -372,8 +372,8 @@ family, with actual VBF character/object classes checked before identities.
 Unknown actors use Object; only confirmed character models enter NPCs. Party names use the native saved-name
 getter. Runtime object models also veto stale NPC catalog labels. Reward
 calls alone do not classify named NPCs as treasure chests. Event functions/text
-and trial roles supply concise labels. The catalog has 2,442 targets over 397
-verified script variants; changed scripts retain proven interaction fallbacks.
+and trial roles supply concise labels. The catalog has 3,192 targets over 397
+verified script variants. Changed scripts retain proven interaction fallbacks.
 
 Generated Talk/Shop phrasing is removed; identity/route speech never emits an
 inferred full prompt. Existing native windows read displayed text. Archived
@@ -389,6 +389,35 @@ original spans >=100 ms (including nested calls) and readers >=20 ms, with
 RVA/owner thread. Copied-data speech/log workers remain. The player later attributed slow
 animations to low RAM and concurrent workloads, explicitly ruling out the mod.
 The animation-delay investigation is closed; existing diagnostics remain.
+
+#### Rebuilding the navigation catalog
+
+Set `FFX_EVIDENCE_ROOT` to the external RepositoryEvidence directory and
+`FFX_DATA_PARSER` to the [FFXDataParser clone](https://github.com/Karifean/FFXDataParser/tree/1a874b9f4161dcb9b2129ff2498056c3ab7cd5a3).
+The extracted audit directory must contain `maps_v3.json`, `files/` and `text/`.
+Run these commands in PowerShell from the repository root.
+
+```powershell
+$E = "$env:FFX_EVIDENCE_ROOT/offline-output/FFX/20261003_audit"
+node --max-old-space-size=8192 Docs/Scripts/Offline/npc_calls.mjs "$E/maps_v3.json"
+node --max-old-space-size=8192 src/navigation/build_targets.mjs "$E/maps_v3.json"
+python -B Docs/Scripts/Offline/infer_npcs.py "$E"
+python -B src/navigation/finish_targets.py
+python -I -B -m unittest discover -s Docs/Scripts/Offline
+git diff --exit-code -- src/native
+```
+
+Edit the generator for corrections. It orders variants by script and source
+path and keeps the scanned exit and chest categories when naming trial controls.
+The static target records a fallback. A possible model load supplies only sprite
+evidence. Once an actor is bound, `navigationEntityName` gives its dedicated
+model and saved party name priority over shared dialogue. See the
+[airship evidence](features/navigation/airship_cid_20261020.md).
+
+The identity test regenerates both catalogs in memory, compares every file
+with the checkout, checks the latest external audit and verifies each worker's
+model IDs against its source calls. The checked-in entry masks replace the
+historical audit baseline. Missing evidence fails the test.
 
 ### Planner origins, contextual controllers and battle phases - 2026-10-06
 

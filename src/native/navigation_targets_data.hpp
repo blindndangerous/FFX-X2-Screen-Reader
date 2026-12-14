@@ -1,3 +1,4 @@
+// Generated file. Do not edit. Run python -B src/navigation/finish_targets.py
 // Generated from hashed ATEL player-entry paths and English evidence.
 #pragma once
 namespace ffx {

@@ -5,33 +5,29 @@ models, service calls, and trial roles. Ambiguous identities get useful role
 labels. Never identify an NPC from a name merely mentioned in dialogue.
 """
 
-# Game-source inputs/exports live outside every Git tree.
-from pathlib import Path as _EvidencePath
-import sys as _evidence_sys
-_evidence_repo = next(p for p in _EvidencePath(__file__).resolve().parents
-                      if (p / "Docs/Scripts/Offline/evidence_paths.py").is_file())
-_evidence_sys.path.insert(0, str(_evidence_repo / "Docs/Scripts/Offline"))
-from evidence_paths import evidence_path, evidence_relative, write_replay_adapter
-
 from datetime import datetime, timezone
-import csv
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "Docs/Scripts/Offline"))
+# Game-source inputs/exports live outside every Git tree.
+from evidence_paths import evidence_path
 from field_text import TextEvidence
-from identity_labels import npc_identity, event_identity, object_identity, model_identity, model_kind, MODEL_ASSETS, speaker_name, interaction_texts, service_identity
-from identity_labels import SAVE_SPHERE_MODELS
+from infer_npcs import read_models, worker_models
+from identity_labels import (npc_identity, event_identity, object_identity, model_identity,
+    model_kind, MODEL_ASSETS, interaction_texts, service_identity, SAVE_SPHERE_MODELS, PARTY)
 
 EVIDENCE = evidence_path(ROOT / "Docs/Scripts/Offline/output/FFX/20261003_audit")
 CATEGORY = {"Exit":1,"Event":2,"Save Sphere":3,"Treasure Chest":4,"NPC":5,"Object":6,"Shop":7}
-PARTY = {0:"Tidus",1:"Yuna",2:"Auron",3:"Kimahri",4:"Wakka",5:"Lulu",6:"Rikku"}
-# The model enumeration order differs from the menu's character indices.
-MODEL_NAMES = {1:"Tidus",2:"Yuna",3:"Auron",4:"Kimahri",5:"Wakka",6:"Lulu",7:"Rikku"}
+GENERATED = "// Generated file. Do not edit. Run python -B src/navigation/finish_targets.py\n"
+
+# These authored exits have no warp in the scanned player-entry graph.
+TRIAL_EXITS = {("bsyt0100", 30), ("dome0700", 33)}
 
 TRIAL_LABELS = {
  "bsyt0100":{7:"Pedestal",16:"Destruction Sphere treasure",30:"Exit to the antechamber",
@@ -66,60 +62,60 @@ TRIAL_LABELS["dome0700"].update({r['worker']:r['label'] for r in
 def clean(text):
     return re.sub(r"\s+", " ", re.sub(r"<[^>]*>", "", text)).strip()
 
-def main():
+def catalog_parts(files, stem, rows):
+    includes = []
+    for part, start in enumerate(range(0, len(rows), 350)):
+        filename = f"{stem}_{part}.inc"
+        files[filename] = "\n".join(rows[start:start+350]) + "\n"
+        includes.append(f'#include "{filename}"')
+    return "\n".join(includes)
+
+
+def build_catalog():
     audit = json.loads((EVIDENCE / "navigation_targets.json").read_text(encoding="utf8"))
     maps = json.loads((EVIDENCE / "maps_v3.json").read_text(encoding="utf8"))
     events = {e["source"]:e for e in maps["events"]}
-    npc = {(r["script"],r["worker"]):r for r in json.loads((EVIDENCE / "npc_inference.json").read_text(encoding="utf8"))["workers"]}
+    npc = {(r["source"],r["worker"]):r for r in json.loads((EVIDENCE / "npc_inference.json").read_text(encoding="utf8"))["workers"]}
     # Older proposals discarded anyone activated as a player in ANY entry.
     # Party members can still have genuine talk entries. Keep their model
     # evidence here; the runtime separately excludes the actual player actor.
     calls_by_worker = {(r["source"],r["worker"]):r["calls"] for r in
         json.loads((EVIDENCE / "npc_calls.json").read_text(encoding="utf8"))}
     text = TextEvidence(EVIDENCE / "text")
-    model_labels = {}
-    model_assets = {}
-    with (ROOT.parent / "FFXDataParser/src/main/resources/enums/models.csv").open(encoding="utf8") as stream:
-        for row in csv.reader(stream):
-            if len(row)>=3 and row[0]=="model":
-                model_assets[int(row[1],16)] = row[2]
-                model_labels[int(row[1],16)] = row[3] if len(row)>=4 else ""
+    catalog = read_models()
     rows, scripts, records = [], [], []
-    for record in sorted(audit, key=lambda r:r["script"]):
+    for record in sorted(audit, key=lambda r:(r["script"], r["source"])):
         event = events[record["source"]]
         source = EVIDENCE / "files" / record["source"]
         if hashlib.sha256(source.read_bytes()).hexdigest() != record["sha256"]:
             raise ValueError("Navigation source hash changed")
         strings = text.field_strings(source)
         targets = {r["worker"]:r for r in record["targets"]}
-        overrides = dict(TRIAL_LABELS.get(record["script"], {}))
-        for worker,label in overrides.items():
+        overrides = TRIAL_LABELS.get(record["script"], {})
+        for worker in overrides:
             if worker >= len(event["workers"]): raise ValueError("Trial role outside script")
-            targets.setdefault(worker,dict(worker=worker,category="Object",room=-1,calls=[],rootCalls=[],entries=[2],limited=False))
+            category = "Exit" if (record["script"], worker) in TRIAL_EXITS else "Object"
+            targets.setdefault(worker,dict(worker=worker,category=category,room=-1,calls=[],rootCalls=[],entries=[2],limited=False))
         start = len(rows)
         for worker, target in sorted(targets.items()):
-            n = npc.get((record["script"],worker),{})
-            if not n:
-                model_ids = set()
-                for call in calls_by_worker.get((record["source"],worker),[]):
-                    if call["call"] in (1,0x134) and call["literals"] and isinstance(call["literals"][-1],int):
-                        model_ids.add(call["literals"][-1]&0xffff)
-                n = dict(models=sorted(model_ids))
+            key = record["source"], worker
+            n = npc.get(key, {})
+            calls = calls_by_worker.get(key, [])
+            models = set(n["models"]) if n else worker_models(calls)
             category = target["category"]
             name, evidence = "", ["player-entry outcome"]
             proper,identity = -1,0
             used=interaction_texts(strings,target["calls"])
             # Speakers belong to this actor's own calls, not a shared helper or
             # unrelated cutscene worker reached by REQ.
-            local=[strings[c["literals"][-1]] for c in calls_by_worker.get((record["source"],worker),[]) if c["call"]==0x64 and
+            local=[strings[c["literals"][-1]] for c in calls if c["call"]==0x64 and
                 c["literals"] and isinstance(c["literals"][-1],int) and 0<=c["literals"][-1]<len(strings)]
-            loaded_models=set(n.get("models",[]))
             # Rewards are also given by named NPCs, including Belgemine. Only
             # this actor's own speaker or human sprite evidence changes a chest.
             if category=="Treasure Chest" and any(
-                model_kind(m)=="character" for m in loaded_models):
+                model_kind(m)=="character" for m in models):
                 category="NPC"
-            kinds={model_kind(m) for m in loaded_models}
+            kinds={model_kind(m) for m in models}
             if category=="NPC" and kinds!={"character"}:
                 category="Object"
                 evidence.append("object or unverified sprite; ATEL actor type is not an NPC proof")
@@ -129,24 +125,24 @@ def main():
                 role = "Innkeeper" if re.search(r"Rest\.|Travel Agency",clean(" ".join(used)),re.I) else "Shopkeeper"
             if worker in overrides:
                 name = overrides[worker]; identity=2
-                category = "Exit" if name.startswith("Exit ") else "Treasure Chest" if name.lower().endswith(("treasure","chest")) else "Object"
+                if category not in ("Exit", "Treasure Chest"):
+                    category = "Object"
                 evidence.append("trial ATEL role")
             else:
-                models=set(n.get("models",[]))
                 if models and models.issubset(SAVE_SPHERE_MODELS): category,name,identity="Save Sphere","Save Sphere",2
                 elif models=={0x5002}: category,name,identity="Treasure Chest","Treasure chest",2
                 elif category=="Treasure Chest": name,identity="Treasure chest",2
                 elif category=="NPC":
-                    name,identity,reason=npc_identity(local,[(m,model_assets.get(m,""),model_labels.get(m,"")) for m in models],role)
+                    name,identity,reason=npc_identity(local,[(m,*catalog.get(m,("", ""))) for m in models],role,bound=False)
                     proper=next((i for i,v in PARTY.items() if v==name),-1)
                     evidence.append(reason)
                 elif category=="Exit": name,identity="Exit",2
                 elif category=="Object" and models:
-                    labels={model_identity(m,model_assets.get(m,""),model_labels.get(m,"")) for m in models}
+                    labels={model_identity(m,*catalog.get(m,("", "")),bound=False) for m in models}
                     labels.discard("")
                     name,identity=(next(iter(labels)),1) if len(labels)==1 else ("Object",0)
                     if len(labels)!=1: name="Object"
-                    functional,score,reason=object_identity(local,calls_by_worker.get((record["source"],worker),[]),models)
+                    functional,score,reason=object_identity(local,calls,models)
                     if score:
                         name,identity=functional,score
                         evidence.append(reason)
@@ -170,37 +166,39 @@ def main():
             words=[sum(1<<(entry%32) for entry in target["entries"] if entry//32==word) for word in range(10)]
             mask="EntryMask{{%s}}" % ",".join("0x%x" % word for word in words)
             rows.append("    {%d, %d, %d, %d, L%s, %s, %d}," % (worker,CATEGORY[category],target["room"],proper,json.dumps(name,ensure_ascii=True),mask,identity))
-            records.append(dict(script=record["script"],source=record["source"], worker=worker,category=category,label=name,identity=identity,entryMaskWords=words,entries=target["entries"],models=sorted(loaded_models),evidence=evidence))
+            records.append(dict(script=record["script"],source=record["source"], worker=worker,category=category,label=name,identity=identity,entryMaskWords=words,entries=target["entries"],models=sorted(models),evidence=evidence))
         scripts.append("    {%s, %d, 0x%x, %d, %d}," % (json.dumps(record["script"]),record["length"],record["checksum"],start,len(rows)-start))
-    directory = ROOT / "src/native"
-    includes=[]
-    for part,start in enumerate(range(0,len(rows),350)):
-        filename=f"navigation_targets_{part}.inc"
-        (directory/filename).write_text("\n".join(rows[start:start+350])+"\n",encoding="utf8")
-        includes.append(f'#include "{filename}"')
-    (directory/"navigation_targets_data.hpp").write_text(
+    files = {}
+    includes = catalog_parts(files, "navigation_targets", rows)
+    files["navigation_targets_data.hpp"] = (
         "// Generated from hashed ATEL player-entry paths and English evidence.\n#pragma once\nnamespace ffx {\n"
-        "inline const NavigationTarget navigationTargets[] = {\n"+"\n".join(includes)+"\n};\n"
-        "inline const NavigationScript navigationScripts[] = {\n"+"\n".join(scripts)+"\n};\n}\n",encoding="utf8")
+        "inline const NavigationTarget navigationTargets[] = {\n"+includes+"\n};\n"
+        "inline const NavigationScript navigationScripts[] = {\n"+"\n".join(scripts)+"\n};\n}\n")
     model_rows=[]
     for model in sorted(MODEL_ASSETS):
-        label=model_identity(model,model_assets.get(model,""),model_labels.get(model,""))
+        label=model_identity(model,*catalog.get(model,("", "")))
         kind=model_kind(model)
         if kind!="unknown":
             model_rows.append("    {0x%x, L%s, %d},"%(model,json.dumps(label or "NPC",ensure_ascii=True),1 if kind=="character" else 2))
-    model_includes=[]
-    for part,start in enumerate(range(0,len(model_rows),350)):
-        filename=f"navigation_models_{part}.inc"
-        (directory/filename).write_text("\n".join(model_rows[start:start+350])+"\n",encoding="utf8")
-        model_includes.append(f'#include "{filename}"')
-    (directory/"navigation_models_data.hpp").write_text("// Generated from actual hashed VBF asset classes and attributed FFXDataParser identities.\n#pragma once\nnamespace ffx {\nstruct NavigationModel { unsigned model; const wchar_t* label; unsigned kind; };\ninline constexpr NavigationModel navigationModels[]={\n"+"\n".join(model_includes)+"\n};\n}\n",encoding="utf8")
+    includes = catalog_parts(files, "navigation_models", model_rows)
+    files["navigation_models_data.hpp"] = (
+        "// Generated from actual hashed VBF asset classes and attributed FFXDataParser identities.\n#pragma once\nnamespace ffx {\n"
+        "struct NavigationModel { unsigned model; const wchar_t* label; unsigned kind; };\n"
+        "inline constexpr NavigationModel navigationModels[]={\n"+includes+"\n};\n}\n")
+    contents = {name: (GENERATED + body).replace("\n", os.linesep).encode("utf8") for name, body in files.items()}
+    return contents, dict(labels=records, excluded=sum(len(s["excluded"]) for s in audit),
+                          unknown_identity=sum(r["identity"]==0 for r in records), scripts=len(scripts))
+
+
+def main():
+    files, summary = build_catalog()
+    for name, content in files.items():
+        (ROOT / "src/native" / name).write_bytes(content)
     stamp=datetime.now(timezone.utc).strftime("%Y%m%d_%H%M%S")
     report=EVIDENCE/("navigation_audit_"+stamp+".json")
     report.write_text(json.dumps(dict(utc=datetime.now(timezone.utc).isoformat(),
         user_authorization="2026-10-06 concise NPC/event identities, actor-local script and sprite inference",
-        labels=records, excluded=sum(len(s["excluded"]) for s in audit),
-        unknown_identity=sum(r["identity"]==0 for r in records),
-        live_validation="pending"),ensure_ascii=False,indent=2)+"\n",encoding="utf8")
-    print(f"Generated {len(rows)} navigation targets across {len(scripts)} verified scripts; audit {report.name}")
+        **summary, live_validation="pending"),ensure_ascii=False,indent=2)+"\n",encoding="utf8")
+    print(f"Generated {len(summary['labels'])} navigation targets across {summary['scripts']} verified scripts; audit {report.name}")
 
 if __name__=="__main__": main()

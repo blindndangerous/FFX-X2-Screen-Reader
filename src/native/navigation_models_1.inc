@@ -1,3 +1,4 @@
+// Generated file. Do not edit. Run python -B src/navigation/finish_targets.py
     {0x1151, L"Object", 2},
     {0x1152, L"Object", 2},
     {0x1153, L"Object", 2},

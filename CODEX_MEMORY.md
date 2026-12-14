@@ -1,5 +1,10 @@
 # FFX current memory — November17
 
+The [navigation catalog rebuild](Docs/gameArchitecture.md#rebuilding-the-navigation-catalog)
+uses `FFX_EVIDENCE_ROOT` and `FFX_DATA_PARSER`. Regenerate the 3,192 static
+targets and model catalog together. Offline discovery compares their bytes
+and checks the external audit. Live actor names still take precedence.
+
 November 17, step 4. Zanarkand guide Path can submit a requested walk around
 qualified active floor rectangles. A changed or unavailable panel observation
 stops steering. Touching only the chosen panel counts as arrival. From rest,

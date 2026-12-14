@@ -19,12 +19,12 @@ import re
 import sys
 ROOT=Path(__file__).resolve().parents[3]
 sys.path.insert(0,str(ROOT/'src/navigation'))
-from finish_targets import TRIAL_LABELS
+from finish_targets import GENERATED, TRIAL_LABELS
 native=ROOT/'src/native'
 header=native/'navigation_targets_data.hpp'
 body=header.read_text()
 parts=re.findall(r'#include "(navigation_targets_\d+\.inc)"',body)
-rows=[line for part in parts for line in (native/part).read_text().splitlines() if line.strip()]
+rows=[line for part in parts for line in (native/part).read_text().removeprefix(GENERATED).splitlines() if line.strip()]
 pattern=re.compile(r'(    \{"([^"\n]+)", \d+, 0x[0-9a-f]+, )(\d+)(, )(\d+)(\},)')
 scripts=list(pattern.finditer(body));selected=next(s for s in scripts if s[2]=='dome0700')
 start,count=int(selected[3]),int(selected[5]);before=rows[start:start+count]
@@ -40,7 +40,7 @@ assert 0<=delta<=2 and all(w in target for w in [53,54]+list(range(56,85)))
 changed=rows[:start]+after+rows[start+count:]
 assert changed[:start]==rows[:start] and changed[start+len(after):]==rows[start+count:]
 for i,part in enumerate(parts):
-    updated='\n'.join(changed[i*350:(i+1)*350])+'\n'
+    updated=GENERATED+'\n'.join(changed[i*350:(i+1)*350])+'\n'
     if (native/part).read_text()!=updated:(native/part).write_text(updated)
 def descriptor(match):
     offset,n=int(match[3]),int(match[5])

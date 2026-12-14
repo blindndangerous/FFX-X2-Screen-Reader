@@ -1,3 +1,4 @@
+// Generated file. Do not edit. Run python -B src/navigation/finish_targets.py
 // Generated from actual hashed VBF asset classes and attributed FFXDataParser identities.
 #pragma once
 namespace ffx {
