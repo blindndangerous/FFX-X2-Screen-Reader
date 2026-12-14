@@ -1682,11 +1682,18 @@ substitutions through `0x396200`/`0x396230`, then gets text record
 draw calls `0x3a3910` at `0x1f20a4`, with return RVA `0x1f20a9`.
 Yes/No constructor text comes from space 1 records `0x1092`/`0x1093`.
 Observed question-panel +4/+5 values are 0/1 while open; +8 is 0 Yes or 1 No.
-Backspace moves to No without closing. These observations establish focus,
-not the final text argument ABI or substitution lifetime. The current reader
-does not capture the question. A raw menu-record copy could omit party names.
-`decodeFieldPage` already consumes 07/0a and resolves owned icon
-labels; modifying it would not make this menu panel speak.
+Backspace moves to No without closing. The list experiment copies the question
+and focused label during panel update. Getter RVA `0x362ca0` checks the slot
+against the count at `0x12bdb48`, then reads the character ID from byte zero
+of the record in the pointer array at `0x12bdb10`. For each flagged slot the
+reader captures that localized name in slot order. The preparation worker
+expands value tokens 0 through 2 with the field reader's bounded token copier.
+Panel `0x16c9ca0` uses draw callback `0x1f2150` and record `0x108e` for the
+disconnected-layout warning. Both panels use the same two choice records.
+Closing phase +6 == 5 retires the visit and its pending speech.
+The prompt lasts for the visit. A cursor move retires only the preceding
+choice. An unknown cursor keeps the grid covered and produces a diagnostic
+without a spoken guess. Missing party names defer the question until ready.
 
 Grid readers already exist in `ffx2_list_reader.cpp`: `nodeBefore`/`nodeAfter`
 wrap `PanelUpdate` RVA `0x1f0870` for panel `0x16c9a60`; `panelAfter` handles
@@ -1696,7 +1703,13 @@ grid ID is +0xe; values come from `[0x9f4fc0] + grid*32 + node`. Zero is empty.
 The list/action cursor is +8 in its own panel. Existing synthetic fixtures
 cover activation, node moves, empty/locked nodes and dressphere/action rows.
 Observed node moves match the grid bytes and remain silent while idle; cancel
-retires the panel speech. Node-mode help still lacks a final producer/text binding.
+retires the panel speech. During edit mode (byte `0x9f5fb0` equals 3),
+the list reader captures the current `HelpText` pointer at `0x12bd97c`
+on entry and when the pointer changes. The game selects help record `0x1095`
+for placing and `0x1096` for switching. Button labels come from the active bindings.
+If a binding is unavailable, the node can still speak. The reader retries
+the help on subsequent updates. Leaving edit mode or replacing the help
+pointer retires queued instructions for the previous selection.
 FFX command-bar `planEncoded`/`OwnedTextMode::First` trims whitespace, preserving
 decorative dashes. X-2 `menuLine` matches that behavior; action dashes remain.
 
@@ -1793,29 +1806,26 @@ Live retest, in priority order (use `send-game-keys.ps1`):
    means 3D distance. FFX also uses a 2-unit legacy close threshold, but its
    ordinary interaction path also checks its modeled zone and minimum drain frames.
    X-2 releases steering for 300 ms and rechecks the live talk target before Arrived.
-   Bridge: select seated Brother from the elevator and walk onto the pilot pad.
-   Preserve any `FFX-2 auto walk stop:` record with the speech. Both control-stop
-   sites record the site, first failed condition, expected/actual values, epochs,
-   field age and raw controller state/flags through bounded owned log capture.
-   Formatting and I/O stay on the existing log worker. A null observation means
-   the caller withdrew the pose; it does not distinguish the disable hook from
-   movement observation failure. Stop behavior and wording are unchanged.
-4. Open V, Garment Grids, First Steps, Enter. At question open, Down, Up,
-   Backspace, then Enter on No: watch panel 0x16c9c40 +4/+5/+8, its callbacks,
-   party-user flags and the exact text passed at 0x1f20a4. Expect cursor 0/1
-   for Yes/No, Backspace to No, confirmation closing the panel. Record actual
-   inactive values and ownership across return. Capture final draw argument
-   registers/stack, instruction bytes, bounded encoded text and referenced name
-   substitutions at 0x1f20a4. Current build still lacks question speech.
-5. Reopen, choose Yes to enter editing, then move without placing/removing a
-   dressphere. Watch node panel and list panel fields above before/after each
-   direction, entry and cancel. Expect one current node/dressphere/action
-   announcement, no idle repeats, no other panel's help. Record any missing
-   activation callback, mismatched panel kind/count or dropped capture. For the
-   silent "C Switch, V Remove, X Done" help, identify its final draw callsite,
-   text pointer/length/encoding, button substitutions and visibility lifetime.
-   Cancel
-   back to chooser and field; check no stale grid speech. Do not save changes.
+   Bridge: select seated Brother from the elevator and press backslash to walk
+   onto the pilot pad. A temporary missing pose in the same room and epoch
+   should leave native input untouched without a stop message. Expect walking to resume
+   when the same actor returns within 600 ms of the last valid field tick.
+   A longer loss should say "Auto walk stopped: player control disabled".
+   Both movement and pad callbacks use this deadline. Manual input, room or
+   actor changes and the explicit disable hook can still stop the walk.
+   The stop log's `pose-test` names the failed check (controller, null or
+   inactive actor, position, yaw, or room). The pilot pad's actual cause and
+   duration still need a live check.
+4. Press V, open Garment Grids, select First Steps (or another equipped grid)
+   and press Enter. Expect the question to name each user, followed by Yes.
+   Press Down, Up, then Backspace. Expect No, Yes, No. Press Enter on No.
+   Listen for stale speech on close. With a disposable layout, finish editing
+   disconnected dresspheres to hear the second question and its focused choice.
+5. Reopen the grid, choose Yes, select Rearrange and enter the node editor.
+   Expect the current node and the bound buttons for Switch dresspheres,
+   Remove dressphere and Done. In placement mode expect Place dressphere.
+   Pause and move between nodes. Only node changes should speak while the
+   same instructions remain visible. Cancel without saving.
 
 Executable addresses in this section are RVAs; add the actual FFX-2 module base.
 ATEL PCs are relative to the script chunk's code section, not the module base.
