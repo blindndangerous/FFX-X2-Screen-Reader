@@ -1,6 +1,9 @@
 // Owns bounded native-return command dispatch and context/focus retirement; ordinary pass-through stays separate. See Docs/features/runtime/index.md#input-and-settings and Docs/direct_input_ownership_20261012.md.
 #include "input_device.hpp"
 #include "events.hpp"
+#if FFX2_EXPERIMENTAL_NAVIGATION
+#include "ffx2_lm.hpp"
+#endif
 #include "utilities.hpp"
 #include "mod_menu.hpp"
 #include "puzzle_solver.hpp"
@@ -136,7 +139,13 @@ void inputEvent(Event&) {
 }
 void fieldInputBefore(Event&) {if(nativeGameThread()) clearBevelleRailInput();}
 void inputBefore(Event&) { if(observeGameThread()) { releaseBevelleRailIfUnavailable(); updateUtilityContext(); pumpController(); } }
-void ffx2InputBefore(Event&) { observeGameThread(); }
+void ffx2InputBefore(Event&) {
+    if(observeGameThread()) {
+#if FFX2_EXPERIMENTAL_NAVIGATION
+        pumpLmBrowserName();
+#endif
+    }
+}
 void inputAfter(Event&) {
     // Dispatch copied commands at their native input return, without running
     // field movement/utility pumps in a menu update.

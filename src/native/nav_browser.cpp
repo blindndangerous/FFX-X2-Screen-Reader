@@ -52,6 +52,24 @@ bool Browser::browse(BrowseAction action,const Visible& visibleRow,const Visible
     return true;
 }
 
+bool DeferredBrowser::select(BrowseAction action,std::vector<Entity> found,const Heading& heading) {
+    const auto key=[](const Entity& e){return std::make_pair(e.worker,e.id);};
+    refresh([&]{return std::move(found);},key,row.worker>=0 && action!=BrowseAction::List);
+    const bool chosen=browse(action,[&](const Entity& e){return inCategory(e);},
+        [&](const Entity& e){return key(e)==key(row);},heading,
+        [&](const Entity& e,unsigned total,bool cut,bool index) {
+            row=e;count=total;interrupt=cut;indexed=index;
+        },[](const Entity*,unsigned){});
+    if(!chosen) row={};
+    return chosen;
+}
+
+std::wstring DeferredBrowser::describe(std::wstring name,Point player,Point position,double unitsPerStep) {
+    if(name.empty()) return {};
+    row.name=std::move(name);row.position=position;
+    return rowLine(row,player,count,indexed,[]{return true;},L"",L"",unitsPerStep);
+}
+
 // Clock positions after a distance take "at"; here and unknown stand alone.
 std::wstring destinationDirection(Point from,Point to,bool height,const wchar_t* clockPrefix) {
     const Point delta{to.x-from.x,height?to.y-from.y:0,to.z-from.z};
@@ -62,12 +80,12 @@ std::wstring destinationDirection(Point from,Point to,bool height,const wchar_t*
 }
 
 std::wstring Browser::rowLine(const Entity& e,Point player,unsigned count,bool indexed,const std::function<bool()>& totals,
-                              const std::wstring& swim,const std::wstring& side) const {
+                              const std::wstring& swim,const std::wstring& side,double unitsPerStep) const {
     std::wstring text=label(e);
     if(e.swimDepth) text+=L". "+swim;
     else {
         wchar_t distance[40]{};
-        swprintf_s(distance,L"%.1f",distanceXZ(player,e.position)/UnitsPerStep);
+        swprintf_s(distance,L"%.1f",distanceXZ(player,e.position)/unitsPerStep);
         text+=(indexed?L", ":L": ")+std::wstring(distance)+L" steps "+destinationDirection(player,e.position);
     }
     if(e.inactive) text+=L", currently inactive";

@@ -7,6 +7,8 @@ namespace ffx::nav {
 enum class BrowseAction { List, Next, Previous, CategoryNext, CategoryPrevious, Distance, Route, Position };
 
 inline constexpr double UnitsPerStep=11.13;
+inline constexpr wchar_t NoDestinations[]=L"Field destinations unavailable.";
+inline constexpr wchar_t NavigationBusy[]=L"Navigation is busy. Try again.";
 inline constexpr wchar_t NoEntitySelected[]=L"No entity selected";
 
 using BrowserRows = std::vector<const Entity*>;
@@ -36,7 +38,17 @@ struct Browser {
     using Route = std::function<void(const Entity*,unsigned count)>;
     bool browse(BrowseAction,const Visible&,const Visible& matches,const Heading&,const Row&,const Route&);
     std::wstring rowLine(const Entity&,Point player,unsigned count,bool indexed,const std::function<bool()>& totals,
-        const std::wstring& swim,const std::wstring& side) const;
+        const std::wstring& swim,const std::wstring& side,double unitsPerStep=UnitsPerStep) const;
+};
+
+// A label can arrive after the selection. Keep ordering, selection, category
+// and row speech in the browser while a reader resolves the selected identity.
+struct DeferredBrowser : Browser {
+    Entity row;
+    unsigned count=0;
+    bool indexed=false,interrupt=false;
+    bool select(BrowseAction,std::vector<Entity>,const Heading&);
+    std::wstring describe(std::wstring name,Point player,Point position,double unitsPerStep);
 };
 
 std::wstring destinationDirection(Point from,Point to,bool height=true,const wchar_t* clockPrefix=L"at ");

@@ -20,6 +20,9 @@
 #include "ffx2_battle.hpp"
 #include "ffx2_save_reader.hpp"
 #include "ffx2_nav.hpp"
+#if FFX2_EXPERIMENTAL_NAVIGATION
+#include "ffx2_lm.hpp"
+#endif
 #include <MinHook.h>
 namespace ffx {
 void announceFfx2Boot() {
@@ -43,6 +46,7 @@ bool startFfx2Input(bool& initializedHooks) {
     const bool battle=installFfx2Battle();
     const bool save=installFfx2SaveReader();
 #if FFX2_EXPERIMENTAL_NAVIGATION
+    if(!installFfx2LastMission()) recordLog("FFX-2 Last Mission readers unavailable");
     const bool navigation=installFfx2Navigation();
     if(!navigation) recordLog("FFX-2 field navigation unavailable");
 #endif

@@ -1,4 +1,6 @@
 #include "../ffx2_nav.hpp"
+#include "../ffx2_lm.hpp"
+#include "../ffx2_table_text.hpp"
 #include "../ffx2_nav_walk.hpp"
 #include "../camera_direction.hpp"
 #include "../log_capture.hpp"
@@ -20,7 +22,10 @@ bool navigationCaptureAllowed=true;
 struct Site {Handler before,after;};
 std::map<unsigned,Site> sites;
 std::map<unsigned,void(*)(bool)> keys;
+std::map<unsigned,bool(*)()> guards;
 speechq::DomainHandler prepare;
+std::map<unsigned,speechq::DomainHandler> receivers;
+unsigned packetDomain=0;
 speechq::Header header;
 std::wstring packet,spoken;
 struct SpeechCall { std::wstring text; bool interrupt; };
@@ -353,6 +358,7 @@ void replayDock(const char* filename) {
     std::printf("Dock %u crossed after %u simulated pad samples.\n",dock,steps);
 }
 // The moving-target cases share the same synthetic native scene and worker boundary.
+#include "ffx2_lm_checks.inc"
 #include "ffx2_nav_moving_fixture.inc"
 #include "ffx2_nav_control_log.inc"
 #include "ffx2_nav_homing_fixture.inc"
@@ -378,15 +384,16 @@ bool cameraBasis(Point& forward,Point& right) {
 }
 std::wstring join(const std::vector<std::wstring>& parts,const wchar_t* sep){std::wstring result;for(const auto& p:parts){if(!result.empty())result+=sep;result+=p;}return result;}
 bool output(const wchar_t* s,bool interrupt,const char*){spoken=s;speechCalls.push_back({s,interrupt});return true;}
-void hotkeyWhen(unsigned k,void(*h)(bool),bool(*)()){keys[k]=h;}
+void hotkeyWhen(unsigned k,void(*h)(bool),bool(*available)()){keys[k]=h;guards[k]=available;}
 bool hookAddress(uintptr_t,unsigned id,Handler b,Handler a){sites[id]={b,a};return true;}
 void installFfx2Location(){}
 void suspendFfx2Location(){}
 void observeFfx2Location(unsigned,unsigned,bool){++arrivals;}
 namespace speechq {
-void registerDomain(unsigned,DomainHandler h,DomainReset){prepare=h;}
+void registerDomain(unsigned domain,DomainHandler h,DomainReset){receivers[domain]=h;if(domain==Ffx2NavigationDomain) prepare=h;}
 void registerDomainMaintenance(unsigned,DomainMaintenance){}
-bool captureDomain(unsigned,const void* data,unsigned bytes,const wchar_t*,unsigned,unsigned e){
+bool captureDomain(unsigned domain,const void* data,unsigned bytes,const wchar_t*,unsigned,unsigned e){
+    packetDomain=domain;
     if(!navigationCaptureAllowed) return false;
     header.generation=e;packet.assign(static_cast<const wchar_t*>(data),bytes/sizeof(wchar_t));return true;
 }
@@ -399,6 +406,7 @@ int main(int argc,char** argv) {
     using namespace ffx;
     nativeProfile=NativeProfile::Ffx2;sceneData();check(installFfx2Navigation(),"install");
     if(argc==2) {replayDock(argv[1]);return 0;}
+    lmFixture::run();
     dockDoorways();
     celsiusElevator();
     unnamedPeople();

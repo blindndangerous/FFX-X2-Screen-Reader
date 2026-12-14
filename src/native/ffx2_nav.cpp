@@ -1,6 +1,7 @@
 #include "ffx2_nav.hpp"
 #if FFX2_EXPERIMENTAL_NAVIGATION
 #include "ffx2_location.hpp"
+#include "ffx2_lm.hpp"
 #include "ffx2_nav_walk.hpp"
 #include "camera_direction.hpp"
 #include "mod_menu.hpp"
@@ -119,8 +120,10 @@ void prepare(const speechq::Header& h,const std::wstring& bytes) {
     }
     browseField(f,h);
 }
-bool available() {return nativeGameThread() && recentField(generation()) && !modMenuActive() && gameFocused();}
+bool available() {return nativeGameThread() && recentField(generation()) && !ffx2LastMission() && !modMenuActive() && gameFocused();}
+bool browseAvailable() {return available() || (lmBrowserAvailable() && gameFocused() && !modMenuActive());}
 void submit(Query q) {
+    if(lmBrowserAvailable()) {submitLmBrowser(q);return;}
     if(q==Query::Route && cancelWalk()) {output(L"Auto walk stopped.",false,"ffx2-navigation");return;}
     if(q!=Query::Distance) cancelWalk();
     Pose pose;
@@ -131,7 +134,7 @@ void submit(Query q) {
         auto& f=frames.get()[slot];f.at=GetTickCount64();f.epoch=generation();f.pose=pose;f.query=q;f.walk=0;f.revision=fieldRevision();
         f.visit=fieldRoomVisit();
         if(q!=Query::Position && !fieldTargets(pose,f.targets)) {
-            tickets[slot].store(0);output(L"Field destinations unavailable.",false,"ffx2-navigation");return;
+            tickets[slot].store(0);output(nav::NoDestinations,false,"ffx2-navigation");return;
         }
         if(q==Query::Route) {
             captureFloor(f.floor,pose.actor);
@@ -143,7 +146,7 @@ void submit(Query q) {
         if(speechq::captureDomain(speechq::Ffx2NavigationDomain,ticket,f.epoch)) return;
         rejectWalk(f.walk);tickets[slot].store(0);break;
     }
-    output(L"Navigation is busy. Try again.",false,"ffx2-navigation");
+    output(nav::NavigationBusy,false,"ffx2-navigation");
 }
 void movement(Event& e) {
     if(!installed || !nativeGameThread()) return;
@@ -178,10 +181,10 @@ bool installFfx2Navigation() {
     speechq::registerDomain(speechq::Ffx2NavigationDomain,prepare,[](unsigned){retire();});
     speechq::registerDomainMaintenance(speechq::Ffx2NavigationDomain,retire);
     hotkeyWhen('M',[](bool shift){if(shift) submit(Query::Position);else {Pose p;if(fieldPose(p)) observeFfx2Location(generation(),p.room,true);}},available);
-    hotkeyWhen(VK_OEM_3,[](bool){submit(Query::List);},available);
-    hotkeyWhen(VK_OEM_4,[](bool shift){submit(shift?Query::CategoryPrevious:Query::Previous);},available);
-    hotkeyWhen(VK_OEM_6,[](bool shift){submit(shift?Query::CategoryNext:Query::Next);},available);
-    hotkeyWhen('P',[](bool){submit(Query::Distance);},available);
+    hotkeyWhen(VK_OEM_3,[](bool){submit(Query::List);},browseAvailable);
+    hotkeyWhen(VK_OEM_4,[](bool shift){submit(shift?Query::CategoryPrevious:Query::Previous);},browseAvailable);
+    hotkeyWhen(VK_OEM_6,[](bool shift){submit(shift?Query::CategoryNext:Query::Next);},browseAvailable);
+    hotkeyWhen('P',[](bool){submit(Query::Distance);},browseAvailable);
     hotkeyWhen(VK_OEM_5,[](bool){submit(Query::Route);},available);
     installed=true;return true;
 }
