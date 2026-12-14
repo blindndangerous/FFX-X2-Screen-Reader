@@ -1,5 +1,7 @@
 # FFX current memory — November17
 
+FFX and experimental main-story X-2 share T, H, O and shifted battle review in `battle_review`. X-2 reports drawn ATB and party values. No CTB prediction, charge percentage or hidden enemy HP. See [bindings and limits](Docs/ffx2-addresses.md#main-story-battle-party-review) and [gameplay checks](Docs/ffx2-ingame-checklist.md#battle-party-review).
+
 The experimental X-2 battle reader captures queue text, numeric HP/MP popups, KO latch transitions and opening reward totals for the shared results review. F7 toggles Autodetail. F8 also offers it under Miscellaneous. Confirm preserves accepted totals. A new encounter cancels queued speech from the last battle. See the [static bindings and live limits](Docs/ffx2-addresses.md#x-2-battle-sites-december-12-static-evidence).
 
 FFX-2 Celsius elevator focus uses the field-text experiment's room-script sprite hook. The navigation experiment lists the elevator in Exit. The Deck transitions directly. See [bindings and remaining live checks](Docs/ffx2-addresses.md#celsius-elevator-bindings).

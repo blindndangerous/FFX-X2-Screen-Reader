@@ -11,7 +11,6 @@
 #include "vitals_text.hpp"
 #include <cmath>
 #include <cstring>
-#include <algorithm>
 namespace ffx {
 namespace {
 // Receiver9 is the shop's independently reviewed extra-information pane.
@@ -59,23 +58,6 @@ std::wstring render(TextRef root) {
             out=battleDamageText(left,static_cast<int>(n.value),n.offset!=0,n.length!=0);continue;
         }
         if(n.op==TextPlanOp::MenuIndex) {out=menuIndex(static_cast<unsigned>(n.value),n.offset);continue;}
-        if(n.op==TextPlanOp::OrderedRows) {
-            // Sort copied presentation coordinates on preparation, never on
-            // the native render/input owner. Repeated turns stay separate.
-            std::array<std::pair<int64_t,TextRef>,32> rows{};unsigned count=0,at=i+1;
-            while(at && count<rows.size()) {
-                const auto& row=p.nodes[at-1];
-                if(row.op!=TextPlanOp::OrderedRows || row.right>=at || row.left>=at) return {};
-                rows[count++]={row.value,row.right};at=row.left;
-            }
-            if(at) return {};
-            std::reverse(rows.begin(),rows.begin()+count);
-            std::stable_sort(rows.begin(),rows.begin()+count,[](const auto& a,const auto& b){return a.first<b.first;});
-            for(unsigned j=0;j<count;++j) if(rows[j].second && !values[rows[j].second-1].empty()) {
-                if(!out.empty())out+=L", ";out+=values[rows[j].second-1];
-            }
-            continue;
-        }
         if(n.op==TextPlanOp::Concat) {out=left+right;continue;}
         if(n.op==TextPlanOp::Join || n.op==TextPlanOp::SpaceJoin || n.op==TextPlanOp::Periods) {
             out=left;if(!right.empty()) {if(!out.empty()) out+=n.op==TextPlanOp::Periods?L". ":n.op==TextPlanOp::SpaceJoin?L" ":L", ";out+=right;}continue;
@@ -91,9 +73,7 @@ std::wstring render(TextRef root) {
             // Kind 0 is an enemy whose HP the game does not draw (no Sensor
             // popup): only the name is spoken, never an invented percentage.
             // Kinds 1/2 add the maximum the panel draws; 3/4 are current only.
-            out=left;const auto maximum=static_cast<int>(n.offset);
-            if(n.length) out+=std::wstring(L": ")+(n.length%2?L"HP ":L"MP ")+std::to_wstring(n.value);
-            if(n.length==1 || n.length==2) out+=L"/"+std::to_wstring(maximum);
+            out=battleTargetText(left,n.value,static_cast<int>(n.offset),n.length);
             continue;
         }
         if(n.op==TextPlanOp::BattleAilments) {
@@ -239,9 +219,6 @@ TextRef planPair(TextPlan& p,TextPlanOp op,TextRef left,TextRef right) {
 }
 TextRef planConcat(TextPlan& p,TextRef left,TextRef right) {return planPair(p,TextPlanOp::Concat,left,right);}
 TextRef planJoin(TextPlan& p,TextRef left,TextRef right) {return planPair(p,TextPlanOp::Join,left,right);}
-TextRef planOrderedRow(TextPlan& p,TextRef previous,TextRef text,int64_t order) {
-    TextPlanNode n;n.op=TextPlanOp::OrderedRows;n.left=previous;n.right=text;n.value=order;return node(p,n);
-}
 TextRef planPrefix(TextPlan& p,TextRef prefix,TextRef text,const wchar_t* separator) {
     const auto line=planConcat(p,planConcat(p,prefix,planLiteral(p,separator)),text);
     return planPair(p,TextPlanOp::Or,planPair(p,TextPlanOp::IfText,prefix,line),text);

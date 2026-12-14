@@ -9,7 +9,6 @@
 #include "battle_hud.hpp"
 #include "battle_lists.hpp"
 #include <cmath>
-#include <algorithm>
 
 namespace ffx {
 void queueBattleActiveStats(unsigned,uintptr_t);
@@ -241,43 +240,30 @@ void targets(Event& e) {
     p.headline=names;commitTextPlan(p); previousPlayers = players; previousMonsters = monsters;
     previousTargetWindow=win; previousTargetOwner=owner; previousSensor=sensor;previousSeymour=wheels.key;
 }
-void whoseTurn(bool) {
-    if (!inBattle()) return;
-    const auto win = currentWindow();
-    if (win && read<uint8_t>(win + 1)) {
-        TextPlan p;prepareTextPlan(p,"battle-turn-hotkey");
-        p.headline=planBattleName(p,read<uint8_t>(win+8));commitTextPlan(p);
+void readBattleReview(BattleRead request) {
+    if(request==BattleRead::Order || request==BattleRead::Panels || request==BattleRead::Meters) {
+        captureBattleHud(request);
+        return;
     }
-}
-uintptr_t activeCharacter(unsigned& id) {
-    if(!inBattle()) return 0;
     const auto win=currentWindow();
-    if(!win || !read<uint8_t>(win+1)) return 0;
-    id=read<uint8_t>(win+8,255);
-    if(id>=18) return 0;
-    using Getter=uintptr_t(__cdecl*)(unsigned);
-    const auto actor=reinterpret_cast<Getter>(address(0x394030))(id);
-    return actor && read<uint8_t>(actor+0xdc8)?actor:0;
-}
-void overdriveMeter(bool) {
-    unsigned id=255;
-    if(!activeCharacter(id)) return;
+    if(!win || !read<uint8_t>(win+1)) return;
+    const auto id=read<uint8_t>(win+8,255);
+    if(request==BattleRead::Turn) {
+        if(id<31) captureBattleHud(request,id);
+        return;
+    }
+    if(id>=18) return;
+    using Actor=uintptr_t(__cdecl*)(unsigned);
+    const auto actor=reinterpret_cast<Actor>(address(0x394030))(id);
+    if(!actor || !read<uint8_t>(actor+0xdc8)) return;
+    if(request==BattleRead::Stats) {
+        queueBattleActiveStats(id,actor);
+        return;
+    }
     using Getter=uint8_t(__cdecl*)(unsigned);
-    const unsigned current=reinterpret_cast<Getter>(address(0x395560))(id);
-    const unsigned maximum=reinterpret_cast<Getter>(address(0x3955a0))(id);
-    if(!maximum) return;
-    auto percent=std::min(100u,(current*100+maximum/2)/maximum);
-    visibleOverdrive(id,percent);
-    TextPlan p;prepareTextPlan(p,"battle-overdrive-meter");
-    p.headline=planConcat(p,planConcat(p,planBattleName(p,id),planLiteral(p,L" Overdrive ")),
-        planConcat(p,planInteger(p,percent),planLiteral(p,L"%")));
-    commitTextPlan(p);
-}
-void activeStats(bool) {
-    unsigned id=255;
-    const auto chr=activeCharacter(id);
-    if(!chr) return;
-    queueBattleActiveStats(id,chr);
+    const auto current=reinterpret_cast<Getter>(address(0x395560))(id);
+    const auto maximum=reinterpret_cast<Getter>(address(0x3955a0))(id);
+    if(maximum) captureBattleHud(request,id,current,maximum);
 }
 void damage(Event& e) {
     // MsNumberRegist returns0 only after registering the visible glyphs.
@@ -369,7 +355,7 @@ void resetBattle() {
     targeting = previewMp = false; resetWakka(); resetOverdrive(); resetBattleSensor(); resetBattleStatus(); resetBattleResults(); resetBattleAnnouncements();
 }
 void installBattle() {
-    installBattleHud();
+    installBattleHud(readBattleReview);
     installBattleGraphics();
     hook(0x39fa20, nullptr, damage); hook(0x498bd0, actionBefore, action);
     hook(0x49db10,message,nullptr); hook(0x39cff0,nullptr,special);
@@ -378,8 +364,6 @@ void installBattle() {
     for (auto rva : {0x49c870,0x49cd50,0x49d580,0x4a2100,0x4a2290,0x4a2630}) hook(rva, nullptr, cursor);
     hook(0x49d300, nullptr, targets);
     hook(0x4a3250,nullptr,amountDrawn);
-    hotkey('T', whoseTurn); hotkey('H', activeStats);
-    hotkeyChordWhen('O',false,overdriveMeter,[] { return inBattle(); });
     installBattleStatus(); installBattleSensor(); installOverdrive();
 }
 void refreshBattleScreen() {Event e;e.epoch=generation();opened(e);targets(e);}

@@ -4,7 +4,7 @@
 namespace ffx {
 using TextRef=unsigned;
 constexpr unsigned TextPlanNodeLimit=128,TextPlanByteLimit=98304+16384;
-enum class TextPlanOp : unsigned {Literal,Integer,First,Lines,Description,Concat,Join,SpaceJoin,Periods,IfText,Or,Hp,Mp,EquipmentName,MessagePrompt,MessageRows,BattleTarget,SettingValue,NativeButtonMask,PrimaryDodgeName,LineBreaks,OrderedRows,MenuIndex,BattleAilments,BattleDamage,Ffx2RewardName};
+enum class TextPlanOp : unsigned {Literal,Integer,First,Lines,Description,Concat,Join,SpaceJoin,Periods,IfText,Or,Hp,Mp,EquipmentName,MessagePrompt,MessageRows,BattleTarget,SettingValue,NativeButtonMask,PrimaryDodgeName,LineBreaks,MenuIndex,BattleAilments,BattleDamage,Ffx2RewardName};
 struct TextPlanNode {
     TextPlanOp op=TextPlanOp::Literal;
     unsigned left=0,right=0,offset=0,length=0;
@@ -48,7 +48,6 @@ TextRef planEncoded(TextPlan&,uintptr_t,unsigned limit=256,TextPlanOp=TextPlanOp
 TextRef planPair(TextPlan&,TextPlanOp,TextRef,TextRef);
 TextRef planConcat(TextPlan&,TextRef,TextRef);
 TextRef planJoin(TextPlan&,TextRef,TextRef); // Comma-separated, skipping empty values.
-TextRef planOrderedRow(TextPlan&,TextRef previous,TextRef text,int64_t order);
 TextRef planPrefix(TextPlan&,TextRef prefix,TextRef text,const wchar_t* separator);
 TextRef planSuffix(TextPlan&,TextRef text,TextRef suffix,const wchar_t* separator);
 bool commitTextPlan(const TextPlan&);

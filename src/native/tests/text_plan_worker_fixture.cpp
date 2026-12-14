@@ -69,6 +69,7 @@ std::wstring join(const std::vector<std::wstring>& parts,const wchar_t* separato
     check(!nativeCapture,"joining stays on worker");std::wstring out;
     for(const auto& part:parts) if(!part.empty()) {if(!out.empty()) out+=separator;out+=part;}return out;
 }
+std::wstring menuIndex(unsigned,unsigned) {check(false,"unexpected menu position in text recipe");return {};}
 bool readCopiedTextDetail() {return false;}
 void resetCopiedTextDetail() {}
 void consoleReplyReady(const wchar_t* line,size_t length) {
@@ -182,19 +183,6 @@ int main() {
         maxCapture=std::max(maxCapture,1e6*(captured.QuadPart-start.QuadPart)/frequency.QuadPart);
         maxLatency=std::max(maxLatency,1e3*(finished.QuadPart-start.QuadPart)/frequency.QuadPart);
     }
-    double hudCapture=0,hudLatency=0;
-    for(unsigned pass=0;pass<32;++pass) {
-        LARGE_INTEGER start{},captured{},finished{};QueryPerformanceCounter(&start);
-        nativeCapture=true;ffx::TextPlan hud;ffx::prepareTextPlan(hud,"battle-turn-order");ffx::TextRef hudRows=0;
-        for(unsigned i=0;i<32;++i)hudRows=ffx::planOrderedRow(hud,hudRows,ffx::planLiteral(hud,i%2?L"Enemy A":L"Tidus"),31-i);
-        hud.headline=ffx::planConcat(hud,ffx::planLiteral(hud,L"Turn order: "),hudRows);
-        check(ffx::commitTextPlan(hud),"maximum copied HUD plan publication");nativeCapture=false;QueryPerformanceCounter(&captured);
-        std::wstring hudExpected=L"Turn order: ";for(unsigned i=0;i<32;++i){if(i)hudExpected+=L", ";hudExpected+=i%2?L"Tidus":L"Enemy A";}
-        check(take()==hudExpected,"worker orders32 copied HUD rows and keeps every repeated turn");QueryPerformanceCounter(&finished);
-        hudCapture=std::max(hudCapture,1e6*(captured.QuadPart-start.QuadPart)/frequency.QuadPart);
-        hudLatency=std::max(hudLatency,1e3*(finished.QuadPart-start.QuadPart)/frequency.QuadPart);
-    }
-    std::printf("METRIC HUD32-row copied plan: max Native capture %.1fus, request-to-usable event %.2fms; actual queue/preparation, controlled sink, no game/GPU/PRISM/hardware timing.\n",hudCapture,hudLatency);
     nativeCapture=true;ffx::TextPlan oversized;ffx::prepareTextPlan(oversized,"bound");
     for(unsigned i=0;i<ffx::TextPlanNodeLimit+4;++i) ffx::planInteger(oversized,i);
     check(!ffx::commitTextPlan(oversized),"recipe overflow rejects whole event");nativeCapture=false;

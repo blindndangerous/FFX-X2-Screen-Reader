@@ -306,6 +306,7 @@ enum class Ffx2Only : unsigned {
     BattleActor,      // word: battle character index of the actor choosing a command
     BattleTargetMask, // dword: one bit per battle character index under the target cursor
     BattleCharacters, // pointer to battle characters 0..0x1e, 0x17e0 bytes each
+    BattleState, BattleHudFrame, BattleHudRow, BattleHudGauge, BattleHudRows,
     BattleMessageTick, BattleMessageQueue,
     BattlePopup, BattleDeath, BattleStart,
     BattleResultsOpen, BattleResultsUpdate, BattleResultsState, BattleRewards,
@@ -439,6 +440,11 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::BattleActor, 0x18ce28c},
     {Ffx2Only::BattleTargetMask, 0xdb64b8},
     {Ffx2Only::BattleCharacters, 0xa0ebac},
+    {Ffx2Only::BattleState, 0x9f68a0},
+    {Ffx2Only::BattleHudFrame, 0x35e990},
+    {Ffx2Only::BattleHudRow, 0x3564c0},
+    {Ffx2Only::BattleHudGauge, 0x3ae110},
+    {Ffx2Only::BattleHudRows, 0xdb7860},
     {Ffx2Only::BattleMessageTick, 0x354da0},
     {Ffx2Only::BattleMessageQueue, 0xdb7be0},
     {Ffx2Only::BattlePopup, 0x35d3c0},

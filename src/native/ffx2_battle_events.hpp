@@ -34,4 +34,9 @@ void resultsOpen(Event&);
 void resultsUpdate(Event&);
 void installEventOwners();
 void resetMenuFocus();
+void hudBefore(Event&);
+void hudAfter(Event&);
+void hudRow(Event&);
+void hudGauge(Event&);
+void installPartyReader();
 }

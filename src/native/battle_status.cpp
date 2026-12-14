@@ -3,6 +3,7 @@
 #include "ready_game_text.hpp"
 #include "settings.hpp"
 #include "battle_status_names.hpp"
+#include "battle_review.hpp"
 #include <array>
 #include <algorithm>
 #include <cstring>
@@ -109,21 +110,22 @@ void processStatus(const speechq::Header& header,const std::wstring& owned) {
     if(owned.size()*sizeof(wchar_t)!=sizeof(StatusPacket)) return;
     StatusPacket p;std::memcpy(&p,owned.data(),sizeof(p));
     if(p.epoch!=generation() || p.kind>1) return;
-    const auto name=renderReadyBattleName(p.name,copiedControlContext(p.controls));
-    std::wstring text;
-    if(p.kind==0) {
-        const auto changes=changesText(p.before,p.after);
-        if(changes.empty()) return;
-        text=name+L": "+changes;
-    } else {
+    auto name=renderReadyBattleName(p.name,copiedControlContext(p.controls));
+    if(p.kind==1) {
         // The battle command panel draws current HP and current MP only.
-        text=name+L" HP "+std::to_wstring(p.vitals[0])+L" MP "+std::to_wstring(p.vitals[2])+L". Status: "+statusText(p.after);
+        BattleParty party;party.request=BattleRead::Stats;
+        party.panels[0].mask=5;party.panels[0].values=p.vitals;
+        BattlePartyText text;text.names[0]=std::move(name);text.status=statusText(p.after);
+        emitBattleReview(party,text,header);
+        return;
     }
-    if(p.epoch==generation()) speechq::emitOwned(std::move(text),header,p.kind?"battle-active-stats":"battle-status",false,p.kind!=0);
+    const auto changes=changesText(p.before,p.after);
+    if(!changes.empty() && p.epoch==generation()) speechq::emitOwned(name+L": "+changes,header,"battle-status",false,false);
 }
 void announce(unsigned id,const Snapshot& old,const Snapshot& now) {
     if(std::equal(old.begin()+1,old.begin()+25,now.begin()+1)) return;
     StatusPacket p;p.before=old;p.after=now;p.epoch=generation();
+    p.before[0]=p.after[0]=0;
     copyReadyBattleName(p.name,id);prepareCopiedControlSnapshot(p.controls);
     speechq::captureDomain(speechq::BattleStatusDomain,p,p.epoch);
 }
@@ -214,6 +216,7 @@ void after(Event& e) {
 }
 void queueBattleActiveStats(unsigned id,uintptr_t actor) {
     StatusPacket p;p.after=snapshot(id,actor);if(!p.after[0]) return;
+    p.after[0]=0; // The actor identity is needed only for native validation.
     p.epoch=generation();p.kind=1;copyReadyBattleName(p.name,id);prepareCopiedControlSnapshot(p.controls);
     const auto ram=actor+0x540;
     // +1A4/+1A8 are the action calculator's scratch totals. They can retain

@@ -147,6 +147,24 @@ experimental build is tested.
     Expected speech: `Accessibility mod menu. Speech: On`, then
     `Mod menu closed`. Native game keys must continue working after release.
 
+## Battle party review
+
+Use the experimental build in a main-story battle with a party command menu,
+an injured ally and a Potion. Substitute the current names and numbers.
+
+1. At Rikku's command, press T, H and O separately. Expect `Rikku`,
+   `Rikku HP 95 MP 17` and, with a full primary gauge, `Rikku ATB 100%`.
+   Repeat H. Check that the next command owner's name replaces Rikku.
+2. Press Shift+H and Shift+O for party rows in HUD order. Expect values like
+   `Rikku HP 95 MP 17, Paine HP 200 MP 40` and `Rikku ATB 100%, Paine ATB 33%`.
+   Hidden panels must not repeat the previous frame. Shift+T says
+   `No turn order displayed`.
+3. Choose Item, then Potion. Move to an ally with the arrow keys. Expect
+   `Rikku: HP 95/300`. Cancel and choose Attack. Move to a Goon and expect
+   its name without HP. Cancel, finish the fight and check that the review
+   keys no longer repeat battle values. Report the key, command owner and
+   unexpected, missing, late or stale speech.
+
 ## Experimental Config build (`FFX2_EXPERIMENTAL_CONFIG=1`)
 
 Run these only with a test build compiled with that flag. Build it with

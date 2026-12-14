@@ -24,6 +24,7 @@ if not exist "%REPO_ROOT%\install\sdl3-x86\SDL3.lib" (
     exit /b 1
 )
 if not defined TEST_BUILD set "TEST_BUILD=%FFX_EVIDENCE_ROOT%\test-build"
+set "PYTHONDONTWRITEBYTECODE=1"
 if not exist "%TEST_BUILD%" mkdir "%TEST_BUILD%"
 pushd "%TEST_BUILD%"
 cl /nologo /W4 /WX /EHsc /std:c++17 /MT /Fe:fixture_runtime_test.exe "%TEST_SRC%fixture_runtime_test.cpp"
@@ -239,11 +240,11 @@ if not "%errorlevel%"=="0" goto failed
 if not "%errorlevel%"=="0" goto failed
 if /I "%~1"=="--ffx2-shop" goto success
 :ffx2battle
-cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_battle_off_fixture.exe "%TEST_SRC%ffx2_battle_fixture.cpp" "%TEST_SRC%..\ffx2_battle_reader.cpp" "%TEST_SRC%..\ffx2_battle_events.cpp" "%TEST_SRC%..\battle_announcements_owned.cpp" "%TEST_SRC%..\ffx2_battle.cpp" "%TEST_SRC%..\ffx2_lists.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
+cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_battle_off_fixture.exe "%TEST_SRC%ffx2_battle_fixture.cpp" "%TEST_SRC%..\ffx2_battle_reader.cpp" "%TEST_SRC%..\ffx2_battle_events.cpp" "%TEST_SRC%..\battle_announcements_owned.cpp" "%TEST_SRC%..\ffx2_battle.cpp" "%TEST_SRC%..\battle_review.cpp" "%TEST_SRC%..\ffx2_battle_party.cpp" "%TEST_SRC%..\ffx2_lists.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_battle_off_fixture.exe
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /DFFX2_EXPERIMENTAL_BATTLE=1 /Fe:ffx2_battle_fixture.exe "%TEST_SRC%ffx2_battle_fixture.cpp" "%TEST_SRC%..\ffx2_battle_reader.cpp" "%TEST_SRC%..\ffx2_battle_events.cpp" "%TEST_SRC%..\battle_announcements_owned.cpp" "%TEST_SRC%..\ffx2_battle.cpp" "%TEST_SRC%..\ffx2_lists.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
+cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /DFFX2_EXPERIMENTAL_BATTLE=1 /Fe:ffx2_battle_fixture.exe "%TEST_SRC%ffx2_battle_fixture.cpp" "%TEST_SRC%..\ffx2_battle_reader.cpp" "%TEST_SRC%..\ffx2_battle_events.cpp" "%TEST_SRC%..\battle_announcements_owned.cpp" "%TEST_SRC%..\ffx2_battle.cpp" "%TEST_SRC%..\battle_review.cpp" "%TEST_SRC%..\ffx2_battle_party.cpp" "%TEST_SRC%..\ffx2_lists.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_battle_fixture.exe
 if not "%errorlevel%"=="0" goto failed
@@ -355,9 +356,8 @@ if not "%errorlevel%"=="0" goto failed
 if /I "%~1"=="--retirement" goto success
 :jecht
 if exist "%FFX_EVIDENCE_ROOT%\offline-output\FFX\20261003_audit\files" goto jecht_have
-echo SKIP: jecht needs "%FFX_EVIDENCE_ROOT%\offline-output\FFX\20261003_audit\files"
-if "%~1"=="" goto lightning
-goto success
+echo ERROR: jecht needs "%FFX_EVIDENCE_ROOT%\offline-output\FFX\20261003_audit\files"
+goto failed
 :jecht_have
 cl /nologo /W4 /WX /O2 /EHa /std:c++17 /MT /DFFX_READER_TEST /Fe:jecht_fixture.exe "%TEST_SRC%jecht_fixture.cpp" "%TEST_SRC%..\jecht.cpp" "%TEST_SRC%..\jecht_voice.cpp" "%TEST_SRC%..\lightning.cpp" "%TEST_SRC%..\atel_resources.cpp" "%TEST_SRC%..\atel.cpp" "%TEST_SRC%..\navigation_targets.cpp" /link user32.lib /STACK:2097152
 if not "%errorlevel%"=="0" goto failed
@@ -366,9 +366,8 @@ if not "%errorlevel%"=="0" goto failed
 if /I "%~1"=="--jecht" goto success
 :lightning
 if exist "%FFX_EVIDENCE_ROOT%\offline-output\FFX\20261003_audit\files" goto lightning_have
-echo SKIP: lightning needs "%FFX_EVIDENCE_ROOT%\offline-output\FFX\20261003_audit\files"
-if "%~1"=="" goto console
-goto success
+echo ERROR: lightning needs "%FFX_EVIDENCE_ROOT%\offline-output\FFX\20261003_audit\files"
+goto failed
 :lightning_have
 cl /nologo /W4 /WX /O2 /EHa /std:c++17 /MT /DFFX_READER_TEST /Fe:lightning_fixture.exe "%TEST_SRC%lightning_fixture.cpp" "%TEST_SRC%..\lightning.cpp" "%TEST_SRC%..\atel_resources.cpp" "%TEST_SRC%..\atel.cpp" "%TEST_SRC%..\navigation_targets.cpp" /link user32.lib
 if not "%errorlevel%"=="0" goto failed
@@ -437,7 +436,8 @@ navigation_service_fixture.exe
 if errorlevel 1 goto failed
 goto navigationservice_done
 :navigationservice_missing
-echo SKIP: navigation service needs retained field EV assets
+echo ERROR: navigation service needs retained field EV assets
+goto failed
 :navigationservice_done
 if /I "%~1"=="--navigation-service" goto success
 :navigationaudio
@@ -481,9 +481,8 @@ if /I "%~1"=="--navigation-cues" goto success
 if /I "%~1"=="--navigation-audio" goto success
 :butterflies
 if exist "%FFX_EVIDENCE_ROOT%\offline-output\FFX\20261003_audit\files" goto butterflies_have
-echo SKIP: butterflies needs "%FFX_EVIDENCE_ROOT%\offline-output\FFX\20261003_audit\files"
-if "%~1"=="" goto minigames
-goto success
+echo ERROR: butterflies needs "%FFX_EVIDENCE_ROOT%\offline-output\FFX\20261003_audit\files"
+goto failed
 :butterflies_have
 cl /nologo /W4 /WX /O2 /EHa /DFFX_READER_TEST /std:c++17 /MT /Fe:butterfly_fixture.exe "%TEST_SRC%butterfly_fixture.cpp" "%TEST_SRC%..\butterfly.cpp" "%TEST_SRC%..\atel.cpp" "%TEST_SRC%..\atel_resources.cpp" "%TEST_SRC%..\butterfly_processing.cpp" /link user32.lib
 if not "%errorlevel%"=="0" goto failed
@@ -497,9 +496,8 @@ if /I "%~1"=="--butterflies" goto success
 
 :minigames
 if exist "%FFX_EVIDENCE_ROOT%\offline-output\FFX\20261003_audit\files" goto minigames_have
-echo SKIP: minigames needs "%FFX_EVIDENCE_ROOT%\offline-output\FFX\20261003_audit\files"
-if "%~1"=="" goto readers
-goto success
+echo ERROR: minigames needs "%FFX_EVIDENCE_ROOT%\offline-output\FFX\20261003_audit\files"
+goto failed
 :minigames_have
 cl /nologo /W4 /WX /O2 /EHa /std:c++17 /MT /DFFX_READER_TEST /Fe:minigame_fixture.exe "%TEST_SRC%minigame_fixture.cpp" "%TEST_SRC%..\minigames.cpp" "%TEST_SRC%..\minigame_memory.cpp" "%TEST_SRC%..\atel_resources.cpp" "%TEST_SRC%..\atel.cpp" "%TEST_SRC%..\navigation_targets.cpp" /link user32.lib
 if not "%errorlevel%"=="0" goto failed
@@ -510,11 +508,21 @@ if not "%errorlevel%"=="0" goto failed
 if /I "%~1"=="--minigames" goto success
 :readers
 if exist "%FFX_EVIDENCE_ROOT%\native\hudTextureClipBody.bin" goto readers_have
-echo SKIP: readers needs "%FFX_EVIDENCE_ROOT%\native\hudTextureClipBody.bin"
-if "%~1"=="" goto reachability
-goto success
+echo ERROR: readers needs "%FFX_EVIDENCE_ROOT%\native\hudTextureClipBody.bin"
+goto failed
 :readers_have
-cl /nologo /W4 /EHa /std:c++17 /MT /DFFX_READER_TEST /Fe:reader_fixture.exe "%TEST_SRC%reader_fixture.cpp" "%TEST_SRC%..\text.cpp" "%TEST_SRC%..\game_text.cpp" "%TEST_SRC%..\game_text_readers.cpp" "%TEST_SRC%..\field_menus.cpp" "%TEST_SRC%..\save_load_menu.cpp" "%TEST_SRC%..\field_details.cpp" "%TEST_SRC%..\field_targets.cpp" "%TEST_SRC%..\naming.cpp" "%TEST_SRC%..\aeon_attributes.cpp" "%TEST_SRC%..\navigation.cpp" "%TEST_SRC%..\nav_browser.cpp" "%TEST_SRC%..\puzzle_guide_owned.cpp" "%TEST_SRC%..\bevelle_rail_plan.cpp" "%TEST_SRC%..\puzzle_guide_targets.cpp" "%TEST_SRC%..\navigation_scene.cpp" "%TEST_SRC%..\navigation_observations.cpp" "%TEST_SRC%..\navigation_intents.cpp" "%TEST_SRC%..\utility_memory.cpp" "%TEST_SRC%..\pedestal_rules.cpp" "%TEST_SRC%..\reachability_capture.cpp" "%TEST_SRC%..\reachability_worker.cpp" "%TEST_SRC%..\nav_memory.cpp" "%TEST_SRC%..\nav_geometry.cpp" "%TEST_SRC%..\nav_zones.cpp" "%TEST_SRC%..\nav_exits.cpp" "%TEST_SRC%..\exit_labels.cpp" "%TEST_SRC%..\swimming_navigation.cpp" "%TEST_SRC%..\navigation_labels.cpp" "%TEST_SRC%..\nav_interactions.cpp" "%TEST_SRC%..\nav_facing.cpp" "%TEST_SRC%..\navigation_targets.cpp" "%TEST_SRC%..\atel.cpp" "%TEST_SRC%..\atel_memory.cpp" "%TEST_SRC%..\atel_resources.cpp" "%TEST_SRC%..\messages.cpp" "%TEST_SRC%..\message_text.cpp" "%TEST_SRC%..\button_glyphs.cpp" "%TEST_SRC%..\field_controls.cpp" "%TEST_SRC%..\dialogue_voice.cpp" "%TEST_SRC%..\movie_dialogue.cpp" "%TEST_SRC%..\help.cpp" "%TEST_SRC%..\monster_arena.cpp" "%TEST_SRC%..\copied_text.cpp" "%TEST_SRC%..\copied_controls.cpp" "%TEST_SRC%..\intro_cue.cpp" "%TEST_SRC%..\airship_search.cpp" "%TEST_SRC%..\airship_destinations.cpp" "%TEST_SRC%..\game_binding_input.cpp" "%TEST_SRC%..\system_menus.cpp" "%TEST_SRC%..\system_menu_capture.cpp" "%TEST_SRC%..\ready_text.cpp" "%TEST_SRC%..\status_review.cpp" "%TEST_SRC%..\status_grid.cpp" "%TEST_SRC%..\shops.cpp" "%TEST_SRC%..\confirmations.cpp" "%TEST_SRC%..\esc_settings.cpp" "%TEST_SRC%..\sphere_grid.cpp" "%TEST_SRC%..\sphere_jump.cpp" "%TEST_SRC%..\sphere_data.cpp" "%TEST_SRC%..\sphere_paths.cpp" "%TEST_SRC%..\sphere_sections.cpp" "%TEST_SRC%..\sphere_expert.cpp" "%TEST_SRC%..\sphere_orientation.cpp" "%TEST_SRC%..\sphere_planner.cpp" "%TEST_SRC%..\sphere_owned.cpp" "%TEST_SRC%..\sphere_text.cpp" "%TEST_SRC%..\battle.cpp" "%TEST_SRC%..\battle_lists.cpp" "%TEST_SRC%..\battle_hud.cpp" "%TEST_SRC%..\battle_graphics.cpp" "%TEST_SRC%..\battle_sensor.cpp" "%TEST_SRC%..\battle_announcements.cpp" "%TEST_SRC%..\battle_results.cpp" "%TEST_SRC%..\battle_result_rows.cpp" "%TEST_SRC%..\equipment_overflow.cpp" "%TEST_SRC%..\battle_status.cpp" "%TEST_SRC%..\status_animation.cpp" "%TEST_SRC%..\overdrive.cpp" "%TEST_SRC%..\game_details.cpp" "%TEST_SRC%..\selection_details.cpp" "%TEST_SRC%..\esc_details.cpp" "%TEST_SRC%..\esc_capture.cpp" "%TEST_SRC%..\text_plan.cpp" "%TEST_SRC%..\ready_game_text.cpp" "%TEST_SRC%..\settings.cpp" "%TEST_SRC%..\butterfly_navigation.cpp" "%TEST_SRC%..\swimming_route.cpp" "%TEST_SRC%..\butterfly_paths.cpp" "%TEST_SRC%..\owned_retirement.cpp" "%TEST_SRC%..\utility_text.cpp" "%TEST_SRC%..\utility_text_plans.cpp" /link user32.lib gdi32.lib
+rem Absolute source paths in a deep worktree can exceed cmd.exe's 8191-character limit.
+>reader_sources.rsp echo "%TEST_SRC%reader_fixture.cpp" "%TEST_SRC%..\text.cpp" "%TEST_SRC%..\game_text.cpp" "%TEST_SRC%..\game_text_readers.cpp" "%TEST_SRC%..\field_menus.cpp" "%TEST_SRC%..\save_load_menu.cpp" "%TEST_SRC%..\field_details.cpp" "%TEST_SRC%..\field_targets.cpp" "%TEST_SRC%..\naming.cpp" "%TEST_SRC%..\aeon_attributes.cpp" "%TEST_SRC%..\navigation.cpp" "%TEST_SRC%..\nav_browser.cpp" "%TEST_SRC%..\puzzle_guide_owned.cpp" "%TEST_SRC%..\bevelle_rail_plan.cpp" "%TEST_SRC%..\puzzle_guide_targets.cpp" "%TEST_SRC%..\navigation_scene.cpp" "%TEST_SRC%..\navigation_observations.cpp" "%TEST_SRC%..\navigation_intents.cpp" "%TEST_SRC%..\utility_memory.cpp" "%TEST_SRC%..\pedestal_rules.cpp"
+if errorlevel 1 goto failed
+>>reader_sources.rsp echo "%TEST_SRC%..\reachability_capture.cpp" "%TEST_SRC%..\reachability_worker.cpp" "%TEST_SRC%..\nav_memory.cpp" "%TEST_SRC%..\nav_geometry.cpp" "%TEST_SRC%..\nav_zones.cpp" "%TEST_SRC%..\nav_exits.cpp" "%TEST_SRC%..\exit_labels.cpp" "%TEST_SRC%..\swimming_navigation.cpp" "%TEST_SRC%..\navigation_labels.cpp" "%TEST_SRC%..\nav_interactions.cpp" "%TEST_SRC%..\nav_facing.cpp" "%TEST_SRC%..\navigation_targets.cpp" "%TEST_SRC%..\atel.cpp" "%TEST_SRC%..\atel_memory.cpp" "%TEST_SRC%..\atel_resources.cpp" "%TEST_SRC%..\messages.cpp" "%TEST_SRC%..\message_text.cpp" "%TEST_SRC%..\button_glyphs.cpp" "%TEST_SRC%..\field_controls.cpp" "%TEST_SRC%..\dialogue_voice.cpp"
+if errorlevel 1 goto failed
+>>reader_sources.rsp echo "%TEST_SRC%..\movie_dialogue.cpp" "%TEST_SRC%..\help.cpp" "%TEST_SRC%..\monster_arena.cpp" "%TEST_SRC%..\copied_text.cpp" "%TEST_SRC%..\copied_controls.cpp" "%TEST_SRC%..\intro_cue.cpp" "%TEST_SRC%..\airship_search.cpp" "%TEST_SRC%..\airship_destinations.cpp" "%TEST_SRC%..\game_binding_input.cpp" "%TEST_SRC%..\system_menus.cpp" "%TEST_SRC%..\system_menu_capture.cpp" "%TEST_SRC%..\ready_text.cpp" "%TEST_SRC%..\status_review.cpp" "%TEST_SRC%..\status_grid.cpp" "%TEST_SRC%..\shops.cpp" "%TEST_SRC%..\confirmations.cpp" "%TEST_SRC%..\esc_settings.cpp" "%TEST_SRC%..\sphere_grid.cpp" "%TEST_SRC%..\sphere_jump.cpp" "%TEST_SRC%..\sphere_data.cpp"
+if errorlevel 1 goto failed
+>>reader_sources.rsp echo "%TEST_SRC%..\sphere_paths.cpp" "%TEST_SRC%..\sphere_sections.cpp" "%TEST_SRC%..\sphere_expert.cpp" "%TEST_SRC%..\sphere_orientation.cpp" "%TEST_SRC%..\sphere_planner.cpp" "%TEST_SRC%..\sphere_owned.cpp" "%TEST_SRC%..\sphere_text.cpp" "%TEST_SRC%..\battle.cpp" "%TEST_SRC%..\battle_lists.cpp" "%TEST_SRC%..\battle_hud.cpp" "%TEST_SRC%..\battle_review.cpp" "%TEST_SRC%..\battle_graphics.cpp" "%TEST_SRC%..\battle_sensor.cpp" "%TEST_SRC%..\battle_announcements.cpp" "%TEST_SRC%..\battle_results.cpp" "%TEST_SRC%..\battle_result_rows.cpp" "%TEST_SRC%..\equipment_overflow.cpp" "%TEST_SRC%..\battle_status.cpp" "%TEST_SRC%..\status_animation.cpp" "%TEST_SRC%..\overdrive.cpp"
+if errorlevel 1 goto failed
+>>reader_sources.rsp echo "%TEST_SRC%..\game_details.cpp" "%TEST_SRC%..\selection_details.cpp" "%TEST_SRC%..\esc_details.cpp" "%TEST_SRC%..\esc_capture.cpp" "%TEST_SRC%..\text_plan.cpp" "%TEST_SRC%..\ready_game_text.cpp" "%TEST_SRC%..\settings.cpp" "%TEST_SRC%..\butterfly_navigation.cpp" "%TEST_SRC%..\swimming_route.cpp" "%TEST_SRC%..\butterfly_paths.cpp" "%TEST_SRC%..\owned_retirement.cpp" "%TEST_SRC%..\utility_text.cpp" "%TEST_SRC%..\utility_text_plans.cpp"
+if errorlevel 1 goto failed
+cl /nologo /W4 /EHa /std:c++17 /MT /DFFX_READER_TEST /Fe:reader_fixture.exe @reader_sources.rsp /link user32.lib gdi32.lib
 if not "%errorlevel%"=="0" goto failed
 reader_fixture.exe
 if not "%errorlevel%"=="0" goto failed
@@ -523,9 +531,8 @@ if not "%errorlevel%"=="0" goto failed
 if /I "%~1"=="--readers" goto success
 :reachability
 if exist "%FFX_EVIDENCE_ROOT%\native\collisionReplayBody.bin" goto reachability_have
-echo SKIP: reachability needs "%FFX_EVIDENCE_ROOT%\native\collisionReplayBody.bin"
-if "%~1"=="" goto sinroutes
-goto success
+echo ERROR: reachability needs "%FFX_EVIDENCE_ROOT%\native\collisionReplayBody.bin"
+goto failed
 :reachability_have
 cl /nologo /W4 /WX /EHsc /std:c++17 /MT /c /DdestinationUnreachable=fixtureDestination /Fo:reachability_zones.obj "%TEST_SRC%..\nav_zones.cpp"
 if not "%errorlevel%"=="0" goto failed
@@ -541,8 +548,8 @@ if /I "%~1"=="--reachability" goto success
 :sinroutes
 if /I not "%~1"=="--sin-routes" goto navigationgeometry
 if exist "%FFX_EVIDENCE_ROOT%\offline-output\sin_routes_20261020\triangles.bin" goto sinroutes_have
-echo SKIP: sinroutes needs "%FFX_EVIDENCE_ROOT%\offline-output\sin_routes_20261020\triangles.bin"
-goto success
+echo ERROR: sinroutes needs "%FFX_EVIDENCE_ROOT%\offline-output\sin_routes_20261020\triangles.bin"
+goto failed
 :sinroutes_have
 cl /nologo /W4 /WX /O2 /EHsc /std:c++17 /MT /Fe:sin_route_fixture.exe "%TEST_SRC%sin_route_fixture.cpp" "%TEST_SRC%..\nav_geometry.cpp" "%TEST_SRC%..\nav_zones.cpp"
 if not "%errorlevel%"=="0" goto failed
@@ -551,8 +558,8 @@ if not "%errorlevel%"=="0" goto failed
 goto success
 :sinlatermaps
 if exist "%FFX_EVIDENCE_ROOT%\native\collisionReplayBody.bin" goto sinlatermaps_have
-echo SKIP: sinlatermaps needs "%FFX_EVIDENCE_ROOT%\native\collisionReplayBody.bin"
-goto success
+echo ERROR: sinlatermaps needs "%FFX_EVIDENCE_ROOT%\native\collisionReplayBody.bin"
+goto failed
 :sinlatermaps_have
 cl /nologo /W4 /WX /O2 /EHsc /std:c++17 /MT /Fe:sin_later_maps_fixture.exe "%TEST_SRC%sin_later_maps_fixture.cpp" "%TEST_SRC%..\nav_geometry.cpp" "%TEST_SRC%..\nav_zones.cpp"
 if not "%errorlevel%"=="0" goto failed
@@ -562,8 +569,8 @@ goto success
 :minigamecompletion
 if /I not "%~1"=="--minigame-completion" goto sincollection
 if exist "%FFX_EVIDENCE_ROOT%\offline-output\minigames_20261007_104142\manifest.json" goto minigamecompletion_have
-echo SKIP: minigamecompletion needs "%FFX_EVIDENCE_ROOT%\offline-output\minigames_20261007_104142\manifest.json"
-goto success
+echo ERROR: minigamecompletion needs "%FFX_EVIDENCE_ROOT%\offline-output\minigames_20261007_104142\manifest.json"
+goto failed
 :minigamecompletion_have
 python "%TEST_SRC%prepare_minigame_completion.py"
 if not "%errorlevel%"=="0" goto failed
@@ -575,8 +582,8 @@ goto success
 :sincollection
 if /I not "%~1"=="--sin-collection" goto navigationgeometry
 if exist "%FFX_EVIDENCE_ROOT%\offline-output\sin_collection_20261020\floatGet-table.bin" goto sincollection_have
-echo SKIP: sincollection needs "%FFX_EVIDENCE_ROOT%\offline-output\sin_collection_20261020\floatGet-table.bin"
-goto success
+echo ERROR: sincollection needs "%FFX_EVIDENCE_ROOT%\offline-output\sin_collection_20261020\floatGet-table.bin"
+goto failed
 :sincollection_have
 cl /nologo /W4 /WX /O2 /EHa /std:c++17 /MT /DFFX_READER_TEST /Fe:sin_collection_fixture.exe "%TEST_SRC%sin_collection_fixture.cpp" "%TEST_SRC%..\sin_collection.cpp" "%TEST_SRC%..\utility_memory.cpp" "%TEST_SRC%..\utility_text.cpp" "%TEST_SRC%..\atel_resources.cpp" "%TEST_SRC%..\atel.cpp" "%TEST_SRC%..\navigation_targets.cpp" /link user32.lib
 if not "%errorlevel%"=="0" goto failed
@@ -591,9 +598,8 @@ if not "%errorlevel%"=="0" goto failed
 goto success
 :navigationgeometry
 if exist "%FFX_EVIDENCE_ROOT%\offline-output\gagazet_cross_water_20261016" goto navigationgeometry_have
-echo SKIP: navigationgeometry needs "%FFX_EVIDENCE_ROOT%\offline-output\gagazet_cross_water_20261016"
-if "%~1"=="" goto pedestal
-goto success
+echo ERROR: navigationgeometry needs "%FFX_EVIDENCE_ROOT%\offline-output\gagazet_cross_water_20261016"
+goto failed
 :navigationgeometry_have
 if not exist "%FFX_EVIDENCE_ROOT%\kilika-floor\triangles.bin" goto kilika_floor_missing
 cl /nologo /W4 /WX /EHsc /std:c++17 /MT /Fe:kilika_floor_fixture.exe "%TEST_SRC%kilika_floor_fixture.cpp" "%TEST_SRC%..\nav_geometry.cpp" "%TEST_SRC%..\nav_zones.cpp"
@@ -602,7 +608,8 @@ kilika_floor_fixture.exe
 if errorlevel 1 goto failed
 goto kilika_floor_done
 :kilika_floor_missing
-echo SKIP: Kilika original floor needs separately retained kilika-floor inputs
+echo ERROR: Kilika original floor needs separately retained kilika-floor inputs
+goto failed
 :kilika_floor_done
 cl /nologo /W4 /WX /O2 /EHsc /std:c++17 /MT /Fe:cross_water_fixture.exe "%TEST_SRC%cross_water_fixture.cpp" "%TEST_SRC%..\nav_geometry.cpp" "%TEST_SRC%..\nav_zones.cpp"
 if not "%errorlevel%"=="0" goto failed
@@ -664,8 +671,8 @@ if not "%errorlevel%"=="0" goto failed
 if /I "%~1"=="--input-adapter" goto success
 if /I "%~1"=="--input" goto success
 if exist "%REPO_ROOT%\install\native\dinput8.dll" goto proxy_have
-echo SKIP: proxy-forwarding needs "%REPO_ROOT%\install\native\dinput8.dll" (run src\proxy\build_dinput8.bat)
-goto utilities
+echo ERROR: proxy-forwarding needs "%REPO_ROOT%\install\native\dinput8.dll" (run src\proxy\build_dinput8.bat)
+goto failed
 :proxy_have
 cl /nologo /W4 /EHsc /MT /Fe:proxy_forwarding.exe "%TEST_SRC%proxy_forwarding.cpp" /link dxguid.lib
 if not "%errorlevel%"=="0" goto failed
@@ -689,8 +696,8 @@ if not "%errorlevel%"=="0" goto failed
 call :utility_fixtures /DFFX_UTILITY_COMMAND_FIXTURE
 if not "%errorlevel%"=="0" goto failed
 if exist "%FFX_EVIDENCE_ROOT%\offline-output\FFX\20261003_audit\maps_v3.json" goto utilities_have
-echo SKIP: utilities needs "%FFX_EVIDENCE_ROOT%\offline-output\FFX\20261003_audit\maps_v3.json"
-goto success
+echo ERROR: utilities needs "%FFX_EVIDENCE_ROOT%\offline-output\FFX\20261003_audit\maps_v3.json"
+goto failed
 :utilities_have
 python "%TEST_SRC%prepare_utilities.py"
 if not "%errorlevel%"=="0" goto failed

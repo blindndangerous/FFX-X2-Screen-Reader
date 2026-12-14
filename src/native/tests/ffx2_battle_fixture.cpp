@@ -40,6 +40,8 @@ unsigned reviewCloses=0,reviewControls=0;
 bool acceptRewards=true;
 uintptr_t refuseHook=0;
 unsigned popupLogs=0,lastPopupLog=0;
+struct Binding {void(*press)(bool);bool(*available)();};
+std::map<unsigned,Binding> reviewKeys;
 std::map<uintptr_t,std::vector<unsigned char>> memory;
 void check(bool ok,const char* name) {++checks;if(!ok){++failures;std::fprintf(stderr,"FAIL: %s [%ls]\n",name,spoken.c_str());}}
 bool registered() {return !receivers.empty();}
@@ -72,16 +74,20 @@ bool hookAddress(uintptr_t target,unsigned,Handler before,Handler after){
     if(target==refuseHook) return false;
     ++hooks;installed[target]={before,after};return true;
 }
+void hotkeyWhen(unsigned key,void(*press)(bool),bool(*available)()) {reviewKeys[key]={press,available};}
+void hotkeyChordWhen(unsigned key,bool shift,void(*press)(bool),bool(*available)(),bool) {
+    reviewKeys[key|(shift?0x10000u:0)]={press,available};
+}
 bool outputAt(const std::wstring&,bool,const char*,unsigned){++nativeOutputs;return true;}
 void formatLogCapture(LogCapture&,char*,size_t){}
 namespace speechq {
 void registerDomain(unsigned domain,DomainHandler fn,DomainReset){
-    check(domain==Ffx2BattleDomain || domain==Ffx2BattleEventsDomain,"battle worker domain");
+    check(domain==Ffx2BattleDomain || domain==Ffx2BattleEventsDomain || domain==BattlePartyDomain,"battle worker domain");
     receivers[domain]=fn;
 }
 bool captureDomain(unsigned domain,const void* data,unsigned bytes,const wchar_t*,unsigned,unsigned current) {
     check(nativeOwner,"snapshot enqueued by native owner");
-    check(domain==Ffx2BattleDomain || domain==Ffx2BattleEventsDomain,"battle snapshot domain");
+    check(domain==Ffx2BattleDomain || domain==Ffx2BattleEventsDomain || domain==BattlePartyDomain,"battle snapshot domain");
     if(!queueReady) return false;
     Header header{};header.generation=current;
     packets.push_back({domain,header,std::wstring(static_cast<const wchar_t*>(data),bytes/sizeof(wchar_t))});
@@ -117,7 +123,7 @@ void pureChecks() {
     check(commandSpeech("","Attack"," ")==L"Attack","blank help left out");
     check(commandSpeech("Rikku","","")==L"Rikku","actor alone without a command name");
     check(commandSpeech("","","Help.").empty(),"no name and no actor is silent");
-    check(targetSpeech({{"Yuna",true,120,340}})==L"Yuna, HP 120 of 340","ally with HP");
+    check(targetSpeech({{"Yuna",true,120,340}})==L"Yuna: HP 120/340","ally with HP");
     check(targetSpeech({{"Goon",false,999,999}})==L"Goon","enemy HP not spoken");
     check(targetSpeech({{"Goon",false},{"",false},{"Thug",false}})==L"Goon, Thug","group joined, nameless skipped");
 }
@@ -166,6 +172,9 @@ void setupMemory() {
     memory[at(Ffx2Only::BattleTargetInput)]={0x55,0x8b,0xec,0x83,0xec,0x08,0x80,0x3d};
     memory[at(Ffx2Only::BattleGridTitle)]={0x55,0x8b,0xec,0x83,0xec,0x08,0x56,0x57};
     memory[at(Ffx2Only::BattleGridTick)]={0x83,0x3d,0x00,0x60,0xdf,0x00,0x00};
+    memory[at(Ffx2Only::BattleHudFrame)]={0x55,0x8b,0xec,0x83,0xec,0x08,0x83,0x3d,0x20,0x59,0x1b,0x01,0};
+    memory[at(Ffx2Only::BattleHudRow)]={0x55,0x8b,0xec,0x83,0xec,0x14,0x53,0x56,0x8b,0x75,8,0x69,0xf6,0x1c,1,0,0};
+    memory[at(Ffx2Only::BattleHudGauge)]={0x55,0x8b,0xec,0xff,0x75,0x1c,0xd9,0x45,0x18,0x83,0xec,8};
     // Static hook bytes from the reported x86 layouts; the tick absolute
     // operand is checked separately against BattleMessageQueue.
     const unsigned char messageTick[]={0x8a,0x15,0xe0,0x7b,0x1b,0x01,0x84,0xd2,0x74,0x1f};
@@ -255,11 +264,11 @@ void targetChecks() {
     check(target(1u<<0x10).empty(),"unchanged mask stays silent");
     check(target(1u<<0x18)==L"Thug","target move");
     check(target((1u<<0x10)|(1u<<0x18))==L"Goon, Thug","all enemies");
-    check(target(1u<<1)==L"Rikku, HP 95 of 300","ally target speaks HP");
-    check(target(1u<<0x14)==L"Paine, HP 200 of 410","party slot 0x14 is an ally");
-    check(target((1u<<1)|(1u<<5))==L"Rikku, HP 95 of 300","unnamed slot skipped");
+    check(target(1u<<1)==L"Rikku: HP 95/300","ally target speaks HP");
+    check(target(1u<<0x14)==L"Paine: HP 200/410","party slot 0x14 is an ally");
+    check(target((1u<<1)|(1u<<5))==L"Rikku: HP 95/300","unnamed slot skipped");
     call(Ffx2Only::BattleTargetInit,1,0x3000);
-    check(target((1u<<1)|(1u<<5))==L"Rikku, HP 95 of 300","new selection re-speaks the same mask");
+    check(target((1u<<1)|(1u<<5))==L"Rikku: HP 95/300","new selection re-speaks the same mask");
     check(help(0x3000)==L"Attack. Attacks one enemy.","back in the menu the command speaks again");
     put(at(Ffx2Only::StoryMode),1u);check(target(1u<<0x18).empty(),"other story mode stays silent");put(at(Ffx2Only::StoryMode),0u);
     put(at(Ffx2Only::BattleCharacters),0u);check(target(1u<<0).empty(),"missing character table stays silent");
@@ -271,24 +280,24 @@ void potionChecks() {
     put(at(Ffx2Only::Charset),0u);
     check(target(1u<<1).empty(),"Potion waits for a readable ally snapshot");
     put(at(Ffx2Only::Charset),0x600000u);
-    check(target(1u<<1)==L"Rikku, HP 95 of 300","same first Potion target speaks when charset becomes ready");
+    check(target(1u<<1)==L"Rikku: HP 95/300","same first Potion target speaks when charset becomes ready");
     check(target(1u<<1).empty(),"idle Potion target only speaks once");
-    check(target(1u<<0x14)==L"Paine, HP 200 of 410","next Potion ally");
-    check(target(1u<<1)==L"Rikku, HP 95 of 300","previous Potion ally");
+    check(target(1u<<0x14)==L"Paine: HP 200/410","next Potion ally");
+    check(target(1u<<1)==L"Rikku: HP 95/300","previous Potion ally");
     check(help(0x2000)==L"Potion. Restores HP.","cancel returns to item focus");
     call(Ffx2Only::BattleTargetInit,1,0x2000);
     put(at(Ffx2Only::BattleCharacters),0u);
     check(target(1u<<0).empty(),"missing first ally record stays silent");
     put(at(Ffx2Only::BattleCharacters),static_cast<std::uint32_t>(Characters));
-    check(target(1u<<0)==L"Yuna, HP 120 of 340","first ally recovers before any movement");
+    check(target(1u<<0)==L"Yuna: HP 120/340","first ally recovers before any movement");
     queueReady=false;
     check(target(1u<<1).empty(),"busy queue misses one sample");
     queueReady=true;
-    check(target(1u<<1)==L"Rikku, HP 95 of 300","busy queue recovers at the same focus");
+    check(target(1u<<1)==L"Rikku: HP 95/300","busy queue recovers at the same focus");
     memory.erase(chr(0x14)+MaxHpOffset);
     check(target(1u<<0x14).empty(),"unreadable maximum HP cannot become a spoken zero");
     put(chr(0x14)+MaxHpOffset,410u);
-    check(target(1u<<0x14)==L"Paine, HP 200 of 410","late maximum HP re-enables the same ally");
+    check(target(1u<<0x14)==L"Paine: HP 200/410","late maximum HP re-enables the same ally");
     check(target(1u<<31).empty(),"out-of-range mask stays silent");
 }
 
@@ -364,6 +373,7 @@ void gridChecks() {
 }
 
 #include "ffx2_battle_event_checks.inc"
+#include "ffx2_battle_party_checks.inc"
 
 void hookChecks() {
     nativeProfile=NativeProfile::Ffx2;
@@ -378,19 +388,24 @@ void hookChecks() {
     check(!installFfx2Battle() && !hooks && !registered(),"wrong queue operand refuses every hook");load[2]^=1;
     auto& open=memory[at(Ffx2Only::BattleResultsOpen)];open[12]=1;
     check(!installFfx2Battle() && !hooks && !registered(),"wrong results initializer refuses the batch");open[12]=0;
+    auto& gauge=memory[at(Ffx2Only::BattleHudGauge)];gauge[5]=0x10;
+    check(!installFfx2Battle() && !hooks && reviewKeys.empty(),"gauge signature mismatch disables the entire group");
+    gauge[5]=0x1c;
     refuseHook=at(Ffx2Only::BattleResultsUpdate);
-    check(!installFfx2Battle() && !reviewControls && !registered(),"failed attachment publishes no battle owners");
+    check(!installFfx2Battle() && !reviewControls && reviewKeys.empty() && !registered(),"failed attachment publishes no battle owners");
     call(Ffx2Only::BattleResultsOpen,0,2);
     check(presentedRewards.empty(),"queued callbacks from a partial install stay inert");
     installed.clear();hooks=0;refuseHook=0;
     prologue[7]=0x00;
-    const bool ready=installFfx2Battle() && hooks==12 && registered();
-    check(ready,"twelve guarded battle hooks install");
+    const bool ready=installFfx2Battle() && hooks==15 && registered();
+    check(ready,"fifteen guarded battle hooks install");
     if(!ready) return;
+    check(reviewKeys.size()==6,"both forms of T, H and O are bound only after complete attachment");
     check(reviewControls==1,"battle installation registers shared results review controls");
     commandChecks();
     targetChecks();
     potionChecks();
+    partyChecks();
     gridChecks();
     messageChecks();popupChecks();deathChecks();rewardChecks();
 }
@@ -405,7 +420,7 @@ int main() {
     hookChecks();
 #else
     nativeProfile=NativeProfile::Ffx2;
-    check(!installFfx2Battle() && !hooks && !registered(),"default build installs no battle hook even under FFX-2");
+    check(!installFfx2Battle() && !hooks && !registered() && reviewKeys.empty(),"default build installs no battle hook even under FFX-2");
 #endif
     std::printf("FFX-2 battle fixture (%s): %d checks, %d failures.\n",FFX2_EXPERIMENTAL_BATTLE?"experiment":"default-off",checks,failures);
     return failures?1:0;

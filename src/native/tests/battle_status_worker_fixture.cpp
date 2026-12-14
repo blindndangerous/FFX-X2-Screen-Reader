@@ -1,5 +1,6 @@
 #include "fixture_runtime.hpp"
 #include "../events.hpp"
+#include "../battle_review.hpp"
 #include "../ready_game_text.hpp"
 #include "../settings.hpp"
 #include "../speech_domains.hpp"
@@ -55,6 +56,11 @@ void operator delete(void* p,size_t) noexcept {::operator delete(p);}
 void operator delete[](void* p,size_t) noexcept {::operator delete(p);}
 
 namespace ffx {
+void (*turnOrderKey)(bool)=nullptr;
+void hotkeyWhen(unsigned,void(*)(bool),bool(*)()) {}
+void hotkeyChordWhen(unsigned key,bool shift,void(*press)(bool),bool(*)(),bool) {
+    if(key=='T' && shift) turnOrderKey=press;
+}
 void installBattleStatus();
 void resetBattleStatus();
 void queueBattleActiveStats(unsigned,uintptr_t);
@@ -85,7 +91,38 @@ namespace speechq {void captureBeforeDrainForTest() {if(holdWorker.load()){SetEv
 }
 
 using namespace ffx;
+namespace {
+void captureOrder(BattleRead request) {
+    BattleParty party;party.request=request;
+    for(unsigned i=0;i<32;++i) party.turns[party.turnCount++]={i%2,31-i};
+    require(speechq::captureDomain(speechq::BattlePartyDomain,party,generation()),"maximum copied HUD publication");
+}
+void prepareOrder(const speechq::Header& header,const std::wstring& owned) {
+    BattleParty party;
+    require(!nativeOwner && speechq::ownedSnapshot(header,owned,party),"turn snapshot reaches preparation intact");
+    BattlePartyText text;text.turns[0]=L"Tidus";text.turns[1]=L"Enemy A";
+    emitBattleReview(party,text,header);
+}
+void orderChecks() {
+    LARGE_INTEGER frequency{};QueryPerformanceFrequency(&frequency);
+    double hudCapture=0,hudLatency=0;
+    std::wstring expected=L"Turn order: ";
+    for(unsigned i=0;i<32;++i) {if(i) expected+=L", ";expected+=i%2?L"Tidus":L"Enemy A";}
+    require(turnOrderKey!=nullptr,"Shift+T registered");
+    for(unsigned pass=0;pass<32;++pass) {
+        LARGE_INTEGER start{},captured{},finished{};QueryPerformanceCounter(&start);
+        nativeOwner=true;turnOrderKey(true);nativeOwner=false;QueryPerformanceCounter(&captured);
+        require(take()==expected,"worker orders 32 copied HUD rows and keeps every repeated turn");
+        QueryPerformanceCounter(&finished);
+        hudCapture=std::max(hudCapture,1e6*(captured.QuadPart-start.QuadPart)/frequency.QuadPart);
+        hudLatency=std::max(hudLatency,1e3*(finished.QuadPart-start.QuadPart)/frequency.QuadPart);
+    }
+    std::printf("METRIC HUD32 maximum capture %.1f us, request to prepared speech %.2f ms (synthetic rows).\n",
+        hudCapture,hudLatency);
+}
+}
 int main() {
+    installBattlePartyReview(inBattle,captureOrder,prepareOrder);
     resetActor();encode(actors[0]+0x540,L"Auron");encode(playerNames[0],L"Auron");
     entered=CreateEventW(nullptr,TRUE,FALSE,nullptr);resume=CreateEventW(nullptr,TRUE,FALSE,nullptr);sinkSignal=CreateEventW(nullptr,FALSE,FALSE,nullptr);
     require(entered&&resume&&sinkSignal,"barrier and sink handles");
@@ -120,6 +157,7 @@ int main() {
     require(take()==L"Wakka HP 329 MP 10. Status: None","H preserves committed current values across worker delay");
     require(take()==L"Wakka HP 4618 MP 150. Status: None","fresh H captures restoration despite unchanged forecast");
     require(take()==L"Wakka HP 6116 MP 150. Status: None","H captures raised current HP above the base capacity");
+    orderChecks();
     while(WaitForSingleObject(sinkSignal,0)==WAIT_OBJECT_0) {}
     require(WaitForSingleObject(sinkSignal,350)==WAIT_TIMEOUT&&!speechq::pending(),"reset suppresses stale prediction without a fabricated Miss");
     require(nativeAllocations.load()==0&&nativeFrees.load()==0,"all native status capture and event work remains allocation-free");

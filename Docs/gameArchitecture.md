@@ -6,6 +6,21 @@ FFX-2 behave as before. `src\proxy\build_dinput8.bat --ffx2` defines
 `FFX2_SUPPORT=1` and enables the FFX-2 path below. `--ffx2-experimental` also
 defines `FFX2_EXPERIMENTAL_FIELD_TEXT=1` and `FFX2_EXPERIMENTAL_CONFIG=1`.
 
+### Battle party review
+
+`battle_review` binds T, H, O and their Shift variants once per game. Its
+worker formats an owned `BattleParty` with decoded names, sorts copied turn
+coordinates stably and rounds meter percentages. `vitals_text.hpp` also owns
+battle target wording for both games.
+
+FFX copies the active command owner, status snapshot, Overdrive inputs and
+clipped HUD rows in `battle.cpp`, `battle_status.cpp` and `battle_hud.cpp`.
+Experimental X-2 uses `ffx2_battle_party.cpp` to copy the command actor and the
+last complete HUD draw for the current generation and encounter. A hidden
+frame replaces the previous rows. Only the requested rows, names and charset
+go to speech preparation. All X-2 battle callbacks stay inert until the full
+set attaches. See [static evidence and limits](ffx2-addresses.md#main-story-battle-party-review).
+
 ### FFX-2 title menu
 
 The title reader defaults to `FFX2_SUPPORT` and observes the magic dispatcher at

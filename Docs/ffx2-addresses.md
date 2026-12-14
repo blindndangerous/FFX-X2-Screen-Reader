@@ -1878,6 +1878,55 @@ interpretation from code shape. Neither word means live-confirmed.
 - Results update `0x370390`: `53 56 57 E8 ?? ?? ?? ?? E8 ?? ?? ?? ??`. **Proven:** it dispatches states 0..0x18 through a function table. The normal rewards path moves from state 0 to 6, then 0xd when no more total EXP remains; the per-character path reaches state 9, increments three per-character counters, then sets 0xd after all three are complete. State 0xd then selects 0xe or 0xa according to whether either reward-list count is nonzero. State 0x18 clears RVA `0x12beda0`, sets byte RVA `0x962d08`, calls RVA `0x326300`, and optionally calls RVA `0x2d4530(15)`, then returns with state still 0x18. Update returns no lifecycle value. **Inferred:** state 0x18 is terminal-looking from its effect and stable state value, but UI departure has not been established. Do not use the function return as a close signal.
 - Results naming: `0x359ef0(id)` calls `0x225130(id,&base)`, loads word `[record+0]`, and returns `base + offset`. `0x225130` dispatches on `id >> 12`; category 2 uses item text, category 3 ability text, category 4 RVA `0x21df00` / pointer RVA `0x9f8168`, category 5 RVA `0x21de90` / dressphere text pointer RVA `0x9f8188` with character remap through RVA `0x20c250` and words RVA `0x948288`, and category 6 RVA `0x21df60` / grid text pointer RVA `0x9f818c`. Results builder RVA `0x372710` passes the raw category-6 word at reward +0x184 for the Garment Grid row (`0x4004`) and raw category-5 word at +0x1a6 for dressphere (`0x4003`); if both counts sum to 2 it emits the combined row (`0x4005`). The results caller passes character -1 to the dressphere getter, so its class test bypasses the remap. Both getters use the low 12 bits for their table row. Item-list ordering is unresolved.
 
+### Main-story battle party review
+
+All numbers here are RVAs or field offsets in hex for the same pinned image.
+The three HUD sites share the command and event reader's installation gate.
+The profile and prologues must match before the review keys bind.
+
+**Proven by disassembly**
+
+- Phase getter `207e40` loads `0f be 05 a0 68 df 00` (byte at `9f68a0`).
+  `35e13e` calls it and compares EAX with 1. `35e151` reads the command
+  actor (`66 8b 0d 8c e2 cc 01`, word at `18ce28c`), then checks for FF.
+  `35e4bf` stores the selection. Command open reads it at `350fee`.
+- `21142b..211436` checks index below 1F, then executes
+  `69 c0 e0 17 00 00 03 05 ac eb e0 00`. The base pointer is at `a0ebac`,
+  stride `17e0`. `2103cc` loads word +E and shifts right 12. Zero selects
+  allies. `225c04` adds `358` for the encoded name. Dword loads at
+  `225af0/225b10/225b50/225b70` give HP +3B4, max HP +384, MP +3B8 and
+  max MP +388. H reads current values only. Ally targets use HP and max HP
+  after target mask publication at `360614..36061d` (dword `db64b8`).
+  `2425a4` tests HP against zero before `2425ad` sets KO
+  (`83 8e 50 04 00 00 01`, dword +450 bit 0).
+- The HUD frame starts at `35e990` (`55 8b ec 83 ec 08 83 3d`).
+  Calls at `35eb4e` and `35ebf4` reach party draw `358990`. Initialization
+  at `35ae38..35ae44` sets three actor words to FF. `35c3d8/35c402` give
+  the row base `db7860` and stride `11c`. The first word is the actor index.
+  `35b11d..35b197` initializes the vitals from the getters.
+- Row function `3564c0` (`55 8b ec 83 ec 14 53 56 8b 75 08`) multiplies
+  its slot argument by `11c`. Return RVA `358dbd` identifies current HP and
+  MP (`358e49/358edd` push +14/+40). Returns `359063/359293` identify
+  HP-only and MP-only. `3590b1..3590b4` and `3592e1..3592e4` push the
+  +18/+14 and +44/+40 pairs for `%6d/%6d` at `84a98c`. The status page
+  has no numeric row call. Shift+H preserves these values and slot order.
+- `3564e1` calls `234900` for remaining and maximum (+9D8/+9DC).
+  `3565e7` subtracts remaining from maximum (`2b fb`). The scaled fill
+  and limit reach `3ae110` (`55 8b ec ff 75 1c d9 45 18 83 ec 08`) from
+  `356657` (`e8 b4 7a 05 00`, return `35665c`). Zero-based arguments
+  0, 3, 4 and 5 supply slot, float fill, float limit and mode. `3a0d0c`
+  masks the low byte. `3a1153..3a11bc` computes the ratio. Low byte 1
+  selects the other gauge (`3564f4` calls `234940`, branch at `35654d..356581`).
+  The `100` highlight bit at `356637` does not change the gauge.
+
+**Inferred and pending gameplay checks**
+
+Command focus and frame timing, final visibility after clipping and the ATB
+versus charge labels still need gameplay confirmation. O and Shift+O use the
+first gauge's drawn ratio rounded to a whole percent. The second gauge is
+excluded. Shift+T reports no displayed order. The internal ready queue,
+other statuses, enemy vitals, Scan and Last Mission stay outside this reader.
+
 ### Experimental battle speech and review
 
 - The tick observes the displayed line, including action names. A changed text pointer, actor, variable type or raw value starts a new line. A renewed countdown also starts a line. Inactive slots and encounter starts clear the history. The next tick can retry a refused capture. Changes that leave no observable difference between ticks cannot be distinguished.

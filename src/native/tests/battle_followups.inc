@@ -4,6 +4,17 @@ unsigned __cdecl currentGil() { return fixtureGil; }
 void activeBattleFixtures() {
     set<uint8_t>(0x2120000+0xf90+0xdc8,1);
     set<unsigned>(0x2120000+0xf90+0x6e4,999);
+    const auto beforeReview=said.size();
+    keys['T'](false);
+    keys['H'](false);
+    set<uint8_t>(0xf3c918,8);
+    set<unsigned>(0x21205d0,42);
+    drainSpeechDomainsForTest();
+    check(said.size()==beforeReview+2 && said[beforeReview].first==L"Tidus" &&
+          said.back().first==L"Tidus HP 100 MP 17. Status: None",
+          "delayed T and H keep their original owner and committed HP");
+    set<unsigned>(0x21205d0,100);
+    set<uint8_t>(0xf3c918,0);
     keys['H'](false); drainSpeechDomainsForTest(); expect(L"Tidus HP 100 MP 17. Status: None","H never reads other live party slots");
     stub(0x395560,reinterpret_cast<void*>(overdriveCurrent)); stub(0x3955a0,reinterpret_cast<void*>(overdriveMaximum));
     set<uint8_t>(0x2120000+0x5bc,33); set<uint8_t>(0x2120000+0x5bd,150);
@@ -24,6 +35,8 @@ void activeBattleFixtures() {
     check(said.size()==quiet,"enemy turn H is silent");
     chords['O'].first(false); check(said.size()==quiet,"enemy turn O is silent");
     set<uint8_t>(0xf3c918,0); set<uint8_t>(0xf3c911,0); chords['O'].first(false);
+    keys['T'](false);drainSpeechDomainsForTest();
+    check(said.size()==quiet,"no active command turn T is silent");
     check(said.size()==quiet,"no active command turn O is silent");
     keys['H'](false); check(said.size()==quiet,"no active command turn H is silent");
     set<uint8_t>(0xf3c911,4); set<uint8_t>(0x2120000+0xdc8,0); chords['O'].first(false);

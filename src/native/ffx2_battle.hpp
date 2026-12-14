@@ -55,7 +55,7 @@ unsigned targetIndices(std::uint32_t mask,std::array<unsigned,MaxTargets>& indic
 // alone when the command has no readable name; silent without either.
 std::wstring commandSpeech(const std::string& actor,const std::string& name,const std::string& help);
 
-// One target: "Yuna, HP 120 of 340" for an ally, the name alone for an enemy
+// One target: "Yuna: HP 120/340" for an ally, the name alone for an enemy
 // (the battle screen draws no enemy HP without Scan). Several targets are
 // joined with ", "; nameless targets are skipped.
 struct TargetText {std::string name;bool ally=false;std::uint32_t hp=0,maxHp=0;};

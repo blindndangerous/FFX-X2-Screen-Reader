@@ -235,7 +235,13 @@ constexpr std::uint8_t TargetInitPrologue[]={0x55,0x8b,0xec,0x66,0x8b,0x45,0x08}
 constexpr std::uint8_t TargetInputPrologue[]={0x55,0x8b,0xec,0x83,0xec,0x08};
 constexpr std::uint8_t GridTitlePrologue[]={0x55,0x8b,0xec,0x83,0xec,0x08,0x56,0x57};
 constexpr std::uint8_t GridTickOpcode[]={0x83,0x3d};
+constexpr uint8_t HudFrame[]={0x55,0x8b,0xec,0x83,0xec,8,0x83,0x3d};
+constexpr uint8_t HudRow[]={0x55,0x8b,0xec,0x83,0xec,0x14,0x53,0x56,0x8b,0x75,8};
+constexpr uint8_t HudGauge[]={0x55,0x8b,0xec,0xff,0x75,0x1c,0xd9,0x45,0x18,0x83,0xec,8};
 const BattleHook Hooks[]={
+    {Ffx2Only::BattleHudFrame,HudFrame,sizeof HudFrame,ifInstalled<hudBefore>,ifInstalled<hudAfter>},
+    {Ffx2Only::BattleHudRow,HudRow,sizeof HudRow,ifInstalled<hudRow>,nullptr},
+    {Ffx2Only::BattleHudGauge,HudGauge,sizeof HudGauge,ifInstalled<hudGauge>,nullptr},
     {Ffx2Only::BattleGridTitle,GridTitlePrologue,sizeof GridTitlePrologue,ifInstalled<gridTitleBefore>,nullptr},
     {Ffx2Only::BattleGridTick,GridTickOpcode,sizeof GridTickOpcode,nullptr,ifInstalled<gridTickAfter>},
     {Ffx2Only::BattleCommandOpen,OpenPrologue,sizeof OpenPrologue,ifInstalled<openBefore>,nullptr},
@@ -291,6 +297,7 @@ bool installFfx2Battle() {
     for(const auto& hook:EventHooks) if(!attach(hook)) return false;
     speechq::registerDomain(speechq::Ffx2BattleDomain,prepareBattle,nullptr);
     ffx2battle::installEventOwners();
+    ffx2battle::installPartyReader();
     battleInstalled=true;
     return true;
 #else

@@ -1,6 +1,7 @@
 #include "ffx2_battle.hpp"
 #include "ffx2_text.hpp"
 #include "events.hpp"
+#include "vitals_text.hpp"
 
 namespace ffx::ffx2battle {
 unsigned targetIndices(std::uint32_t mask,std::array<unsigned,MaxTargets>& indices) {
@@ -21,8 +22,7 @@ std::wstring targetSpeech(const std::vector<TargetText>& targets) {
     for(const auto& t:targets) {
         auto one=ffx2text::menuLine(t.name);
         if(one.empty()) continue;
-        if(t.ally) one+=L", HP "+std::to_wstring(t.hp)+L" of "+std::to_wstring(t.maxHp);
-        parts.push_back(one);
+        parts.push_back(battleTargetText(one,t.hp,t.maxHp,t.ally?1:0));
     }
     return ffx::join(parts,L", ");
 }
