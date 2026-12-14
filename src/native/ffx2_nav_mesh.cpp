@@ -27,9 +27,8 @@ bool validIndices(const Floor& floor) {
 }
 }
 
-bool captureFloor(Floor& floor,uintptr_t actor) {
-    floor.ready=false;floor.triangleCount=floor.vertexCount=0;floor.actor=0;floor.root=0;
-    floor.floorData=0;floor.triangleSource=0;floor.vertexSource=0;floor.scale=0;floor.collision={};
+bool captureFloorFacts(FloorFacts& floor,uintptr_t actor) {
+    floor={};
     if(!nativeGameThread() || nativeProfile!=NativeProfile::Ffx2 || !actor ||
         actor!=read<uintptr_t>(profileAddress(Ffx2Only::ControlledActor),0)) return false;
 
@@ -57,14 +56,24 @@ bool captureFloor(Floor& floor,uintptr_t actor) {
     if(!readableSpan(actor,0x1a8) || !copy(actor+0x1a4,&collision.actorFlags,sizeof collision.actorFlags)) return false;
     collision.actorIsControlled=true;
     const auto groups=profileAddress(Ffx2Only::CollisionGroups)+48u*sizeof(std::uint32_t);
-    if(!copy(groups,collision.remaps.data(),sizeof collision.remaps) ||
-        !copyReadyRegion(triangles,floor.triangles.data(),triangleBytes,triangleBytes) ||
-        !copyReadyRegion(vertices,floor.vertices.data(),vertexBytes,vertexBytes)) return false;
+    if(!copy(groups,collision.remaps.data(),sizeof collision.remaps)) return false;
 
     floor.triangleCount=static_cast<unsigned>(count);
     floor.vertexCount=static_cast<unsigned>(signedVertices);
     floor.scale=scale;floor.collision=collision;floor.actor=actor;floor.root=root;
     floor.floorData=floorData;floor.triangleSource=triangles;floor.vertexSource=vertices;
+    return true;
+}
+
+bool captureFloor(Floor& floor,uintptr_t actor) {
+    floor.ready=false;static_cast<FloorFacts&>(floor)={};
+    FloorFacts facts;
+    if(!captureFloorFacts(facts,actor)) return false;
+    const auto triangles=facts.triangleCount*sizeof(RawNavigationTriangle);
+    const auto vertices=facts.vertexCount*sizeof(RawNavigationVertex);
+    if(!copyReadyRegion(facts.triangleSource,floor.triangles.data(),triangles,triangles) ||
+       !copyReadyRegion(facts.vertexSource,floor.vertices.data(),vertices,vertices)) return false;
+    static_cast<FloorFacts&>(floor)=facts;
     floor.ready=true;
     return true;
 }

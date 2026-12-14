@@ -76,17 +76,19 @@ void captureSpeechStatus() {
     if(copySpeechBackendSnapshot(current)) std::memcpy(speechSnapshot.status,current.status,sizeof(speechSnapshot.status));
     else speechSnapshot.status[0]=0;
 }
-// X-2 exposes speech settings and, in the field experiment, its four navigation settings.
+// Only expose field settings after the whole provider has registered.
 bool ffx2() { return nativeProfile==NativeProfile::Ffx2; }
 bool visible(unsigned item) {
 #if FFX2_EXPERIMENTAL_BATTLE
     if(ffx2() && (item==MiscMenu || item==option(Setting::AutoDetail))) return true;
 #endif
-#if FFX2_EXPERIMENTAL_NAVIGATION
-    if(ffx2() && (item==NavigationMenu || item==option(Setting::AutoWalk) ||
+    if(ffx2() && ffx2NavigationReady && (item==AudioMenu || item==BeaconPreview || item==WallPreview ||
+        item==option(Setting::Beacon) || item==option(Setting::BeaconVolume) || item==option(Setting::Walls) ||
+        item==option(Setting::WallVolume) || item==option(Setting::WallRange) ||
+        item==option(Setting::Arrival) || item==option(Setting::ArrivalVolume) ||
+        item==NavigationMenu || item==option(Setting::AutoWalk) ||
         item==option(Setting::AutoWalkPath) || item==option(Setting::PartialSteps) ||
         item==option(Setting::ClockDirections))) return true;
-#endif
     if(ffx2()) return item==option(Setting::Speech) || item==SpeechOptionsMenu ||
         item==option(Setting::SpeakPunctuationNames) || item==Back || item==Close;
     if(item==TrialMenu) return context.supported;
@@ -213,6 +215,8 @@ void description() {
         }
         else if(item==SpeechBackendMenu) emitReady(L"Choose Automatic or an available Prism speech backend. Voice and speed remain controlled by that backend.");
         else if(item==SpeechOptionsMenu) emitReady(L"Open speech settings for naming glyphs.");
+        else if(item==AudioMenu && ffx2()) emitReady(L"Open beacon, wall and arrival sounds, volumes, wall range and sound previews.");
+        else if(item==NavigationMenu && ffx2()) emitReady(L"Open Auto walk, path announcements, Partial steps and Clock directions.");
         else if(item==AudioMenu) emitReady(L"Open beacon, wall and arrival sounds, volumes, wall range, race pickup cues, lightning warnings and sound previews.");
         else if(item==NavigationMenu) emitReady(L"Open Auto walk, path announcements, the unreachable destination filter, Partial steps and Clock directions.");
 #if FFX2_EXPERIMENTAL_BATTLE
@@ -401,6 +405,7 @@ bool repeatKeyAvailable() {
 void beaconKey(bool) {
     adjustSetting(Setting::Beacon,1);
     TextPlan p;prepareTextPlan(p,"mod-setting");p.headline=planConcat(p,planLiteral(p,L"Audio beacon: "),planSettingValue(p,setting(Setting::Beacon),0));commitTextPlan(p);
+    if(ffx2()) return; // The next field sample refreshes the selected route.
     refreshSelectedBeacon();
     updateNavAudio(playerPosition(),false);
 }
@@ -443,7 +448,7 @@ void modMenuKey(unsigned vk,bool shift) {
     switch(vk) {
     case VK_F8: close(); break;
     case VK_OEM_2: if(shift && !ffx2()) contextHelpKey(true); break;
-    case VK_F6: if(!ffx2()) beaconKey(false); break;
+    case VK_F6: if(!ffx2() || ffx2NavigationReady) beaconKey(false); break;
     case VK_F7: if(visible(option(Setting::AutoDetail))) detailKey(false); break;
     case VK_ESCAPE: case VK_BACK:
         back(); break;
@@ -466,6 +471,7 @@ void ffx2MenuKey(bool) {
 void installFfx2ModMenu() {
     // F8 opens the speech settings menu and F11 repeats the last speech.
     hotkey(VK_F8,ffx2MenuKey);
+    if(ffx2NavigationReady) hotkey(VK_F6,beaconKey);
 #if FFX2_EXPERIMENTAL_BATTLE
     hotkey(VK_F7,detailKey);
 #endif

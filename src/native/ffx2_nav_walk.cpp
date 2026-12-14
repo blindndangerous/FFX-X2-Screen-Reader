@@ -9,6 +9,7 @@
 #include "walk_octant.hpp"
 #include "walk_arrival.hpp"
 #include "walk_progress.hpp"
+#include "nav_field.hpp"
 #include <algorithm>
 
 #if FFX2_EXPERIMENTAL_NAVIGATION
@@ -43,6 +44,8 @@ ULONGLONG lastField=0,updateSince=0;
 PoseFailure gapFailure=PoseFailure::None; // Last missed pose of the active walk.
 unsigned pendingUpdate=0;
 Plan active;
+Point lastPlayer;
+unsigned completed=0;
 TalkArrival arrival;
 WalkProgress progress;
 WalkOctant steering;
@@ -117,6 +120,8 @@ bool walkPoseReady(const Pose* pose,unsigned epoch,PoseFailure failure,bool pad)
        change.differs("pose",1,pose!=nullptr && !expired) ||
        (pose && lastField && change.differs("actor",fieldActor,pose->actor)) ||
        ((pad || lastField) && !gap && change.differs("recentField",1,recentField(epoch)))) {
+        if(tracking && active.request && gameFocused() && !modMenuActive() && setting(Setting::AutoWalk))
+            nav::interruptFieldWalk(active.request,fieldRoom,lastPlayer);
         controlStop(pad?"sampleWalkAxis":"observeFieldTick",epoch,change,expired?gapFailure:failure,expired);
         if(lastField) ++revision;
         lastField=0;gapFailure=PoseFailure::None;
@@ -130,13 +135,16 @@ void observeFieldTick(const Pose* pose,unsigned epoch,PoseFailure failure) {
     if(pose) {
         gapFailure=PoseFailure::None;
         if(fieldEpoch!=epoch || fieldRoom!=pose->room) ++roomVisit;
-        fieldEpoch=epoch;fieldRoom=pose->room;fieldActor=pose->actor;lastField=GetTickCount64();
+        fieldEpoch=epoch;fieldRoom=pose->room;fieldActor=pose->actor;lastPlayer=pose->player;lastField=GetTickCount64();
     }
 }
 unsigned requestWalk() {
+    nav::forgetFieldWalk();completed=0;
     if(!++serial) ++serial;
     gapFailure=PoseFailure::None;wanted.store(serial);return serial;
 }
+unsigned currentWalk() {return wanted.load();}
+unsigned arrivedWalk() {return completed;}
 bool cancelWalk() {active.request=0;gapFailure=PoseFailure::None;return wanted.exchange(0)!=0;}
 void rejectWalk(unsigned request) {if(request) wanted.compare_exchange_strong(request,0);}
 namespace {
@@ -253,13 +261,18 @@ TalkStep talkStep(const Pose& pose,const Target& target,bool final,Point endpoin
 // this pair is field movement. The next sample replaces both unconditionally.
 void sampleWalkAxis(Event& e) {
     const auto request=wanted.load();
-    if(!request || !nativeGameThread()) return;
+    if(!nativeGameThread() || (!request && !nav::awaitingFieldWalk())) return;
     Pose pose;
-    const bool ready=fieldControl(e.epoch,pose);
-    if(!ready && !wanted.load()) return;
+    const bool ready=request && fieldControl(e.epoch,pose);
+    if(!ready && !wanted.load() && !nav::awaitingFieldWalk()) return;
     const auto axes=fieldAddress(Ffx2Only::FieldAxes);
     const unsigned input=read<uint16_t>(axes);
     const int horizontal=input>>8,vertical=input&255;
+    if(!wanted.load()) {
+        if(battleState()==BattleState::Field && (std::abs(horizontal-128)>16 || std::abs(vertical-128)>16))
+            nav::forgetFieldWalk();
+        return;
+    }
     if(read<unsigned>(fieldAddress(Ffx2Only::FieldButtons),~0u)!=0 ||
        std::abs(horizontal-128)>16 || std::abs(vertical-128)>16) {
         stop(L"Auto walk stopped.");return;
@@ -289,7 +302,7 @@ void sampleWalkAxis(Event& e) {
     } else if(talk==TalkStep::FollowRoute && following) {
         progress.adopt(pose.player,goal,now);
     }
-    if(talk==TalkStep::Arrived) {stop(L"Arrived.");return;}
+    if(talk==TalkStep::Arrived) {completed=request;stop(L"Arrived.");return;}
     if(!refreshRoute(request,e.epoch,pose,refreshed,moved,talk!=TalkStep::Hold,now)) return;
     if(talk==TalkStep::Hold) return; // Leave the fresh native pad sample unassisted.
     const double d=distanceXZ(pose.player,goal);
@@ -304,7 +317,7 @@ void sampleWalkAxis(Event& e) {
         } else reached=false; // Talk arrival is decided only by the live zone check above.
     }
     if(reached) {
-        if(++leg==active.count) {stop(L"Arrived.");return;}
+        if(++leg==active.count) {completed=request;stop(L"Arrived.");return;}
         progress.nextWaypoint(pose.player,active.points[leg],now);return;
     }
     if(progress.fieldBlocked(pose.player,d,now)) {stop(L"Auto walk stopped. Movement blocked.");return;}

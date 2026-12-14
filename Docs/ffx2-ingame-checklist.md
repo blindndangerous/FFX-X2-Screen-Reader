@@ -75,8 +75,9 @@ not proof of sound. Stop on an unspoken selection. Preserve saves and settings.
 
 6. Press Down once. Expected speech: `Back`. Press Enter. Expected speech:
    `Accessibility mod menu. Speech options, submenu`.
-   Press Down once. Expected speech: `Navigation, submenu`. Press Down once.
-   Expected speech: `Close mod menu`.
+   In the experimental build, press Down for `Navigation audio, submenu`,
+   then `Navigation, submenu` and `Miscellaneous, submenu`.
+   Press End for `Close mod menu`.
    Press Enter. Expected speech: `Mod menu closed`.
 
 7. Press F8 again, then F8 again. Expected speech, in order:
@@ -357,6 +358,32 @@ to change category. Record the room, category, actual words and any delay.
 48. Return from a battle or enter another room, then repeat the list.
     Expect current targets and names. A removed chest, a former shop or an NPC
     from the previous room should never lend a name to the next destination.
+
+## Navigation audio and battle return
+
+Use the experimental main story with stereo sound. Note the original settings.
+
+1. On Dock 2, press F8. Use arrows and Enter to open Navigation audio.
+   Try Preview beacon and Preview wall tones with Enter. Expect a ping on
+   the right, then tones ahead, left, right and behind. Enable Wall tones
+   and Arrival sound. Close with F8. Press F6 until “Audio beacon: On.”
+2. With Auto walk off, press grave, then brackets to select Moogle.
+   P repeats the distance. Follow the ping toward each turn. Expect lower
+   pitch behind, faster pings nearby, and a side tone near a boundary.
+   Enter range. Expect one arrival line and one chime. Turn F6 off.
+   Wall tones should remain. A control loss or room change must silence both.
+3. Turn F6 on. Enable Auto walk in F8 under Navigation. Select a talk
+   destination and press Backslash. Expect “Auto walk” and one “Arrived.”
+   with a chime after settling. Confirm interaction manually. A second
+   Backslash while walking should stop it immediately.
+4. Later, in a field with random encounters, start a longer walk. Finish
+   a battle and leave movement neutral. Expect silence during battle and a
+   new route to the same target after one second of steady field control.
+   Repeat while moving manually on return. Expect no restart. A different
+   room, missing target or disabled Auto walk must also prevent a restart.
+   The scripted Dock 3 encounter may change rooms and cannot prove recovery.
+5. Restore the original settings. Report the room, selected target, keys,
+   speech, timing and any missing, repeated or persistent sound.
 
 ## Last Mission (FFX-2 enabled builds)
 

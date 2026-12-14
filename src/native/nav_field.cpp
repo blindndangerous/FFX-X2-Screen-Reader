@@ -1,0 +1,156 @@
+#include "nav_field.hpp"
+#if FFX2_EXPERIMENTAL_NAVIGATION
+#include "camera_direction.hpp"
+#include "nav_format.hpp"
+#include "nonblocking_snapshots.hpp"
+#include "process_storage.hpp"
+#include "settings.hpp"
+#include "walk_progress.hpp"
+
+namespace ffx::nav {
+namespace {
+using namespace x2nav;
+// Separate from FFX's selection and the Last Mission browser. A battle may
+// rebuild the actors, so retain authored identity, never a row index alone.
+struct FieldBrowser : Browser {
+    unsigned epoch=0,room=0,visit=0,revision=0,walk=0;
+    Target identity{};
+    Entity destination;
+};
+ProcessStorage<FieldBrowser> browser;
+async::AtomicSnapshot<FieldTrack> tracking;
+unsigned serial=0; // Preparation owner.
+BattleResume resume; // Native owner.
+unsigned interrupted=0;
+
+bool current(const FieldRequest& f) {
+    return f.epoch==generation() && f.revision==fieldRevision();
+}
+void say(const FieldRequest& f,const speechq::Header& h,std::wstring text,bool interrupt=true) {
+    if(current(f) && h.generation==f.epoch) speechq::emitOwned(std::move(text),h,"ffx2-navigation",false,interrupt);
+}
+void track(const FieldRequest& f,const speechq::Header& h,const Entity& e,Mesh&& mesh,const std::vector<Point>& points) {
+    if(!current(f) || f.context!=navAudioContextSerial() || GetTickCount64()-f.at>250) return;
+    const auto& p=f.pose;const auto& b=browser.get();
+    beginFieldCues({p.player,p.forward,f.epoch,f.context,p.floor,p.camera},h,e,std::move(mesh),points,f.walk!=0);
+    if(!++serial) ++serial;
+    tracking.publish({b.identity,points.empty()?FloorFacts{}:static_cast<const FloorFacts&>(f.floor),
+        f.epoch,f.revision,f.visit,f.context,f.walk,serial});
+}
+void route(const FieldRequest& f,const speechq::Header& h,bool announce) {
+    struct Refuse {unsigned request;~Refuse() {rejectWalk(request);}} refused{f.walk};
+    auto& b=browser.get();auto& target=b.destination;
+    const auto fail=[&](const std::wstring& message){if(announce) say(f,h,message);};
+    if(!f.pose.camera) {fail(L"Camera direction unavailable.");return;}
+    auto mesh=decodeFloor(f.floor,f.pose.floor,f.pose.player);
+    if(mesh.triangles.empty()) {fail(L"Collision data unavailable.");return;}
+    auto& zone=target.zone;
+    if(zone.talk) {
+        for(const auto& other:b.entities) if(other.worker!=target.worker && other.zone.talk &&
+           distanceXZ(zone.center,other.zone.center)<=zone.range+other.zone.range)
+            zone.competing.push_back(static_cast<const InteractionShape&>(other.zone));
+        if(inInteractionZone(zone,f.pose.player)) {
+            fail(target.name+L" is within reach.");return;
+        }
+    }
+    const auto points=interactionRoute(mesh,f.pose.player,zone);
+    if(points.size()<2) {fail(L"No connected collision route to "+target.name+L".");return;}
+    if(f.walk) {
+        if(!current(f) || !offerWalk(f.walk,f.epoch,f.at,f.pose,b.identity,f.floor,points,zone)) {
+            fail(L"Auto walk unavailable. Request the route again.");return;
+        }
+        refused.request=0;
+    }
+    b.walk=f.walk;
+    if(announce) {
+        std::wstring text=target.name+L". "+routeDirectionsText(points,UnitsPerStep,setting(Setting::PartialSteps)!=0);
+        if(f.walk) text=setting(Setting::AutoWalkPath)?L"Auto walk. "+text:L"Auto walk to "+target.name;
+        say(f,h,std::move(text));
+    }
+    track(f,h,target,std::move(mesh),points);
+}
+void browseField(const FieldRequest& f,const speechq::Header& h) {
+    browser.prepare();auto& b=browser.get();
+    const bool returning=f.resume && b.walk==f.resume && b.room==f.pose.room;
+    if(!returning && (b.epoch!=f.epoch || b.room!=f.pose.room || b.visit!=f.visit)) {
+        const auto category=b.category;b={};b.category=category;
+    }
+    b.epoch=f.epoch;b.room=f.pose.room;b.visit=f.visit;
+    const bool sameRevision=!returning && b.revision==f.revision;
+    b.refresh([&]{return fieldEntities(f.pose,f.targets);},
+        [](const Entity& e){return std::make_pair(e.worker,e.id);},
+        sameRevision && b.identity.kind && f.query!=BrowseAction::List);
+    const int worker=reidentifiedWorker(f.targets,b.identity,sameRevision);
+    b.revision=f.revision;
+    const auto visible=[&](const Entity& e){return b.inCategory(e);};
+    const auto matches=[&](const Entity& e){return e.worker==worker;};
+    const auto forward=f.pose.forward;
+    CameraScope camera(forward,{forward.z,0,-forward.x},f.pose.camera);
+    const auto remember=[&](const Entity& e){
+        const auto end=f.targets.rows.begin()+f.targets.count;
+        const auto target=std::find_if(f.targets.rows.begin(),end,[&](const Target& t){return static_cast<int>(t.worker)==e.worker;});
+        b.identity=*target; // fieldEntities emits only captured workers.
+        b.destination=e;
+    };
+    if(f.resume) {
+        const auto& old=b.destination;
+        const auto row=resumeRow(b.entities,old.id,old.pushControl,label(old),old.position,label);
+        if(!returning || row<0 || !matches(b.entities[row]) || !visible(b.entities[row])) {
+            say(f,h,L"Auto walk not resumed: "+label(old)+L" not found",false);
+            b.identity={};b.walk=0;rejectWalk(f.walk);return;
+        }
+    }
+    const bool selected=b.browse(f.query,visible,matches,
+        [&](std::wstring heading){say(f,h,std::move(heading));},
+        [&](const Entity& e,unsigned count,bool interrupt,bool indexed){
+            remember(e);
+            say(f,h,b.rowLine(e,f.pose.player,count,indexed,[]{return true;},L"",L""),interrupt);
+            if(f.query==BrowseAction::Distance) return;
+            b.walk=0;
+            if(setting(Setting::Beacon)) route(f,h,false);
+            else track(f,h,e,{},{});
+        },
+        [&](const Entity* e,unsigned count){
+            if(e) {remember(*e);route(f,h,!f.refresh);}
+            else if(!f.refresh) say(f,h,count?L"Select a destination first.":NoEntitySelected);
+        });
+    if(!selected) {b.identity={};b.walk=0;rejectWalk(f.walk);}
+}
+}
+void prepareFieldRequest(const FieldRequest& f,const speechq::Header& h) {
+    if(h.generation!=f.epoch || !current(f)) {x2nav::rejectWalk(f.walk);return;}
+    if(f.query==BrowseAction::Position) {
+        wchar_t text[160];
+        swprintf_s(text,L"Position X %.1f, Y %.1f, Z %.1f. Field heading %.0f degrees.",
+            f.pose.player.x,f.pose.player.y,f.pose.player.z,
+            std::fmod(f.pose.yaw*180/3.141592653589793+360.0,360.0));
+        say(f,h,text);return;
+    }
+    browseField(f,h);
+}
+bool readFieldTrack(FieldTrack& t) {return tracking.tryRead(t) && t.serial;}
+void prepareFieldMotion(const FieldMotion& m,const speechq::Header& h) {
+    if(m.serial!=serial || m.revision!=x2nav::fieldRevision() || GetTickCount64()-m.at>250) return;
+    FieldTrack t;
+    if(!readFieldTrack(t) || t.context!=navAudioContextSerial() || t.epoch!=generation()) return;
+    followFieldCues(m.sample,h,m.position,m.center,t.walk!=0,m.confirmed);
+    // A moving actor can travel more than two steps across many valid samples.
+    // Bound each displacement from the last worker-accepted pose.
+    if(t.target.kind==1 && (distanceXZ(t.target.position,m.position)>.1 || distanceXZ(t.target.talkCenter,m.center)>.1)) {
+        t.target.position=m.position;t.target.talkCenter=m.center;tracking.publish(t);
+    }
+}
+void interruptFieldWalk(unsigned request,unsigned room,Point player) {
+    interrupted=request;resume.arm(GetTickCount64(),room,player,false);
+}
+void forgetFieldWalk() {resume.phase=ResumeNone;}
+bool awaitingFieldWalk() {return resume.phase!=ResumeNone;}
+unsigned resumeFieldWalk(x2nav::BattleState state,const x2nav::Pose* pose) {
+    if(!awaitingFieldWalk()) return 0;
+    if(!setting(Setting::AutoWalk) || state==x2nav::BattleState::Unknown) {forgetFieldWalk();return 0;}
+    const auto decision=resume.advance(resume.phase,GetTickCount64(),state==x2nav::BattleState::Battle,generation(),
+        [&]{return pose && pose->camera;},[&]{return resume.sameField(pose->room,pose->player);});
+    return decision==ResumeDecision::Request?interrupted:0;
+}
+}
+#endif

@@ -36,6 +36,9 @@ struct Targets {
 };
 int reidentifiedWorker(const Targets&,const Target&,bool sameRevision);
 enum class PoseFailure {None,Unavailable,Controller,NullActor,InactiveActor,Position,Yaw,Room};
+// A failed read suppresses field activity but cannot arm an encounter.
+enum class BattleState { Unknown, Field, Battle };
+BattleState battleState();
 bool fieldPose(Pose&,PoseFailure* failure=nullptr);
 bool fieldTargets(const Pose&,Targets&);
 // Owned scalar evidence for the first failed guard; formatting stays on the log worker.

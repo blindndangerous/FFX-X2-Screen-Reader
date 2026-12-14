@@ -122,28 +122,11 @@ std::array<bool,256> readerOwned{},physicalDown{}; // DirectInput poll owner onl
 // Enter that activated "Read path to current step" otherwise bumped the manual
 // revision each poll and rejected the route it had just asked for (271, 273).
 std::array<bool,256> menuOwned{};
-// Battle resume. A walk that stops because a battle starts (directly, or through
-// the resource change or control loss that opens it) is armed; the battle must
-// begin within ArmMs. After the battle, the field must be safe with an unchanged
-// map epoch for SettleMs before the handler re-requests the route. Movement
-// outside the battle, a navigation command after it, a new walk or turning the
-// setting off cancels it, and it expires ExpireMs after the battle ends.
-enum ResumePhase : int {ResumeNone,ResumeArmed,ResumeBattle,ResumeAfter};
-constexpr uint64_t ArmMs=3000,SettleMs=1000,ExpireMs=60000;
-std::atomic<int> resumePhase{ResumeNone};
+BattleResume resume;
+auto& resumePhase=resume.phase;
 std::atomic<bool> resumeCancel{false};
 std::atomic<AutoWalkResume> resumeHandler{nullptr};
-uint64_t resumeSince=0,resumeSettled=0;unsigned resumeEpoch=0;
-// Field identity when the walk was interrupted: room id and player position. A
-// battle returns the player to the same room and spot; anything else (another
-// map, a cutscene or script that moved the player) drops the resume.
-uint16_t resumeRoom=0;Point resumeWhere;
-constexpr double ResumeDriftUnits=22.26; // two steps
 uint16_t currentRoom() {return read<uint16_t>(address(0xd2ca90),0xffff);}
-bool sameResumeField() {
-    const auto p=playerPosition();
-    return currentRoom()==resumeRoom && std::isfinite(p.x) && std::isfinite(p.z) && std::hypot(p.x-resumeWhere.x,p.z-resumeWhere.z)<=ResumeDriftUnits;
-}
 NativeRouteTarget walking; // native thread only: the destination of the current walk
 constexpr unsigned octMasks[]={1,9,8,12,4,6,2,3}; // forward, left, backward, right
 uint64_t nowMs() {
@@ -191,7 +174,7 @@ void stop(const char* reason,const wchar_t* spokenReason=nullptr,bool routeFailu
     const bool was=engaged.exchange(false); mask=0; cancel=false; stamp=0;messageGuard={};arrival={};bandSteerSince=0;
     if(was) {
         recordLog("auto walk stopped: %s",reason);
-        if(!maskPanelRevision.load() && resumable(reason)) {resumeCancel=false;resumeSince=nowMs();resumeRoom=currentRoom();resumeWhere=playerPosition();resumePhase=inBattle()?ResumeBattle:ResumeArmed;}
+        if(!maskPanelRevision.load() && resumable(reason)) {resumeCancel=false;resume.arm(nowMs(),currentRoom(),playerPosition(),inBattle());}
         else resumePhase=ResumeNone;
         if(spokenReason && epoch==generation() && (!routeFailure || claimNavRouteStopSpeech())) announceStop(spokenReason);
     }
@@ -345,18 +328,11 @@ void serviceResume() {
     const int phase=resumePhase.load();if(phase==ResumeNone) return;
     const auto now=nowMs();
     if(resumeCancel.exchange(false) || !setting(Setting::AutoWalk)) {resumePhase=ResumeNone;return;}
-    if(inBattle()) {resumePhase=ResumeBattle;return;}
-    // The encounter takes control before the battle flag is set. Wait while the
-    // field is not the player's; expire only after ArmMs of free field control.
-    if(phase==ResumeArmed) {if(!safe()) resumeSince=now;else if(now-resumeSince>ArmMs) resumePhase=ResumeNone;return;}
-    if(phase==ResumeBattle) {resumePhase=ResumeAfter;resumeSince=resumeSettled=now;resumeEpoch=generation();return;}
-    if(now-resumeSince>ExpireMs) {resumePhase=ResumeNone;recordLog("auto walk resume expired");return;}
-    if(!safe() || resumeEpoch!=generation()) {resumeEpoch=generation();resumeSettled=now;return;}
-    // The field can reload more than once while the battle closes, so a new map
-    // generation alone is not a new place; the room id and position decide that.
-    if(!sameResumeField()) {resumePhase=ResumeNone;recordLog("auto walk resume dropped: room or position changed");return;}
-    if(now-resumeSettled<SettleMs) return;
-    resumePhase=ResumeNone;
+    const auto decision=resume.advance(phase,now,inBattle(),generation(),[]{return safe();},
+        []{return resume.sameField(currentRoom(),playerPosition());});
+    if(decision==ResumeDecision::Expired) recordLog("auto walk resume expired");
+    if(decision==ResumeDecision::Moved) recordLog("auto walk resume dropped: room or position changed");
+    if(decision!=ResumeDecision::Request) return;
     const auto handler=resumeHandler.load();
     recordLog("auto walk resume after battle: %s",handler && handler(walking)?"requested":"unavailable");
 }

@@ -154,6 +154,12 @@ bool readActorTarget(const Pose& s,Target& row) {
     return true;
 }
 }
+BattleState battleState() {
+    uint8_t phase=0;
+    if(!nativeGameThread() || !copy(fieldAddress(Ffx2Only::BattlePhase),&phase,1) || phase>0x27)
+        return BattleState::Unknown;
+    return phase?BattleState::Battle:BattleState::Field;
+}
 bool fieldPose(Pose& s,PoseFailure* failure) {
     if(failure) *failure=PoseFailure::None;
     const auto fail=[&](PoseFailure issue) {
@@ -161,6 +167,7 @@ bool fieldPose(Pose& s,PoseFailure* failure) {
         return false;
     };
     if(!nativeGameThread() || !nativeReaderResourcesReady() || !ffx2MainStory()) return fail(PoseFailure::Unavailable);
+    if(battleState()!=BattleState::Field) return fail(PoseFailure::Unavailable);
     const auto ctrl=fieldAddress(Ffx2Only::FieldController);
     if((read<uint8_t>(ctrl)&3)!=3 || read<uint16_t>(ctrl+0x1a,0xffff)!=0) return fail(PoseFailure::Controller);
     s.actors=read<uintptr_t>(fieldAddress(Ffx2Only::FieldActors));

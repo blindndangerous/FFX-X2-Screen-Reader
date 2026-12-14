@@ -20,6 +20,7 @@
 #include "ffx2_battle.hpp"
 #include "ffx2_save_reader.hpp"
 #include "ffx2_nav.hpp"
+#include "nav_audio.hpp"
 #if FFX2_EXPERIMENTAL_NAVIGATION
 #include "ffx2_lm.hpp"
 #endif
@@ -34,8 +35,8 @@ bool startFfx2Input(bool& initializedHooks) {
     if(MH_Initialize()!=MH_OK) { recordLog("FFX-2 input refused: MinHook unavailable"); return false; }
     initializedHooks=true;
     installTextPlans();
-    installFfx2Input();
-    installFfx2ModMenu();
+    const bool inputProbe=installFfx2Input();
+    if(!inputProbe) recordLog("FFX-2 PInput probe unavailable");
     installFfx2LoadBoundaries();
     const bool topMenu=installFfx2TopMenu();
     const bool title=installFfx2Title();
@@ -47,9 +48,11 @@ bool startFfx2Input(bool& initializedHooks) {
     const bool save=installFfx2SaveReader();
 #if FFX2_EXPERIMENTAL_NAVIGATION
     if(!installFfx2LastMission()) recordLog("FFX-2 Last Mission readers unavailable");
-    const bool navigation=installFfx2Navigation();
+    const bool navigation=inputProbe && installFfx2Navigation();
+    if(navigation) startNavAudio();
     if(!navigation) recordLog("FFX-2 field navigation unavailable");
 #endif
+    installFfx2ModMenu();
     if(!enableHooks()) { recordLog("FFX-2 input hooks failed to enable"); return false; }
     recordLog("FFX-2 input enabled: PInput::Update probe, DirectInput keyboard/pad, window messages; hotkeys F8 and F11; map load scopes; top menu %s",topMenu?"read":"not hooked");
     recordLog("FFX-2 experimental field text %s",fieldText?"enabled":"disabled");

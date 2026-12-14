@@ -1,0 +1,40 @@
+#pragma once
+#include "ffx2_nav.hpp"
+#if FFX2_EXPERIMENTAL_NAVIGATION
+#include "ffx2_nav_walk.hpp"
+#include "nav_audio.hpp"
+#include "nav_browser.hpp"
+
+namespace ffx::nav {
+// The field provider captures one of four owned requests. Regular movement
+// only needs the selected worker and pose, never another destination scan.
+struct FieldRequest {
+    x2nav::Pose pose;
+    x2nav::Targets targets;
+    x2nav::Floor floor;
+    BrowseAction query{};
+    ULONGLONG at=0;
+    unsigned epoch=0,revision=0,visit=0,walk=0,context=0,resume=0;
+    bool refresh=false;
+};
+struct FieldTrack {
+    x2nav::Target target;
+    x2nav::FloorFacts floor;
+    unsigned epoch=0,revision=0,visit=0,context=0,walk=0,serial=0;
+};
+struct FieldMotion {
+    FieldCueSample sample;
+    Point position,center;
+    ULONGLONG at=0;
+    unsigned revision=0,serial=0;
+    bool confirmed=false;
+};
+void prepareFieldRequest(const FieldRequest&,const speechq::Header&);
+void prepareFieldMotion(const FieldMotion&,const speechq::Header&);
+bool readFieldTrack(FieldTrack&);
+void interruptFieldWalk(unsigned request,unsigned room,Point player);
+void forgetFieldWalk();
+bool awaitingFieldWalk();
+unsigned resumeFieldWalk(x2nav::BattleState,const x2nav::Pose*);
+}
+#endif

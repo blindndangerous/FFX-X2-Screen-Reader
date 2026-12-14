@@ -308,7 +308,7 @@ enum class Ffx2Only : unsigned {
     BattleCharacters, // pointer to battle characters 0..0x1e, 0x17e0 bytes each
     BattleState, BattleHudFrame, BattleHudRow, BattleHudGauge, BattleHudRows,
     BattleMessageTick, BattleMessageQueue,
-    BattlePopup, BattleDeath, BattleStart,
+    BattlePopup, BattleDeath, BattleStart, BattlePhase,
     BattleResultsOpen, BattleResultsUpdate, BattleResultsState, BattleRewards,
 };
 struct Ffx2OnlyRva { Ffx2Only name; unsigned rva; };
@@ -450,6 +450,7 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::BattlePopup, 0x35d3c0},
     {Ffx2Only::BattleDeath, 0x2424b0},
     {Ffx2Only::BattleStart, 0x2076c0},
+    {Ffx2Only::BattlePhase, 0x9f68a0},
     {Ffx2Only::BattleResultsOpen, 0x3712c0},
     {Ffx2Only::BattleResultsUpdate, 0x370390},
     {Ffx2Only::BattleResultsState, 0x12bed90},

@@ -1230,6 +1230,48 @@ texture contains the stitched Moogle costume and pom-pom. The reader says
 “Moogle” only for this script identity, talk entry and current model key
 `c008`. Other model variants use the ordinary actor naming rules.
 
+### Main-story navigation audio and battle return
+
+The experimental provider uses the field, pad, room, camera and collision
+bindings above. The shared PInput update (X-2 RVA `0x6b50a0`) also samples
+battle state when field movement stops. The three navigation hooks stay
+inactive until the group is ready. Last Mission keeps its own browser.
+
+**Proven statically** on the pinned executable, image base `0x400000`.
+The byte at RVA `0x9f68a0` has preferred VA `0xdf68a0`. Encounter setup
+at `0x2076c0` writes 5 at `0x207b95` (`C6 05 A0 68 DF 00 05`) or 4 at
+`0x207c12` (`C6 05 A0 68 DF 00 04`). The dispatcher at `0x2099e1`
+loads it and bounds the index after subtracting four
+(`0F BE 05 A0 68 DF 00 83 C0 FC 83 F8 23`). The function at `0x207c70`
+tests for zero (`80 3D A0 68 DF 00 00`) and clears the byte at `0x207d4c`
+(`C6 05 A0 68 DF 00 00`). The getter at `0x207e40` is
+`0F BE 05 A0 68 DF 00 C3`.
+
+**Inferred** phases 1 through 0x27 mean a battle is in progress. Zero alone
+does not prove that the results screen has closed. A failed read or an
+out-of-range value prevents movement. Only an engaged walk can resume.
+The shared timer allows three seconds of free field control for a battle
+to begin. After battle, require one second of stable control and generation,
+the original room, at most 22.26 units of player drift and a fresh route.
+The return expires after 60 seconds. A newly observed room or a replacement
+actor cannot inherit the walk.
+
+Selection is in memory only. A scan restarts the current category. A new
+visit clears the row and retains the category. After a control interruption,
+reattach only to a unique authored script, local, callback and model match.
+Battle resume also checks the shared name, ID and five-step target bound.
+FFX, X-2 and Last Mission use separate browser storage. The shared camera
+owner remembers the last spoken target for up to 60 seconds in its generation.
+No target is written to settings or a save.
+
+Only a new request copies the list and route floor. Movement supplies the
+selected worker, pose and collision facts. The wall worker caches geometry.
+Preparation computes route bearings and submits audio to the shared SDL
+mixer. Assisted arrival waits for the walker to confirm the live approach.
+The [gameplay checks](ffx2-ingame-checklist.md#navigation-audio-and-battle-return)
+cover cue timing, control changes, and battle transitions that offline
+fixtures cannot establish.
+
 ### Field destination names
 
 Addresses here are RVAs in the hash-locked main-story X-2 executable.
@@ -1736,9 +1778,7 @@ pointer retires queued instructions for the previous selection.
 FFX command-bar `planEncoded`/`OwnedTextMode::First` trims whitespace, preserving
 decorative dashes. X-2 `menuLine` matches that behavior; action dashes remain.
 
-FFX grave rescans preserve category; X-2 already does the same. FFX's owned
-room reset also preserves category, while X-2 resets to All. The moving-target
-work leaves that room-reset difference unchanged.
+Both games retain the category across grave-key rescans and room changes.
 
 Moving NPC routes follow FFX's `nav_cues.cpp::updateNavTarget` pattern: retain
 destination identity, copy current position and replan on the preparation worker.

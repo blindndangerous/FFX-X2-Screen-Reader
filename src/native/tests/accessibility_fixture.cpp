@@ -9,6 +9,7 @@
 #include "../settings.hpp"
 #include "../speech_backends.hpp"
 #include "../mod_menu.hpp"
+#include "../ffx2_nav.hpp"
 #include "../profile.hpp"
 #include "../minigame_completion.hpp"
 #include "../zanarkand_patterns.hpp"
@@ -592,6 +593,22 @@ int main() {
     check(said.back()==L"Back, 7 of 7","other trials keep their existing menu without a Zanarkand review entry");menuKeyForTest(VK_F8);
     nativeProfile=NativeProfile::Ffx2;
     keys.clear();contexts.clear();installFfx2ModMenu();
+    check(!keys.count(VK_F6),"X-2 without the navigation group leaves F6 free");
+    ffx2NavigationReady=true;installFfx2ModMenu();
+    const auto priorUpdates=navUpdates,priorPreviews=previews;
+    setSetting(Setting::Beacon,0);pressForTest(VK_F6);
+    check(setting(Setting::Beacon) && said.back()==L"Audio beacon: On" && navUpdates==priorUpdates,
+        "X-2 F6 shares beacon feedback without reading FFX position");
+    pressForTest(VK_F8);selectRow(L"Navigation audio, submenu");menuKeyForTest(VK_RETURN);
+    check(said.back().find(L"Navigation audio. Audio beacon: On")==0,"X-2 audio menu reflects F6");
+    menuKeyForTest(VK_F6);check(!setting(Setting::Beacon),"X-2 F6 changes the setting inside F8");
+    setSetting(Setting::Walls,0);selectRow(L"Wall tones:");menuKeyForTest(VK_RIGHT);
+    check(setting(Setting::Walls),"wall tones enabled from X-2");
+    selectRow(L"Arrival volume:");menuKeyForTest(VK_DOWN);
+    check(said.back().find(L"Preview beacon")==0,"no FFX activity cues in the X-2 navigation audio menu");
+    menuKeyForTest(VK_RETURN);menuKeyForTest(VK_DOWN);menuKeyForTest(VK_RETURN);
+    check(previews==priorPreviews+2,"both X-2 previews use shared audio");
+    menuKeyForTest(VK_F8);ffx2NavigationReady=false;
 #if FFX2_EXPERIMENTAL_BATTLE
     check(keys.count(VK_F7)==1,"X-2 battle profile registers the shared Autodetail toggle");
     setSetting(Setting::AutoDetail,0);pressForTest(VK_F7);

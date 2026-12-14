@@ -3,6 +3,7 @@
 #include "events.hpp"
 #if FFX2_EXPERIMENTAL_NAVIGATION
 #include "ffx2_lm.hpp"
+#include "ffx2_nav.hpp"
 #endif
 #include "utilities.hpp"
 #include "mod_menu.hpp"
@@ -143,6 +144,7 @@ void ffx2InputBefore(Event&) {
     if(observeGameThread()) {
 #if FFX2_EXPERIMENTAL_NAVIGATION
         pumpLmBrowserName();
+        if(ffx2NavigationReady) pumpFfx2Navigation();
 #endif
     }
 }
@@ -238,14 +240,15 @@ void resetModInput() {
     swallowedMessages.fill(false);
     Key ignored;for(unsigned i=0;i<64 && queue.tryPop(ignored);++i) {}
 }
-void installFfx2Input() {
+bool installFfx2Input() {
     // Keyboard only: window messages, the PInput::Update probe and the
     // DirectInput keyboard/pad updaters. Commands drain at the probe return.
     // No controller, help-page or per-frame field input hook under FFX-2.
     const auto user = GetModuleHandleW(L"user32.dll");
     const char* names[] = {"PeekMessageA", "PeekMessageW", "GetMessageA", "GetMessageW"};
     for (unsigned i = 0; i < 4; ++i) hookAddress(reinterpret_cast<uintptr_t>(GetProcAddress(user, names[i])), 0xffff0000 + i, messageEnter, received);
-    hook(gameThreadProbe(),ffx2InputBefore,inputAfter);
+    const bool probe=hook(gameThreadProbe(),ffx2InputBefore,inputAfter);
     installDirectInputKeyboard();
+    return probe;
 }
 }

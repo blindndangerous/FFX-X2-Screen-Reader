@@ -2,6 +2,10 @@
 #include "../ffx2_lm.hpp"
 #include "../ffx2_table_text.hpp"
 #include "../ffx2_nav_walk.hpp"
+#include "../nav_audio.hpp"
+#include "../nav_field.hpp"
+#include "../wall_cues.hpp"
+#include "../navigation_capture.hpp"
 #include "../camera_direction.hpp"
 #include "../log_capture.hpp"
 #include "../settings.hpp"
@@ -18,7 +22,11 @@ using namespace ffx;
 std::vector<uint8_t> memory(0x1960000);
 unsigned epoch=1,arrivals=0,checks=0;
 bool owner=true,automatic=false,focused=true;
+bool beacon=false,walls=false,arrivalSound=true;
+NavAudioState lastAudio;
+unsigned chimes=0;
 bool navigationCaptureAllowed=true;
+unsigned failedHook=0;
 struct Site {Handler before,after;};
 std::map<unsigned,Site> sites;
 std::map<unsigned,void(*)(bool)> keys;
@@ -362,8 +370,28 @@ void replayDock(const char* filename) {
 #include "ffx2_nav_moving_fixture.inc"
 #include "ffx2_nav_control_log.inc"
 #include "ffx2_nav_homing_fixture.inc"
+#include "ffx2_nav_parity.inc"
 }
 namespace ffx {
+// Link the production cue owners, but fail on any FFX memory or hook path.
+std::atomic<int> scene{0};
+bool hookSnapshot(unsigned,Handler,Handler){check(false,"no FFX wall hook");return false;}
+bool inBattle(){check(false,"no FFX battle read");return false;}
+bool readyAtelIdentity(uintptr_t,AtelIdentity&){check(false,"no FFX script");return false;}
+bool readyAtelWorkerHeader(uintptr_t,unsigned,unsigned&){check(false,"no FFX worker");return false;}
+NativeInteractionFacts captureNativeInteractionFacts(uintptr_t,EntryMask,const AtelSpan&){check(false,"no FFX interaction");return {};}
+Point playerPosition(){check(false,"no FFX position");return {};}
+uintptr_t playerActor(){check(false,"no FFX actor");return 0;}
+void stopNavPreview(){}
+void publishPositionalCue(float,float,bool,unsigned){}
+void releaseAutoWalk(){check(false,"no FFX walk");}
+bool autoWalkResumePending(){check(false,"no FFX resume");return false;}
+bool utilityConsoleActive(){return false;}
+namespace nav {void requestNavigationScene(){check(false,"no FFX scene");}}
+void refreshButterflyStarter(Entity&){check(false,"no FFX butterfly");}
+std::vector<Entity> butterflyTargets(){check(false,"no FFX butterfly");return {};}
+void refreshButterflyTarget(Entity&){check(false,"no FFX butterfly");}
+std::vector<Point> swimmingRoute(const Mesh&,Point,const Entity&){check(false,"no FFX swimming");return {};}
 unsigned generation(){return epoch;}
 uintptr_t address(unsigned rva){return ptr(rva);}
 bool copy(uintptr_t p,void* out,size_t bytes) {
@@ -375,7 +403,26 @@ bool nativeGameThread(){return owner;}
 bool nativeReaderResourcesReady() noexcept{return true;}
 bool gameFocused(){return focused;}
 bool modMenuActive(){return false;}
-int setting(Setting s){return (s==Setting::AutoWalk && automatic) || s==Setting::AutoWalkPath;}
+int setting(Setting s){
+    if(s==Setting::Beacon) return beacon;
+    if(s==Setting::Walls) return walls;
+    if(s==Setting::WallRange) return 2;
+    if(s==Setting::Arrival) return arrivalSound;
+    return (s==Setting::AutoWalk && automatic) || s==Setting::AutoWalkPath;
+}
+void publishNavAudio(const NavAudioState& state) {
+    check(!owner,"only preparation sends audio");
+    if(state.contextSerial==navAudioContextSerial()) lastAudio=state;
+}
+void navAudioArrival(){check(!owner,"only preparation sends arrivals");++chimes;}
+void pauseNavRouteAudio(){if(owner) ++navAudioContextRevision;lastAudio={};}
+void pauseNavAudio(){pauseNavRouteAudio();cancelWallCues();}
+bool relativeBearing(Point d,double& pan,double& front) {
+    Point f,r;check(!owner && cameraBasis(f,r),"beacon uses the owned camera");
+    const auto length=std::hypot(d.x,d.z);
+    pan=length?(d.x*r.x+d.z*r.z)/length:0;front=length?(d.x*f.x+d.z*f.z)/length:1;
+    return true;
+}
 std::wstring menuIndex(unsigned selected,unsigned count){return L", "+std::to_wstring(selected+1)+L" of "+std::to_wstring(count);}
 std::wstring direction(Point d){check(nav::ownedCamera!=nullptr,"route uses owned camera");return cameraDirectionLabel(d,nav::ownedCamera->forward,nav::ownedCamera->valid);}
 bool cameraBasis(Point& forward,Point& right) {
@@ -385,7 +432,10 @@ bool cameraBasis(Point& forward,Point& right) {
 std::wstring join(const std::vector<std::wstring>& parts,const wchar_t* sep){std::wstring result;for(const auto& p:parts){if(!result.empty())result+=sep;result+=p;}return result;}
 bool output(const wchar_t* s,bool interrupt,const char*){spoken=s;speechCalls.push_back({s,interrupt});return true;}
 void hotkeyWhen(unsigned k,void(*h)(bool),bool(*available)()){keys[k]=h;guards[k]=available;}
-bool hookAddress(uintptr_t,unsigned id,Handler b,Handler a){sites[id]={b,a};return true;}
+bool hookAddress(uintptr_t,unsigned id,Handler b,Handler a){
+    if(id==failedHook) return false;
+    sites[id]={b,a};return true;
+}
 void installFfx2Location(){}
 void suspendFfx2Location(){}
 void observeFfx2Location(unsigned,unsigned,bool){++arrivals;}
@@ -404,7 +454,14 @@ bool emitOwned(std::wstring s,const Header&,const char*,bool,bool interrupt){
 }
 int main(int argc,char** argv) {
     using namespace ffx;
-    nativeProfile=NativeProfile::Ffx2;sceneData();check(installFfx2Navigation(),"install");
+    nativeProfile=NativeProfile::Ffx2;sceneData();
+    failedHook=ffx2HookId(ffx2Rva(Ffx2Only::DisableFieldControl));
+    check(!installFfx2Navigation() && !ffx2NavigationReady && keys.empty(),"partial navigation group stays disabled");
+    Event partial;partial.epoch=epoch;
+    sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldMovement))).after(partial);
+    sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldPadSample))).after(partial);
+    check(!arrivals && !x2nav::recentField(epoch),"partial navigation callbacks are inert");
+    failedHook=0;sites.clear();check(installFfx2Navigation(),"install");
     if(argc==2) {replayDock(argv[1]);return 0;}
     lmFixture::run();
     dockDoorways();
@@ -544,6 +601,7 @@ int main(int argc,char** argv) {
     movingTargets();
     boundedTalkHoming();
     controlStopLogs();
+    parityChecks();
     std::printf("FFX-2 navigation: %u checks passed\n",checks);return 0;
 }
 #else

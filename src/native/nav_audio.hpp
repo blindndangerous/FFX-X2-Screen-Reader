@@ -63,5 +63,15 @@ void publishPositionalCue(float pan,float proximity,bool active,unsigned epoch);
 void publishButterflyCue(const ButterflyCue&);
 void updateNavTarget(const Entity&);
 // Sole preparation owner supplies copied state; no Native getter is entered.
+struct FieldCueSample {
+    Point player,forward;
+    unsigned epoch=0,context=0;
+    int floor=-1;
+    bool camera=false;
+};
+// The provider owns field sampling and assisted arrival. Both paths use the
+// same worker for waypoints, bearings, remembered camera targets and sound.
+void beginFieldCues(const FieldCueSample&,const speechq::Header&,const Entity&,Mesh&&,const std::vector<Point>&,bool assisted);
+void followFieldCues(const FieldCueSample&,const speechq::Header&,Point position,Point center,bool assisted,bool confirmed);
 void updateOwnedNavAudio(const nav::Scene&,const Mesh&,const std::vector<Entity>&,const speechq::Header&,const std::wstring& pedestal);
 }

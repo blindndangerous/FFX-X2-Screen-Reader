@@ -1,4 +1,5 @@
 #include "wall_cues.hpp"
+#include "profile.hpp"
 #include "airship_map.hpp"
 #include "navigation_capture.hpp"
 #include "nonblocking_snapshots.hpp"
@@ -106,12 +107,17 @@ void captureWallCues() {
     Point forward,right;nav::NativeGeometryContext context;
     if(!cameraBasis(forward,right) ||
         !nav::captureNativeGeometry(context,geometryRevision.load(std::memory_order_acquire),false)) {cancelWallCues();return;}
+    captureWallCues(context,forward,right);
+}
+void captureWallCues(const nav::NativeGeometryContext& context,Point forward,Point right) {
+    if(!nativeGameThread() || !ownerReady.load(std::memory_order_acquire)) return;
+    if(context.geometry.count>MaxRows || context.geometry.vertexCount>MaxRows) {cancelWallCues();return;}
     const auto serial=latest.fetch_add(1,std::memory_order_acq_rel)+1;
     const auto slot=claim();
     if(slot==Slots) {
         // Every slot is still held by the worker. It catches up within a few frames and the
         // next capture succeeds, so this is logged, not spoken. claim() never waits.
-        ++pressure;if(!pressureEpisode) {pressureEpisode=true;recordLog("wall cues busy: all %u capture slots held, pressure=%u",Slots,pressure.load());}return;
+        ++pressure;if(!pressureEpisode && nativeProfile!=NativeProfile::Ffx2) {pressureEpisode=true;recordLog("wall cues busy: all %u capture slots held, pressure=%u",Slots,pressure.load());}return;
     }
     pressureEpisode=false;auto& frame=snapshots.get()[slot];frame.context=context;frame.forward=forward;frame.right=right;
     frame.range=setting(Setting::WallRange)*11.13;frame.serial=serial;frame.cancellation=cancellation.load(std::memory_order_acquire);
@@ -122,8 +128,13 @@ void captureWallCues() {
     if(const auto event=wake.load(std::memory_order_acquire)) SetEvent(event);
 }
 void installWallCues() {
+    if(installed.load(std::memory_order_acquire)) return;
+    hookSnapshot(0x43ea00,changed,nullptr);
+    startWallCueWorker();
+}
+void startWallCueWorker() {
     if(installed.exchange(true,std::memory_order_acq_rel)) return;
-    snapshots.prepare();hookSnapshot(0x43ea00,changed,nullptr);
+    snapshots.prepare();
 #ifndef FFX_READER_TEST
     HMODULE pin=nullptr;
     if(!GetModuleHandleExW(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS|GET_MODULE_HANDLE_EX_FLAG_PIN,reinterpret_cast<LPCWSTR>(&worker),&pin)) return;
