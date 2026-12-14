@@ -9,7 +9,7 @@ std::uint32_t dword(const std::uint8_t* b,std::size_t at) {
 }
 }
 
-bool findTextRange(const std::uint8_t* header,std::size_t size,unsigned id,TextRange& result) {
+bool findTextRange(const std::uint8_t* header,std::size_t size,unsigned id,TextRange& result,unsigned minimumStride) {
     result={};
     if(!header || size<0xc) return false;
     const auto count=dword(header,0);
@@ -19,15 +19,15 @@ bool findTextRange(const std::uint8_t* header,std::size_t size,unsigned id,TextR
         const auto* range=header+0xc+i*20;
         const TextRange candidate{dword(range,0),dword(range,4),dword(range,8),dword(range,12),dword(range,16)};
         if(id<candidate.first || id>candidate.last) continue;
-        if(candidate.stride<8 || candidate.stride>MaxTextStride) return false;
+        if(candidate.stride<minimumStride || candidate.stride>MaxTextStride) return false;
         result=candidate;return true;
     }
     return false;
 }
 
-bool textRecordOffset(const TextRange& range,unsigned id,std::uint32_t& record) {
+bool textRecordOffset(const TextRange& range,unsigned id,std::uint32_t& record,unsigned minimumStride) {
     id&=0xfff;
-    if(id<range.first || id>range.last || range.stride<8) return false;
+    if(id<range.first || id>range.last || range.stride<minimumStride) return false;
     const std::uint64_t at=std::uint64_t{range.records}+std::uint64_t{id-range.first}*range.stride;
     if(at>0x100000) return false;
     record=static_cast<std::uint32_t>(at);return true;

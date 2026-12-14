@@ -19,9 +19,9 @@ constexpr unsigned TextHeaderBytes=0xc+MaxTextRanges*20;
 constexpr unsigned MaxTextStride=0x200;
 // Finds the range holding `id & 0xfff` in owned header bytes. The game falls
 // back to the first range for an unknown id; this refuses it instead.
-bool findTextRange(const std::uint8_t* header,std::size_t size,unsigned id,TextRange&);
-// Table-relative offsets of the 8-byte record and of the string base.
-bool textRecordOffset(const TextRange&,unsigned id,std::uint32_t& record);
+bool findTextRange(const std::uint8_t* header,std::size_t size,unsigned id,TextRange&,unsigned minimumStride=8);
+// Table-relative offsets of the record and of the string base.
+bool textRecordOffset(const TextRange&,unsigned id,std::uint32_t& record,unsigned minimumStride=8);
 inline std::uint32_t textStringsOffset(const TextRange& range) {return range.strings+range.records;}
 // Record word +0 is the name (0x21d840 with space 1, via 0x379170); word +4
 // is the help (0x21d7c0 with space 1, via 0x379150).

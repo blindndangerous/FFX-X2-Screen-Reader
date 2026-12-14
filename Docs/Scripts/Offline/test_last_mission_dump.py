@@ -23,6 +23,17 @@ def make_table():
 
 
 class LastMissionDumpTests(unittest.TestCase):
+    def test_command_records_expose_distinct_name_label_and_help_fields(self):
+        header = struct.pack("<8I", 1, 0, 0, 19, 19, 0x44, 0x44, 0x20)
+        record = bytearray(0x44)
+        struct.pack_into("<H", record, 0x00, 0x00)
+        struct.pack_into("<H", record, 0x08, 0x05)
+        struct.pack_into("<H", record, 0x10, 0x0b)
+        table = parse_table(header + record + bytes(
+            [0x30, 0x31, 0x32, 0x33, 0, 0x34, 0x35, 0x36, 0x37, 0x38, 0, 0x39, 0x3a, 0x3b, 0x3c, 0]))
+        rendered = render_table("lm_command", table, list("NameLabelHelp"))
+        self.assertIn("ID 19: name=Name | second label=Label | help=Help", rendered)
+
     def test_multi_range_records_fields_and_unclaimed_pool(self):
         table = parse_table(make_table())
         self.assertEqual([(r.first, r.last) for r in table.ranges], [(1, 2), (7, 7)])

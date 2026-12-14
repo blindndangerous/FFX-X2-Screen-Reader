@@ -27,7 +27,7 @@ KNOWN_FIELDS = {
     "lm_dress": ((0x00, "name"), (0x04, "short effect"), (0x08, "description")),
     "lm_trap": ((0x00, "name"), (0x04, "short effect"), (0x08, "description")),
     "lm_monster": ((0x00, "name"),),
-    "lm_command": ((0x00, "name candidate"),),
+    "lm_command": ((0x00, "name"), (0x08, "second label"), (0x10, "help")),
 }
 
 

@@ -27,6 +27,13 @@ bool ffx2TableRecord(uintptr_t table,unsigned id,unsigned requiredBytes,uintptr_
 // range or the string is unreadable, or the id is outside every range (the
 // game falls back to the first range; this refuses it instead).
 unsigned captureFfx2TableText(uintptr_t table,unsigned id,unsigned field,std::uint8_t* out,unsigned capacity);
+// Last Mission command record byte offsets (static table evidence).
+inline constexpr unsigned LmCommandName=0x00;
+inline constexpr unsigned LmCommandSecondLabel=0x08;
+inline constexpr unsigned LmCommandHelp=0x10;
+// Last Mission IDs encode the table in the high nibble and record in the low
+// twelve bits. Native owner only; copies the selected field from the loaded LM table.
+unsigned captureFfx2LmText(std::uint16_t id,unsigned field,std::uint8_t* out,unsigned capacity);
 // Native field text getters 0x20c470 and 0x399fd0. Copy the selected record.
 unsigned captureFfx2CharacterName(unsigned index,std::uint8_t* out,unsigned capacity);
 unsigned captureFfx2BankText(unsigned bankOffset,unsigned index,std::uint8_t* out,unsigned capacity);

@@ -52,30 +52,65 @@ bool copyUtf8Bytes(uintptr_t source,char* bytes,unsigned capacity,unsigned& leng
     return allowEmpty || length!=0;
 }
 
+namespace {
 // Validate the loaded range before an owner reads any record fields.
-bool ffx2TableRecord(uintptr_t table,unsigned id,unsigned requiredBytes,uintptr_t& record,uintptr_t& strings) {
+bool tableRecord(uintptr_t table,unsigned id,unsigned requiredBytes,bool lm,
+    uintptr_t& record,uintptr_t& strings) {
     if(!table || table>UINTPTR_MAX-ffx2menu::TextHeaderBytes) return false;
     std::uint8_t header[ffx2menu::TextHeaderBytes]{};
     if(!copy(table,header,0xc)) return false;
     std::uint32_t count=0;std::memcpy(&count,header,sizeof count);
     if(!count || count>ffx2menu::MaxTextRanges || !copy(table+0xc,header+0xc,count*20)) return false;
+    const unsigned minimumStride=lm?2u:8u;
     ffx2menu::TextRange range;std::uint32_t offset=0;
-    if(!ffx2menu::findTextRange(header,0xc+count*20,id,range) || !ffx2menu::textRecordOffset(range,id,offset) ||
+    if(!ffx2menu::findTextRange(header,0xc+count*20,id,range,minimumStride) ||
+        !ffx2menu::textRecordOffset(range,id,offset,minimumStride) ||
         requiredBytes>range.stride) return false;
+    if(lm && (range.last>0xfff || range.records<0xc+count*20 ||
+        (range.last-range.first+1)*range.stride>range.strings)) return false;
     const auto end=std::uint64_t{table}+range.records+range.strings;
     if(end>UINTPTR_MAX || std::uint64_t{table}+offset+requiredBytes>end) return false;
     record=table+offset;strings=static_cast<uintptr_t>(end);return true;
 }
 
-unsigned captureFfx2TableText(uintptr_t table,unsigned id,unsigned field,std::uint8_t* out,unsigned capacity) {
+unsigned captureTableField(uintptr_t table,unsigned id,unsigned field,bool lm,
+    std::uint8_t* out,unsigned capacity) {
     uintptr_t record=0,strings=0;
-    if(field>6 || !ffx2TableRecord(table,id,8,record,strings)) return 0;
-    std::uint8_t fields[8]{};
-    if(!copy(record,fields,sizeof fields)) return 0;
+    // Keep the main-story eight-byte read and its failure boundary intact.
+    std::uint8_t fields[LmCommandHelp+2]{};
+    const unsigned bytes=lm?field+2:8;
+    if(field>sizeof fields-2 || bytes>sizeof fields || !tableRecord(table,id,bytes,lm,record,strings) ||
+        !copy(record,fields,bytes)) return 0;
     const unsigned offset=fields[field]|(unsigned{fields[field+1]}<<8);
     if(strings>UINTPTR_MAX-offset) return 0;
     return captureFfx2Encoded(strings+offset,out,capacity);
 }
+}
+
+bool ffx2TableRecord(uintptr_t table,unsigned id,unsigned requiredBytes,uintptr_t& record,uintptr_t& strings) {
+    return tableRecord(table,id,requiredBytes,false,record,strings);
+}
+
+unsigned captureFfx2TableText(uintptr_t table,unsigned id,unsigned field,std::uint8_t* out,unsigned capacity) {
+    if(field>6) return 0;
+    return captureTableField(table,id,field,false,out,capacity);
+}
+
+#if FFX2_EXPERIMENTAL_NAVIGATION
+unsigned captureFfx2LmText(std::uint16_t id,unsigned field,std::uint8_t* out,unsigned capacity) {
+    const unsigned tableIndex=id>>12;
+    // Only names and the two additional command labels have callers.
+    if(tableIndex>10 || (field!=LmCommandName &&
+        (tableIndex!=3 || (field!=LmCommandSecondLabel && field!=LmCommandHelp)))) return 0;
+    const auto module=address(0);
+    const auto rva=ffx2Rva(Ffx2Only::LmTables);
+    if(module>UINTPTR_MAX-rva) return 0;
+    const auto tableArray=module+rva;
+    if(tableIndex>(UINTPTR_MAX-tableArray)/sizeof(uintptr_t)) return 0;
+    const auto table=read<uintptr_t>(tableArray+tableIndex*sizeof(uintptr_t),0);
+    return captureTableField(table,id&0x0fff,field,true,out,capacity);
+}
+#endif
 
 bool ffx2GridNodeType(unsigned grid,unsigned node,std::int16_t& type) {
     if(grid>=64 || node>=32) return false;
