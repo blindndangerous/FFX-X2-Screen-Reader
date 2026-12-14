@@ -1,6 +1,7 @@
 """Stage real archived bytecode for isolated native utility fixtures."""
 import json
 import hashlib
+import os
 import struct
 import sys
 from pathlib import Path
@@ -11,7 +12,7 @@ EVIDENCE=evidence_root()
 e=EVIDENCE/"offline-output/FFX/20261003_audit"
 maps=json.loads((e/"maps_v3.json").read_text(encoding="utf8"))
 scripts=["bsyt0100","klyt1000","djyt0600","mcyt0500","bvyt1100","dome0700","bvyt0900","mtgz0700"]
-target=EVIDENCE/"test-build"
+target=Path(os.environ.get("TEST_BUILD") or EVIDENCE/"test-build")
 target.mkdir(parents=True,exist_ok=True)
 for script in scripts:
     event=next(r for r in maps["events"] if r["script"]==script)
