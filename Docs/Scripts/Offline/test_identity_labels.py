@@ -23,28 +23,46 @@ assert event_identity(["A sphere-shaped recess"],[])[0]=="Sphere recess"
 print("PASS: authored names, conservative speakers, services, sprite families and event functions.")
 
 # Check the generated production catalog as well as the inference primitives.
+# Without the external audit, check the committed native catalog it generated.
+CATEGORIES={1:"Exit",2:"Event",3:"Save Sphere",4:"Treasure Chest",5:"NPC",6:"Object",7:"Shop"}
+def catalog_rows():
+    native=REPOSITORY/"src/native"
+    scripts=re.findall(r'\{"(\w+)", \d+, 0x[0-9a-f]+, (\d+), (\d+)\}',(native/"navigation_targets_data.hpp").read_text(encoding="utf8"))
+    targets=[]
+    for include in re.findall(r'#include "(navigation_targets_\d+\.inc)"',(native/"navigation_targets_data.hpp").read_text(encoding="utf8")):
+        targets+=re.findall(r'\{(\d+), (\d+), -?\d+, -?\d+, L("(?:[^"\\]|\\.)*"),',(native/include).read_text(encoding="utf8"))
+    rows=[]
+    for script,start,count in scripts:
+        for worker,category,label in targets[int(start):int(start)+int(count)]:
+            rows.append(dict(script=script,worker=int(worker),category=CATEGORIES[int(category)],label=json.loads(label)))
+    assert rows and len(rows)==len(targets), "native catalog parse"
+    return rows
 evidence=evidence_path(REPOSITORY/"Docs/Scripts/Offline/output/FFX/20261003_audit")
-report=max(evidence.glob("navigation_audit_*.json"))
-rows=json.loads(report.read_text(encoding="utf8"))["labels"]
-baseline=json.loads((evidence/'navigation_audit_20261007_164736.json').read_text(encoding='utf8'))['labels']
-assert [(r['source'],r['worker'],r['entries'],r['models']) for r in rows]==[(r['source'],r['worker'],r['entries'],r['models']) for r in baseline]
+reports=sorted(evidence.glob("navigation_audit_*.json"))
+baseline_file=evidence/'navigation_audit_20261007_164736.json'
+audited=bool(reports) and baseline_file.is_file()
+rows=json.loads(reports[-1].read_text(encoding="utf8"))["labels"] if audited else catalog_rows()
+if audited:
+    baseline=json.loads(baseline_file.read_text(encoding='utf8'))['labels']
+    assert [(r['source'],r['worker'],r['entries'],r['models']) for r in rows]==[(r['source'],r['worker'],r['entries'],r['models']) for r in baseline]
+else: print(f"SKIP: audit evidence absent under {evidence}; checking the committed native catalog.")
 assert not any(re.match(r"(?:Talk|Speak|Interact)\b",r["label"]) for r in rows)
 for script,worker,name,category in [("nagi0000",10,"Belgemine","NPC"),
     ("nagi0000",22,"Maechen","NPC"),("swin0400",1,"O’aka","Shop")]:
     actors=[r for r in rows if r["script"]==script and r["worker"]==worker]
     assert actors and all(r["label"]==name and r["category"]==category for r in actors)
-print(f"PASS: all {len(rows)} production identities and entry membership preserved; named reward NPCs remain NPCs.")
+print(f"PASS: all {len(rows)} production identities"+(" and entry membership preserved" if audited else "")+"; named reward NPCs remain NPCs.")
 
 assert model_identity(0x500b,"ALBDBOOK011","")=="Book"
 assert model_kind(0x500b)=="object"
 assert model_kind(0x10fa)=="character"
 assert model_kind(0x2000)=="unknown"
-for row in rows:
+for row in rows if audited else ():
     if row["category"]=="NPC": assert row["models"] and all(model_kind(m)=="character" for m in row["models"]), row
 books=[r for r in rows if r["script"]=="kami0100" and r["worker"] in (9,10)]
 assert {r['worker'] for r in books}=={9,10} and all(r["category"]=="Object" and r["label"]=="Book" for r in books)
 assert all(r['category']=='Object' and r['label']=='Primer' for r in rows if r['script']=='kami0100' and r['worker']==16)
-print("PASS: every NPC has character-model evidence; travel-agency books are Objects.")
+print(("PASS: every NPC has character-model evidence; " if audited else "PASS: ")+"travel-agency books are Objects.")
 
 assert model_identity(0x10d0,"SABO_02","")=="Cactuar"
 assert model_kind(0x10d0)=="character"
