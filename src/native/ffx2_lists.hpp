@@ -12,7 +12,7 @@
 namespace ffx::ffx2menu {
 // Items: use list (mode 0), input phase 0x37e100, rows 0x11b8e00.
 // Dresspheres: the Abilities menu's wide ability pane, input phase 0x377190,
-// rows 0x11ba210 in 17-entry blocks per character. Abilities: the ability
+// rows 0xdba210 in 17-entry blocks per dressphere. Abilities: the ability
 // list of the chosen dressphere, input phase 0x376ea0, rows 0x11bc400.
 enum class ListPane : std::uint32_t {None,Items,Dresspheres,Abilities,GridList,DressphereMenu,GridNode,Bar,GarmentGrids,AbilityDresspheres,Character,GridQuestion,NodeHelp,Equip,EquipGrid,EquipDress,EquipAccessory};
 struct ListLayout {unsigned inputPhase=0,stride=0,maxRows=0;};
@@ -27,9 +27,9 @@ constexpr unsigned ListWindowBytes=0x9c,ListRowBytes=16;
 // the count or the pane's known row array.
 bool listRowIndex(ListPane,const std::uint8_t* window,std::size_t size,unsigned& index);
 
-struct ListEntry {unsigned id=0,quantity=0,currentAp=0,maxAp=0;bool available=false,hasQuantity=false,hasProgress=false,mastered=false;};
+struct ListEntry {unsigned id=0,quantity=0,currentAp=0,maxAp=0;bool available=false,hasQuantity=false,hasProgress=false,mastered=false,learning=false;};
 // Items rows are 4 bytes: word id, byte available +2, byte quantity +3.
-// Wide rows are 16 bytes: byte visible +0, byte Master +2, dword id +4,
+// Wide rows are 16 bytes: visible +0, Master +2, learning +3, dword id +4,
 // and AP current/max dwords +8/+12 (the latter only used on pane 2).
 bool parseListEntry(ListPane,const std::uint8_t* row,std::size_t size,ListEntry&);
 
@@ -70,7 +70,7 @@ struct ListSnapshot {
     unsigned gridTicket=0,focusTicket=0,rowTicket=0;
     unsigned slot=0,unavailable=0,empty=0;
     std::uint32_t gridNameBytes=0,cannotPlace=0,mpCost=0;
-    std::uint32_t currentAp=0,maxAp=0,hasProgress=0,mastered=0;
+    std::uint32_t currentAp=0,maxAp=0,hasProgress=0,mastered=0,learning=0;
     std::array<std::uint8_t,EnglishCharsetBytes> charset{};
     std::array<std::uint8_t,64> name{};
     std::array<std::uint8_t,64> gridName{};
@@ -82,7 +82,7 @@ struct ListSnapshot {
 // clears the help line for an entry it greys out). Silent without a name.
 std::wstring listSpeech(const std::string& name,bool hasQuantity,unsigned quantity,const std::string& help,bool mpCost=false,
     bool hasProgress=false,unsigned currentAp=0,unsigned maxAp=0,bool mastered=false,
-    const wchar_t* slot=nullptr,bool unavailable=false);
+    const wchar_t* slot=nullptr,bool unavailable=false,bool learning=false);
 }
 // ffx2_list_reader.cpp: false unless built with FFX2_EXPERIMENTAL_LISTS=1 and
 // the FFX-2 profile matched every list input phase and panel callback prologue.

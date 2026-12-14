@@ -36,7 +36,7 @@ using ffx2menu::ListEntry;
 using ffx2menu::ListPane;
 using ffx2menu::ListSnapshot;
 FieldMenuFocus listFocus;
-constexpr unsigned PhaseOffset=0x28,BlockRows=17,MaxBlock=0x18,MenuTextSpace=1;
+constexpr unsigned PhaseOffset=0x28,BlockRows=17,DressBlockCount=32,MenuTextSpace=1;
 
 struct PaneSite {ListPane pane;Ffx2Only input,window,rows;};
 constexpr PaneSite Sites[]={
@@ -56,9 +56,10 @@ bool rowBlock(ListPane pane,unsigned& first) {
     first=0;
     if(pane!=ListPane::Dresspheres) return true;
     const auto character=read<std::int8_t>(ffx2Address(Ffx2Only::AbilityCharacter),-1);
-    if(character<0 || character>15) return false;
+    // 0x378eb0..0x378ecf searches all 32 entries, including specials.
+    if(character<0 || static_cast<unsigned>(character)>=DressBlockCount) return false;
     const auto block=read<std::uint8_t>(ffx2Address(Ffx2Only::CharacterBlocks)+2u*static_cast<unsigned>(character),0xff);
-    if(block>MaxBlock) return false;
+    if(block>=DressBlockCount) return false;
     first=block*BlockRows;return true;
 }
 
@@ -155,7 +156,7 @@ void prepareList(const speechq::Header& source,const std::wstring& owned) {
         speech=ffx2menu::listSpeech(s.empty?"Empty":ffx2text::decode(s.name.data(),s.nameBytes,charset),
             s.hasQuantity!=0,s.quantity,ffx2text::decode(s.help.data(),s.helpBytes,charset,s.icons),s.mpCost!=0,
             s.hasProgress!=0,s.currentAp,s.maxAp,s.mastered!=0,
-            ffx2menu::EquipSlots[s.slot],s.unavailable!=0);
+            ffx2menu::EquipSlots[s.slot],s.unavailable!=0,s.learning!=0);
     }
     recordLog("FFX-2 list pane=%u row=%u id=%u",s.pane,s.row,s.id);
     if(header.generation!=generation() || speech.empty()) return;
@@ -213,7 +214,10 @@ template<ListPane Pane> void listAfter(Event& e) {
         return;
     }
     const bool same=e.before[1] && static_cast<unsigned>(e.before[2])==row && static_cast<unsigned>(e.before[3])==entry.id;
-    const auto state=(std::uint64_t{static_cast<unsigned>(Pane)}<<32)|entry.quantity;
+    // 0x37888f..0x3788a2 clamps current AP to the word-sized cost.
+    const auto state=(std::uint64_t{static_cast<unsigned>(Pane)}<<40) |
+        (std::uint64_t{entry.learning}<<33) | (std::uint64_t{entry.mastered}<<32) |
+        (std::uint64_t{entry.currentAp}<<16) | (entry.hasProgress?entry.maxAp:entry.quantity);
     const bool changed=listFocus.changed(e.args[0],e.epoch,e.arrival,row,entry.id,state);
     if(!changed && !ffx2menu::listShouldSpeak(Pane,beforePhase,phase,same)) return;
     ListSnapshot s{};
@@ -221,6 +225,7 @@ template<ListPane Pane> void listAfter(Event& e) {
     s.window=e.args[0];s.row=row;s.id=entry.id;
     s.visit=visit;s.rowTicket=listFocus.revision.load();
     s.openingRow=beforePhase!=input || !e.before[1];
+    s.learning=entry.learning;
     s.hasProgress=entry.hasProgress;s.currentAp=entry.currentAp;s.maxAp=entry.maxAp;s.mastered=entry.mastered;
     s.mpCost=Pane==ListPane::Items && (entry.id>>12)==3 && read<std::uint8_t>(e.args[0]+0x46,0)==4;
     // An entry the game greys out gets no help line (0x37eb80, 0x377820).

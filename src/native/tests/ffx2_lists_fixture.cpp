@@ -231,7 +231,7 @@ void pureChecks() {
     w[0x4c]=0;w[0x48]=0x80;check(!listRowIndex(ListPane::Items,w.data(),w.size(),index),"negative focus has no help, so no row");
     w[0x48]=1;w[0x45]=2;w[0x60]=1;check(listRowIndex(ListPane::Items,w.data(),w.size(),index) && index==1,"second column base");
     w[0x48]=5;check(listRowIndex(ListPane::Items,w.data(),w.size(),index) && index==1,"focus clamps to the last column");
-    w=window(5,40);w[0x4c]=9;check(!listRowIndex(ListPane::Dresspheres,w.data(),w.size(),index),"dressphere block holds 17 rows");
+    w=window(5,40);w[0x4c]=8;check(!listRowIndex(ListPane::Dresspheres,w.data(),w.size(),index),"row 16 cannot read the next block header");
     w=window(4,0);check(!listRowIndex(ListPane::Items,w.data(),w.size(),index),"empty list refused");
     check(!listRowIndex(ListPane::None,w.data(),w.size(),index),"unknown pane refused");
     const unsigned char item[]={0x01,0x20,0,7};ListEntry entry;

@@ -16,7 +16,8 @@ ListLayout listLayout(ListPane pane) {
     case ListPane::Items: return {4,4,0x180};
     // Dresspheres: phase 4 (0x3772a8) and 0x10 (0x377230) set phase 5;
     // 17 entries per character block (0x377bb9).
-    case ListPane::Dresspheres: return {5,16,17};
+    // The first record is the block header. 0x378d57 sets the row count to 16.
+    case ListPane::Dresspheres: return {5,16,16};
     // Abilities: phase 4 (0x376f9e) sets phase 5. The array bound is not
     // known; 64 rows is a guard, not evidence.
     case ListPane::Abilities: return {5,16,64};
@@ -51,6 +52,7 @@ bool parseListEntry(ListPane pane,const std::uint8_t* row,std::size_t size,ListE
         out.id=dword(row,4);out.available=row[0]==1;
         if(pane==ListPane::Dresspheres && ((out.id>>12)==3 || (out.id>>12)==8)) {
             out.hasProgress=true;out.mastered=row[2]==1;
+            out.learning=row[3]==1 && !out.mastered;
             out.currentAp=dword(row,8);out.maxAp=dword(row,12);
         }
     } else return false;
@@ -110,8 +112,8 @@ bool listShouldSpeak(ListPane pane,unsigned phaseBefore,unsigned phaseAfter,bool
 }
 
 std::wstring listSpeech(const std::string& nameUtf8,bool hasQuantity,unsigned quantity,const std::string& helpUtf8,bool mpCost,
-    bool hasProgress,unsigned currentAp,unsigned maxAp,bool mastered,const wchar_t* slot,bool unavailable) {
+    bool hasProgress,unsigned currentAp,unsigned maxAp,bool mastered,const wchar_t* slot,bool unavailable,bool learning) {
     return fieldListSpeech(ffx2text::menuLine(nameUtf8),ffx2text::menuLine(helpUtf8),
-        hasQuantity,quantity,mpCost,hasProgress,currentAp,maxAp,mastered,slot,unavailable);
+        hasQuantity,quantity,mpCost,hasProgress,currentAp,maxAp,mastered,slot,unavailable,learning);
 }
 }

@@ -62,6 +62,29 @@ void abilityChecks() {
     check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setRow(DressphereObject,3);})==L"Trigger Happy Lv.2. 0/80 AP. Fires multiple shots.",
         "moving back restores pane-two progress speech");
     check(say(Ffx2Only::ItemsInput,AbilityObject,[]{setRow(AbilityObject,1);}).empty(),"a pane never reads another pane's window");
+    auto& blocks=memory[at(Ffx2Only::CharacterBlocks)];
+    blocks.resize(64);blocks[2*21]=31;
+    rows.resize(32*17*16);
+    const unsigned last=31*17+15;
+    progressRow(last,0x8052,true,false,12,30);
+    dressWindow=window(5,16);dressWindow[0x5c]=1;setRow(DressphereObject,7);
+    put(at(Ffx2Only::AbilityCharacter),uint8_t{21});
+    const auto input=Ffx2Only::DressphereListInput;
+    check(say(input,DressphereObject,[]{})==L"Darkproof. 12/30 AP. Protects from darkness.",
+        "index 21 reaches the last learnable row in block 31");
+    auto& learning=rows[last*16+3];
+    check(say(input,DressphereObject,[&]{learning=1;})==L"Darkproof. Learning. 12/30 AP. Protects from darkness.",
+        "learning selection changes without moving the cursor");
+    check(say(input,DressphereObject,[]{}).empty(),"unchanged learning row stays silent");
+    frame(input,DressphereObject,[&]{learning=0;});
+    check(!packet.empty(),"a change of the learning marker is captured");
+    check(say(input,DressphereObject,[&]{rows[last*16]=0;}).empty(),"hidden row retires delayed AP speech");
+    rows[last*16]=1;
+    check(say(input,DressphereObject,[&]{blocks[42]=32;}).empty(),"invalid block never crosses into other records");
+    blocks[42]=31;
+    check(say(input,DressphereObject,[]{put(at(Ffx2Only::AbilityCharacter),uint8_t{32});}).empty(),
+        "index past the dispatch table rejected");
+    put(at(Ffx2Only::AbilityCharacter),uint8_t{1});
 }
 
 // The panel framework calls the selection callback after the cursor moves.

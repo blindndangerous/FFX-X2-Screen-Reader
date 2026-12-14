@@ -7,7 +7,7 @@ namespace ffx {
 // field_targets, including when the native label describes an empty slot.
 inline std::wstring fieldListSpeech(std::wstring name,const std::wstring& help,
     bool hasQuantity,unsigned quantity,bool mpCost,bool hasProgress,unsigned currentAp,
-    unsigned maxAp,bool mastered,const wchar_t* slot=nullptr,bool unavailable=false) {
+    unsigned maxAp,bool mastered,const wchar_t* slot=nullptr,bool unavailable=false,bool learning=false) {
     if(name.empty()) return {};
     if(slot) name=std::wstring(slot)+EquipmentSeparator+name;
     if(hasQuantity) {
@@ -17,6 +17,6 @@ inline std::wstring fieldListSpeech(std::wstring name,const std::wstring& help,
     if(unavailable) name+=FieldUnavailable;
     std::wstring progress;
     if(hasProgress) progress=mastered?L"Master":std::to_wstring(currentAp)+L"/"+std::to_wstring(maxAp)+L" AP";
-    return join({name,progress,help},L". ");
+    return join({name,learning?L"Learning":L"",progress,help},L". ");
 }
 }

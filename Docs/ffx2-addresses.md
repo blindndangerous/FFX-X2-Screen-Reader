@@ -2064,3 +2064,24 @@ Closing sets +6 to 5 at `0x1edc0c` (`c6 46 06 05`). The experimental reader
 accepts an already active chooser, retries incomplete names and retires
 stale rows on movement, cover or close. The existing edit and picker
 bindings still require an audible return and rapid-move check.
+
+### Abilities learning target
+
+**Proven statically.** `0x378eb0` (`0f b6 0c 45 78 2e d6 00`) and
+`0x378ecc` (`83 f8 20`) search 32 dressphere entries. The byte at
+`0x12bf266` indexes this table, despite the historical AbilityCharacter
+name. Each block starts at `0xdba200 + 0x110 * block` (`0x378843`,
+`69 ff 10 01 00 00`). One header precedes 16 rows, not 17 selectable
+entries (`0x378d57`, `c7 86 98 00 00 00 10 00 00 00`). The old 16-index
+and 24-block limits excluded valid rows.
+
+Confirm passes the row ID to `0x20e240` at `0x378e85` (`e8 b6 53 e9 ff`).
+It writes the word at `0xa04de0` indexed by character and dressphere
+(`0x20e27c`, `66 89 04 4d e0 4d e0 00`). The getter reads it at
+`0x20ca78` (`0f b7 04 45 e0 4d e0 00`). The builder compares it to the
+revealed ability and sets row +3 (`0x37890b`, `3b 06 75 04 c6 46 ff 01`).
+Draw tests +3 at `0x3781d6` (`80 7c f7 03 01`), Master +2 at
+`0x3782d3` (`80 7c f7 02 01`) and draws maximum/current AP at
+`0x378341` (`ff 74 f7 0c`) and `0x378348` (`ff 74 f7 08`). **Inferred
+wording.** "Learning" names the selected target. Verify the marker after
+confirming, returning and changing dresspheres. Hidden rows remain silent.
