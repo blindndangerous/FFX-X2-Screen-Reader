@@ -1,6 +1,7 @@
 #pragma once
 #include "ffx2_table_text.hpp"
 #include "ffx2_config.hpp"
+#include "ffx2_text.hpp"
 #include "ffx2_top_menu.hpp"
 #include "x2_boot.hpp"
 
@@ -17,7 +18,7 @@ struct LmText {
     std::wstring decode() const {
         ffx2text::Charset glyphs;
         if(!size || size>bytes.size() || !parseFfx2Charset(charset,static_cast<unsigned>(charset.size()),glyphs)) return {};
-        return ffx2menu::menuLine(ffx2text::decode(bytes.data(),size,glyphs));
+        return ffx2text::menuLine(ffx2text::decode(bytes.data(),size,glyphs));
     }
 };
 }
