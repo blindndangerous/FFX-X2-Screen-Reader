@@ -38,7 +38,7 @@ UNUSED_READER_ENDPOINT(resetGagazet) UNUSED_READER_ENDPOINT(installSinCollection
 UNUSED_READER_ENDPOINT(resetSinCollection) UNUSED_READER_ENDPOINT(installButterfly)
 UNUSED_READER_ENDPOINT(resetButterfly) UNUSED_READER_ENDPOINT(installAirshipSearch)
 UNUSED_READER_ENDPOINT(resetAirshipSearch) UNUSED_READER_ENDPOINT(installIntroCue)
-UNUSED_READER_ENDPOINT(resetMessageViews)
+UNUSED_READER_ENDPOINT(resetMessageViews) UNUSED_READER_ENDPOINT(resetFfx2TitleLoadReturn)
 #undef UNUSED_READER_ENDPOINT
 bool hook(unsigned rva,Handler before,Handler after) {
     check((rva==0x4b8980 || rva==0x4b8510) && before && !after,"only rail prompt lifetime hooks may register");
