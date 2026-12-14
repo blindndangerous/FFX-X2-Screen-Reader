@@ -9,7 +9,7 @@ void rejectWalk(unsigned request);
 bool offerWalk(unsigned request,unsigned epoch,ULONGLONG captured,const Pose&,const Target&,const Floor&,const std::vector<Point>&,const InteractionZone&);
 bool prepareWalkUpdate(const speechq::Header&,const std::wstring&);
 void sampleWalkAxis(Event&);
-void observeFieldTick(const Pose*,unsigned epoch);
+void observeFieldTick(const Pose*,unsigned epoch,PoseFailure failure=PoseFailure::None);
 bool recentField(unsigned epoch);
 unsigned fieldRevision();
 unsigned fieldRoomVisit();

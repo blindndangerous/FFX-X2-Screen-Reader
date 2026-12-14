@@ -2,6 +2,7 @@
 #include "navigation.hpp"
 
 namespace ffx {
+inline constexpr uint64_t WalkFieldGapMs=600;
 struct WalkMotion {
     Point last;
     uint64_t since=0;

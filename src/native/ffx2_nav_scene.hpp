@@ -4,7 +4,7 @@
 #include "ffx2_menu_snapshot.hpp"
 
 namespace ffx::x2nav {
-inline uintptr_t fieldAddress(Ffx2Only id) { return address(0)+ffx2Rva(id); }
+inline constexpr auto fieldAddress=ffx2NativeAddress;
 struct Pose {
     uintptr_t actor=0,actors=0;
     unsigned count=0,room=0;
@@ -35,7 +35,8 @@ struct Targets {
     unsigned charsetBytes=0;
 };
 int reidentifiedWorker(const Targets&,const Target&,bool sameRevision);
-bool fieldPose(Pose&);
+enum class PoseFailure {None,Unavailable,Controller,NullActor,InactiveActor,Position,Yaw,Room};
+bool fieldPose(Pose&,PoseFailure* failure=nullptr);
 bool fieldTargets(const Pose&,Targets&);
 // Owned scalar evidence for the first failed guard; formatting stays on the log worker.
 struct TargetChange {

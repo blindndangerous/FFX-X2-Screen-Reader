@@ -5,6 +5,7 @@
 #include "mod_menu.hpp"
 #include "settings.hpp"
 #include "process_storage.hpp"
+#include "field_controls.hpp"
 #include "walk_octant.hpp"
 #include "walk_arrival.hpp"
 #include "walk_progress.hpp"
@@ -39,6 +40,7 @@ std::atomic<unsigned> revision{1};
 unsigned serial=0,fieldEpoch=0,leg=0,fieldRoom=0,roomVisit=0;
 uintptr_t fieldActor=0;
 ULONGLONG lastField=0,updateSince=0;
+PoseFailure gapFailure=PoseFailure::None; // Last missed pose of the active walk.
 unsigned pendingUpdate=0;
 Plan active;
 TalkArrival arrival;
@@ -70,31 +72,72 @@ const char* changedFloor(const Plan& walk,TargetChange& change) {
 }
 }
 bool recentField(unsigned epoch) {
-    return lastField && fieldEpoch==epoch && GetTickCount64()-lastField<=250;
+    const auto limit=wanted.load() && gapFailure!=PoseFailure::None?WalkFieldGapMs:250;
+    return lastField && fieldEpoch==epoch && GetTickCount64()-lastField<=limit;
 }
 unsigned fieldRevision() {return revision.load();}
 unsigned fieldRoomVisit() {return roomVisit;} // Native owner only.
-void observeFieldTick(const Pose* pose,unsigned epoch) {
-    TargetChange change;
-    if(change.differs("pose",1,pose!=nullptr) || (lastField &&
-       (change.differs("recentField",1,recentField(epoch)) || change.differs("room",fieldRoom,pose->room) ||
-        change.differs("actor",fieldActor,pose->actor)))) {
-        if(wanted.load()) recordLog("FFX-2 auto walk stop: observeFieldTick field=%s old=%.17g new=%.17g epoch=%u field-epoch=%u field-age-ms=%llu controller-state=%u controller-flags=%u",
-            change.field,change.before,change.after,epoch,fieldEpoch,GetTickCount64()-lastField,
-            read<uint8_t>(fieldAddress(Ffx2Only::FieldController),0xff),read<uint16_t>(fieldAddress(Ffx2Only::FieldController)+0x1a,0xffff));
-        if(lastField) ++revision;
-        stop(L"Auto walk stopped. Field control changed.");lastField=0;
+namespace {
+const char* poseFailureName(PoseFailure failure) {
+    switch(failure) {
+    case PoseFailure::Controller: return "controller";
+    case PoseFailure::NullActor: return "controlled actor null";
+    case PoseFailure::InactiveActor: return "controlled actor not live";
+    case PoseFailure::Position: return "position";
+    case PoseFailure::Yaw: return "yaw";
+    case PoseFailure::Room: return "room";
+    case PoseFailure::Unavailable: return "reader unavailable";
+    default: return "none";
     }
+}
+void controlStop(const char* site,unsigned epoch,const TargetChange& change,PoseFailure failure,bool expired=false) {
+    if(wanted.load()) {
+        const auto ctrl=fieldAddress(Ffx2Only::FieldController);
+        recordLog("FFX-2 auto walk stop: %s field=%s old=%.17g new=%.17g epoch=%u field-epoch=%u field-age-ms=%llu controller-state=%u controller-flags=%u pose-test=%s",
+            site,change.field,change.before,change.after,epoch,fieldEpoch,GetTickCount64()-lastField,
+            read<uint8_t>(ctrl,0xff),read<uint16_t>(ctrl+0x1a,0xffff),poseFailureName(failure));
+        stop(expired?WalkStoppedControlDisabled:L"Auto walk stopped. Field control changed.");
+    }
+}
+// Both native callbacks can see the first missing or recovered pose. Measure
+// from the last verified movement tick. A failed sample never supplies axes.
+bool walkPoseReady(const Pose* pose,unsigned epoch,PoseFailure failure,bool pad) {
+    const bool canWait=failure!=PoseFailure::None && failure!=PoseFailure::Unavailable && failure!=PoseFailure::Room;
+    const bool tracking=lastField && wanted.load();
+    const auto room=pose?pose->room:(tracking && canWait?read<uint16_t>(fieldAddress(Ffx2Only::FieldSave),0xffff):fieldRoom);
+    const bool same=lastField && fieldEpoch==epoch && generation()==epoch && fieldRoom==room;
+    if(!pose && tracking && same && canWait) gapFailure=failure;
+    const bool gap=tracking && same && gapFailure!=PoseFailure::None && (pose || canWait);
+    const bool expired=gap && GetTickCount64()-lastField>WalkFieldGapMs;
+    if(!pose && gap && !expired) return false;
+
+    TargetChange change;
+    if((tracking && change.differs("epoch",epoch,generation())) ||
+       (lastField && (change.differs("epoch",fieldEpoch,epoch) || change.differs("room",fieldRoom,room))) ||
+       change.differs("pose",1,pose!=nullptr && !expired) ||
+       (pose && lastField && change.differs("actor",fieldActor,pose->actor)) ||
+       ((pad || lastField) && !gap && change.differs("recentField",1,recentField(epoch)))) {
+        controlStop(pad?"sampleWalkAxis":"observeFieldTick",epoch,change,expired?gapFailure:failure,expired);
+        if(lastField) ++revision;
+        lastField=0;gapFailure=PoseFailure::None;
+        return false;
+    }
+    return pose!=nullptr;
+}
+}
+void observeFieldTick(const Pose* pose,unsigned epoch,PoseFailure failure) {
+    walkPoseReady(pose,epoch,failure,false);
     if(pose) {
+        gapFailure=PoseFailure::None;
         if(fieldEpoch!=epoch || fieldRoom!=pose->room) ++roomVisit;
         fieldEpoch=epoch;fieldRoom=pose->room;fieldActor=pose->actor;lastField=GetTickCount64();
     }
 }
 unsigned requestWalk() {
     if(!++serial) ++serial;
-    wanted.store(serial);return serial;
+    gapFailure=PoseFailure::None;wanted.store(serial);return serial;
 }
-bool cancelWalk() {active.request=0;return wanted.exchange(0)!=0;}
+bool cancelWalk() {active.request=0;gapFailure=PoseFailure::None;return wanted.exchange(0)!=0;}
 void rejectWalk(unsigned request) {if(request) wanted.compare_exchange_strong(request,0);}
 namespace {
 bool publishWalk(unsigned request,unsigned update,unsigned epoch,ULONGLONG at,const Pose& pose,const Target& target,
@@ -136,18 +179,21 @@ bool prepareWalkUpdate(const speechq::Header& h,const std::wstring& bytes) {
 namespace {
 bool fieldControl(unsigned epoch,Pose& pose) {
     TargetChange control;
+    if(control.differs("AutoWalk",1,!!setting(Setting::AutoWalk)) ||
+       control.differs("gameFocused",1,gameFocused()) || control.differs("modMenuActive",0,modMenuActive())) {
+        controlStop("sampleWalkAxis",epoch,control,PoseFailure::None);return false;
+    }
     float angleOffset=0;
-    if(control.differs("recentField",1,recentField(epoch)) || control.differs("AutoWalk",1,!!setting(Setting::AutoWalk)) ||
-       control.differs("gameFocused",1,gameFocused()) || control.differs("modMenuActive",0,modMenuActive()) ||
-       control.differs("fieldPose",1,fieldPose(pose)) || control.differs("room",fieldRoom,pose.room) ||
-       control.differs("actor",fieldActor,pose.actor) || control.differs("camera",1,pose.camera) ||
-       control.differs("angle override",0,read<uint8_t>(fieldAddress(Ffx2Only::FieldAngleOverride),1)) ||
+    if(control.differs("angle override",0,read<uint8_t>(fieldAddress(Ffx2Only::FieldAngleOverride),1)) ||
        (!(std::abs(angleOffset=read<float>(fieldAddress(Ffx2Only::FieldAngleOffset),NAN))<.01) &&
         control.differs("angle offset",0,angleOffset))) {
-        recordLog("FFX-2 auto walk stop: sampleWalkAxis field=%s old=%.17g new=%.17g epoch=%u field-epoch=%u field-age-ms=%llu controller-state=%u controller-flags=%u",
-            control.field,control.before,control.after,epoch,fieldEpoch,GetTickCount64()-lastField,
-            read<uint8_t>(fieldAddress(Ffx2Only::FieldController),0xff),read<uint16_t>(fieldAddress(Ffx2Only::FieldController)+0x1a,0xffff));
-        stop(L"Auto walk stopped. Field control changed.");return false;
+        controlStop("sampleWalkAxis",epoch,control,PoseFailure::None);return false;
+    }
+    PoseFailure failure;
+    const bool valid=fieldPose(pose,&failure);
+    if(!walkPoseReady(valid?&pose:nullptr,epoch,failure,true)) return false;
+    if(control.differs("camera",1,pose.camera)) {
+        controlStop("sampleWalkAxis",epoch,control,PoseFailure::None);return false;
     }
     return true;
 }
@@ -209,7 +255,8 @@ void sampleWalkAxis(Event& e) {
     const auto request=wanted.load();
     if(!request || !nativeGameThread()) return;
     Pose pose;
-    if(!fieldControl(e.epoch,pose)) return;
+    const bool ready=fieldControl(e.epoch,pose);
+    if(!ready && !wanted.load()) return;
     const auto axes=fieldAddress(Ffx2Only::FieldAxes);
     const unsigned input=read<uint16_t>(axes);
     const int horizontal=input>>8,vertical=input&255;
@@ -218,7 +265,7 @@ void sampleWalkAxis(Event& e) {
         stop(L"Auto walk stopped.");return;
     }
     const auto now=GetTickCount64();
-    if(!adoptRoute(request,pose,now)) return;
+    if(!ready || !adoptRoute(request,pose,now)) return;
     TargetChange change;
     const char* changed=change.differs("epoch",active.epoch,e.epoch)?"epoch":
         change.differs("room",active.room,pose.room)?"room":

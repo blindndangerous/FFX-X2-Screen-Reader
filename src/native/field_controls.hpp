@@ -1,6 +1,11 @@
 #pragma once
 #include "message_text.hpp"
 namespace ffx {
+// One reason literal for FFX's text plan and X-2's fixed native capture.
+#define FFX_DISABLED_REASON L"player control disabled"
+inline constexpr wchar_t NativeFieldControlDisabledReason[]=FFX_DISABLED_REASON;
+inline constexpr wchar_t WalkStoppedControlDisabled[]=L"Auto walk stopped: " FFX_DISABLED_REASON;
+#undef FFX_DISABLED_REASON
 // Native owner only. TK window phases 1/2 are open (as in dialogue review);
 // message mode alone can remain set throughout a script with no text window.
 inline bool nativeVisibleMessageText(unsigned* visibleSlots=nullptr) {
@@ -21,7 +26,7 @@ inline bool nativeVisibleMessageText(unsigned* visibleSlots=nullptr) {
 // Native owner only: the same dialogue and controlled-actor facts guard field assistance.
 inline const wchar_t* nativeFieldControlReason() {
     const auto controller=read<uintptr_t>(address(0xf26ae8));
-    if(!controller || !(read<uint8_t>(controller)&2) || !read<uintptr_t>(address(0xf00740))) return L"player control disabled";
+    if(!controller || !(read<uint8_t>(controller)&2) || !read<uintptr_t>(address(0xf00740))) return NativeFieldControlDisabledReason;
     using Mode=int(__cdecl*)();
     return reinterpret_cast<Mode>(address(0x46c840))()!=0?L"dialogue":nullptr;
 }

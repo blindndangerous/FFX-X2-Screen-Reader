@@ -148,8 +148,9 @@ void submit(Query q) {
 void movement(Event& e) {
     if(!installed || !nativeGameThread()) return;
     Pose pose;
-    const bool field=fieldPose(pose) && gameFocused() && !modMenuActive();
-    observeFieldTick(field?&pose:nullptr,e.epoch);
+    PoseFailure failure=PoseFailure::None;
+    const bool field=gameFocused() && !modMenuActive() && fieldPose(pose,&failure);
+    observeFieldTick(field?&pose:nullptr,e.epoch,failure);
     if(field) observeFfx2Location(e.epoch,pose.room);
     else suspendFfx2Location();
 }

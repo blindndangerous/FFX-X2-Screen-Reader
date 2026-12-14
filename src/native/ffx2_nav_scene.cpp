@@ -21,7 +21,7 @@ bool point(uintptr_t p,Point& result) {
     result={v.x,v.y,v.z};return true;
 }
 bool liveActor(const Pose& s,uintptr_t actor) {
-    return s.actors && actor>=s.actors && (actor-s.actors)%0x910==0 &&
+    return s.actors && actor>=s.actors && actor<=UINTPTR_MAX-0x90f && (actor-s.actors)%0x910==0 &&
         (actor-s.actors)/0x910<s.count && read<uint8_t>(actor+2)!=0;
 }
 unsigned exitNumber(const Target& target) {
@@ -154,24 +154,32 @@ bool readActorTarget(const Pose& s,Target& row) {
     return true;
 }
 }
-bool fieldPose(Pose& s) {
-    if(!nativeGameThread() || !nativeReaderResourcesReady() || !ffx2MainStory()) return false;
+bool fieldPose(Pose& s,PoseFailure* failure) {
+    if(failure) *failure=PoseFailure::None;
+    const auto fail=[&](PoseFailure issue) {
+        if(failure) *failure=issue;
+        return false;
+    };
+    if(!nativeGameThread() || !nativeReaderResourcesReady() || !ffx2MainStory()) return fail(PoseFailure::Unavailable);
     const auto ctrl=fieldAddress(Ffx2Only::FieldController);
-    if((read<uint8_t>(ctrl)&3)!=3 || read<uint16_t>(ctrl+0x1a,0xffff)!=0) return false;
+    if((read<uint8_t>(ctrl)&3)!=3 || read<uint16_t>(ctrl+0x1a,0xffff)!=0) return fail(PoseFailure::Controller);
     s.actors=read<uintptr_t>(fieldAddress(Ffx2Only::FieldActors));
     s.count=read<unsigned>(fieldAddress(Ffx2Only::FieldActorCount));
     s.actor=read<uintptr_t>(fieldAddress(Ffx2Only::ControlledActor));
-    if(s.count>128 || !liveActor(s,s.actor) || !point(s.actor+0xc,s.player) ||
-       !copy(s.actor+0x158,&s.yaw,sizeof s.yaw) || !std::isfinite(s.yaw)) return false;
+    if(!s.actor) return fail(PoseFailure::NullActor);
+    if(s.count>128 || !liveActor(s,s.actor)) return fail(PoseFailure::InactiveActor);
+    if(!point(s.actor+0xc,s.player)) return fail(PoseFailure::Position);
+    if(!copy(s.actor+0x158,&s.yaw,sizeof s.yaw) || !std::isfinite(s.yaw)) return fail(PoseFailure::Yaw);
     s.room=read<uint16_t>(fieldAddress(Ffx2Only::FieldSave),0xffff);
+    if(s.room==0xffff) return fail(PoseFailure::Room);
     s.floor=read<int16_t>(s.actor+0x838,-1);
     const auto cam=read<uintptr_t>(fieldAddress(Ffx2Only::FieldCamera));
     Point at,eye;s.camera=false;
-    if(cam && point(cam+0x60,at) && point(cam+0x7ac,eye)) {
+    if(cam && cam<=UINTPTR_MAX-0x7ac-sizeof(Vector) && point(cam+0x60,at) && point(cam+0x7ac,eye)) {
         const double dx=at.x-eye.x,dz=at.z-eye.z,length=std::hypot(dx,dz);
         if(length>.001) {s.forward={dx/length,0,dz/length};s.camera=true;}
     }
-    return s.room!=0xffff;
+    return true;
 }
 bool fieldTargets(const Pose& s,Targets& out) {
     Layout layout;out.count=0;out.charsetBytes=0;bool needsCharset=false;

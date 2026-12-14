@@ -1,3 +1,20 @@
+void poseFailureChecks() {
+    using namespace ffx;
+    using namespace x2nav;
+    Pose pose;PoseFailure failure;
+    const auto actor=ptr(Actors);
+    put(actor+2,uint8_t{0});
+    check(!fieldPose(pose,&failure) && failure==PoseFailure::InactiveActor,"inactive controlled actor diagnostic");
+    put(actor+2,uint8_t{1});put(actor+0xc,-431602080.f);
+    check(!fieldPose(pose,&failure) && failure==PoseFailure::Position,"invalid position diagnostic");
+    put(actor+0xc,0.f);put(actor+0x158,NAN);
+    check(!fieldPose(pose,&failure) && failure==PoseFailure::Yaw,"invalid yaw diagnostic");
+    put(actor+0x158,0.f);put(target(Ffx2Only::FieldSave),uint16_t{0xffff});
+    check(!fieldPose(pose,&failure) && failure==PoseFailure::Room,"invalid room diagnostic");
+    put(target(Ffx2Only::FieldSave),uint16_t{185});
+    check(fieldPose(pose,&failure) && failure==PoseFailure::None,"recovery clears the failure");
+}
+
 // The native callback owns only a bounded packet; formatting happens after it returns.
 void controlStopLogs() {
     using namespace ffx;
@@ -18,7 +35,8 @@ void controlStopLogs() {
             "diagnostics preserve stop speech and neutral input");
     };
     logCaptureHandler=[](const LogCapture& p) noexcept {captured=p;++captures;};
-    reset();observeFieldTick(nullptr,epoch);verify("observeFieldTick field=pose old=1 new=0");
+    reset();poseFailureChecks();
+    observeFieldTick(nullptr,epoch);verify("observeFieldTick field=pose old=1 new=0");
     observeFieldTick(nullptr,epoch);check(captures==1,"idle field observations do not repeat stop logs");
     reset();Pose pose;check(fieldPose(pose),"room-change pose");++pose.room;
     observeFieldTick(&pose,epoch);verify("observeFieldTick field=room old=185 new=186");
@@ -29,9 +47,41 @@ void controlStopLogs() {
     reset();event.epoch=epoch;put(target(Ffx2Only::FieldAngleOffset),.5f);sampleWalkAxis(event);
     verify("sampleWalkAxis field=angle offset old=0 new=0.5");
     reset();event.epoch=epoch;put(ctrl+0x1a,uint16_t{7});sampleWalkAxis(event);
-    verify("sampleWalkAxis field=fieldPose old=1 new=0");
+    check(captures==0 && spoken.empty(),"missing controller pose holds native input");
+    Sleep(640);sampleWalkAxis(event);
+    check(captures==1 && spoken==L"Auto walk stopped: player control disabled","pad expiry uses FFX control reason");
     check(captured.count<=LogArgumentLimit,"control diagnostic fits bounded logger");
     owner=false;char text[1024];captured.formatter(captured,text,sizeof text);owner=true;
-    check(std::strstr(text,"controller-state=3 controller-flags=7"),"failed pose retains raw controller values");
+    check(std::strstr(text,"controller-state=3 controller-flags=7 pose-test=controller"),"failed pose retains raw controller values");
+
+    const auto tick=sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldMovement))).after;
+    reset();event.epoch=epoch;
+    const auto beforeGap=fieldRevision();
+    put(target(Ffx2Only::ControlledActor),uintptr_t{0});
+    tick(event);
+    check(fieldRevision()==beforeGap && recentField(epoch) && spoken.empty(),
+        "one missing controlled actor tick preserves the walk through the field gap");
+    put(axes,uint16_t{0x8080});Event gapEvent;gapEvent.epoch=epoch;sampleWalkAxis(gapEvent);
+    check(read<uint16_t>(axes)==0x8080 && spoken.empty(),
+        "pad sample during a brief missing pose does not write axes or cancel the walk");
+    put(target(Ffx2Only::ControlledActor),ptr(Actors));tick(event);
+    check(fieldRevision()==beforeGap && recentField(epoch) && spoken.empty() && cancelWalk(),
+        "same-actor recovery after one missing movement tick keeps the walk");
+
+    reset();event.epoch=epoch;
+    put(target(Ffx2Only::ControlledActor),uintptr_t{0});
+    tick(event);
+    Sleep(640);
+    tick(event);
+    check(!recentField(epoch) && spoken==L"Auto walk stopped: player control disabled",
+        "missing controlled actor beyond 600 ms stops with the FFX control reason");
+    owner=false;captured.formatter(captured,text,sizeof text);owner=true;
+    check(captures==1 && std::strstr(text,"pose-test=controlled actor null"),"stop log identifies the missing actor");
+    reset();event.epoch=epoch;put(target(Ffx2Only::ControlledActor),uintptr_t{0});tick(event);
+    put(axes,uint16_t{0x2080});sampleWalkAxis(event);
+    check(spoken==L"Auto walk stopped." && read<uint16_t>(axes)==0x2080,"manual input cancels during grace");
+    reset();event.epoch=epoch;put(target(Ffx2Only::ControlledActor),uintptr_t{0});tick(event);
+    put(target(Ffx2Only::FieldSave),uint16_t{186});tick(event);
+    verify("observeFieldTick field=room old=185 new=186");
     logCaptureHandler=nullptr;cancelWalk();automatic=false;
 }

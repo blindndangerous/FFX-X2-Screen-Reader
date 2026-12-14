@@ -28,6 +28,18 @@ void movingTargets() {
         auto pending=packet;packet.clear();owner=false;prepare(header,pending);owner=true;
         sample();
     };
+    begin();
+    check(read<uint16_t>(axes)!=0x8080,"adopt the route before losing field control");
+    put(target(Ffx2Only::ControlledActor),uintptr_t{0});sample();
+    check(spoken.empty() && read<uint16_t>(axes)==0x8080,"a missing pose leaves the fresh pad sample alone");
+    Sleep(300);
+    put(target(Ffx2Only::ControlledActor),ptr(Actors));sample();
+    check(spoken.empty() && read<uint16_t>(axes)!=0x8080,"the same active route steers again after a brief gap");
+    put(target(Ffx2Only::ControlledActor),uintptr_t{0});sample();
+    put(target(Ffx2Only::ControlledActor),actor);sample();
+    check(spoken==L"Auto walk stopped. Field control changed." && read<uint16_t>(axes)==0x8080,
+        "recovery on a different controlled actor cannot resume the route");
+    put(target(Ffx2Only::ControlledActor),ptr(Actors));
     begin();drift(30.8f,0.f);
     check(spoken.empty() && read<uint16_t>(axes)!=0x8080,
         "0.8-unit NPC drift keeps walking while the worker refreshes its route");

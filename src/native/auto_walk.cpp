@@ -203,7 +203,7 @@ void stop(const char* reason,const wchar_t* spokenReason=nullptr,bool routeFailu
 constexpr uint64_t ControlTakeoverMs=3000;
 constexpr double NearDestinationUnits=33.39; // three walking steps
 struct ControlTakeover {unsigned epoch=0;uint64_t at=0;bool armed=false;} takeover;
-const wchar_t* const ControlDisabled=L"player control disabled";
+const wchar_t* const ControlDisabled=NativeFieldControlDisabledReason;
 void controlTaken() {
     if(!engaged) return;
     NavLeg leg;const bool haveLeg=navLeg(leg);
@@ -376,7 +376,7 @@ void updateAutoWalk() {
         }
         if(!steerIntoBoardingBand()) {controlTaken();return;}
     } else bandSteerSince=0;
-    if(previous && now-previous>600) {stop("field update interrupted",L"game paused");return;}
+    if(previous && now-previous>WalkFieldGapMs) {stop("field update interrupted",L"game paused");return;}
     const auto frameMs=previous?now-previous:0;previous=now;
     inputTrace.active=false;
     NavLeg leg;

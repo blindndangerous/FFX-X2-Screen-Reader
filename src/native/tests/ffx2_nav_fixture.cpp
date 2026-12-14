@@ -462,7 +462,7 @@ int main(int argc,char** argv) {
     put(axes,uint16_t{0x8028});axis(event);check(read<uint16_t>(axes)==0x8028,"manual movement wins");
     put(axes,uint16_t{0x8080});axis(event);check(read<uint16_t>(axes)==0x8080,"manual cancellation persists");
     command(VK_OEM_5);put(target(Ffx2Only::ControlledActor),uintptr_t{0});
-    axis(event);check(read<uint16_t>(axes)==0x8080,"loss of control cancels walk");
+    axis(event);check(read<uint16_t>(axes)==0x8080,"loss of control suspends steering");
     tick(event);check(arrivals==locationSamples,"no battle or scripted-control location");
     put(target(Ffx2Only::ControlledActor),ptr(Actors));++epoch;event.epoch=epoch;tick(event);
     put(ptr(Workers)+0xb98+0xab,uint8_t{0});command(VK_OEM_3);
