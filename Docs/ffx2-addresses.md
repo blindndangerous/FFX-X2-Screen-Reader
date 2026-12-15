@@ -1394,8 +1394,9 @@ An unmatched row uses its kind and one-based worker slot. This number is unique
 in the current field snapshot and survives distance sorting. Compound scripts,
 unmarked props and unsupported text can therefore still say “Object” or
 “Person” followed by a number. The retained opening scripts contain no working
-shop, save sphere or treasure chest Talk sample. Physical models for unlabeled
-spheres and chests remain unverified. See the [nonvisual checks](ffx2-ingame-checklist.md#field-destination-names).
+shop, save sphere or treasure chest Talk sample. See the [Celsius and Upper Tier
+bindings](#celsius-and-upper-tier-bindings) for the later field scripts and
+the [nonvisual checks](ffx2-ingame-checklist.md#field-destination-names).
 
 To replay the three forward chase lines, build the navigation fixtures, then
 run `python src/native/tests/ffx2_luca_replay.py <FFX2_Data.vbf> <ffx2_nav.exe>`.
@@ -1805,7 +1806,8 @@ entry 6, message 206. The message begins `09 30 03`, then the game's title
 The exact observed model key now supplies name and category `Save Sphere`, as
 FFX's independently verified models do in `navigation_labels.cpp`. FFX numeric
 model IDs are not assumed valid in X-2. No worker-number identity or tutorial-body
-name parsing is used. Other props retain existing authored-heading/fallback rules.
+name parsing is used. Other props retain existing authored-heading/fallback rules
+except for the [verified chest scripts](#celsius-and-upper-tier-bindings).
 The corridor sphere still needs a model-key check if its category remains empty.
 
 The rearrange question is **not** a field-page question. In the pinned executable
@@ -1973,6 +1975,59 @@ Live retest, in priority order (use `send-game-keys.ps1`):
 
 Executable addresses in this section are RVAs; add the actual FFX-2 module base.
 ATEL PCs are relative to the script chunk's code section, not the module base.
+
+### Celsius and Upper Tier bindings
+
+These are offline readings of `FFX2_Data.vbf`. PCs are relative to the ATEL
+code in `ffx_ps2/ffx2/master/jppc/event/obj/<group>/<script>/<script>.ebp`.
+English message offsets are relative to the corresponding
+`new_uspc/event/obj_ps3/<group>/<script>/<script>.bin`.
+
+Only active type 1 actors with Talk entry 2 and matching script, local and
+model qualify for the following chest labels. The preparation worker uses
+the FFX name and category “Treasure Chest”. It never speaks the reward or
+adds a missing actor. The numbers in “Object N” were runtime slots.
+
+- `hi/hiku3100` (Engine Room, 49680 code bytes, 65 locals, code at
+  `0x1ca8`). Locals 15 through 18 bind model `0x5006` (`f006`) at init PCs
+  `0x2b84`, `0x2df4`, `0x3064`, `0x32d4`. Talk PCs `0x2cc8`, `0x2f38`,
+  `0x31a8`, `0x3418` play the opening motion and call `0x015b` with
+  chapter-dependent IDs 187–191, 192–196, 197–201 and 202–206.
+- `mt/mtgz1200` (Floating Ruins, 96297 code bytes, 107 locals, code at
+  `0x3a98`). Locals 18 through 23 bind `0x5002` (`f002`) at init PCs
+  `0x7478`, `0x7782`, `0x7ad8`, `0x7de2`, `0x813a`, `0x8444`. Talk PCs
+  `0x769f`, `0x79a9`, `0x7cff`, `0x8057`, `0x8361`, `0x866b` use the
+  same motion and call with IDs 153 through 158. Area 220 names Upper Tier.
+- `jppc/battle/kernel/takara.ath` identifies the two groups as Hiku
+  treasures 01–04 (five variants each) and Mtgz treasures 01–06.
+  `takara.bin` records start at `0x20` with stride four. No reward lookup
+  runs in the mod. Actual live key strings and Talk overrides need checking.
+
+In Celsius scripts the formatting pair `09 30` can precede the complete
+speaker token `19 xx 03`. Examples in `hiku2901` are Buddy message 133
+at `0x203d` and Shinra 146 at `0x238e`. Cabin message 110 at `0x166b`
+names Barkeep. Capture accepts that prefix only for a person and requires
+the separator immediately after the token. Empty headings, including
+`hiku2903` and `hiku3400` locals 10 and 11, supply no individual names.
+
+In `hiku3000` and `hiku3500`, local 8 binds `0x2095` (`n149`) at init
+PC `0x3a3d`. Talk entry 2 at `0x3ab3` opens debt panel 122 before
+messages 123 and 124 identify O’aka (`19 31 03`). Local 6 binds `0x20a6`
+(`n166`) at `0x1f00`. Entry 21 at `0x2eba` opens joint heading 113,
+“Barkeep & Darling”. These two exact bindings supply fallback actor names
+on preparation. They never override a party name or an existing speaker.
+English `new_uspc/menu/macrodic.dcp` bank +0x18 holds O’aka at `0x38f`,
+Buddy at `0x4f1`, Shinra at `0x4f7` and Barkeep at `0x5b8`.
+
+Shinra and Barkeep use ordinary field choices. In `hiku2900` call
+`0x013b` at PCs `0x998c` and `0x99da` selects messages 6 and 7. The
+Cabin uses the same call at `0x23ee`, `0x2f7c` and `0x2f97` for
+messages 106, 114 and 106. Rest is row 1 in both menus. The response
+uses message 108 or 116. The field reader follows the displayed cursor
+and page. It does not infer that resting completed. Live callback timing,
+chapter-dependent visits and the screens opened by a choice are separate
+checks. FFX and experimental X-2 both format target rows and P distance
+through `nav::Browser::rowLine`.
 
 ### Celsius elevator bindings
 

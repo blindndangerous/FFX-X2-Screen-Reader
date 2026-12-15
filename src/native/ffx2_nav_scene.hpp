@@ -2,6 +2,7 @@
 #include "navigation.hpp"
 #include "profile.hpp"
 #include "ffx2_menu_snapshot.hpp"
+#include <cstring>
 
 namespace ffx::x2nav {
 inline constexpr auto fieldAddress=ffx2NativeAddress;
@@ -28,6 +29,9 @@ struct Target {
     unsigned scriptLength=0,scriptWorkers=0;
     char script[16]{};
 };
+inline bool scriptIs(const Target& t,const char* name,unsigned length,unsigned workers) {
+    return t.scriptLength==length && t.scriptWorkers==workers && std::strncmp(t.script,name,sizeof t.script)==0;
+}
 struct Targets {
     unsigned count=0;
     std::array<Target,500> rows;

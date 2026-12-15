@@ -26,15 +26,11 @@ bool liveActor(const Pose& s,uintptr_t actor) {
 }
 unsigned exitNumber(const Target& target) {
     for(const auto& row:exits)
-        if(row.length==target.scriptLength && row.workers==target.scriptWorkers &&
-           std::strncmp(row.script,target.script,sizeof target.script)==0) {
+        if(scriptIs(target,row.script,row.length,row.workers)) {
             for(unsigned j=0;j<6 && row.locals[j];++j)
                 if(row.locals[j]==target.local) return j+1;
         }
     return 0;
-}
-bool scriptIs(const Target& t,const char* name,unsigned length,unsigned workers) {
-    return t.scriptLength==length && t.scriptWorkers==workers && std::strncmp(t.script,name,sizeof t.script)==0;
 }
 const wchar_t* chaseLine(const Target& t) {
     if(const auto* lift=celsius::findScript(t.script,t.scriptLength,t.scriptWorkers);

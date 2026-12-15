@@ -1,4 +1,6 @@
 #include "ffx2_nav_names.hpp"
+#include "ffx2_nav.hpp"
+#include "ffx2_celsius_lift.hpp"
 #include "ffx2_table_text.hpp"
 #include "ffx2_top_menu.hpp"
 #include <algorithm>
@@ -7,6 +9,29 @@
 namespace ffx::x2nav {
 namespace {
 bool personModel(const Target& t) {return t.modelKey[0]=='c' || t.modelKey[0]=='n';}
+
+#if FFX2_EXPERIMENTAL_NAVIGATION
+// These Talk entries open the prop and award the corresponding takara record.
+// Match the script local, never the display slot. Contents remain unrevealed.
+bool treasureChest(const Target& t) {
+    if(t.kind!=1 || t.entry!=2) return false;
+    if(t.local>=18 && t.local<=23 && std::strcmp(t.modelKey,"f002")==0)
+        return scriptIs(t,"mtgz1200",96297,107);
+    if(t.local<15 || t.local>18 || std::strcmp(t.modelKey,"f006")!=0) return false;
+    const auto* script=celsius::findScript(t.script,t.scriptLength,t.scriptWorkers);
+    return script && script->area==213;
+}
+// In both Cabin scripts the merchant opens a debt panel before speaking.
+// The later counter dialogue has a joint heading, "Barkeep & Darling".
+const wchar_t* cabinSpeaker(const Target& t) {
+    if(t.kind!=1 || t.modelKey[0]!='n' || t.party>=0 || t.speaker || t.shop) return nullptr;
+    const auto* script=celsius::findScript(t.script,t.scriptLength,t.scriptWorkers);
+    if(!script || script->area!=212) return nullptr;
+    if(t.local==8 && t.entry==2 && std::strcmp(t.modelKey,"n149")==0) return L"O\u2019aka";
+    if(t.local==6 && t.entry==21 && std::strcmp(t.modelKey,"n166")==0) return L"Barkeep";
+    return nullptr;
+}
+#endif
 
 // 0x326610 selects a primary field message using an eight-byte table entry.
 // This build's language selector (0x20c660) returns zero. Copy only the title
@@ -23,6 +48,12 @@ void captureHeading(Target& t,unsigned id) {
     if(source>UINTPTR_MAX-t.label.size()) return;
     uint8_t head[3]{};
     if(!copy(source,head,sizeof head)) return;
+#if FFX2_EXPERIMENTAL_NAVIGATION
+    // Celsius also uses 09 30 before a single dictionary heading. Do not
+    // skip an empty speaker line or look for a name in the message body.
+    if(head[0]==9 && head[1]==0x30 && head[2]==0x19 && personModel(t) &&
+       !copy(source+2,head,sizeof head)) return;
+#endif
     // A dictionary token occupying the entire speaker line. The three
     // playable leads can answer an NPC and need an independent party ID.
     if(head[0]==0x13 && head[1]>=0x33 && head[1]<=0x46 && head[2]==3 && personModel(t)) {
@@ -174,6 +205,14 @@ void nameTalkEntity(const Target& t,const ffx2text::Charset& charset,Entity& e) 
     if(t.kind==1 && std::strcmp(t.modelKey,"f001")==0) {
         e.category=L"Save Sphere";e.name=L"Save Sphere";return;
     }
+#if FFX2_EXPERIMENTAL_NAVIGATION
+    if(treasureChest(t)) {
+        e.category=L"Treasure Chest";e.name=L"Treasure Chest";return;
+    }
+    if(const auto* name=cabinSpeaker(t)) {
+        e.category=L"NPC";e.name=name;return;
+    }
+#endif
     const bool person=personModel(t);
     auto label=decoded(t,charset);
     const wchar_t* kind=person?L"Person":L"Object";

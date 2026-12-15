@@ -408,6 +408,37 @@ to change category. Record the room, category, actual words and any delay.
     Expect current targets and names. A removed chest, a former shop or an NPC
     from the previous room should never lend a name to the next destination.
 
+### Celsius and Upper Tier
+
+Use experimental main-story navigation and field text. Start in All with
+Clock directions off. Distances vary with position. Examples assume Menu
+indexing is on. Omit the final position and count when it is off.
+
+1. On the Bridge, press grave and browse with right bracket. Expect
+   “Save Sphere, 7.9 steps south, 1 of 7” near the starting point. P reads
+   “Save Sphere: 7.9 steps south”. Select Shinra and talk. Advance the
+   greeting. Move from Creature Creator! to Shinra’s Guide to Everything
+   before confirming. Expect the current guide row, then one row per move. Choose
+   Done to return. Later chapters may add CommSphere Network.
+2. Take the elevator to Cabin. Talk to Barkeep and advance to The Gullstore.
+   Move down to Rest, then down to Nothing, thanks. Pet Shop may intervene.
+   Choose the exit to avoid changing progress. On a separate save where
+   resting is intended, confirm Rest and listen for “Shleep tight.” Check
+   that the old menu stays silent. If O’aka has joined, browse the NPCs
+   and check his name independently of his debt amount.
+3. Take the elevator to Engine Room. With four unopened chests, Shift plus
+   right bracket four times from All should give “category: Treasure Chest, 4”.
+   Browse all four positions. Their contents must stay private. Return to All.
+4. From an Upper Tier save, advance the arrival dialogue until field
+   control returns. Expect six unopened chests in Treasure Chest at the
+   start of the mission. The nearby first row in All should say “Treasure
+   Chest, 6.8 steps northwest, 1 of 10”. Check that the two Save Sphere
+   entries still have their own category. No jump or interaction is needed.
+
+Record wrong or missing names, stale focus, repeated speech, delay and the
+current chapter. For an unexpected fallback, retain the exact spoken number
+and room so its active script, local, callback and model can be checked.
+
 ## Navigation audio and battle return
 
 Use the experimental main story with stereo sound. Note the original settings.

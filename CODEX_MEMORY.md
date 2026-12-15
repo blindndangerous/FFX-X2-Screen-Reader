@@ -40,6 +40,8 @@ November 26, FFX-2 main story. Experimental shop, Save/Load, alternate Items and
 
 FFX and X-2 share destination browsing and row speech in src/native/nav_browser.cpp. Game readers supply destinations and identity evidence.
 
+Experimental X-2 identifies active Engine Room and Floating Ruins chests by script, local, Talk entry and model. Celsius names accept a formatted dictionary heading. Cabin actor bindings cover O’aka’s debt window and Barkeep’s joint greeting. Shinra, the Guide and Barkeep’s Rest choices use the field reader. See [offline bindings](Docs/ffx2-addresses.md#celsius-and-upper-tier-bindings) and [live checks](Docs/ffx2-ingame-checklist.md#celsius-and-upper-tier). Chapter availability and the live actor keys still need confirmation.
+
 November 25, FFX-2 main story. Default-off field navigation and room-name
 speech now have [X-2 address evidence and coverage limits](Docs/ffx2-addresses.md#november-25-main-story-field-navigation-and-arrival).
 The recorded session reached Dock 2. Offline fixes and outstanding gameplay checks

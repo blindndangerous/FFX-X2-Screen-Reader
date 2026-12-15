@@ -263,6 +263,7 @@ void numberChecks() {
     invoke(Number,8);drain();expect(spoken.size()==6,"invalid slot never reads a window");
 }
 #include "ffx2_lift_fixture.inc"
+#include "ffx2_celsius_choices.inc"
 #endif
 int main() {
     using namespace ffx;
@@ -325,6 +326,7 @@ int main() {
     valueChecks();
     timeChecks();
     numberChecks();
+    celsiusChoices();
     liftChecks();
 #endif
     if(failures) return 1;
