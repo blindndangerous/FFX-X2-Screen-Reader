@@ -1,4 +1,5 @@
 #include "ffx2_field_text.hpp"
+#include "ffx2_gagazet.hpp"
 #include "ffx2_encoded_copy.hpp"
 #include "message_speech.hpp"
 #include "ffx2_celsius_lift.hpp"
@@ -176,6 +177,8 @@ void capturePage(unsigned slot,uintptr_t window,unsigned epoch,bool choice) {
     const bool same=previous.epoch==epoch && previous.lifetime==lifetimes[slot] &&
         previous.window==window && previous.source==source;
     if(same && previous.row==row) return;
+    // The continuously changing slot 3 clock has one speech owner.
+    if(x2gagazet::timerPage(slot,source)) return;
     Packet p;p.slot=slot;p.row=row;p.focus=focus;
     p.version=++versions[slot];p.page=same?previous.page:++pageSerial[slot];
     p.interrupt=same && previous.row!=~0u && focus;
@@ -218,6 +221,7 @@ void numberUpdated(Event& e) {
     if(speechq::captureDomain(speechq::Ffx2FieldTextDomain,p,e.epoch)) last={window,lifetimes[slot],value,cursor,true};
 }
 void process(const speechq::Header& header,const std::wstring& owned) {
+    if(owned.size()*sizeof(wchar_t)!=sizeof(Packet)) {x2gagazet::prepare(header,owned);return;}
     Packet p;
     if(!speechq::ownedSnapshot(header,owned,p)) return;
     if(p.slot>=SlotLimit || p.version!=versions[p.slot].load()) return;
@@ -266,6 +270,7 @@ bool installFfx2FieldText() {
     speechq::registerDomain(speechq::Ffx2FieldTextDomain,process,nullptr);
     for(const auto& site:sites) if(!hookAddress(target(site.name),ffx2HookId(ffx2Rva(site.name)),site.before,site.after)) return false;
     if(!celsius::installReader()) recordLog("FFX-2 elevator sprite reader unavailable");
+    x2gagazet::install();
     return true;
 #else
     return false;

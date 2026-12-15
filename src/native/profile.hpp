@@ -297,6 +297,9 @@ enum class Ffx2Only : unsigned {
     FieldTimeSpeedFlag, // speed override enabled byte (0x9eaf7d)
     FieldTimeSpeedIndex, // selected speed index (0x9eaf74)
     FieldTimeSpeeds,  // three speed multipliers (0x942280)
+#if FFX2_EXPERIMENTAL_FIELD_TEXT
+    FieldEffect, FieldEffectFlags,
+#endif
     IconDevice, BindingLayout, InputConfig, KeyNames, PadNames,
     KernelAutoAbilityText,// a_ability name table for value type 0x36 (0x9f8174)
     BattleGridTitle, BattleGridTick, BattleGridActive, BattleGridPhase, BattleGridCharacter,
@@ -438,6 +441,10 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::FieldTimeSpeedFlag, 0x9eaf7d},
     {Ffx2Only::FieldTimeSpeedIndex, 0x9eaf74},
     {Ffx2Only::FieldTimeSpeeds, 0x942280},
+#if FFX2_EXPERIMENTAL_FIELD_TEXT
+    {Ffx2Only::FieldEffect, 0x96e400},
+    {Ffx2Only::FieldEffectFlags, 0xd934a4},
+#endif
     {Ffx2Only::IconDevice, 0x9c59ec},
     {Ffx2Only::BindingLayout, 0x9c5570},
     {Ffx2Only::InputConfig, 0x16bbec0},

@@ -315,6 +315,44 @@ void dockDoorways() {
     check(fieldEntities(pose,targets).size()==1 && fieldEntities(pose,targets).front().name==L"Exit 1",
         "unnamed trigger cannot hide a generic exit");
 }
+void gagazetLines() {
+    using namespace x2nav;
+    Pose pose{};
+    Targets targets{};
+    const auto w=ptr(0x430000),config=ptr(0x440000),label=ptr(0x441000);
+    put(target(Ffx2Only::InputConfig),config);
+    put(config+0x1a4+5*4,51u);
+    put(target(Ffx2Only::KeyNames)+51*4,label);
+    put(label,'X');
+    const auto readLine=[&](uint16_t local) {
+        chaseLine("mtgz1200",96297,107,local);
+        check(fieldTargets(pose,targets),"capture Gagazet player line");
+        return fieldEntities(pose,targets);
+    };
+    auto rows=readLine(56);
+    check(rows.size()==1 && rows[0].category==L"Event" && rows[0].zone.crossing &&
+        rows[0].name==L"Jump point. Hold X on approach","jump uses the current binding and crossing route");
+    put(label,'Z');
+    check(fieldEntities(pose,targets)[0].name==rows[0].name,"jump binding is owned");
+    rows=readLine(58);
+    check(rows.size()==1 && rows[0].name==L"Climb point. Hold Z on approach","climb uses remapped binding");
+    rows=readLine(60);
+    check(rows.size()==1 && rows[0].name==L"Drop point. Approach without holding Z","drop reverses the instruction");
+    put(label,'\0');
+    rows=readLine(56);
+    check(rows.size()==1 && rows[0].name==L"Jump point","missing binding never guesses a key");
+    put(w+0x34,uint16_t{0});
+    check(fieldTargets(pose,targets) && fieldEntities(pose,targets).empty(),"consumed jump line is gone");
+    check(readLine(57).empty() && readLine(61).empty(),"nearby camera and story triggers stay hidden");
+    chaseLine("mtgz1200",96296,107,56);
+    check(fieldTargets(pose,targets) && fieldEntities(pose,targets).empty(),"mismatched script rejected");
+    chaseLine("mtgz1200",96297,107,56);
+    put(w+0x284+0x28,uint16_t{7});
+    check(fieldTargets(pose,targets) && fieldEntities(pose,targets).empty(),"ignore another actor's monitor");
+    put(target(Ffx2Only::InputConfig),uintptr_t{0});
+    put(target(Ffx2Only::FieldController)+0x18,uint16_t{0});
+    sceneData();
+}
 void celsiusElevator() {
     using namespace x2nav;
     Pose pose{};
@@ -330,18 +368,20 @@ void celsiusElevator() {
     lift.local=36;
     check(fieldEntities(pose,targets).empty(),"Celsius script rejects a non-elevator local");
 }
-// Optional original-floor replay prepared by ffx2_luca_replay.py.
-void replayDock(const char* filename) {
+// Original-floor replay prepared by ffx2_luca_replay.py or ffx2_gagazet_replay.py.
+void replayCrossing(const char* filename) {
     std::ifstream file(filename,std::ios::binary);
     const auto take=[&](void* destination,size_t length) {
         file.read(static_cast<char*>(destination),length);check(file.good(),"complete dock replay input");
     };
     uint32_t dock,faces,vertices;float scale,coordinates[9];
     take(&dock,4);take(&faces,4);take(&vertices,4);take(&scale,4);take(coordinates,sizeof coordinates);
-    check(dock>=1 && dock<=3 && faces && faces<=32767 && vertices && vertices<=32767,"dock replay bounds");
+    const bool ruins=dock==56 || dock==58 || dock==60;
+    check((ruins || (dock>=1 && dock<=3)) && faces && faces<=32767 && vertices && vertices<=32767,"crossing replay bounds");
     const char* scripts[]={"open0100","open0200","open0300"};
     constexpr unsigned lengths[]={6549,14241,34372};constexpr uint16_t totals[]={19,26,30},locals[]={14,23,28};
-    chaseLine(scripts[dock-1],lengths[dock-1],totals[dock-1],locals[dock-1]);
+    if(ruins) chaseLine("mtgz1200",96297,107,static_cast<uint16_t>(dock));
+    else chaseLine(scripts[dock-1],lengths[dock-1],totals[dock-1],locals[dock-1]);
     const auto data=ptr(Root)+0x30,tri=ptr(0x500000),vtx=ptr(0x600000),g=ptr(0x430000)+0x284;
     put(data+8,static_cast<int16_t>(faces));put(data+0xc,tri);put(ptr(Root)+0xa,static_cast<int16_t>(vertices));
     put(ptr(Root)+0x18,vtx);put(target(Ffx2Only::FloorCount),faces);put(target(Ffx2Only::FloorTriangles),tri);
@@ -352,7 +392,12 @@ void replayDock(const char* filename) {
     std::memcpy(reinterpret_cast<void*>(g),coordinates+3,12);std::memcpy(reinterpret_cast<void*>(g+0x30),coordinates+6,12);
     Event event;event.epoch=epoch;sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldMovement))).after(event);
     command(VK_OEM_3);command(VK_OEM_5);
-    std::printf("Dock %u, %u faces, %u vertices: %ls\n",dock,faces,vertices,spoken.c_str());
+    std::printf("Crossing %u, %u faces, %u vertices: %ls\n",dock,faces,vertices,spoken.c_str());
+    if(ruins) {
+        const auto name=dock==56?L"Jump point. ":dock==58?L"Climb point. ":L"Drop point. ";
+        check(spoken.find(name)==0,"route reaches the tutorial from the same side of the gap");
+        return;
+    }
     check(spoken.find(dock==3?L"Boss approach. ":L"Continue chase. ")==0,"entrance to authored progression line has a route");
     automatic=true;command(VK_OEM_5);
     check(spoken.find(L"Auto walk. ")==0,"original dock path accepted for assisted movement");
@@ -468,7 +513,8 @@ int main(int argc,char** argv) {
     sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldPadSample))).after(partial);
     check(!arrivals && !x2nav::recentField(epoch),"partial navigation callbacks are inert");
     failedHook=0;sites.clear();check(installFfx2Navigation(),"install");
-    if(argc==2) {replayDock(argv[1]);return 0;}
+    if(argc==2) {replayCrossing(argv[1]);return 0;}
+    gagazetLines();
     lmFixture::run();
     dockDoorways();
     celsiusElevator();

@@ -2,6 +2,7 @@
 #include "navigation.hpp"
 #include "profile.hpp"
 #include "ffx2_menu_snapshot.hpp"
+#include "ffx2_text.hpp"
 #include <cstring>
 
 namespace ffx::x2nav {
@@ -35,6 +36,7 @@ inline bool scriptIs(const Target& t,const char* name,unsigned length,unsigned w
 struct Targets {
     unsigned count=0;
     std::array<Target,500> rows;
+    ffx2text::FieldIconNames::value_type action{};
     std::array<uint8_t,ffx2menu::EnglishCharsetBytes> charset{};
     unsigned charsetBytes=0;
 };

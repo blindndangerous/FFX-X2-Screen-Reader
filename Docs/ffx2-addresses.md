@@ -1544,6 +1544,168 @@ Scan still lacks a main-story result display binding. Routine 0x35f210 processes
 
 Movie initialization at 0x137b93 calls 0x3959b0 (`TOInitMovie`). Other leads include movie startup logging at 0x14205c, a missing-video check at 0x3883d and the subtitle option check at 0x37b4a3. The `setSubTitle` call at 0xa607f..0xa60a2 belongs to ESC-menu setup beside other interface setters. None of these identifies a timed FMV caption, display lifetime or voice policy. No subtitle hook was added.
 
+## Floating Ruins mission
+
+December 15 offline evidence for the main story. All EXE addresses in this
+section are RVAs in the Steam binary pinned above, image base 0x400000.
+"Proven" means static disassembly or installed data. The round 12 and 18
+notes establish prior speech for the arrival and first tutorial only.
+Use the [nonvisual route check](ffx2-ingame-checklist.md#floating-ruins-mission)
+to qualify the rest.
+
+### Proven scripts and approaches
+
+The repository VBF reader and event parser read
+`ffx_ps2/ffx2/master/jppc/event/obj/mt/<name>/<name>.ebp`.
+The corresponding English bank is `new_uspc/event/obj_ps3/mt/<name>/<name>.bin`
+under the same master directory. PCs below are byte offsets into ATEL code.
+The chunk starts at EBP +0x40. Its dword +0x30 locates the code.
+Name, code length, local count and code offset are respectively
+
+- Upper Tier and shared ruins, `mtgz1200`, 96297, 107, 0x3a58.
+- Interior, `mtgz1400`, 11916, 50, 0x1158.
+- Summit, `mtgz1500`, 9507, 18, 0x7e8.
+
+In `mtgz1200`, local 34 requests setup entry 3 on locals 56, 58 and 60
+at PCs 0xc32a/0xc340/0xc356 and 0xc473/0xc489/0xc49f. Each type 5 line
+sets six floats with CALL 0054 (RVA 0x310a60). Its entry 2 disables the
+line with CALL 0056(0) and requests a sequence on 34. Those sequences
+request local 40 entries 26, 27 and 28. The three paths are
+
+- Jump point, local 56. Setter 0x15e03 from (145.93, 4.31, -52.43) to
+  (151.81, 1.40, -46.72). Entry 0x15dc7 requests 34:10 at 0xd7ff.
+  PC 0x10f21 sets message 29, bank +0x656.
+- Climb point, local 58. Setter 0x15f01 from (107.53, 10.21, 26.91) to
+  (111.88, 9.33, 24.09). Entry 0x15ec5 requests 34:11 at 0xd85e.
+  PC 0x10f64 sets message 30, bank +0x6f3.
+- Drop point, local 60. Setter 0x15ff9 from (60.85, -0.01, 32.60) to
+  (60.96, 0.00, 35.36). Entry 0x15fbd requests 34:12 at 0xd8b2.
+  PC 0x10fa7 sets message 31, bank +0x755.
+
+These are tutorial approaches. The instructions use token 0b 36, action 5.
+The navigation experiment copies the current binding once per target capture.
+Its worker names only enabled player lines with the expected entry and script.
+An unreadable binding leaves just the point name. There is no new input,
+automatic jump or tone. The line can retire before control returns.
+
+Run `python src/native/tests/ffx2_gagazet_replay.py <FFX2_Data.vbf> <ffx2_nav.exe>`
+after building the navigation fixture. The replay checks the tutorial, timer
+and effect calls and the two English clock banks. It uses `mtgz12` mapout
+(1492 faces, 1264 vertices) and three independent starts from PCs 0x11f,
+0x39a and 0x15f86. They represent the scripted arrival, a scripted movement
+destination and a point on line 59. Each gives a route to its tutorial in
+the fixture. The camera is fixed. The test cannot prove physical traversal.
+
+### Proven field pages and countdown
+
+CALL 0064 sets a field page (0x313a30, 0x326610) and 006a opens it
+(0x314cc0). Existing reader sites include 0x396fc0 for text, 0x39b9f0
+for readiness and 0x3926e0 for choices. Keep this single page owner.
+
+- The arrival uses slot 0, messages 10 through 16, PCs 0x102c5 through
+  0x1077b. The three tutorials above use slot 1. Action Command Tutorial
+  is a separate message 32 at 0x10fea, bank +0x7c4.
+- Later locals 47 and 48 place message 9, bank +0x410, in slot 4 at
+  0x158e5 and 0x15946. This is the contextual action icon and “Jump”.
+  Elevator Controls uses message 6 at 0xff5d, 0x100d4 and 0x101ca.
+  Choice 7 follows through CALL 013b. Message 8 at 0x1022c is the
+  inactive response. The interior switch uses the same page/choice path
+  (messages 0 through 2, PCs 0xf22, 0xf4c and 0x123a). Summit dialogue
+  uses slot 0, messages 0 through 4 at PCs 0x19fc through 0x1ca8.
+- The objective uses slot 1, message 4 at 0xeb79, bank +0x2ff.
+  CALL 0262(360,0) initializes six minutes at 0xfb69. The ruins set
+  slot 3, message 5 at 0xfb8a/0xfbea, bank +0x3b5. CALL 0264(4) starts
+  at 0xfbb4/0xfc02. The interior restores saved values at 0x1388, sets
+  slot 3, message 3 at 0x13a9, bank +0x7f and starts at 0x13c1.
+  Both banks contain exactly `03 09 30 03 0a 88 12 e2 00`.
+- The global time token dispatch at 0x399fd0, 0x39a033, 0x395d00 and
+  0x39b6fa/0x39b714 uses the seconds getter at 0x32d6c0. Field save
+  lookup uses 0x34a6f0 and 0x20c810. CALL 0262 uses 0x314fc0/0x32da50.
+  CALL 0264 uses 0x315230/0x32dbe0 and stores 4 OR 2, mode 6.
+  RVAs 0x3271fc through 0x3272df gate updates and decrement the whole
+  seconds on fractional underflow. Zero requires both fields to reach
+  zero. CALL 0265 uses 0x315340/0x32dc40. Ruins local 67 closes slot 3
+  before the stop at 0x162f3. Expiry alone conveys no result.
+
+The field-text experiment samples bounded values on the existing native input
+owner (PInput RVA 0x6b50a0). The field worker formats an owned notice.
+A changed epoch, scene or presentation kind retires queued notices. Automatic
+marks are a mod choice at opening, resumption, 300, 240, 180, 120, 60, 30,
+10, 5 and observed zero. A missed mark uses the current value. Plain T
+requests the current value only in the qualifying field. Battle retains T.
+
+### Proven mission graphics
+
+The US effect asset is `magicFiles/FFX-2/magic_0718_us.dll`, SHA-256
+`6CC6146DD9D661BC0CBE90C87789194EFDFD2234641DEF537E8DBCAD74DD4FAB`.
+The ruins request effect 718 with CALL 00db at 0xeb37 and set bit 6
+with 017a at 0xeb4c. PC 0xeba6 sets bit 8. The two summit paths request
+718 at 0x14d6/0x18b8, set bit 5 at 0x14eb/0x18cd, then bit 8 at
+0x14f7/0x18d9. The EXE's 0x319e10 and 0x32a4b0 set the indexed flag.
+0x457200 returns the active effect ID or -1. The graphic path at
+0x4072c1 through 0x40733c uses the getter at 0x325750. 0x4578da supplies
+the function table with that getter at +0x420.
+
+The following are **DLL RVAs**. 0x2390 through 0x23b7 copy indexed
+flags to 0x9eebc + 4*i. 0x124e selects track 0 for bit 5 and 0x12d3
+selects track 7 for bit 6. Bit 8 begins dismissal at 0x1558. The model
+block at 0x6990 has its track table at +0xd0. Track offsets +0x100 and
++0x43d00 select glyphs through frame property 0x50, index +4. Matching
+UV records at +0x53d50 + 0x20*index against the alpha channel of VBF
+`ffx-2_data/gamedata/ps3data/magic/magic_0718/tex_us/d3d11/15360_19_0_0_512_256.dds.phyre`
+identifies “Mission Complete” and “Mission Time”. The respective letter
+runs in reading order are `0 1 2 2 1 3 4 7 3 8 9 10 11 5 11` and
+`0 1 2 2 1 3 4 23 1 8 11`. No separate result rows were established.
+
+### Inferred behavior and pending live reads
+
+These checks describe future authorized observation. The addresses and
+offsets above are static evidence. Their simultaneous values, game timing
+and audible output need gameplay confirmation. Use 32-bit pointers.
+
+- During field control expect bytes at 0x9c5570 and 0x9f68a0 and dword
+  0x12ef654 all zero. Check u16 0x9f8510 for room 179 at the original
+  start. At controller 0xd924d8 expect byte +0 masked by
+  3 equal to 3 and u16 +0x1a zero while walking. Read player index +0xa,
+  total +0xc, group counts +0x14/+0x16/+0x18 and worker pointer +0x1c.
+  First worker local u16 +0x2e should be 0, header [worker] kind 1,
+  chunk [worker+4]. Compare chunk +0 length, +0xc name offset,
+  +0x34 u16 count and +0x38 first header offset with the script above.
+  The four group counts are total minus the three tails, then the u16s
+  at +0x16, +0x14 and +0x18. Use strides 0xb98, 0x558, 0x5b8 and
+  0x2e8 respectively. Find lines by local ID, not by array index. Check
+  local 56/58/60 header kind 5, +0x34 bit 0x80, +0xab bit 0x10,
+  monitor +0x2ac equal to 0xffff or the player and channel 4 entry 2
+  (override pointer +0x44). Compare float endpoints +0x284/+0x2b4 and
+  height +0x2a0. Expect bit 0x80 cleared after use (0x31144a through
+  0x311459). A scan need not contain all three at once.
+- Compare idle, held action and release around movement 0x2df700. Sample
+  dword 0x18c664c after 0x2df5f0, expected mask 0 / 0x40 / 0. Read
+  [0xd6e260] actor floats +0xc/+0x10/+0x14 and floor s16 +0x838.
+  For the candidate collision path at 0x2ec400 inspect its actual second
+  argument face. Read ([0xd6e5b4] + 16*face + 0xc) dword masked by 0x7f,
+  remapping 0x30 through 0x3f via dword 0xd6e508 + 4*group. The branch
+  calling 0x2ec470 requires group 15, actor byte +0x18c unequal to 1,
+  dword +0x1a4 bit 0x4000 and input mask 0x40. These predicates are
+  proven for the branch. Its relationship to the first chasm is inferred.
+  Later lines 91/92 check input 6 at 0x16acf/0x16b61 (getter 0x30f4e0)
+  and can request actor entries 83/84. No first-jump window is established.
+- For a visible page read [0x18ceb20 + 4*slot] after 0x39b9f0. Expect
+  byte +0 equal to 1, +1 equal to slot and pointer +0xf4 to the current
+  encoded text. Compare slot 3 against the exact token above. At 0x9f8510
+  read signed dwords +0x12c (360 down to 0), +0x130 (fractional frames
+  0 through 89) and +0x134 (6). Compare at start, threshold, interruption,
+  interior resume and close. At each banner check dword 0x96e400 for
+  718, signed 0x96e404 unequal to -1, dword 0xd934a4 masked by 0x1ff
+  equal to 0x40 in the ruins or 0x20 on the summit, then bit 0x100 on
+  dismissal. Overlap with an input sample is inferred.
+- No CALL 026e like the movie script's occurs in these three scripts.
+  This does not rule out a movie. Compare any silent caption with the
+  eight field slots at appearance, change and dismissal. If none match,
+  record whether 0x137b93 called 0x3959b0 beforehand. That call proves
+  initialization only. There is no proven separate caption or result-row
+  pointer, index or visibility boundary. Do not announce them speculatively.
+
 ## November 27 battle Garment Grid
 
 The Leblanc encounter in the November 26 notes separates two silent events. The tutorial asks the player to press S. Pressing S opens First Steps and shows the current job and node. The second event has a confirmed producer in the main-story executable.

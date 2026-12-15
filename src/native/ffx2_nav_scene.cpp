@@ -1,4 +1,5 @@
 #include "ffx2_nav_scene.hpp"
+#include "ffx2_nav.hpp"
 #include "ffx2_nav_names.hpp"
 #include "ffx2_table_text.hpp"
 #include "ffx2_celsius_lift.hpp"
@@ -43,6 +44,19 @@ const wchar_t* chaseLine(const Target& t) {
     if(t.local==28 && scriptIs(t,"open0300",34372,30)) return L"Boss approach";
     return nullptr;
 }
+// mtgz1200 player crossings run the tutorials in slot 1. They mark the
+// approach, not an input window or a safe landing on the opposite side.
+const wchar_t* tutorialLine(const Target& t) {
+    if(!FFX2_EXPERIMENTAL_NAVIGATION) return nullptr;
+    if(t.kind!=5 || t.entry!=2 || !scriptIs(t,"mtgz1200",96297,107)) return nullptr;
+    switch(t.local) {
+    case 56:return L"Jump point";
+    case 58:return L"Climb point";
+    case 60:return L"Drop point";
+    default:return nullptr;
+    }
+}
+constexpr uint8_t ActionIcon=0x36;
 bool sharesDoorway(const Target& jump,const Target& named) {
     // Both return callbacks in open0200 request Dock 1, entrance 1. The
     // alternate kind-2 line serves a different route. Compare live spans too.
@@ -205,7 +219,7 @@ bool fieldPose(Pose& s,PoseFailure* failure,PoseUse use) {
     return true;
 }
 bool fieldTargets(const Pose& s,Targets& out) {
-    Layout layout;out.count=0;out.charsetBytes=0;bool needsCharset=false;
+    Layout layout;out.count=0;out.charsetBytes=0;out.action={};bool needsCharset=false,needsAction=false;
     if(!nativeGameThread() || !workers(layout)) return false;
     for(unsigned i=0;i<layout.total;++i) {
         const auto w=workerAt(layout,i),header=read<uintptr_t>(w),chunk=read<uintptr_t>(w+4);
@@ -231,10 +245,15 @@ bool fieldTargets(const Pose& s,Targets& out) {
             row.lineHeight=read<float>(g+0x1c,NAN);
             if(!row.scriptLength || !playerLine(row) || !std::isfinite(row.lineHeight) ||
                !point(g,row.position) || !point(g+0x30,row.end) || distanceXZ(row.position,row.end)<.001) continue;
+            needsAction|=tutorialLine(row)!=nullptr;
         }
         out.rows[out.count++]=row;
     }
     if(needsCharset) out.charsetBytes=captureFfx2Charset(out.charset);
+    if(needsAction) {
+        ffx2text::FieldIconNames icons{};
+        if(captureFfx2Icon(ActionIcon,icons)) out.action=icons[ffx2text::fieldIconAction(ActionIcon)];
+    }
     return true;
 }
 static bool validateTarget(const Pose& s,const Target& row,const char** why,TargetChange* change,Target* refreshed,
@@ -346,16 +365,23 @@ std::vector<Entity> fieldEntities(const Pose& s,const Targets& targets) {
     for(unsigned i=0;i<targets.count;++i) {
         const auto& t=targets.rows[i];Entity e;e.worker=t.worker;e.id=t.model;e.position=t.position;
         if(t.kind!=1) {
-            if(t.kind==5) {
+            if(const auto name=tutorialLine(t)) {
+                e.name=name;e.category=L"Event";
+                if(targets.action.front() && !targets.action.back()) {
+                    const auto key=wideFromUtf8(targets.action.data());
+                    if(!key.empty()) e.name+=t.local==60?L". Approach without holding "+key:L". Hold "+key+L" on approach";
+                }
+            } else if(t.kind==5) {
                 const auto label=chaseLine(t);if(!label) continue;
                 e.name=label;
+                e.category=t.local==28 && scriptIs(t,"open0300",34372,30)?L"Event":L"Exit";
             } else {
                 const auto exit=exitNumber(t);if(!exit) continue;
                 if(std::any_of(targets.rows.begin(),targets.rows.begin()+targets.count,
                     [&](const Target& named){return sharesDoorway(t,named);})) continue;
                 e.name=L"Exit "+std::to_wstring(exit);
+                e.category=L"Exit";
             }
-            e.category=t.kind==5 && t.local==28 && scriptIs(t,"open0300",34372,30)?L"Event":L"Exit";
             e.position={(t.position.x+t.end.x)/2,(t.position.y+t.end.y)/2,(t.position.z+t.end.z)/2};
             e.zone.shape=2;e.zone.center=t.position;e.zone.end=t.end;e.zone.crossing=true;e.zone.valid=true;e.zone.height=t.lineHeight;
         } else {

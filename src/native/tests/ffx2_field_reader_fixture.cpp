@@ -6,6 +6,7 @@
 #include "../settings.hpp"
 #include <chrono>
 #include "../speech_domains.hpp"
+#include "../ffx2_gagazet.hpp"
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -24,6 +25,8 @@ std::vector<std::wstring> spoken;
 std::vector<bool> interruptions;
 unsigned epoch=1, liftLogs=0;
 bool accept=true;
+void (*readTimer)(bool)=nullptr;
+bool (*timerAvailable)()=nullptr;
 int failures=0;
 void expect(bool value,const char* what) {if(!value) {++failures;std::fprintf(stderr,"FAIL: %s\n",what);}}
 template<class T> void put(uintptr_t base,unsigned offset,T value) {std::memcpy(memory[base].data()+offset,&value,sizeof(value));}
@@ -65,6 +68,11 @@ bool copy(uintptr_t source,void* out,size_t size) {
 unsigned generation() {return epoch;}
 void recordLog(const char*,...) {}
 bool nativeGameThread() {return true;}
+bool nativeReaderResourcesReady() noexcept {return true;}
+void hotkeyChordWhen(unsigned key,bool shift,void(*action)(bool),bool(*available)(),bool) {
+    expect(key=='T' && !shift,"use plain T only during the visible race timer");
+    readTimer=action;timerAvailable=available;
+}
 bool hookAddress(uintptr_t target,unsigned id,Handler before,Handler after) {
     expect(target==Base+(id&0x00ffffff),"hook id retains X-2 address");hooks[id&0x00ffffff]={before,after};return true;
 }
@@ -264,6 +272,7 @@ void numberChecks() {
 }
 #include "ffx2_lift_fixture.inc"
 #include "ffx2_celsius_choices.inc"
+#include "ffx2_gagazet_fixture.inc"
 #endif
 int main() {
     using namespace ffx;
@@ -271,12 +280,13 @@ int main() {
     expect(!installFfx2FieldText() && hooks.empty(),"FFX profile never installs X-2 field hooks");
     nativeProfile=NativeProfile::Ffx2;image();
 #if !FFX2_EXPERIMENTAL_FIELD_TEXT
-    expect(!installFfx2FieldText() && hooks.empty() && !receiver,"default build installs no experimental field hooks or worker");
+    expect(!installFfx2FieldText() && hooks.empty() && !receiver && !readTimer,"default build installs no experimental field hooks, timer or worker");
 #else
     memory[Base+Ready][0]=0x90;
     expect(!installFfx2FieldText() && hooks.empty() && !receiver,"all signatures checked before any registration");
     image();expect(installFfx2FieldText() && hooks.size()==6 && receiver,"explicit X-2 experiment installs six verified-role hooks");
     if(hooks.size()!=6 || !receiver) return 1;
+    expect(readTimer && timerAvailable && !timerAvailable(),"Gagazet time command waits for a visible mission timer");
     invoke(Open,0);invoke(Ready,Window);
     expect(pending.size()==1,"ready page captured once");
     if(pending.size()!=1) return 1;
@@ -328,6 +338,7 @@ int main() {
     numberChecks();
     celsiusChoices();
     liftChecks();
+    gagazetChecks();
 #endif
     if(failures) return 1;
     std::puts(FFX2_EXPERIMENTAL_FIELD_TEXT?"FFX-2 field reader experiment fixture passed.":"FFX-2 field reader default-off fixture passed.");
