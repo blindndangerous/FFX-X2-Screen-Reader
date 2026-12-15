@@ -2,6 +2,14 @@
 void gagazetChecks() {
     using namespace ffx;
     if(!readTimer || !timerAvailable) {expect(false,"visible timer has a key");return;}
+    ++epoch;spoken.clear();image();
+    // The installed replay separately verifies the three line-break-only pages.
+    for(int i=0;i<3;++i) {
+        memory[Text]={3,0};invoke(Open,0);invoke(Ready,Window);drain();
+    }
+    expect(spoken.empty(),"blank ruins captions stay silent");
+    memory[Text]={0x31,0};invoke(Open,0);invoke(Ready,Window);drain();
+    expect(spoken==std::vector<std::wstring>{L"A"},"blank captions cannot suppress the next line");
     constexpr uintptr_t Save=Base+0x9f8510,Controller=Base+0xd924d8,Worker=0x31000000,Chunk=0x32000000;
     constexpr uintptr_t Effect=Base+0x96e400,Flags=Base+0xd934a4;
     ++epoch;spoken.clear();image();

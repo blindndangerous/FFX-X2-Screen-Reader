@@ -32,10 +32,10 @@ void say(const FieldRequest& f,const speechq::Header& h,std::wstring text,bool i
 void track(const FieldRequest& f,const speechq::Header& h,const Entity& e,Mesh&& mesh,const std::vector<Point>& points) {
     if(!current(f) || f.context!=navAudioContextSerial() || GetTickCount64()-f.at>250) return;
     const auto& p=f.pose;const auto& b=browser.get();
-    beginFieldCues({p.player,p.forward,f.epoch,f.context,p.floor,p.camera},h,e,std::move(mesh),points,f.walk!=0);
+    beginFieldCues({p.player,p.forward,f.epoch,f.context,p.floor,p.camera},h,e,std::move(mesh),points,b.walk!=0);
     if(!++serial) ++serial;
     tracking.publish({b.identity,points.empty()?FloorFacts{}:static_cast<const FloorFacts&>(f.floor),
-        f.epoch,f.revision,f.visit,f.context,f.walk,serial});
+        f.epoch,f.revision,f.visit,f.context,b.walk,serial});
 }
 void route(const FieldRequest& f,const speechq::Header& h,bool announce) {
     struct Refuse {unsigned request;~Refuse() {rejectWalk(request);}} refused{f.walk};
@@ -55,16 +55,18 @@ void route(const FieldRequest& f,const speechq::Header& h,bool announce) {
     }
     const auto points=interactionRoute(mesh,f.pose.player,zone);
     if(points.size()<2) {fail(L"No connected collision route to "+target.name+L".");return;}
-    if(f.walk) {
+    // A rim is a manual action, with no native crossing to steer through.
+    const unsigned walk=b.identity.kind==RuinsGuide?0:f.walk;
+    if(walk) {
         if(!current(f) || !offerWalk(f.walk,f.epoch,f.at,f.pose,b.identity,f.floor,points,zone)) {
             fail(L"Auto walk unavailable. Request the route again.");return;
         }
         refused.request=0;
     }
-    b.walk=f.walk;
+    b.walk=walk;
     if(announce) {
         std::wstring text=target.name+L". "+routeDirectionsText(points,UnitsPerStep,setting(Setting::PartialSteps)!=0);
-        if(f.walk) text=setting(Setting::AutoWalkPath)?L"Auto walk. "+text:L"Auto walk to "+target.name;
+        if(b.walk) text=setting(Setting::AutoWalkPath)?L"Auto walk. "+text:L"Auto walk to "+target.name;
         say(f,h,std::move(text));
     }
     track(f,h,target,std::move(mesh),points);

@@ -484,69 +484,103 @@ Use the experimental main story with stereo sound. Note the original settings.
 
 ## Floating Ruins mission
 
-Round 19, main story, English, experimental build only. Use these checks in
-order after separate authorization and the usual backup and deployment.
-Do not save, overwrite a slot, warp or edit progression. Stop at an unsafe
-or unidentified prompt. Record the last spoken words, key, delay and which
-later checks are blocked. The earlier reports establish arrival speech and
-the first popup. They establish no physical crossing or countdown.
+Round 20, English main story, experimental build only. Round 19 reached
+Base. The new approaches and race are unverified in play. Use an authorized
+test installation and backup. **Never save, overwrite, warp or edit progress.**
+There is no Base autosave. A restart repeats the approach from Upper Tier.
+Stop at any unsafe or unidentified prompt. Keep the session time limit.
 
-1. Choose Final Fantasy X-2. After “FFX-2 screen reader loaded”, select
-   Load Game. Choose “Autosave. Floating Ruins - Upper Tier. Play Time:
-   001:56:25” (`ffx2_000`, known starting hash prefix `7007b81e`). Press
-   Enter, wait for “Load this file? Yes. No” and “Yes”, then Enter.
-   Expect “Sacred Mt. Gagazet. Silent guardian of Zanarkand, city of the
-   dead.” Advance dialogue with Enter after each line. Expect “Yuna You
-   got it!” and “Floating Ruins - Upper Tier”.
-2. At field control, press Grave, then Shift+Right Bracket twice from All
-   to reach Event via Exit. Expect “category: Event” and a count. Three
-   active approaches and the earlier ten actors would give “13 All”.
-   Counts depend on active lines. Use Left or Right Bracket to select
-   “Jump point. Hold X on approach”. P repeats the target and distance.
-   Use the spoken binding if it differs from X. Follow the spoken bearing
-   manually. Up reached this tutorial from the original start in round 18.
-   No automatic jump or jump-window tone is expected.
-3. Release movement for “Jumping Tutorial”. Expect the instruction to hold
-   X while approaching a chasm. Press Enter once to dismiss. Wait for
-   control, as the game can move the party during the sequence. If a gap
-   remains ahead, hold X **before** moving toward it. Use Up if still
-   facing the same approach. Hold through takeoff and release movement
-   and X on landing or loss of control. Rescan with Grave. Record any
-   scripted movement separately from a physical jump. A vanished tutorial
-   line alone cannot confirm a crossing.
-4. Return to Event and select “Climb point. Hold X on approach”. Follow
-   the current bearing. Dismiss “Climbing Tutorial” with Enter. Hold X
-   before moving toward the ledge. Release both on arrival. Rescan and
-   select “Drop point. Approach without holding X”. Expect “Jumping
-   Tutorial 2”. Dismiss with Enter and move toward that ledge with X
-   released. Confirm consumed lines leave the next scan. Listen for a
-   single “Action Command Tutorial” or “X Jump” only if shown later.
-5. Follow the story normally. Where offered, expect “Elevator Controls”,
-   “Start the elevator.” and “Never mind.” on focus change. Use the
-   first choice to proceed. An inactive control may say “Nothing happens.”
-   Expect “Mission time.” once at the banner, then the objective
-   “Outrun the Leblanc Syndicate!” Advance the prompt with Enter.
-6. At the visible race clock expect “Mission timer. 6 minutes remaining.”
-   or the first sampled value. Press plain T twice a few seconds apart.
-   Expect the current remaining minutes and seconds each time. Listen for
-   automatic updates at 5, 4, 3, 2 and 1 minute, then 30, 10 and 5 seconds
-   if reached. Never wait out the clock just to test expiry. At visible
-   zero expect “Mission timer. Time's up.” only after the last fraction.
-   There should be no per-second speech, raw clock duplicate or inferred
-   failure. In battle T must give battle review. Clock speech should
-   resume at the current value when the field clock returns.
-7. In the interior, expect “Mysterious Switch” and “Touch it.” Use Enter
-   on that choice to proceed. A repeat visit may say “Switch already
-   activated.” Check T after the clock returns. At the summit check that
-   T no longer announces a race. Listen for summit dialogue and one
-   “Mission complete.” when the graphic appears. Report any visible
-   result rows or captions with no speech, their timing and the spoken
-   lines immediately before and after. Never confirm a save. End without
-   saving and leave restoration to the authorized session owner.
+1. Choose Final Fantasy X-2. After “FFX-2 screen reader loaded”, choose
+   Load Game and the Autosave, Floating Ruins - Upper Tier, play time
+   001:56:25 (`ffx2_000`, starting hash prefix `7007b81e`). Enter, listen
+   for “Load this file? Yes. No” and “Yes”, then Enter. Expect “Sacred
+   Mt. Gagazet. Silent guardian of Zanarkand, city of the dead.” Advance
+   each line with Enter through “Yuna You got it!” and the room name.
+2. Leave Auto walk off. Use Grave to rescan when control returns, after
+   each landing and after scenes. From All use Shift+Right Bracket once
+   for Exit, twice for Event. From Event use Shift+Left Bracket for Exit.
+   Use the opposite combination to get back to Event. Categories persist.
+   Select with unshifted brackets. Expect **one current approach** in its
+   named category. Other actors and total counts can vary. P repeats
+   bearing and distance. Backslash reads the route to the approach. Follow
+   its first segment with the arrow keys, then recheck when the camera
+   turns. At a rim use P and keep moving through the edge. Use the spoken
+   action binding (X in round 19). Hold it **before** moving for jumps and
+   climbs. Release it for drops. Release movement on landing, during scenes
+   and when a page opens. There is no automatic jump or jump-window tone.
+3. In Event expect “Jump point. Hold X on approach”. Follow the route.
+   Up reached Jumping Tutorial last time. Dismiss with Enter. If still
+   on the takeoff side, P and Grave must retain Jump point. Hold X while
+   approaching. After landing expect “Climb point. Hold X on approach”.
+   Dismiss Climbing Tutorial. Before climbing, P must **still** name Climb
+   point. Hold X and move toward the rim. After climbing expect “Drop
+   point. Approach without holding X”. Expect Jumping Tutorial 2. The
+   two preceding blank pages need no speech. Dismiss the tutorial. P and
+   Grave must retain Drop point until the descent. Walk through it without
+   X. If a script already moved Yuna, check the new landing instead.
+4. On the Yellow Ring chest ledge expect Event “Gap jump. Hold X on
+   approach”. Opening the chest is optional. Hold X and move through the
+   rim. Expect Event “Paine ledge” if the scene has not already started.
+   Cross it. Listen for “We’re not getting across this way” and “Let’s
+   find another route”. Follow Event “Stairs” then “Foot of stairs”.
+   At the bottom select Exit “Elevator room”. Cross the line, advance
+   “A dead end” and “Think this machina still works?” Go to Event
+   “Elevator controls” if necessary. Face the mechanism and press Enter
+   once if needed. Wait for speech before pressing Enter again.
+5. Expect “Elevator Controls” and “Start the elevator.” Down should say
+   “Never mind.” Up returns to “Start the elevator.” Confirm that choice.
+   The intervening empty page has no spoken text. Listen for “I wonder how
+   safe this is”, the stopped elevator, Brother and “Floating Ruins -
+   Base”. This branch does not require Action Command Tutorial here.
+   Plain T should give no race time yet. Ignore Save Spheres.
+6. Stay in Event. Follow “Base drop 1” through “Base drop 5” without X,
+   “Base jump 6” and “Base jump 7” with X, then “Base climb 8” through
+   “Base climb 13” with X. Check the number after every landing. Do not
+   use a fixed compass direction. Continue through “Eastern passage”.
+   Follow dialogue and finish the encounter. Expect “Mission time.”
+   and “Outrun the Leblanc Syndicate!” here, well after the elevator.
+7. Dismiss the objective. Expect “Mission timer. 6 minutes remaining.”
+   or the first sampled time. Press plain T twice several seconds apart
+   while proceeding. Expect remaining minutes and seconds. Automatic marks
+   are 5, 4, 3, 2 and 1 minute, then 30, 10 and 5 seconds if reached.
+   Do not wait for expiry. If it happens, expect “Mission timer. Time's
+   up.” after the last fraction. There should be no per-second reading,
+   raw duplicate or guessed result. In battle T reviews battle. Check
+   resumption when the field clock returns.
+8. In Event follow “Race jump”, “Race drop”, “Race climb”, “Entrance
+   jump” and “Ruins doorway”. After its scene select Exit “Ruins
+   interior”. Resume Event and check T inside. Use “Hall climb”, “First
+   switch climb”, “Mysterious switch 1”. Face the switch, Enter, listen
+   for “Mysterious Switch” and confirm “Touch it.” Return via “First
+   switch drop”. Repeat with “Second switch climb”, “Mysterious switch
+   2” and “Second switch drop”. An activated switch may say “Switch
+   already activated.”
+9. Hold X for Event “Passage jump”. If down in the pit, follow “Passage
+   return climb” back to the near rim and retry. On the far side expect
+   “Pillar jump 1” through “Pillar jump 3”, then “Exit climb”. Select
+   Exit “Far doorway”. If still inside, use Event “Gallery jump 1”,
+   “Gallery side climb” only if on the lower landing, “Gallery jump 2”,
+   “Gallery jump 3”, “Gallery drop” and “Gallery climb 1” through
+   “Gallery climb 3”. Take Exit “Outer walkway”.
+10. Back outside use Event “Outer walkway” if the scene is pending.
+    Follow “Jump command”, “Tower climb 1” through “Tower climb 3” and
+    “Second jump command”. Check any contextual “X Jump” when offered.
+    Cross “End of race”. Plain T should stop reporting the clock.
+    Follow “Upper jump” and “Summit climb 1” through “Summit climb 3”.
+    Cross “Upper landing” if offered. Continue “Summit climb 4” through
+    “Summit climb 7”. Take Exit “Summit path” or Event “Summit approach”
+    according to the result. A scene may move Yuna before a rescan.
+11. Follow the story and battle on the summit path. If field control
+    returns before the transfer, take Exit “Summit”. Listen for dialogue
+    such as “Found it!” and one “Mission complete.” at the graphic.
+    Do not confirm a save. End without saving and leave restoration to
+    the authorized session owner.
 
-See the [static evidence and pending reads](ffx2-addresses.md#floating-ruins-mission).
-The camera, physical movement, order of optional prompts and live delays
-remain unverified.
+On failure, record M for location, Shift+M for position and heading, the
+last working target, category, Grave, P and Backslash results, held keys,
+delay and surrounding speech. Report which later checks are blocked. Do
+not keep walking blindly if a crossing fails repeatedly. See the
+[static evidence and pending reads](ffx2-addresses.md#floating-ruins-mission).
 
 ## Last Mission (FFX-2 enabled builds)
 

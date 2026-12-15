@@ -6,6 +6,8 @@
 #include <cstring>
 
 namespace ffx::x2nav {
+// Local zero owns a derived ledge marker. This is not an ATEL worker type.
+inline constexpr unsigned RuinsGuide=0x100;
 inline constexpr auto fieldAddress=ffx2NativeAddress;
 struct Pose {
     uintptr_t actor=0,actors=0;

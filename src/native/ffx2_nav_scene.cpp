@@ -1,5 +1,8 @@
 #include "ffx2_nav_scene.hpp"
 #include "ffx2_nav.hpp"
+#if FFX2_EXPERIMENTAL_NAVIGATION
+#include "ffx2_gagazet_route.hpp"
+#endif
 #include "ffx2_nav_names.hpp"
 #include "ffx2_table_text.hpp"
 #include "ffx2_celsius_lift.hpp"
@@ -221,7 +224,16 @@ bool fieldPose(Pose& s,PoseFailure* failure,PoseUse use) {
 bool fieldTargets(const Pose& s,Targets& out) {
     Layout layout;out.count=0;out.charsetBytes=0;out.action={};bool needsCharset=false,needsAction=false;
     if(!nativeGameThread() || !workers(layout)) return false;
-    for(unsigned i=0;i<layout.total;++i) {
+    unsigned first=0;
+#if FFX2_EXPERIMENTAL_NAVIGATION
+    Target guide{};
+    if(ruins::capture(s,layout.base,guide)) {
+        out.rows[out.count++]=guide;first=1;
+        const auto action=ruins::stops[guide.entry].action;
+        needsAction=action==ruins::Hold || action==ruins::Release;
+    }
+#endif
+    for(unsigned i=first;i<layout.total;++i) {
         const auto w=workerAt(layout,i),header=read<uintptr_t>(w),chunk=read<uintptr_t>(w+4);
         if(!chunk || header<chunk || header-chunk>=0x800000) continue;
         Target row{};row.kind=read<uint8_t>(header);
@@ -311,6 +323,19 @@ static bool validateTarget(const Pose& s,const Target& row,const char** why,Targ
     reason=nullptr;return true;
 }
 bool currentTarget(const Pose& s,const Target& row,const char** why,TargetChange* change,Target* refreshed) {
+#if FFX2_EXPERIMENTAL_NAVIGATION
+    if(row.kind==RuinsGuide) {
+        Target fresh{};
+        if(!ruins::capture(s,read<uintptr_t>(fieldAddress(Ffx2Only::FieldController)+0x1c),fresh) ||
+           fresh.record!=row.record || fresh.chunk!=row.chunk || fresh.header!=row.header ||
+           fresh.actor!=row.actor || fresh.entry!=row.entry) {
+            if(why) *why="ledge changed";
+            return false;
+        }
+        if(refreshed) *refreshed=row;
+        return true;
+    }
+#endif
     return validateTarget(s,row,why,change,refreshed,nullptr);
 }
 bool pilotPadTarget(const Pose& s,Target& row,TargetChange& change,PilotTalkState& talk) {
@@ -358,19 +383,43 @@ int reidentifiedWorker(const Targets& targets,const Target& old,bool sameRevisio
     }
     return found;
 }
+static void approachKey(Entity& e,const Targets& targets,bool release) {
+    if(!targets.action.front() || targets.action.back()) return;
+    const auto key=wideFromUtf8(targets.action.data());
+    if(!key.empty()) e.name+=release?L". Approach without holding "+key:L". Hold "+key+L" on approach";
+}
 std::vector<Entity> fieldEntities(const Pose& s,const Targets& targets) {
     std::vector<Entity> rows;
     ffx2text::Charset charset;
     if(targets.charsetBytes) parseFfx2Charset(targets.charset,targets.charsetBytes,charset);
+#if FFX2_EXPERIMENTAL_NAVIGATION
+    const auto* guide=targets.count && targets.rows[0].kind==RuinsGuide?&targets.rows[0]:nullptr;
+    const auto* stop=guide?&ruins::stops[guide->entry]:nullptr;
+#endif
     for(unsigned i=0;i<targets.count;++i) {
         const auto& t=targets.rows[i];Entity e;e.worker=t.worker;e.id=t.model;e.position=t.position;
+#if FFX2_EXPERIMENTAL_NAVIGATION
+        if(t.kind==RuinsGuide) {
+            if(!stop || stop->local) continue; // Require the enabled native line below.
+            e.name=stop->name;e.category=L"Event";
+            if(stop->action!=ruins::Walk) approachKey(e,targets,stop->action==ruins::Release);
+            // Plan to the near rim only. Aim slightly through it so P still
+            // gives a direction when standing against the wall.
+            e.zone.valid=true;e.zone.shape=1;e.zone.range=1.5;e.zone.height=4;e.zone.center=t.position;
+            e.position.x+=2*stop->dx;e.position.z+=2*stop->dz;
+        } else
+#endif
         if(t.kind!=1) {
+#if FFX2_EXPERIMENTAL_NAVIGATION
+            if(stop && guide->chunk==t.chunk && t.local==stop->local && stop->local &&
+               (stop->local>=61 ? t.kind==5 && t.entry==2 : t.kind==2 && t.entry==4)) {
+                e.name=stop->name;e.category=stop->action==ruins::ExitLine?L"Exit":L"Event";
+            } else if(stop && tutorialLine(t)) continue;
+            else
+#endif
             if(const auto name=tutorialLine(t)) {
                 e.name=name;e.category=L"Event";
-                if(targets.action.front() && !targets.action.back()) {
-                    const auto key=wideFromUtf8(targets.action.data());
-                    if(!key.empty()) e.name+=t.local==60?L". Approach without holding "+key:L". Hold "+key+L" on approach";
-                }
+                approachKey(e,targets,t.local==60);
             } else if(t.kind==5) {
                 const auto label=chaseLine(t);if(!label) continue;
                 e.name=label;

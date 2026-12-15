@@ -1,4 +1,4 @@
-"""Check installed Floating Ruins events and replay the three tutorial approaches."""
+"""Check installed Floating Ruins events and replay the mission route."""
 from pathlib import Path
 import argparse
 import struct
@@ -10,6 +10,7 @@ sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "Docs/Scripts/Offline"))
 from extract_maps import parse_event, u16, u32
 from vbf import Vbf
+from ffx2_gagazet_route_replay import check_mission
 
 
 def replay(path, fixture):
@@ -40,6 +41,7 @@ def replay(path, fixture):
 
     event = script("mtgz1200", 96297, 107)
     interior = script("mtgz1400", 11916, 50)
+    path = script("mtgz1700", 11433, 21)
     summit = script("mtgz1500", 9507, 18)
     for index, pc in enumerate((0x10f21, 0x10f64, 0x10fa7, 0x10fea), start=29):
         call(event, pc, 0x64, 1, index)
@@ -58,6 +60,8 @@ def replay(path, fixture):
         call(room, load, 0xdb, 718)
         call(room, show, 0x17a, flag)
         call(room, close, 0x17a, 8)
+    call(summit, 0x24af, 0x11, 207, 1)
+    check_mission(read, event, interior, path, call, message, fixture)
     workers = event["workers"]
     code = bytes.fromhex(event["code"])
 
@@ -99,7 +103,12 @@ def replay(path, fixture):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("archive", type=Path)
+    parser.add_argument("archive", type=Path, nargs="?")
     parser.add_argument("fixture", type=Path)
     args = parser.parse_args()
+    if args.archive is None:
+        finder = Path(__file__).resolve().parents[3] / "tools/find_game.ps1"
+        game = subprocess.check_output(["powershell", "-NoProfile", "-ExecutionPolicy", "Bypass",
+                                        "-File", str(finder)], text=True).strip()
+        args.archive = Path(game) / "data/FFX2_Data.vbf"
     replay(args.archive, args.fixture)

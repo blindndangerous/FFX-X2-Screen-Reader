@@ -298,6 +298,8 @@ cl /nologo /W4 /WX /EHa /Gy /std:c++17 /MT /DFFX_FIXTURE_SUPPLIES_JOIN /DFFX2_EX
 if errorlevel 1 goto failed
 .\ffx2_nav.exe
 if errorlevel 1 goto failed
+python "%TEST_SRC%ffx2_gagazet_replay.py" ".\ffx2_nav.exe"
+if errorlevel 1 goto failed
 if /I "%~1"=="--ffx2-navigation" goto success
 if /I "%~1"=="--ffx2-text" goto success
 :abi

@@ -1548,8 +1548,8 @@ Movie initialization at 0x137b93 calls 0x3959b0 (`TOInitMovie`). Other leads inc
 
 December 15 offline evidence for the main story. All EXE addresses in this
 section are RVAs in the Steam binary pinned above, image base 0x400000.
-"Proven" means static disassembly or installed data. The round 12 and 18
-notes establish prior speech for the arrival and first tutorial only.
+"Proven" means static disassembly or installed data. Round 19 reached Base
+and established the early loss of tutorial targets before the physical moves.
 Use the [nonvisual route check](ffx2-ingame-checklist.md#floating-ruins-mission)
 to qualify the rest.
 
@@ -1564,6 +1564,7 @@ Name, code length, local count and code offset are respectively
 
 - Upper Tier and shared ruins, `mtgz1200`, 96297, 107, 0x3a58.
 - Interior, `mtgz1400`, 11916, 50, 0x1158.
+- Summit path, `mtgz1700`, 11433, 21, 0x964.
 - Summit, `mtgz1500`, 9507, 18, 0x7e8.
 
 In `mtgz1200`, local 34 requests setup entry 3 on locals 56, 58 and 60
@@ -1583,10 +1584,11 @@ request local 40 entries 26, 27 and 28. The three paths are
   PC 0x10fa7 sets message 31, bank +0x755.
 
 These are tutorial approaches. The instructions use token 0b 36, action 5.
-The navigation experiment copies the current binding once per target capture.
-Its worker names only enabled player lines with the expected entry and script.
-An unreadable binding leaves just the point name. There is no new input,
-automatic jump or tone. The line can retire before control returns.
+The experiment copies the current binding once per target capture. An
+unreadable binding leaves just the point name. The tutorial lines can retire
+before control returns. They remain a fallback when there is no qualified
+physical approach. A current approach suppresses all three tutorial lines.
+There is no new input, automatic jump or jump-window tone.
 
 Run `python src/native/tests/ffx2_gagazet_replay.py <FFX2_Data.vbf> <ffx2_nav.exe>`
 after building the navigation fixture. The replay checks the tutorial, timer
@@ -1594,7 +1596,104 @@ and effect calls and the two English clock banks. It uses `mtgz12` mapout
 (1492 faces, 1264 vertices) and three independent starts from PCs 0x11f,
 0x39a and 0x15f86. They represent the scripted arrival, a scripted movement
 destination and a point on line 59. Each gives a route to its tutorial in
-the fixture. The camera is fixed. The test cannot prove physical traversal.
+the fixture. The mandatory navigation run also checks every named route stop
+against three installed meshes, adjoining connectors, outward aim, landing
+connectivity, progress writes and a remapped key. It fails on missing data.
+The route replay covers 71 named stops with 79 cases in addition to the
+three original lines. Twelve starts use the actual actor placements or
+room entrances. Their projected faces and heights are checked separately
+from the route computation. The camera is fixed. The test cannot prove
+physical traversal.
+
+### Floor and progress evidence
+
+The native owner validates room, player worker zero, current actor, script,
+floor counts and scale. It copies bounded values and indexes a constant
+face table. The existing preparation worker builds speech and routes.
+The derived target reuses the controlled actor's otherwise excluded row.
+The target is revalidated against the current face and stage. The manual
+route ends at the near rim. P aims two map units through the rim to keep
+a bearing there. Auto walk cannot take over a manual approach. A named
+script crossing requires the enabled native player line and its callback.
+
+ATEL dispatch at 0x31e91f/0x31e94a resolves indexed reads (A2) at
+0x31eea6 through 0x328af0, 0x328e90, 0x326e30 and 0x326c70. Descriptor
+records are eight bytes at chunk + [header+0x14]. Bank zero selects
+0x3269f7 through 0x3269d0/0x326ab8. Its base is [controller+0x2c].
+0x31b709 selects the field controller 0xd924d8. The low 24 bits give the
+offset and 0x326cdd gives byte stride for type zero. The scripts use
+descriptor zero (0x20000a00) for story progress through 1500. In
+`mtgz1200` the pool at +0x1958 has descriptor 11 (0x01000099, count 2)
+and 12 (0x0100009b, count 1). Interior descriptor 3 at pool +0xc20 and
+path descriptor 4 at pool +0x528 share the first pair of bytes.
+
+The following script calls, coordinates, flags and mesh connections are
+**proven**. Labels, chosen paths, movement type at each rim and whether
+control returns on a specific face are **inferred**. The source/connector
+face pair on every manual move is in
+[`ffx2_gagazet_steps.inc`](../src/native/ffx2_gagazet_steps.inc).
+Positive Y is down. Vertical walls divide terraces. Group 15 spans also
+separate them. A popup changes neither test. A new settled face selects
+the next move, including when the script moves Yuna. There is no saved
+step counter. Backtracking selects the approach for the current terrace.
+
+- **Upper Tier**. Actor 0 entries 27–29 include movement coordinates at
+  0x39a/0x400/0x44f. Their projections are on faces 555, 549 (shared
+  edge with 551) and 473. Each remains on the approach side of the
+  respective move. The first four rims are face pairs 554/1229, 548/514,
+  478/511 and 483/509. Sample landings 540, 467, 480 and 485 select Climb,
+  Drop, Gap jump and Paine ledge respectively. Face 483 is on the chest
+  ledge near actor 18 at (4.47, 26.13, 76.80). The last move uses the
+  held-action crossing observed in round 19. The script has no tutorial
+  marker there.
+- **Stairs and lift**. Line 61 requests 34:13, which sets byte +0x99
+  mask 0x02 at 0xda28. Stairs and Foot of stairs follow the sloped floor.
+  Exit line 62 requests 34:14 and sets mask 0x04 at 0xdbd6. Elevator
+  controls approaches the interaction at (35.32, 69.99, -35.20), radius
+  10.5. The first choice in 34:15 requests 0:49. PC 0x9c3 places Yuna at
+  (47.76, 559.98, 6.83). PC 0xe118 sets mask 0x08. **Base still uses
+  mtgz1200, room 179**.
+- **Base and start**. The eastern route crosses five descending walls,
+  two group-15 spans and six ascending walls. It leads to line 64 at
+  0x161bf, (207.14, 530.44, 134.13) to (290.90, 529.98, 162.20).
+  Entry 64:2 requests 34:17 and 34:18. The latter calls 014a(3072,0,0)
+  at 0xe798 and requests 34:19. That sequence shows the banner and
+  objective, requests 37:2 for the clock and sets +0x99 mask 0x20 at
+  0xebf3. The lift alone cannot start this sequence.
+- **Race**. Race jump, Race drop, Race climb and Entrance jump lead to
+  line 65. Its two branches set +0x99 mask 0x80 at 0xee78 or 0x16206.
+  Exit 49 calls 0011(210,0) at 0x159de. The reciprocal exits and entrances
+  identify room 210 as `mtgz1400` (3031 faces, 1828 vertices).
+- **Interior**. Switches 17/18 have centers at 0x1de3/0x1e37 and
+  radius 10.5. Entries 7:3/4 set +0x9a masks 0x20/0x40 at 0xf9a/0x10f2.
+  Both lead to the group 48 change at 0x15d9. This route visits both.
+  Their necessity for mission completion is unproven. At Z 192.20 the
+  near rim is Y -9.98, the bottom 19.99 and the opposite rim -19.99 at
+  Z 207.30. A direct climb from below would rise 39.98 units. The
+  collision path computes a height difference at 0x2ecc6d and rejects
+  values above 30 at 0x2ecd72. The descending branch below -3 can call
+  0x2ec3b0, where input mask 0x40 distinguishes a jump from a fall.
+  Guide a held jump across the 15.10-unit gap. If Yuna falls, direct her
+  back up the 29.97-unit near wall. Actual reach is inferred. Passage, pillar
+  and exit edges lead to 20, which calls 0011(179,3) or 0011(210,3)
+  at 0x1f7d/0x1f95. The second path uses the gallery. Its exit 22 calls
+  0011(179,3) at 0x208d. Gallery side climb covers a lower landing.
+- **Outer walkway and finish**. Line 66 requests 34:21/22, setting
+  +0x9a mask 0x02 at 0xf1ad/0xf2f3. The two jump spans flank three tower
+  climbs. Entries 0:83/84 can move the player to (-82.89,354.56,92.00)
+  and (-109.76,268.46,67.62). Line 67 stops the timer and sets +0x9b
+  mask 1 or 2 at 0x16319/0x16343. The first branch enables line 68 on
+  the third landing. Its 34:24 sets mask 4 at 0xf562. After seven climbs
+  the two branches use exit 52 or line 69 and 34:26. Both transfer to
+  (207,0) at 0x15b5e/0xf79f. No timing result is inferred from these bits.
+- **Summit path and summit**. Room 207 is `mtgz1700` (204 faces, 157
+  vertices). 13:6 names 207 at 0x1782. Exit 18 returns to (179,7).
+  13:7 requests battle 1281 at 0x19f8. 13:8 can move Yuna through the
+  exit via 0:12/13. During field control, enabled exit 19 alone names
+  Summit. Its crossing goes to (208,0) at 0x2c27. Room 208 is
+  `mtgz1500`. Its only exit 16 goes back to (207,1) at 0x24af.
+  Entry 11:1 can request 11:6/7 directly. No further manual crossing
+  to complete the mission is established.
 
 ### Proven field pages and countdown
 
@@ -1605,6 +1704,15 @@ for readiness and 0x3926e0 for choices. Keep this single page owner.
 - The arrival uses slot 0, messages 10 through 16, PCs 0x102c5 through
   0x1077b. The three tutorials above use slot 1. Action Command Tutorial
   is a separate message 32 at 0x10fea, bank +0x7c4.
+- The two round 19 gaps just before Jumping Tutorial 2 (11:55:28.551 and
+  11:55:31.554) match 34:12 requesting 1:31 then 2:30. These request
+  40:42/54 and slot 0 messages 38/47 at 0x1149a/0x11b36. The elevator
+  gap at 12:09:01.330 matches 34:15 requesting 40:45 at 0xdcd9,
+  message 41 at 0x1169b. All three English records are exactly 03 00,
+  one line break and a terminator. No printable text or binding exists.
+  The timestamp mapping is inferred from sequence. No new utterance is
+  warranted. The request for 40:29 at 0xdf81 is on a different elevator
+  branch from the Brother dialogue.
 - Later locals 47 and 48 place message 9, bank +0x410, in slot 4 at
   0x158e5 and 0x15946. This is the contextual action icon and “Jump”.
   Elevator Controls uses message 6 at 0xff5d, 0x100d4 and 0x101ca.
@@ -1665,13 +1773,23 @@ and audible output need gameplay confirmation. Use 32-bit pointers.
 
 - During field control expect bytes at 0x9c5570 and 0x9f68a0 and dword
   0x12ef654 all zero. Check u16 0x9f8510 for room 179 at the original
-  start. At controller 0xd924d8 expect byte +0 masked by
+  start and Base, 210 inside, 207 on the summit path and 208 at the
+  summit. At controller 0xd924d8 expect byte +0 masked by
   3 equal to 3 and u16 +0x1a zero while walking. Read player index +0xa,
   total +0xc, group counts +0x14/+0x16/+0x18 and worker pointer +0x1c.
   First worker local u16 +0x2e should be 0, header [worker] kind 1,
   chunk [worker+4]. Compare chunk +0 length, +0xc name offset,
   +0x34 u16 count and +0x38 first header offset with the script above.
-  The four group counts are total minus the three tails, then the u16s
+- Before a page, on dismissal and on landing compare [0xd6e260] with
+  [worker+0x9c], read actor s16 +0x838 and floats +0xc/+0x10/+0x14.
+  At [controller+0x2c] read u16 +0xa00 and bytes +0x99..+0x9b.
+  Record floor count (s32 0xd6e5b8), scale (float 0xd6e5c0) and vertex
+  count (s16 [0xd6e5c4]+0xa). Expected count, vertices and scale are
+  1492/1264/39.060284, 3031/1828/35.572144 and 204/157/43.984036
+  respectively for ruins, interior and summit path. Compare the face
+  to the [terrace table](../src/native/ffx2_gagazet_route.hpp). Record
+  camera XYZ triples at [0x16ccd78]+0x7ac (eye) and +0x60 (look-at).
+- The four group counts are total minus the three tails, then the u16s
   at +0x16, +0x14 and +0x18. Use strides 0xb98, 0x558, 0x5b8 and
   0x2e8 respectively. Find lines by local ID, not by array index. Check
   local 56/58/60 header kind 5, +0x34 bit 0x80, +0xab bit 0x10,
@@ -1679,6 +1797,9 @@ and audible output need gameplay confirmation. Use 32-bit pointers.
   (override pointer +0x44). Compare float endpoints +0x284/+0x2b4 and
   height +0x2a0. Expect bit 0x80 cleared after use (0x31144a through
   0x311459). A scan need not contain all three at once.
+  Check the same fields on 61, 62 and 64 through 69. For exits 49/52,
+  20/22 and 19 use kind 2, callback 4 and geometry at +0x558/+0x588,
+  height +0x574. Record which remain enabled as control returns.
 - Compare idle, held action and release around movement 0x2df700. Sample
   dword 0x18c664c after 0x2df5f0, expected mask 0 / 0x40 / 0. Read
   [0xd6e260] actor floats +0xc/+0x10/+0x14 and floor s16 +0x838.
@@ -1688,6 +1809,9 @@ and audible output need gameplay confirmation. Use 32-bit pointers.
   calling 0x2ec470 requires group 15, actor byte +0x18c unequal to 1,
   dword +0x1a4 bit 0x4000 and input mask 0x40. These predicates are
   proven for the branch. Its relationship to the first chasm is inferred.
+  At the passage compare float 0xd6e638, dword 0xd6e63c and actor bytes
+  +0x18c/+0x18e across the Z 192.20 takeoff and Z 207.30 landing. Note
+  any alternate landing or scripted move. Never force these values.
   Later lines 91/92 check input 6 at 0x16acf/0x16b61 (getter 0x30f4e0)
   and can request actor entries 83/84. No first-jump window is established.
 - For a visible page read [0x18ceb20 + 4*slot] after 0x39b9f0. Expect
@@ -1699,7 +1823,10 @@ and audible output need gameplay confirmation. Use 32-bit pointers.
   718, signed 0x96e404 unequal to -1, dword 0xd934a4 masked by 0x1ff
   equal to 0x40 in the ruins or 0x20 on the summit, then bit 0x100 on
   dismissal. Overlap with an input sample is inferred.
-- No CALL 026e like the movie script's occurs in these three scripts.
+  For the three silent slot-zero candidates compare the first two bytes
+  at the text pointer with 03 00, and the active 0064 message ID with
+  38, 47 or 41 before assuming a missing caption.
+- No CALL 026e like the movie script's occurs in these four scripts.
   This does not rule out a movie. Compare any silent caption with the
   eight field slots at appearance, change and dismissal. If none match,
   record whether 0x137b93 called 0x3959b0 beforehand. That call proves

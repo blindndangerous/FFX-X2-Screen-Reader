@@ -315,6 +315,7 @@ void dockDoorways() {
     check(fieldEntities(pose,targets).size()==1 && fieldEntities(pose,targets).front().name==L"Exit 1",
         "unnamed trigger cannot hide a generic exit");
 }
+#include "ffx2_gagazet_route_fixture.inc"
 void gagazetLines() {
     using namespace x2nav;
     Pose pose{};
@@ -513,8 +514,10 @@ int main(int argc,char** argv) {
     sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldPadSample))).after(partial);
     check(!arrivals && !x2nav::recentField(epoch),"partial navigation callbacks are inert");
     failedHook=0;sites.clear();check(installFfx2Navigation(),"install");
+    if(argc==3 && !std::strcmp(argv[1],"--ruins")) {replayRuins(argv[2]);return 0;}
     if(argc==2) {replayCrossing(argv[1]);return 0;}
     gagazetLines();
+    ruinsLandings();
     lmFixture::run();
     dockDoorways();
     celsiusElevator();
