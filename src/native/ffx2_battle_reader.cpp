@@ -14,7 +14,6 @@
 #include "ffx2_battle.hpp"
 #include "ffx2_battle_events.hpp"
 #include "ffx2_config.hpp"
-#include "ffx2_lists.hpp"
 #include "ffx2_table_text.hpp"
 #include "x2_boot.hpp"
 #include "speech_domains.hpp"
@@ -43,16 +42,6 @@ unsigned characterName(unsigned index,std::uint8_t* out) {
     const auto chr=character(index);
     return chr?captureFfx2Encoded(chr+NameOffset,out,NameBytes):0;
 }
-// Battle commands name items (0x2xxx, 0x61de70) and abilities (0x3xxx,
-// 0x61dfc0) through the same kernel tables the menu lists use.
-uintptr_t commandTable(unsigned id) {
-    switch(ffx2menu::kernelTextFor(id)) {
-    case ffx2menu::KernelText::Items: return read<uintptr_t>(ffx2Address(Ffx2Only::KernelItemText),0);
-    case ffx2menu::KernelText::Abilities: return read<uintptr_t>(ffx2Address(Ffx2Only::KernelAbilityText),0);
-    default: return 0;
-    }
-}
-
 // The active battle grid owns these samples. Only the preparation worker
 // remembers which heading it has delivered. A close retires queued nodes.
 struct GridFocus {
@@ -256,7 +245,17 @@ constexpr uint8_t DeathFrame[]={0x55,0x8b,0xec,0x83,0xec,0x10,0x53,0x56,0x57,0xf
 constexpr uint8_t StartFrame[]={0x55,0x8b,0xec,0x83,0xec,0x08,0x53,0x8b,0x5d,0x08,0x56,0x57,0x85,0xdb,0x75,0x0e};
 constexpr uint8_t ResultsFrame[]={0x55,0x8b,0xec,0x83,0xec,0x14,0xc6,0x05};
 constexpr uint8_t ResultsCalls[]={0x53,0x56,0x57,0xe8,0xa8,0xae,0,0,0xe8,0xc3,0xae,0,0};
+constexpr uint8_t EnqueueFrame[]={0x55,0x8b,0xec,0xe8,0x38,0xae,0xea,0xff,0x83,0xf8,1,0x75,0x27};
+constexpr uint8_t ActionFrame[]={0x55,0x8b,0xec,0x83,0xec,0x68,0xa1};
+constexpr uint8_t StatusFrame[]={0x55,0x8b,0xec,0x83,0xec,0x20,0x53,0x8b,0x5d,8,0x56,0x57};
+constexpr uint8_t DressFrame[]={0x55,0x8b,0xec,0x0f,0xb6,0x45,8,0x50,0xe8,0x43,0xf5,0xfe,0xff};
+constexpr uint8_t ApFrame[]={0x55,0x8b,0xec,0x51,0x53,0x56,0x57,0x8b,0x7d,8,0x81,0xe7,0xff,0,0,0};
 const BattleHook EventHooks[]={
+    {Ffx2Only::BattleEnqueue,EnqueueFrame,sizeof EnqueueFrame,ifInstalled<readyBefore>,ifInstalled<readyAfter>},
+    {Ffx2Only::BattleApplyResult,ActionFrame,sizeof ActionFrame,ifInstalled<actionBefore>,nullptr},
+    {Ffx2Only::BattleRefreshStatus,StatusFrame,sizeof StatusFrame,ifInstalled<statusBefore>,ifInstalled<statusAfter>},
+    {Ffx2Only::BattleCommitDress,DressFrame,sizeof DressFrame,ifInstalled<dressBefore>,ifInstalled<dressAfter>},
+    {Ffx2Only::BattleGrantAp,ApFrame,sizeof ApFrame,ifInstalled<apBefore>,ifInstalled<apAfter>},
     {Ffx2Only::BattleMessageTick,MessageLoad,sizeof MessageLoad,ifInstalled<messageTick>,nullptr},
     {Ffx2Only::BattlePopup,PopupFrame,sizeof PopupFrame,ifInstalled<popup>,nullptr},
     {Ffx2Only::BattleDeath,DeathFrame,sizeof DeathFrame,ifInstalled<deathBefore>,ifInstalled<deathAfter>},

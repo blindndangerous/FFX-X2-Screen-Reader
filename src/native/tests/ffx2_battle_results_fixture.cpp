@@ -7,6 +7,7 @@
 #include "../settings.hpp"
 #include "test_copied_controls.hpp"
 #include "test_speech_domains.hpp"
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 
@@ -15,6 +16,8 @@ struct Key {void(*handler)(bool);bool(*available)();};
 Key keys[256]{};
 std::vector<std::wstring> spoken;
 bool native=true,automatic=false,active=true;
+using Clock=std::chrono::steady_clock;
+Clock::time_point firstPrepared;
 void require(bool ok,const char* message) {
     if(!ok) {std::fprintf(stderr,"FAIL: %s\n",message);std::exit(1);}
 }
@@ -37,6 +40,7 @@ uintptr_t address(unsigned) {std::abort();}
 bool copy(uintptr_t,void*,size_t) {std::abort();}
 bool hook(unsigned,Handler,Handler) {std::abort();}
 bool outputDialogue(const std::wstring& text,bool,const char*,bool) {
+    if(spoken.empty()) firstPrepared=Clock::now();
     require(!native,"results speech stays on worker");spoken.push_back(text);return true;
 }
 std::wstring menuIndex(unsigned,unsigned) {std::abort();}
@@ -92,8 +96,43 @@ int main() {
     require(presentBattleRewards(opening),"old encounter page accepted");
     ++ffx2battle::episode;closeBattleReview();drain();
     require(spoken.empty(),"next encounter cannot replay a queued page");
+    reward=opening;
+    reward.ap[1].size=2;reward.ap[1].name[0]=0x31;reward.ap[1].count=7;
+    reward.items[0].size=2;reward.items[0].name[0]=0x30;reward.items[0].count=2;
+    reward.items[1].size=2;reward.items[1].name[0]=0x31;reward.items[1].count=1;
+    reward.items[2].count=3;reward.items[2].id=0x2fff;
+    const auto withAp=totals+L". B. AP earned: 7";
+    const auto withItems=withAp+L". A x2. B x1. Garment Grid: A. Dressphere: B";
+    require(presentBattleRewards(reward),"AP and loot accepted");drain();
+    require(spoken==std::vector<std::wstring>{heading,withItems},"AP and item quantities use shared results wording without an orphan quantity");
+    automatic=false;
+    require(presentBattleRewards(reward),"summary accepted");drain();
+    require(spoken==std::vector<std::wstring>{heading,withAp},"AP is a total with Autodetail off");
+    press('I',(heading+L" "+withItems).c_str());
+    press(VK_DOWN,L"EXP earned: 123");press(VK_DOWN,L"Gil earned: 45");
+    press(VK_DOWN,L"B. AP earned: 7");press(VK_DOWN,L"A x2");press(VK_DOWN,L"B x1");
+    reward={};automatic=true;
     reward.gridCount=1; // Missing name data must not create a guessed row.
     require(presentBattleRewards(reward),"empty award page accepted");drain();
     require(spoken==std::vector<std::wstring>{heading,L"EXP earned: 0. Gil earned: 0"},"zero totals have no invented items");
+    reward=opening;
+    auto expected=totals;
+    for(auto& row:reward.ap) {
+        row.size=2;row.name[0]=0x31;row.count=5;expected+=L". B. AP earned: 5";
+    }
+    for(auto& row:reward.items) {
+        row.size=2;row.name[0]=0x30;row.count=99;expected+=L". A x99";
+    }
+    expected+=L". Garment Grid: A. Dressphere: B";
+    const auto start=Clock::now();
+    require(presentBattleRewards(reward),"maximum page accepted");
+    const auto copied=Clock::now();
+    reward={};drain();
+    const auto done=Clock::now();
+    require(spoken==std::vector<std::wstring>{heading,expected},"maximum page preserves all 38 rows");
+    auto ms=[](auto a,auto b){return std::chrono::duration<double,std::milli>(b-a).count();};
+    std::printf("Battle 38 result rows (ms): capture %.3f, first prepared %.3f, all prepared %.3f\n",
+        ms(start,copied),ms(start,firstPrepared),ms(start,done));
+    press(VK_UP,L"Dressphere: B");press(VK_UP,L"Garment Grid: A");press(VK_UP,L"A x99");
     std::puts("PASS: X-2 reward presentation, review keys, cursor, Autodetail, exit and stale page retirement.");
 }

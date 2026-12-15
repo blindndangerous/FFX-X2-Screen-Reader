@@ -2,20 +2,47 @@
 #include "ffx2_battle_events.hpp"
 #include "ffx2_table_text.hpp"
 #include "battle_speech.hpp"
+#include "battle_status_names.hpp"
 #include "log_capture.hpp"
 
 namespace ffx::ffx2battle {
 std::atomic<unsigned> episode{1};
 namespace {
+void unavailable(const Packet& p) {
+    recordLog("FFX-2 battle unresolved kind=%u actor=%u target=%u id=%x",
+        static_cast<unsigned>(p.kind),p.actor,p.target,p.id);
+}
+void status(const Packet& p,const std::wstring& name,const speechq::Header& header) {
+    const auto& old=p.oldStatus;
+    const auto& now=p.newStatus;
+    // KO and its cleanup belong to the death latch. Compare presence only,
+    // so extending an existing effect does not announce another gain.
+    if(now.flags&1) return;
+    std::vector<std::wstring> changes;
+    if(old.flags&1) changes.push_back(L"revived");
+    const auto changed=old.flags^now.flags;
+    if(changed&0x20) changes.push_back(std::wstring(battlePermanentStatus[3])+((now.flags&0x20)?L"":L" cured"));
+    const wchar_t* const timed[]={battleTemporalStatus[3],battleTemporalStatus[4],battleTemporalStatus[5],
+        battleTemporalStatus[10],battleTemporalStatus[11],battleTemporalStatus[12],L"stop"};
+    unsigned unknown=0;
+    for(unsigned i=0;i<now.timed.size();++i) {
+        if((old.timed[i]!=0)==(now.timed[i]!=0)) continue;
+        if(i>=_countof(timed)) {unknown|=1u<<i;continue;}
+        changes.push_back(std::wstring(timed[i])+(now.timed[i]?L"":L" ended"));
+    }
+    if((changed&~0x21u) || unknown)
+        recordLog("FFX-2 battle unresolved status actor=%u flags=%x timed=%x",p.actor,changed&~0x21u,unknown);
+    if(!changes.empty()) speechq::emitOwned(name+L": "+join(changes),header,"battle-status",false,false);
+}
 void prepare(const speechq::Header& header,const std::wstring& owned) {
     Packet p;
     if(!speechq::ownedSnapshot(header,owned,p) || p.episode!=episode.load() || p.length>p.text.size()) return;
     auto ticket=header;ticket.ticketSource=&episode;ticket.ticket=p.episode;
     if(p.kind==Observation::Popup && p.popup.label)
         recordLog("FFX-2 battle popup label=%u",static_cast<unsigned>(p.popup.label));
-    if(!p.length) return;
+    if(!p.length) {if(!p.popup.label) unavailable(p);return;}
     ffx2text::Charset charset;
-    if(!parseFfx2Charset(p.charset,static_cast<unsigned>(p.charset.size()),charset)) return;
+    if(!parseFfx2Charset(p.charset,static_cast<unsigned>(p.charset.size()),charset)) {unavailable(p);return;}
     if(p.kind==Observation::Message) {
         std::array<std::string,2> values;
         for(unsigned i=0;i<values.size();++i) {
@@ -32,8 +59,20 @@ void prepare(const speechq::Header& header,const std::wstring& owned) {
         return;
     }
     auto name=ffx2text::menuLine(ffx2text::decode(p.text.data(),p.length,charset));
-    if(name.empty()) return;
-    if(p.kind==Observation::Death) speechq::emitOwned(name+battleKoSuffix,ticket,"battle-ko",false,false);
+    if(name.empty()) {unavailable(p);return;}
+    if(p.kind==Observation::Ready) speechq::emitOwned(name+L" ready",ticket,"battle-ready",false,false);
+    else if(p.kind==Observation::Status) status(p,name,ticket);
+    else if(p.kind==Observation::Action || p.kind==Observation::Spherechange) {
+        const auto label=[&](const Variable& v) {
+            return v.length && v.length<=v.text.size()?
+                ffx2text::menuLine(ffx2text::decode(v.text.data(),v.length,charset)):std::wstring{};
+        };
+        const auto command=label(p.variables[0]),target=label(p.variables[1]);
+        if(command.empty() || (p.kind==Observation::Action && target.empty())) {unavailable(p);return;}
+        const auto line=p.kind==Observation::Action?command+L" on "+target:L"Spherechange to "+command;
+        speechq::emitOwned(name+L": "+line,ticket,"battle-action",false,false);
+    }
+    else if(p.kind==Observation::Death) speechq::emitOwned(name+battleKoSuffix,ticket,"battle-ko",false,false);
     else if(p.kind==Observation::Popup) {
         for(unsigned mp=0;mp<=1;++mp) if(p.popup.flags&(1u<<mp)) {
             const auto value=mp?p.popup.mp:p.popup.hp;

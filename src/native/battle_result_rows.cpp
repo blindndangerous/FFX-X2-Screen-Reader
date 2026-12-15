@@ -25,6 +25,16 @@ bool presentBattleRewards(const BattleRewardSnapshot& s) {
     auto batch=beginBattleResultPage(0,L"EXP, gil, and items earned.",true,true);
     addBattleResultNumber(batch,L"EXP earned: ",s.exp,true);
     addBattleResultNumber(batch,L"Gil earned: ",s.gil,true);
+    auto counted=[&](const BattleRewardRow& row,bool ap) {
+        if(!row.count) return;
+        TextPlan p;prepareTextPlan(p,"battle-results",false);
+        p.context[6]=ap;
+        const auto name=planRewardName(p,{s.charset,row.name,row.size,row.id,row.count});
+        const auto line=planConcat(p,name,battleResultNumber(p,ap?L". AP earned: ":L" x",row.count));
+        addStatusRow(batch,p,planPair(p,TextPlanOp::IfText,name,line),0,true);
+    };
+    for(const auto& row:s.ap) counted(row,true);
+    for(const auto& row:s.items) counted(row,false);
     auto reward=[&](const wchar_t* kind,const auto& name,unsigned size,unsigned id,unsigned count) {
         TextPlan p;prepareTextPlan(p,"battle-results",false);
         const auto label=planLiteral(p,kind);

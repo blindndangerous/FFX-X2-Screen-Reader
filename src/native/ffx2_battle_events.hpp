@@ -2,7 +2,12 @@
 #include "events.hpp"
 #include "ffx2_menu_snapshot.hpp"
 namespace ffx::ffx2battle {
-enum class Observation : unsigned {Message,Popup,Death};
+enum class Observation : unsigned {Message,Popup,Death,Ready,Action,Status,Spherechange,Ap,Reward};
+struct EffectiveStatus {
+    uint32_t flags;
+    std::array<uint8_t,24> timed;
+};
+static_assert(sizeof(EffectiveStatus)==28);
 struct Variable {
     int32_t number=0;
     unsigned type=~0u,length=0;
@@ -21,10 +26,22 @@ struct Packet {
     std::array<uint8_t,ffx2menu::EnglishCharsetBytes> charset{};
     Variable variables[2]{};
     Popup popup{};
+    EffectiveStatus oldStatus{},newStatus{};
+    unsigned actor=0,target=0,id=0;
 };
 extern std::atomic<unsigned> episode;
 void installBattleEventSpeech();
 uintptr_t character(unsigned index);
+uintptr_t commandTable(unsigned id);
+void readyBefore(Event&);
+void readyAfter(Event&);
+void actionBefore(Event&);
+void statusBefore(Event&);
+void statusAfter(Event&);
+void dressBefore(Event&);
+void dressAfter(Event&);
+void apBefore(Event&);
+void apAfter(Event&);
 void messageTick(Event&);
 void popup(Event&);
 void deathBefore(Event&);

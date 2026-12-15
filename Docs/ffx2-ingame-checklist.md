@@ -148,6 +148,46 @@ experimental build is tested.
     Expected speech: `Accessibility mod menu. Speech: On`, then
     `Mod menu closed`. Native game keys must continue working after release.
 
+## Battle events and results
+
+Use the experimental X-2 build, English main story and a running screen
+reader. Use the game's configured Confirm and Cancel keys. Start from a save
+on a route with random encounters, for example Mt. Gagazet beyond the first
+chasm. Walk back and forth until the battle music starts. If that save is
+unavailable, use New Game and progress through the Luca concert to the
+scripted Goon fight. The first fight may lack items, effects or grid access.
+Use a later battle for those checks.
+
+1. Listen for a party member entering the command queue, for example
+   “Rikku ready”. At command focus expect the owner's name, command and help.
+   Idle focus must stay quiet. An enemy must never get a ready cue.
+2. Confirm Attack and a Goon. Expect “Rikku: Attack on Goon” and a line
+   like “Goon: 123 damage”. Check an enemy action names its actual target.
+   Choose Item, Potion and an injured ally. Expect “Yuna: Potion on Rikku”
+   and “Rikku: healed for 19”. Substitute the actual names and amounts.
+   MP changes use “7 MP damage” or “restored 12 MP”. No enemy HP total.
+3. With an appropriate ability or item, apply Haste to an ally. Expect
+   “Rikku: haste” once and “Rikku: haste ended” on removal. Check poison
+   and Antidote for “poison” and “poison cured”. If an ally falls, listen
+   for one “KO”. Use Phoenix Down and listen for “revived”.
+4. Once Spherechange is available, press S at a party command. Check grid
+   name, current dressphere and node. Move to another occupied, unlocked
+   node, then Cancel. No change confirmation should play. Reopen with S,
+   select another job and Confirm. Expect one line such as “Yuna:
+   Spherechange to Gunner” when the job changes. Check the next command list.
+5. Win. Listen for “EXP, gil, and items earned.” and the opening EXP and gil
+   totals. Check “Rikku. AP earned: 3” after a positive AP gain. Press I
+   on the heading to hear all awards. Review with Down and Up or period
+   and comma. Check item counts such as “Potion x2”, then any grid and
+   dressphere awards. Confirm must leave the totals intact. Repeat with F7
+   Autodetail on for automatic loot and off for totals only. Restore the
+   previous setting. Start a second fight and check that old lines stay gone.
+
+Report missing, cut-off, repeated, incorrect or late speech with the action,
+target and sequence. A battle without the required event leaves that check
+open. The offline fixtures cannot establish encounter coverage, whether
+command focus cuts off readiness, or when the screen reader starts speaking.
+
 ## Battle party review
 
 Use the experimental build in a main-story battle with a party command menu,

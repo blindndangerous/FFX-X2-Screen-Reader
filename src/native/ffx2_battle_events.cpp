@@ -2,6 +2,7 @@
 #include "ffx2_battle_events.hpp"
 #include "ffx2_battle.hpp"
 #include "ffx2_config.hpp"
+#include "ffx2_lists.hpp"
 #include "ffx2_table_text.hpp"
 #include "battle_reward_snapshot.hpp"
 #include "status_review.hpp"
@@ -34,12 +35,56 @@ unsigned queueEpoch=0;
 unsigned resultsEpoch=0;
 bool resultsPending=false;
 BattleRewardSnapshot rewards;
+struct ApCapture {
+    BattleRewardRow row;
+    unsigned last=0;
+    bool failed=false;
+};
+std::array<ApCapture,9> earned{};
+unsigned apEpoch=0;
 
 bool post(Packet& packet,unsigned epoch) {
     packet.episode=episode.load();
     if(packet.length && !captureFfx2Charset(packet.charset)) packet.length=0;
-    if(!packet.length && !packet.popup.label) return false;
-    return speechq::captureDomain(speechq::Ffx2BattleEventsDomain,packet,epoch);
+    const bool accepted=speechq::captureDomain(speechq::Ffx2BattleEventsDomain,packet,epoch);
+    return accepted && packet.length!=0; // A diagnostic cannot consume a retriable queue line.
+}
+void unresolved(const Event& e,Observation kind,unsigned actor,unsigned id=0) {
+    Packet p;p.kind=kind;p.actor=actor;p.id=id;
+    post(p,e.epoch);
+}
+bool running() {
+    return ffx2MainStory() && read<uint8_t>(at(Ffx2Only::BattleState))==1;
+}
+// Keep both halves on the same native invocation. The actor address never
+// crosses the worker boundary or survives the corresponding return.
+uintptr_t beginAlly(Event& e,Observation kind) {
+    if(!ffx2MainStory()) return 0;
+    // Reward AP can arrive after the running phase. Its two callers use
+    // the same actor counter for action AP and the end-of-battle grant.
+    if(kind!=Observation::Ap && read<uint8_t>(at(Ffx2Only::BattleState))!=1) return 0;
+    const auto actor=character(e.args[0]);
+    uint16_t id=0;
+    if(!actor || !copy(actor+IdOffset,&id,sizeof id)) {unresolved(e,kind,e.args[0]);return 0;}
+    if(id>>12) return 0;
+    e.before[0]=actor;e.before[1]=episode.load();e.before[2]=id;
+    return actor;
+}
+uintptr_t sameAlly(const Event& e,Observation kind) {
+    if(!e.before[0] || static_cast<unsigned>(e.before[1])!=episode.load() || !running()) return 0;
+    const auto actor=character(e.args[0]);
+    if(actor && actor==static_cast<uintptr_t>(e.before[0]) &&
+       read<uint16_t>(actor+IdOffset,0xffff)==e.before[2]) return actor;
+    unresolved(e,kind,e.args[0]);return 0;
+}
+void postActor(Packet& p,const Event& e,uintptr_t actor) {
+    p.actor=e.args[0];
+    if(actor) p.length=captureFfx2Encoded(actor+NameOffset,p.text.data(),NameBytes);
+    post(p,e.epoch);
+}
+void captureLabel(Variable& label,uintptr_t table,unsigned id) {
+    label.length=captureFfx2TableText(table,id,ffx2menu::TextNameField,
+        label.text.data(),static_cast<unsigned>(label.text.size()));
 }
 bool readValues(unsigned slot,Seen& sample) {
     if(!sample.mask) return true;
@@ -78,6 +123,116 @@ uintptr_t character(unsigned index) {
     const auto base=read<uintptr_t>(at(Ffx2Only::BattleCharacters));
     return base>=0x10000 && base<=UINTPTR_MAX-(index+1)*CharacterStride?base+index*CharacterStride:0;
 }
+// Battle commands name items (0x2xxx, 0x61de70) and abilities (0x3xxx,
+// 0x61dfc0) through the same kernel tables the menu lists use.
+uintptr_t commandTable(unsigned id) {
+    if((id>>12)==4) return read<uintptr_t>(at(Ffx2Only::KernelMonsterCommandText));
+    switch(ffx2menu::kernelTextFor(id)) {
+    case ffx2menu::KernelText::Items: return read<uintptr_t>(at(Ffx2Only::KernelItemText));
+    case ffx2menu::KernelText::Abilities: return read<uintptr_t>(at(Ffx2Only::KernelAbilityText));
+    default: return 0;
+    }
+}
+void readyBefore(Event& e) {
+    if(!beginAlly(e,Observation::Ready)) return;
+    if(!copy(at(Ffx2Only::BattleReadyQueue),e.copied.data(),CharacterSlots*4)) {
+        e.before[0]=0;unresolved(e,Observation::Ready,e.args[0]);
+    }
+}
+void readyAfter(Event& e) {
+    // 35d000 leaves the chosen slot in EAX, or 31 if full. Require the
+    // actual FF-to-queued transition, not just entry to the routine.
+    const auto actor=sameAlly(e,Observation::Ready);
+    if(!actor || e.result>=CharacterSlots || (e.copied[e.result]&0xff)!=0xff) return;
+    uint16_t entry=0;
+    if(!copy(at(Ffx2Only::BattleReadyQueue)+4*e.result,&entry,sizeof entry)) {
+        unresolved(e,Observation::Ready,e.args[0]);return;
+    }
+    if(entry!=(0x100u|e.args[0])) return;
+    Packet p;p.kind=Observation::Ready;postActor(p,e,actor);
+}
+void actionBefore(Event& e) {
+    // One application per target. 0xff is a periodic effect. Category 5
+    // belongs to the job commit below, never the grid selection.
+    const auto id=e.args[6];
+    if(id==0xff || (id>>12)==5 || !running()) return;
+    const auto actor=character(e.args[0]),target=character(e.args[2]);
+    Packet p;p.kind=Observation::Action;p.id=id;p.target=e.args[2];
+    if(!actor || !target || actor!=e.args[1] || target!=e.args[3]) {
+        postActor(p,e,0);return;
+    }
+    captureLabel(p.variables[0],commandTable(id),id);
+    auto& name=p.variables[1];
+    name.length=captureFfx2Encoded(target+NameOffset,name.text.data(),NameBytes);
+    postActor(p,e,actor);
+}
+void statusBefore(Event& e) {
+    const auto actor=beginAlly(e,Observation::Status);
+    if(!actor) return;
+    uint8_t present=0;
+    if(!copy(actor+0x1784,&present,sizeof present)) unresolved(e,Observation::Status,e.args[0]);
+    if(!present) {e.before[0]=0;return;}
+    if(!copy(actor+0x434,e.copied.data(),sizeof(EffectiveStatus))) {
+        e.before[0]=0;unresolved(e,Observation::Status,e.args[0]);
+    }
+}
+void statusAfter(Event& e) {
+    const auto actor=sameAlly(e,Observation::Status);
+    if(!actor) return;
+    EffectiveStatus now;
+    if(!copy(actor+0x434,&now,sizeof now)) {unresolved(e,Observation::Status,e.args[0]);return;}
+    if(!std::memcmp(e.copied.data(),&now,sizeof now)) return;
+    Packet p;p.kind=Observation::Status;p.newStatus=now;
+    std::memcpy(&p.oldStatus,e.copied.data(),sizeof now);
+    postActor(p,e,actor);
+}
+void dressBefore(Event& e) {
+    const auto actor=beginAlly(e,Observation::Spherechange);
+    if(actor) e.before[3]=read<uint16_t>(actor+0x86a,0xffff);
+}
+void dressAfter(Event& e) {
+    const auto actor=sameAlly(e,Observation::Spherechange);
+    if(!actor) return;
+    const unsigned old=static_cast<unsigned>(e.before[3]),id=read<uint16_t>(actor+0x86a,0xffff);
+    if(old<0x5000 || old>0x5021 || id<0x5000 || id>0x5021) {
+        unresolved(e,Observation::Spherechange,e.args[0],id);return;
+    }
+    if(old==id) return;
+    Packet p;p.kind=Observation::Spherechange;p.id=id;
+    // 2408f4 already applied the character remap before staging +86e.
+    captureLabel(p.variables[0],read<uintptr_t>(at(Ffx2Only::KernelDressphereText)),id);
+    postActor(p,e,actor);
+}
+void apBefore(Event& e) {
+    if(e.args[0]>=earned.size()) return;
+    const auto actor=beginAlly(e,Observation::Ap);
+    if(!actor) return;
+    if(apEpoch!=e.epoch) {earned={};apEpoch=e.epoch;}
+    auto& sample=earned[e.args[0]];
+    if(sample.failed) {e.before[0]=0;return;}
+    if(!copy(actor+0x670,e.copied.data(),4)) {
+        e.before[0]=0;sample.failed=true;unresolved(e,Observation::Ap,e.args[0]);
+    }
+}
+void apAfter(Event& e) {
+    if(!e.before[0] || static_cast<unsigned>(e.before[1])!=episode.load() || apEpoch!=e.epoch) return;
+    const auto actor=character(e.args[0]);
+    auto& sample=earned[e.args[0]];
+    auto& row=sample.row;
+    unsigned current=0;
+    if(!actor || actor!=static_cast<uintptr_t>(e.before[0]) || read<uint16_t>(actor+IdOffset,0xffff)!=e.before[2] ||
+       !copy(actor+0x670,&current,4) || current<e.copied[0] ||
+       (row.size && (row.id!=static_cast<unsigned>(e.before[2]) || sample.last!=e.copied[0]))) {
+        sample.failed=true;unresolved(e,Observation::Ap,e.args[0]);return;
+    }
+    if(current==e.copied[0]) return;
+    if(!row.size) {
+        row.id=static_cast<unsigned>(e.before[2]);
+        row.size=captureFfx2Encoded(actor+NameOffset,row.name.data(),NameBytes);
+        if(!row.size) {sample.failed=true;unresolved(e,Observation::Ap,e.args[0]);return;}
+    }
+    sample.last=current;row.count+=current-e.copied[0];
+}
 void messageTick(Event& e) {
     if(!ffx2MainStory()) return;
     if(queueEpoch!=e.epoch) {seen={};queueEpoch=e.epoch;}
@@ -106,29 +261,67 @@ void popup(Event& e) {
     if(!ffx2MainStory()) return;
     Packet p;p.kind=Observation::Popup;
     if(e.args[0]<0x10000 || e.args[0]>UINTPTR_MAX-sizeof(p.popup) ||
-       !copy(e.args[0],&p.popup,sizeof(p.popup))) return;
+       !copy(e.args[0],&p.popup,sizeof(p.popup))) {unresolved(e,Observation::Popup,0xff);return;}
+    p.target=p.popup.target;p.id=p.popup.command;
     if(p.popup.flags&3) {
         const auto actor=character(p.popup.target);
         if(actor) p.length=captureFfx2Encoded(actor+NameOffset,p.text.data(),NameBytes);
     }
-    if(p.length || p.popup.label) post(p,e.epoch);
+    if((p.popup.flags&3) || p.popup.label) post(p,e.epoch);
 }
 void deathBefore(Event& e) {
     if(!ffx2MainStory()) return;
     const auto actor=character(e.args[1]);
-    if(!actor || !read<uint8_t>(actor+0x13) || read<uint8_t>(actor+0x1787,0xff)!=0) return;
+    uint8_t used=0,latch=0;
+    if(!actor || !copy(actor+0x13,&used,1) || !copy(actor+0x1787,&latch,1)) {
+        unresolved(e,Observation::Death,e.args[1]);return;
+    }
+    if(!used || latch) return;
     e.before[0]=actor;e.before[1]=episode.load();
     e.copiedCount=captureFfx2Encoded(actor+NameOffset,reinterpret_cast<uint8_t*>(e.copied.data()),NameBytes);
 }
 void deathAfter(Event& e) {
-    if(!e.copiedCount || e.copiedCount>NameBytes || static_cast<unsigned>(e.before[1])!=episode.load()) return;
+    if(!e.before[0] || e.copiedCount>NameBytes || static_cast<unsigned>(e.before[1])!=episode.load()) return;
     const auto actor=character(e.args[1]);
-    if(!actor || actor!=static_cast<uintptr_t>(e.before[0]) || read<uint8_t>(actor+0x1787)!=1) return;
-    Packet p;p.kind=Observation::Death;p.length=e.copiedCount;
+    uint8_t latch=0;
+    if(!actor || actor!=static_cast<uintptr_t>(e.before[0]) || !copy(actor+0x1787,&latch,1)) {
+        unresolved(e,Observation::Death,e.args[1]);return;
+    }
+    if(latch!=1) return;
+    Packet p;p.kind=Observation::Death;p.length=e.copiedCount;p.actor=e.args[1];
     std::memcpy(p.text.data(),e.copied.data(),p.length);post(p,e.epoch);
 }
 void battleStart(Event&) {
-    ++episode;seen={};resetMenuFocus();endResults();
+    ++episode;seen={};earned={};apEpoch=0;resetMenuFocus();endResults();
+}
+namespace {
+struct RewardList {
+    uint16_t count,ids[8],amounts[8];
+};
+static_assert(sizeof(RewardList)==0x22);
+void captureItems(const Event& e,uintptr_t base) {
+    // 2249ac dispatches by high nibble. The three result lists retain
+    // full item, accessory and key item IDs, in that order.
+    constexpr Ffx2Only tables[]={Ffx2Only::KernelItemText,Ffx2Only::KernelAccessoryText,Ffx2Only::KernelKeyItemText};
+    constexpr unsigned categories[]={2,9,7};
+    for(unsigned i=0;i<_countof(tables);++i) {
+        RewardList list{};
+        if(!copy(base+0x11c+i*sizeof list,&list,sizeof list) || list.count>8) {
+            unresolved(e,Observation::Reward,i,list.count);continue;
+        }
+        if(!list.count) continue;
+        const auto table=read<uintptr_t>(at(tables[i]));
+        for(unsigned j=0;j<list.count;++j) {
+            auto& row=rewards.items[i*8+j];
+            row.id=list.ids[j];row.count=list.amounts[j];
+            if(!row.count || row.count>99 || (row.id>>12)!=categories[i]) {
+                unresolved(e,Observation::Reward,i,row.id);row={};continue;
+            }
+            row.size=captureFfx2TableText(table,row.id,ffx2menu::TextNameField,row.name.data(),
+                static_cast<unsigned>(row.name.size()));
+        }
+    }
+}
 }
 void resultsOpen(Event& e) {
     endResults();
@@ -136,11 +329,17 @@ void resultsOpen(Event& e) {
     const auto base=at(Ffx2Only::BattleRewards);
     rewards={};
     uint16_t grid[2]{},dress[2]{};
-    if(!copy(base,&rewards.exp,4) || !copy(base+4,&rewards.gil,4) ||
-       !copy(base+0x182,grid,sizeof grid) || !copy(base+0x1a4,dress,sizeof dress)) return;
+    if(!copy(base,&rewards.exp,4) || !copy(base+4,&rewards.gil,4)) {
+        unresolved(e,Observation::Reward,0);return;
+    }
+    if(!copy(base+0x182,dress,sizeof dress)) unresolved(e,Observation::Reward,3);
+    if(!copy(base+0x1a4,grid,sizeof grid)) unresolved(e,Observation::Reward,4);
     rewards.gridCount=grid[0];rewards.dressCount=dress[0];
     rewards.gridId=grid[1];rewards.dressId=dress[1];
-    if((grid[0] || dress[0]) && captureFfx2Charset(rewards.charset)) {
+    if(apEpoch==e.epoch) for(unsigned i=0;i<earned.size();++i)
+        if(!earned[i].failed) rewards.ap[i]=earned[i].row;
+    captureItems(e,base);
+    if(captureFfx2Charset(rewards.charset)) {
         if(grid[0]==1 && (grid[1]>>12)==6) rewards.gridBytes=captureFfx2TableText(read<uintptr_t>(at(Ffx2Only::KernelGridText)),
             grid[1]&0xfff,ffx2menu::TextNameField,rewards.gridName.data(),static_cast<unsigned>(rewards.gridName.size()));
         // The results getter passes character -1, bypassing the party remap.

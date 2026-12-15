@@ -1,0 +1,110 @@
+// Independent addresses and mutations from the pinned x86 disassembly.
+template<class Mutation>
+void observeEffect(unsigned rva,Event e,Mutation mutate) {
+    const auto found=installed.find(address(rva));
+    check(found!=installed.end(),"event hook at the native address");
+    if(found==installed.end()) return;
+    e.epoch=epoch;
+    const auto hook=found->second;
+    if(hook.first) hook.first(e);
+    mutate();
+    if(hook.second) hook.second(e);
+}
+void readyChecks() {
+    auto& queue=memory[address(0xdb63c0)];
+    queue.assign(31*4,0xff);
+    Event e;e.args[0]=1;e.result=2;e.caller=address(0x23466b);
+    auto enqueue=[&] {
+        observeEffect(0x35d000,e,[&]{queue[8]=static_cast<uint8_t>(e.args[0]);queue[9]=1;});
+    };
+    timedEvents("first ready cue",enqueue,[&]{memory[chr(1)+NameOffset]=encode("Other");});
+    check(spoken==L"Rikku ready" && !interrupted,"new party queue entry keeps its actor name");
+    memory[chr(1)+NameOffset]=encode("Rikku");
+    enqueue();check(drain().empty(),"occupied slot cannot repeat a ready cue");
+    queue[8]=0xff;e.args[0]=0x10;enqueue();check(drain().empty(),"enemy readiness is hidden");
+    queue[8]=0xff;e.args[0]=1;e.result=31;
+    observeEffect(0x35d000,e,[]{});check(drain().empty(),"full ready queue is silent");
+    e.result=2;enqueue();call(Ffx2Only::BattleStart);
+    check(drain().empty(),"new encounter retires queued readiness");
+}
+void actionChecks() {
+    constexpr uintptr_t EnemyTable=0x2200000;
+    memory[EnemyTable]=kernelTable(3,0x18,{{0x4002,{"Bite",""}}});
+    put(address(0x9f8168),EnemyTable);
+    auto act=[](unsigned who,unsigned target,unsigned command) {
+        Event e;e.args[0]=who;e.args[1]=chr(who);e.args[2]=target;e.args[3]=chr(target);
+        e.args[6]=command;
+        observeEffect(0x2428e0,e,[]{});
+    };
+    timedEvents("rapid action results",[&] {
+        act(1,0x10,0x3000);act(0x10,1,0x4002);act(0,1,0x2000);
+    },[]{memory[chr(0x10)+NameOffset]=encode("Other");});
+    check(emitted==std::vector<std::wstring>{L"Rikku: Attack on Goon",L"Goon: Bite on Rikku",L"Yuna: Potion on Rikku"},
+          "applied results own actor, command and actual target in order");
+    memory[chr(0x10)+NameOffset]=encode("Goon");
+    act(1,1,0xff);check(drain().empty(),"periodic HP changes have no action");
+    act(1,1,0x5004);check(drain().empty(),"only the committed change names the dressphere");
+    const auto before=unresolved;
+    act(1,1,0x4fff);check(drain().empty() && unresolved==before+1,"unknown command has one diagnostic and no guessed action");
+    put(at(Ffx2Only::LastMissionFlag),uint8_t{1});act(1,1,0x2000);
+    check(drain().empty(),"Last Mission shares no actions");
+    put(at(Ffx2Only::LastMissionFlag),uint8_t{0});
+    act(1,1,0x2000);++epoch;check(drain().empty(),"stale action stays silent");
+}
+void statusChecks() {
+    Event e;e.args[0]=1;
+    auto& state=memory[chr(1)+0x434];state.assign(28,0);
+    put(chr(1)+0x1784,uint8_t{1});
+    observeEffect(0x236c70,e,[&]{state[0]=0x20;state[8]=3;});
+    check(drain()==L"Rikku: poison, haste","effective flags and timed gains share one line");
+    observeEffect(0x236c70,e,[&]{state[8]=2;});
+    check(drain().empty(),"duration refresh is not a new gain");
+    observeEffect(0x236c70,e,[&]{state[0]=0;state[8]=0;});
+    check(drain()==L"Rikku: poison cured, haste ended","loss uses FFX status wording");
+    observeEffect(0x236c70,e,[&]{state[4]=state[5]=state[6]=state[7]=state[9]=1;});
+    check(drain()==L"Rikku: shell, protect, reflect, regen, slow","effect labels follow effective byte order");
+    observeEffect(0x236c70,e,[&]{state[9]=0;state[10]=1;});
+    check(drain()==L"Rikku: slow ended, stop","mutually exclusive speed changes");
+    observeEffect(0x236c70,e,[&]{state.assign(28,0);});
+    check(drain()==L"Rikku: shell ended, protect ended, reflect ended, regen ended, stop ended","timed effects expire once");
+    state[0]=0x20;
+    observeEffect(0x236c70,e,[&]{state.assign(28,0);state[0]=1;});
+    check(drain().empty(),"death latch owns KO and cleanup");
+    observeEffect(0x236c70,e,[&]{state[0]=0;});
+    check(drain()==L"Rikku: revived","revival is a falling KO edge");
+    const auto before=unresolved;
+    observeEffect(0x236c70,e,[&]{state[3]=0x80;});
+    check(drain().empty() && unresolved==before+1,"unmapped change logs once without guessing");
+    e.args[0]=0x10;put(chr(0x10)+0x1784,uint8_t{1});
+    auto& hidden=memory[chr(0x10)+0x434];hidden.assign(28,0);
+    observeEffect(0x236c70,e,[&]{hidden[0]=0x20;});
+    check(drain().empty(),"no unrevealed enemy statuses");
+}
+void sphereChecks() {
+    Event e;e.args[0]=0;e.caller=address(0x23160c);
+    const auto job=chr(0)+0x86a;
+    put(job,uint16_t{0x5004});
+    observeEffect(0x221ed0,e,[]{});check(drain().empty(),"unchanged dressphere stays silent");
+    observeEffect(0x221ed0,e,[&]{put(job,uint16_t{0x501a});});
+    put(job,uint16_t{0x5004});
+    check(drain()==L"Yuna: Spherechange to Dark Knight","committed job is already remapped and copied");
+    observeEffect(0x221ed0,e,[&]{put(job,uint16_t{0x501a});call(Ffx2Only::BattleStart);});
+    check(drain().empty(),"encounter change inside the commit retires its observation");
+}
+void effectChecks() {
+    put(at(Ffx2Only::BattleState),uint8_t{1});
+    logCaptureHandler.store(captureTestLog);
+    readyChecks();actionChecks();statusChecks();sphereChecks();
+    logCaptureHandler.store(nullptr);
+}
+void apChecks() {
+    Event e;e.args[0]=1;e.args[1]=99;
+    put(chr(1)+0x670,12u);
+    observeEffect(0x235590,e,[&]{put(chr(1)+0x670,15u);});
+    observeEffect(0x235590,e,[]{});
+    observeEffect(0x235590,e,[&]{put(chr(1)+0x670,19u);});
+    e.args[0]=0;put(chr(0)+0x670,5u);
+    observeEffect(0x235590,e,[&]{put(chr(0)+0x670,7u);});
+    observeEffect(0x235590,e,[&]{put(chr(0)+0x670,1u);});
+    check(drain().empty(),"AP waits for battle results");
+}

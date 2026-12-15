@@ -754,7 +754,7 @@ Read:
   characters; enemies speak the name only, as the game shows no enemy HP
   without Scan.
 
-Not found (dead ends recorded):
+Original investigation and dead ends. See [battle events](#main-story-battle-events-and-rewards) for later bindings.
 
 - Battle action messages: banner flag `0x11b7bbc` and id word `0x11b7bc6`
   are set only from menu code (`0x75dc20` via `0x75c180`, `0x75c430`,
@@ -1535,7 +1535,7 @@ The shared input at 0x37e100 uses window mode +0x46. Alternate arrays contain 25
 
 Target input 0x3604c0 publishes the selected mask at 0x360614..0x36061d. Potion uses the ordinary target selection. Read the character name, the side from ID +0xe, and current/maximum HP for allies. A missing character, HP field or charset, or a rejected queue packet, must allow the same still-focused ally to be retried. Group builder 0x35cc10 also runs from internal paths 0x3548da and 0x35493d. It cannot establish that the target selector is on screen.
 
-Scan still lacks a main-story result display binding. Routine 0x35f210 processes steal/gil. A Libra reference at 0x1ffcc1 names a Last Mission debug path. Neither proves a revealed Scan page or permission to read enemy HP. For Spherechange, 0x3521df..0x3521f7 updates grid cursor help and 0x20c920 looks up dress information from multiple contexts, including near 0x35efc1 and 0x3608e9. The `%menu_dressup` asset at 0x8303b0 identifies the presentation. Completed change and cancelled preview still lack distinct announcement sites.
+Scan still lacks a main-story result display binding. Routine 0x35f210 processes steal/gil. A Libra reference at 0x1ffcc1 names a Last Mission debug path. Neither proves a revealed Scan page or permission to read enemy HP. For Spherechange, 0x3521df..0x3521f7 updates grid cursor help and 0x20c920 looks up dress information from multiple contexts, including near 0x35efc1 and 0x3608e9. The `%menu_dressup` asset at 0x8303b0 identifies the presentation. For the subsequent job commit evidence see [main-story battle events](#main-story-battle-events-and-rewards).
 
 ## November 26 tutorial pages and movie subtitles
 
@@ -1550,7 +1550,7 @@ The Leblanc encounter in the November 26 notes separates two silent events. The 
 - 0x35087c enters 0x1f4800. This is the battle Garment Grid despite the internal English name "Battle Result Plate Start". 0x1f48b6..0x1f48e1 store the acting character, equipped grid and original dressphere at 0x9f5d80, 0x9f5d78 and 0x9f5d84. The original dressphere is a 0x5xxx ID. Cancel restores it at 0x1f52a0.
 - 0x1f4bb1..0x1f4c07 initializes the battle panel at 0x16c9ac0. Its signed node index is at +8 and its grid ID at +0xe. The grid title call returns to 0x1f5c18 from 0x1e4ca0. The reader accepts only this caller, the matching panel ID, active flag 0x9f6000 and interactive phase 1 at 0x9f6008. 0x1f4460 observes panel exit. The field-menu editor has a separate panel at 0x16c9a60.
 - 0x21df60 gets the grid title from 0x9f818c. 0x1eb2a0 follows the indexed resource at 0x9f5c3c, its +0x24 relative offset and the resulting pointer. A bounded 32-byte row starts after the count. A nonzero signed type takes the refusal path around 0x1f57a4..0x1f58b2 during ordinary selection. 0x1eb9e0 reads the focused dressphere byte at 0x9f4fc0's pointee plus 32 times grid ID plus node. Zero means empty. 0x21deb5 uses the acting character and 0x948288 to select a dressphere name from 0x9f8188.
-- On opening, speech gives the title, original dressphere and current node. Moving gives the focused node only. Node numbers start at one in speech. Nonzero node type gives "Locked". Special-change flags at 0x9f5ea9 and 0x9f5eab bypass this interpretation. Only the heading is supported there. Missing node data permits the heading and a later retry. The current job is sampled at entry. A preview, cancel or completed change has no separate confirmation announcement.
+- On opening, speech gives the title, original dressphere and current node. Moving gives the focused node only. Node numbers start at one in speech. Nonzero node type gives "Locked". Special-change flags at 0x9f5ea9 and 0x9f5eab bypass this interpretation. Only the heading is supported there. Missing node data permits the heading and a later retry. The current job is sampled at entry. Only a changed job at the [battle commit](#main-story-battle-events-and-rewards) gives a separate confirmation.
 - The localized tutorial loader at 0x34aab0 and the general battle text setter at 0x35da00 are candidate paths for the pre-S prompt. Neither proves when the Leblanc overlay becomes visible, which text belongs to it or when it closes. In a subsequent authorized gameplay run, distinguish tutorial appearance, its dismissal, S, node movement, cancel and ordinary command return by timestamp. If instrumenting in a separately authorized session, compare the caller, visible owner and bounded finalized text of each event before adding prompt speech. Check later random encounters after the first Gagazet chasm if available.
 
 ## November 27 Celsius Cabin auto walk
@@ -1992,12 +1992,12 @@ Here, **proven** means directly present in the disassembly; **inferred** means
 interpretation from code shape. Neither word means live-confirmed.
 
 - Message tick `0x354da0`: `8A 15 ?? ?? ?? ?? 84 D2 74 1F`. **Proven:** it walks all eight queue slots, tests byte +0 (active), decrements the frame word at +0xc, and clears +0 when the countdown expires. Tick code does not inspect slot +1; draw code builds actor totals by testing +0 and reading actor word +2. Queue `0xdb7be0` has eight 0x10-byte slots: +0 active, +1 flag, +2 actor, +4 text pointer, +0xc frames. Window N uses the pointer at `0x12ef5b0 + 4*N`, with N equal to slot + 8. Variable records are 0x10 bytes each. Type byte +1 selects string pointer (0) or number (1) at +4. **Open:** whether +1 affects a separate draw path remains untraced.
-- Popup `0x35d3c0`: `55 8B EC 83 EC 2C A1 ?? ?? ?? ??`. **Proven:** static callers are action result `0x2428e0` and regen `0x20b670`; the 0x14-byte popup holds target byte +0, label byte +1, hit count +2, command word +4, display flags word +6 (bit 0 HP, bit 1 MP), signed HP at +8 and signed MP at +0xc. Negative amounts restore. Labels 1 and 2 draw sprites 0x28 and 0x29. **Open:** label meanings and status names require live reads.
+- Popup `0x35d3c0`: `55 8B EC 83 EC 2C A1 ?? ?? ?? ??`. **Proven:** static callers are action result `0x2428e0` and regen `0x20b670`; the 0x14-byte popup holds target byte +0, label byte +1, hit count +2, command word +4, display flags word +6 (bit 0 HP, bit 1 MP), signed HP at +8 and signed MP at +0xc. Negative amounts restore. Labels 1 and 2 draw sprites 0x28 and 0x29. **Open:** popup label meanings require live reads. Status transitions have a separate owner below.
 - Death `0x2424b0`: `55 8B EC 83 EC 10 53 56 57 FF 75 08 33 DB`. **Proven:** it checks actor-used state, sets latch at actor +0x1787, and writes KO flags when HP is zero. **Open:** caller scenario behavior is not live-checked.
 - Battle start `0x2076c0`: `55 8B EC 83 EC 08 53 8B 5D 08 56 57 85 DB 75 0E`. **Proven:** it loads an encounter, sets loading state, clears encounter bytes and calls message/HUD reset. **Open:** actual intro and formation behavior is unverified.
-- Results open `0x3712c0`: `55 8B EC 83 EC 14 C6 05 ?? ?? ?? ?? 00`. **Proven:** it initializes result text and state at `0x12bed90`; battle source is 2. Reward data at `0x16cca20` spans 0x1c8 bytes. Dwords +0 and +4 are EXP and gil. Grid and dressphere count/ID word pairs start at +0x182 and +0x1a4. The reader copies opening totals before their countdown.
+- Results open `0x3712c0`: `55 8B EC 83 EC 14 C6 05 ?? ?? ?? ?? 00`. **Proven:** it initializes result text and state at `0x12bed90`; battle source is 2. Reward data at `0x16cca20` spans 0x1c8 bytes. Dwords +0 and +4 are EXP and gil. Dressphere and grid count/ID word pairs start at +0x182 and +0x1a4 respectively. The reader copies opening totals before their countdown.
 - Results update `0x370390`: `53 56 57 E8 ?? ?? ?? ?? E8 ?? ?? ?? ??`. **Proven:** it dispatches states 0..0x18 through a function table. The normal rewards path moves from state 0 to 6, then 0xd when no more total EXP remains; the per-character path reaches state 9, increments three per-character counters, then sets 0xd after all three are complete. State 0xd then selects 0xe or 0xa according to whether either reward-list count is nonzero. State 0x18 clears RVA `0x12beda0`, sets byte RVA `0x962d08`, calls RVA `0x326300`, and optionally calls RVA `0x2d4530(15)`, then returns with state still 0x18. Update returns no lifecycle value. **Inferred:** state 0x18 is terminal-looking from its effect and stable state value, but UI departure has not been established. Do not use the function return as a close signal.
-- Results naming: `0x359ef0(id)` calls `0x225130(id,&base)`, loads word `[record+0]`, and returns `base + offset`. `0x225130` dispatches on `id >> 12`; category 2 uses item text, category 3 ability text, category 4 RVA `0x21df00` / pointer RVA `0x9f8168`, category 5 RVA `0x21de90` / dressphere text pointer RVA `0x9f8188` with character remap through RVA `0x20c250` and words RVA `0x948288`, and category 6 RVA `0x21df60` / grid text pointer RVA `0x9f818c`. Results builder RVA `0x372710` passes the raw category-6 word at reward +0x184 for the Garment Grid row (`0x4004`) and raw category-5 word at +0x1a6 for dressphere (`0x4003`); if both counts sum to 2 it emits the combined row (`0x4005`). The results caller passes character -1 to the dressphere getter, so its class test bypasses the remap. Both getters use the low 12 bits for their table row. Item-list ordering is unresolved.
+- Results naming: `0x359ef0(id)` calls `0x225130(id,&base)`, loads word `[record+0]`, and returns `base + offset`. `0x225130` dispatches on `id >> 12`; category 2 uses item text, category 3 ability text, category 4 RVA `0x21df00` / pointer RVA `0x9f8168`, category 5 RVA `0x21de90` / dressphere text pointer RVA `0x9f8188` with character remap through RVA `0x20c250` and words RVA `0x948288`, and category 6 RVA `0x21df60` / grid text pointer RVA `0x9f818c`. Results builder RVA `0x372710` passes the raw category-5 word at reward +0x184 for dressphere (`0x4003`) and raw category-6 word at +0x1a6 for Garment Grid (`0x4004`); if both counts sum to 2 it emits the combined row (`0x4005`). The results caller passes character -1 to the dressphere getter, so its class test bypasses the remap. Both getters use the low 12 bits for their table row. See [reward list order](#main-story-battle-events-and-rewards).
 
 ### Main-story battle party review
 
@@ -2052,10 +2052,91 @@ other statuses, enemy vitals, Scan and Last Mission stay outside this reader.
 
 - The tick observes the displayed line, including action names. A changed text pointer, actor, variable type or raw value starts a new line. A renewed countdown also starts a line. Inactive slots and encounter starts clear the history. The next tick can retry a refused capture. Changes that leave no observable difference between ticks cannot be distinguished.
 - Popup and KO packets retain the target name. The worker uses the shared FFX damage, healing and KO wording. It logs numeric popup labels without assigning words. A new encounter invalidates old messages, menu observations, KO transitions and result announcements.
-- Only source 2 opens battle review. EXP and gil retain their opening values through countdown and capture retries. A single category-6 grid or category-5 dressphere can add a named row. An unresolved row stays silent and logs the ID and count. Item-list order, status names, ATB readiness and end-kind meanings remain unbound.
+- Only source 2 opens battle review. EXP and gil retain their opening values through countdown and capture retries. A single category-6 grid or category-5 dressphere can add a named row. An unresolved row stays silent and logs the ID and count. End-kind meanings remain unbound. See [battle events](#main-story-battle-events-and-rewards) for AP, items, status and ready evidence.
 - F7 toggles Autodetail for optional rewards. The same setting appears under Miscellaneous in F8. Earned totals always accompany the heading. Use arrows or comma and period to review. I on the heading reads the full page. Fast Confirm keeps accepted totals, as in FFX. State 0x18 releases review keys, pending live confirmation of departure.
 
 Gameplay, NVDA delivery and timing remain unverified.
+
+### Main-story battle events and rewards
+
+Static analysis of the same pinned image. All addresses are RVAs.
+`FFX2_EXPERIMENTAL_BATTLE` and the main-story check apply throughout.
+All twenty battle sites must pass signature checks and attach before any
+callback acts. The five additional sites use the existing event worker and
+shared results review. Native callbacks keep only bounded samples. The
+preparation worker owns decoding, status comparisons, diagnostics and speech.
+
+**Proven by disassembly**
+
+- Party ready. The ATB step at `0x2343a0` sets actor +0xe68 to 4 at
+  `0x23465f` and calls `0x35d000` at `0x234666`. The latter calls the phase
+  getter, requires 1, then scans 31 four-byte slots at `0xdb63c0`. EAX
+  retains the selected slot index or 31 when full. At `0x35d025` and
+  `0x35d02c` the selected bytes become actor index and 1. Require a free
+  0xff slot on entry, this exact write on return and a player-side ID.
+  The command menu still owns focus. No turn prediction or enemy cue.
+- Applied action. At `0x2428e0` arguments 0/1 and 2/3 give attacker and
+  target index/pointer pairs. `0x242770` resolves both through `0x211420`
+  before calling it at `0x24279d`. The target receives the attacker's
+  index at +0x872 and the result at +0x15b0. Argument 6 goes to
+  `0x225130` at `0x24298b` and popup +4 at `0x242a12`. Both index/pointer
+  pairs must match the current array. This names the applied target even
+  if the menu cursor moved. ID 0xff covers periodic effects. Category 5
+  belongs to the job change below. The name offset is word zero, using
+  category 2/3/4 getters `0x21de70`, `0x21dfc0`, `0x21df00` and tables
+  `0x9f8170`, `0x9f8164`, `0x9f8168`. The native banner at `0x35bc10`
+  separately checks record +0x14 bit 0x04 before it queues text.
+- Effective status. `0x242ae4` calls `0x236c70` following application.
+  Expiry calls it at `0x237168`. It combines +0x570, +0x550, +0x4fc and
+  +0x450 into +0x434, then resolves 24 signed bytes at +0x438, including
+  speed exclusions at `0x236d36..0x236d50`. Read both sides of that call
+  for present party actors. A duration refresh alone stays silent. KO
+  belongs to the existing latch. A falling effective bit 0 means revival.
+- The debug argument order at `0x274b4e..0x274bce` identifies DE and PS
+  at bits 0 and 5. `0x274c73..0x274ce5` maps SH, PR, RF, RG, HS, SL and ST
+  to +0x438 through +0x43e. Independent effects establish the meanings.
+  Shell and Protect halve separate damage classes at `0x21781e/0x217842`.
+  Reflect changes targeting at `0x219e8b` and `0x248d79`. Poison and Regen
+  drive periodic positive and negative HP amounts at `0x2370bc..0x23714d`.
+  Haste and Slow change the tick rate at `0x2349f8/0x234a1d`. Stop
+  suppresses both and stops advancement at `0x232232`. Other transitions
+  log their changed masks without guessing a name. No enemy status scan.
+- Spherechange. Ordinary selection stores a category-5 request at
+  `0x1f5869`. The close callback `0x359920` passes a request back to the
+  menu, which writes it into a command at `0x3507ae`. Cancel restores
+  the original via `0x1f52e6`. The category-5 path at `0x2408c2` applies
+  the character remap through `0x21ddc0` and stages actor +0x86e.
+  `0x231607` calls `0x221ed0`, which copies +0x86e into current job
+  +0x86a. Getter `0x2250d0` reads this word. Speak only a changed
+  0x5000..0x5021 job and index `0x9f8188` directly after that remap.
+- AP. Calls at `0x22d20d` and `0x2245bd` reach `0x235590`. It applies
+  modifiers, clamps against +0x674 and writes the actor counter +0x670
+  at `0x235649`. Only the positive delta reaches `0x235510` and the
+  learning loop at `0x235430`. The debug AP format at `0x841e30` receives
+  this counter from `0x27498c`. Review sums observed deltas per ally
+  for slots 0..8, excluding resets and discontinuities. This is a mod
+  summary of battle gains. No visible AP field was found on the EXP page.
+- Rewards. The high-nibble dispatch at `0x2249ac` in `0x224890` proves
+  list order in `0x16cca20`. Items (2), accessories (9), key items (7),
+  dresspheres (5) and grids (6) start at +0x11c, +0x13e, +0x160, +0x182
+  and +0x1a4. Each 0x22-byte list has a count word, eight ID words at +2
+  and eight quantity words at +0x12. `0x224934` bounds the count at eight.
+  Draw `0x371940` uses `0x359ef0` at `0x3723ec/0x372519/0x372646` and
+  quantity words at `0x372473/0x3725a0/0x3726cd`. Accessory and key
+  getters `0x21de50/0x22a740` use `0x9f8190/0xa12044`. Single special
+  awards use the category checks above. `0x3727f4` selects dressphere
+  text 0x4003 and `0x372819` selects grid text 0x4004. This corrects the
+  former transposition of these two lists.
+
+**Inferred and pending gameplay checks**
+
+The ready queue transition is the cue point. Its cadence relative to menu
+interrupts is untested. The action site is per application. Repeated hits
+can produce several lines, and a separately displayed banner can precede
+them. The job write proves a changed battle job, without fixing its timing
+relative to the animation. Special dresspheres, other status labels,
+multi-award grid or dressphere pages, and results dismissal timing need
+further evidence. See [the encounter procedure](ffx2-ingame-checklist.md#battle-events-and-results).
 
 ## Last Mission dungeon readers
 

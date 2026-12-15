@@ -75,6 +75,10 @@ void messageChecks() {
     const unsigned char unavailable[16]={1,0,0,0,0x00,0x03,0x61,0x00,0,0,0,0,16,0,0,0};
     putSlot(0,unavailable);call(Ffx2Only::BattleMessageTick);
     check(drain().empty(),"unreadable queue text remains silent without poisoning dedupe");
+    put(at(Ffx2Only::Charset),0u);
+    memory[MessageText+0x300]=encode("Oversoul!");tick();
+    check(drain().empty(),"missing charset does not consume a retriable message");
+    put(at(Ffx2Only::Charset),0x600000u);
     memory[MessageText+0x300]=encode("Oversoul!");call(Ffx2Only::BattleMessageTick);
     check(drain()==L"Oversoul!","same queue slot retries when text becomes readable");
 
@@ -91,8 +95,9 @@ void popupChecks() {
     // Popup: target 0x10, HP label, flags bit 0, signed HP damage 123.
     const unsigned char popup[20]={0x10,0,0,0,0,0,1,0,123,0,0,0,0,0,0,0,0,0,0,0};
     logCaptureHandler.store(captureTestLog);
+    const auto before=unresolved;
     memory.erase(PopupBytes);call(Ffx2Only::BattlePopup,PopupBytes);
-    check(drain().empty(),"unreadable popup bytes are not spoken");
+    check(drain().empty() && unresolved==before+1,"unreadable popup produces one worker diagnostic");
     putBytes(PopupBytes,popup,sizeof popup);call(Ffx2Only::BattlePopup,PopupBytes);
     check(drain()==L"Goon: 123 damage" && !interrupted,"literal HP popup uses noninterrupting shared damage wording");
     const unsigned char both[20]={0x18,0,0,0,0,0,3,0,123,0,0,0,0xf4,0xff,0xff,0xff,0,0,0,0};
@@ -139,8 +144,15 @@ void rewardChecks() {
     // already-built synthetic grid/dressphere tables.
     std::array<unsigned char,0x1c8> reward{};
     reward[0]=0x34;reward[1]=0x12;reward[4]=0x78;reward[5]=0x56;
-    reward[0x182]=1;reward[0x184]=1;reward[0x185]=0x60;
-    reward[0x1a4]=1;reward[0x1a6]=4;reward[0x1a7]=0x50;
+    reward[0x182]=1;reward[0x184]=4;reward[0x185]=0x50;
+    reward[0x1a4]=1;reward[0x1a6]=1;reward[0x1a7]=0x60;
+    const uintptr_t accessories=0x2500000,keys=0x2600000;
+    memory[accessories]=kernelTable(2,8,{{0x9001,{"Ring",""}}});
+    memory[keys]=kernelTable(2,8,{{0x7002,{"Key",""}}});
+    put(at(Ffx2Only::KernelAccessoryText),accessories);put(at(Ffx2Only::KernelKeyItemText),keys);
+    reward[0x11c]=1;reward[0x11f]=0x20;reward[0x12e]=3;
+    reward[0x13e]=1;reward[0x140]=1;reward[0x141]=0x90;reward[0x150]=2;
+    reward[0x160]=1;reward[0x162]=2;reward[0x163]=0x70;reward[0x172]=1;
     std::memcpy(memory[at(Ffx2Only::BattleRewards)].data(),reward.data(),reward.size());
     const auto beforeWrongSource=presentedRewards.size();call(Ffx2Only::BattleResultsOpen,0,1);
     check(presentedRewards.size()==beforeWrongSource,"non-battle results source is ignored");
@@ -151,6 +163,11 @@ void rewardChecks() {
         check(got.exp==0x1234 && got.gil==0x5678 && got.gridCount==1 && got.dressCount==1,
             "results snapshot retains totals and both reward counts");
         check(got.gridBytes && got.dressBytes,"results snapshot captures owned reward names");
+        check(got.items[0].id==0x2000 && got.items[0].count==3 && got.items[0].size &&
+              got.items[8].id==0x9001 && got.items[8].count==2 && got.items[8].size &&
+              got.items[16].id==0x7002 && got.items[16].count==1 && got.items[16].size,
+              "all three lists use the game draw order and quantity words");
+        check(!got.ap[0].count && got.ap[1].size && got.ap[1].count==7,"only continuous AP increases survive through results");
     }
     call(Ffx2Only::BattleResultsUpdate);check(presentedRewards.size()==beforeWrongSource+1,"ready review does not resubmit unchanged totals");
     put(at(Ffx2Only::BattleResultsState),0x18u);call(Ffx2Only::BattleResultsUpdate);
@@ -167,7 +184,13 @@ void rewardChecks() {
         "retry keeps opening totals after the native countdown");
     call(Ffx2Only::BattleStart);
     check(!ffx2BattleRewardsActive(),"next battle retires a review even without the final results update");
+    reward[0x11c]=9;
+    std::memcpy(memory[at(Ffx2Only::BattleRewards)].data(),reward.data(),reward.size());
+    call(Ffx2Only::BattleResultsOpen,0,2);
+    check(!presentedRewards.back().items[0].size && presentedRewards.back().items[8].size &&
+          !presentedRewards.back().ap[1].count,"bad count cannot spill into the next list or restore old AP");
+    call(Ffx2Only::BattleStart);
     put(at(Ffx2Only::LastMissionFlag),uint8_t{1});call(Ffx2Only::BattleResultsOpen,0,2);
-    check(!ffx2BattleRewardsActive() && presentedRewards.size()==beforeWrongSource+3,"Last Mission stays silent");
+    check(!ffx2BattleRewardsActive() && presentedRewards.size()==beforeWrongSource+4,"Last Mission stays silent");
     put(at(Ffx2Only::LastMissionFlag),uint8_t{0});
 }

@@ -312,6 +312,10 @@ enum class Ffx2Only : unsigned {
     BattleMessageTick, BattleMessageQueue,
     BattlePopup, BattleDeath, BattleStart, BattlePhase,
     BattleResultsOpen, BattleResultsUpdate, BattleResultsState, BattleRewards,
+#if FFX2_EXPERIMENTAL_BATTLE
+    BattleEnqueue, BattleReadyQueue, BattleApplyResult, BattleRefreshStatus,
+    BattleCommitDress, BattleGrantAp, KernelMonsterCommandText,
+#endif
 };
 struct Ffx2OnlyRva { Ffx2Only name; unsigned rva; };
 inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
@@ -471,6 +475,15 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::BattleResultsUpdate, 0x370390},
     {Ffx2Only::BattleResultsState, 0x12bed90},
     {Ffx2Only::BattleRewards, 0x16cca20},
+#if FFX2_EXPERIMENTAL_BATTLE
+    {Ffx2Only::BattleEnqueue, 0x35d000},
+    {Ffx2Only::BattleReadyQueue, 0xdb63c0},
+    {Ffx2Only::BattleApplyResult, 0x2428e0},
+    {Ffx2Only::BattleRefreshStatus, 0x236c70},
+    {Ffx2Only::BattleCommitDress, 0x221ed0},
+    {Ffx2Only::BattleGrantAp, 0x235590},
+    {Ffx2Only::KernelMonsterCommandText, 0x9f8168},
+#endif
 };
 inline unsigned ffx2Rva(Ffx2Only name) {
     if(nativeProfile!=NativeProfile::Ffx2) throw std::out_of_range("FFX-2-only address outside the FFX-2 profile");
