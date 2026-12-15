@@ -221,7 +221,6 @@ void numberUpdated(Event& e) {
     if(speechq::captureDomain(speechq::Ffx2FieldTextDomain,p,e.epoch)) last={window,lifetimes[slot],value,cursor,true};
 }
 void process(const speechq::Header& header,const std::wstring& owned) {
-    if(owned.size()*sizeof(wchar_t)!=sizeof(Packet)) {x2gagazet::prepare(header,owned);return;}
     Packet p;
     if(!speechq::ownedSnapshot(header,owned,p)) return;
     if(p.slot>=SlotLimit || p.version!=versions[p.slot].load()) return;

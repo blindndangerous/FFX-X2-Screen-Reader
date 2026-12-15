@@ -3,6 +3,7 @@
 #if FFX2_EXPERIMENTAL_FIELD_TEXT
 #include "events.hpp"
 #include "profile.hpp"
+#include "speech_domains.hpp"
 #include <atomic>
 #include <cstring>
 
@@ -88,7 +89,7 @@ bool crossed(const State& s) {
 }
 bool submit(const State& s,bool requested) {
     Notice n{s.kind,s.seconds,serial.load(),s.fraction,requested};
-    return speechq::captureDomain(speechq::Ffx2FieldTextDomain,n,s.epoch);
+    return speechq::captureDomain(speechq::Ffx2MissionDomain,n,s.epoch);
 }
 bool available() {
     State s;
@@ -134,6 +135,7 @@ void prepare(const speechq::Header& header,const std::wstring& owned) {
 }
 void install() {
     // Scoped chord leaves the normal battle turn binding in place.
+    speechq::registerDomain(speechq::Ffx2MissionDomain,prepare,nullptr);
     hotkeyChordWhen('T',false,query,available);
     installed=true;
 }

@@ -17,7 +17,7 @@ constexpr unsigned Windows=0x18ceb20,Ready=0x39b9f0,Open=0x396280,SetText=0x396f
 struct Listener {ffx::Handler before,after;};
 std::map<unsigned,Listener> hooks;
 std::map<uintptr_t,std::vector<uint8_t>> memory;
-ffx::speechq::DomainHandler receiver=nullptr;
+ffx::speechq::DomainHandler receiver=nullptr,missionReceiver=nullptr;
 ffx::speechq::DomainHandler liftReceiver=nullptr;
 struct Pending {ffx::speechq::DomainHandler handler;ffx::speechq::Header header{};std::wstring data;};
 std::vector<Pending> pending;
@@ -77,10 +77,11 @@ bool hookAddress(uintptr_t target,unsigned id,Handler before,Handler after) {
     expect(target==Base+(id&0x00ffffff),"hook id retains X-2 address");hooks[id&0x00ffffff]={before,after};return true;
 }
 namespace speechq {
-void registerDomain(unsigned id,DomainHandler handler,DomainReset) {(id==Ffx2LiftDomain?liftReceiver:receiver)=handler;}
+DomainHandler& route(unsigned id) {return id==Ffx2LiftDomain?liftReceiver:id==Ffx2MissionDomain?missionReceiver:receiver;}
+void registerDomain(unsigned id,DomainHandler handler,DomainReset) {route(id)=handler;}
 bool captureDomain(unsigned id,const void* data,unsigned bytes,const wchar_t*,unsigned,unsigned capturedEpoch) {
     if(!accept) return false;
-    Pending p;p.handler=id==Ffx2LiftDomain?liftReceiver:receiver;p.header.generation=capturedEpoch;p.header.queuedAt=GetTickCount64();
+    Pending p;p.handler=route(id);p.header.generation=capturedEpoch;p.header.queuedAt=GetTickCount64();
     p.data.assign(static_cast<const wchar_t*>(data),bytes/sizeof(wchar_t));pending.push_back(std::move(p));return true;
 }
 bool emitOwned(std::wstring text,const Header&,const char*,bool,bool interrupt) {
