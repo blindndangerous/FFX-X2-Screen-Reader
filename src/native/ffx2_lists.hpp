@@ -14,7 +14,7 @@ namespace ffx::ffx2menu {
 // Dresspheres: the Abilities menu's wide ability pane, input phase 0x377190,
 // rows 0xdba210 in 17-entry blocks per dressphere. Abilities: the ability
 // list of the chosen dressphere, input phase 0x376ea0, rows 0x11bc400.
-enum class ListPane : std::uint32_t {None,Items,Dresspheres,Abilities,GridList,DressphereMenu,GridNode,Bar,GarmentGrids,AbilityDresspheres,Character,GridQuestion,NodeHelp,Equip,EquipGrid,EquipDress,EquipAccessory};
+enum class ListPane : std::uint32_t {None,Items,Dresspheres,Abilities,GridList,DressphereMenu,GridNode,Bar,GarmentGrids,AbilityDresspheres,Character,GridQuestion,NodeHelp,Equip,EquipGrid,EquipDress,EquipAccessory,LearningPopup};
 struct ListLayout {unsigned inputPhase=0,stride=0,maxRows=0;};
 ListLayout listLayout(ListPane);
 
@@ -45,6 +45,11 @@ KernelText kernelTextFor(unsigned id);
 // panel 0x16c9b80, callback 0x1f30d0. Dresspheres menu: panel 0x16c9a00,
 // callback 0x75e6b0. Both index the sorted byte id list 0x9f4fc4.
 constexpr unsigned PanelBytes=0x20,PanelIdBytes=0x68,DressphereRemapBytes=0x22*3*2;
+// +6 becomes 5 on close and 6 on removal. +4/+5 can still look focused
+// during the final PanelUpdate (0x1edc0c, 0x1edc4c).
+inline bool activePanel(unsigned covered,unsigned activated,unsigned phase) {
+    return !covered && activated && phase<5;
+}
 // actionText is the menu text id of a kind 0 list's action rows (0x1088..
 // 0x108a, text space 1); otherwise id is the focused byte dressphere id.
 struct PanelRow {unsigned id=0,actionText=0;};

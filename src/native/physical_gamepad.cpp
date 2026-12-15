@@ -3,6 +3,7 @@
 #include "sdl_runtime.hpp"
 #include "nonblocking_snapshots.hpp"
 #include "runtime.hpp"
+#include "profile.hpp"
 #include "settings.hpp"
 #include <algorithm>
 #include <atomic>
@@ -42,8 +43,10 @@ void initializeOwner() {
     if(!sdl::load()) {completeAudio(false);return;}
     sdl::SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS,"1");
     eventReady=sdl::SDL_InitSubSystem(SDL_INIT_EVENTS);
-    padsReady=eventReady && sdl::SDL_InitSubSystem(SDL_INIT_GAMEPAD);
-    if(!padsReady) recordLog("SDL owner gamepad unavailable: %s",sdl::SDL_GetError());
+    if(nativeProfile!=NativeProfile::Ffx2) {
+        padsReady=eventReady && sdl::SDL_InitSubSystem(SDL_INIT_GAMEPAD);
+        if(!padsReady) recordLog("SDL owner gamepad unavailable: %s",sdl::SDL_GetError());
+    }
     sdl::SDL_SetHint(SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES,"256");
 #if defined(FFX_READER_TEST) && !defined(FFX_SDL_OWNER_TEST)
     completeAudio(false); // virtual controller fixture owns no audio device
@@ -184,6 +187,8 @@ void startOwner() {
     beginEvent.store(begin,std::memory_order_release);audioEvent.store(ready,std::memory_order_release);
     const auto thread=CreateThread(nullptr,0,owner,nullptr,0,nullptr);
     if(thread) CloseHandle(thread);else completeAudio(false);
+    // X-2 uses native input. No pumpController() will release its audio owner.
+    if(nativeProfile==NativeProfile::Ffx2) requestReady();
 #endif
 }
 void requestReady() {

@@ -157,12 +157,17 @@ void prepareList(const speechq::Header& source,const std::wstring& owned) {
         const auto heading=wideFromUtf8(ffx2text::decode(s.gridName.data(),s.gridNameBytes,charset));
         const auto node=empty?std::wstring(L"Empty"):wideFromUtf8(ffx2text::decode(s.name.data(),s.nameBytes,charset));
         speech=join({heading,node,s.cannotPlace?L"Cannot place a dressphere.":L""},L". ");
+    } else if(s.pane==static_cast<unsigned>(ListPane::LearningPopup)) {
+        const std::array<std::string,2> values{ffx2text::decode(s.name.data(),s.nameBytes,charset),{}};
+        speech=ffx2text::menuLine(ffx2text::decode(s.help.data(),s.helpBytes,charset,s.icons,&values));
     } else {
         if(s.slot>=std::size(ffx2menu::EquipSlots)) return;
-        speech=ffx2menu::listSpeech(s.empty?"Empty":ffx2text::decode(s.name.data(),s.nameBytes,charset),
+        const bool emptyBar=s.empty && s.pane==static_cast<unsigned>(ListPane::Bar);
+        speech=ffx2menu::listSpeech(s.empty && !emptyBar?"Empty":ffx2text::decode(s.name.data(),s.nameBytes,charset),
             s.hasQuantity!=0,s.quantity,ffx2text::decode(s.help.data(),s.helpBytes,charset,s.icons),s.mpCost!=0,
             s.hasProgress!=0,s.currentAp,s.maxAp,s.mastered!=0,
             ffx2menu::EquipSlots[s.slot],s.unavailable!=0,s.learning!=0);
+        if(emptyBar && !speech.empty()) speech+=speech.back()==L'.'?L" No accessories.":L". No accessories.";
     }
     recordLog("FFX-2 list pane=%u row=%u id=%u",s.pane,s.row,s.id);
     if(header.generation!=generation() || speech.empty()) return;
@@ -200,6 +205,22 @@ void captureText(ListSnapshot& s,uintptr_t table,unsigned id,bool help,unsigned 
     submitRow(s,epoch);
 }
 
+// Phase 7 selects template 0x107a and binds value zero to the ability name.
+// Phase 9 actually opens the message. +0x80 is zero on the refusal path.
+void learningPopup(Event& e) {
+    const auto window=e.args[0];
+    ListEntry entry;unsigned row=0;
+    if(!readEntry(ListPane::Dresspheres,window,entry,row) || !entry.hasProgress || entry.mastered ||
+       read<unsigned>(window+0x80)!=1) {listFocus.leave(window);return;}
+    if(!listFocus.changed(window,e.epoch,e.arrival,row,entry.id,static_cast<unsigned>(ListPane::LearningPopup))) return;
+    ListSnapshot s{};s.pane=static_cast<unsigned>(ListPane::LearningPopup);s.window=window;s.row=row;s.id=entry.id;
+    unsigned values=0;
+    s.helpBytes=captureFfx2Encoded(read<uintptr_t>(window+0x24),s.help.data(),static_cast<unsigned>(s.help.size()),&values);
+    if(!s.helpBytes || values!=1) return;
+    s.rowTicket=listFocus.revision.load();
+    captureText(s,read<uintptr_t>(ffx2Address(textTable(entry.id))),entry.id,false,e.epoch);
+}
+bool emptyAccessories(Event& e);
 template<ListPane Pane> void listBefore(Event& e) {
     ListEntry entry;unsigned row=0;
     const bool ok=readEntry(Pane,e.args[0],entry,row);
@@ -214,7 +235,13 @@ template<ListPane Pane> void listAfter(Event& e) {
     const auto beforePhase=static_cast<unsigned>(e.before[0]);
     static unsigned visit=0; // Native input owner, one counter per pane.
     ListEntry entry;unsigned row=0;
+    if constexpr(Pane==ListPane::Dresspheres) {
+        if(phase==10) {learningPopup(e);return;}
+    }
     if(phase!=input || !readEntry(Pane,e.args[0],entry,row)) {
+        if constexpr(Pane==ListPane::Items) {
+            if(phase==input && emptyAccessories(e)) return;
+        }
         listFocus.leave(e.args[0]);
         if(beforePhase==input && e.before[1]) ++visit;
         return;
@@ -270,7 +297,7 @@ template<ListPane Pane,Ffx2Only Panel> void panelAfter(Event& e) {
 bool readNode(uintptr_t panel,ffx2menu::GridSelection& node,unsigned& active) {
     std::uint8_t bytes[ffx2menu::PanelBytes]{},nodes[32]{};
     if(!copy(panel,bytes,sizeof bytes)) return false;
-    active=bytes[4]==0 && bytes[5]!=0 && bytes[6]!=5;
+    active=ffx2menu::activePanel(bytes[4],bytes[5],bytes[6]);
     const unsigned grid=bytes[0xe]|(unsigned{bytes[0xf]}<<8);
     const auto table=read<uintptr_t>(ffx2Address(Ffx2Only::GridNodes),0);
     return table && grid<64 && table<=UINTPTR_MAX-(grid+1)*32 && copy(table+grid*32,nodes,sizeof nodes) &&
@@ -315,8 +342,12 @@ void nodeAfter(Event& e) {
     if(!e.before[0] || !ffx2MainStory() || !readNode(e.args[0],node,active) || !active) {
         retireGridRow(e.args[0]);retireHelp();return;
     }
-    const bool editing=read<uint8_t>(ffx2Address(Ffx2Only::GridEditMode),0)==3;
-    const auto help=editing?read<uintptr_t>(ffx2Address(Ffx2Only::HelpText),0):0;
+    // 0x1f2997 promotes the node panel then changes mode 3 to 4 BEFORE
+    // PanelUpdate. Use the editor's switch/place word and its own help record.
+    const auto mode=read<uint8_t>(ffx2Address(Ffx2Only::GridEditMode));
+    const auto action=read<uint16_t>(e.args[0]+0x1a,0xffff);
+    const bool editor=mode==4 && action<=1 && read<uintptr_t>(e.args[0]+0x34)==address(0)+0x1f34f0;
+    const auto help=editor?0x1095u+action:mode==3?read<uintptr_t>(ffx2Address(Ffx2Only::HelpText)):0;
     if(!help || !e.before[1] || helpEpoch!=e.epoch || helpVisit!=gridHelpVisit.load() ||
        (announcedHelp && announcedHelp!=help)) retireHelp();
     helpEpoch=e.epoch;
@@ -327,7 +358,9 @@ void nodeAfter(Event& e) {
     s.gridTicket=gridRowTicket(e.args[0],changed);
     if(!s.gridTicket) return;
     if(help!=announcedHelp) {
-        s.helpBytes=captureFfx2Encoded(help,s.help.data(),static_cast<unsigned>(s.help.size()));
+        const auto capacity=static_cast<unsigned>(s.help.size());
+        s.helpBytes=editor?captureFfx2TableText(ffx2MenuTextTable(MenuTextSpace),help,
+            ffx2menu::TextHelpField,s.help.data(),capacity):captureFfx2Encoded(help,s.help.data(),capacity);
         if(s.helpBytes<2 || !captureFfx2Icons(s.help.data(),s.helpBytes,s.icons)) {
             if(!warned) speechq::captureDomain(speechq::Ffx2ListDomain,
                 GridCaptureFailure{0,node.grid,static_cast<int>(node.node)},e.epoch);
@@ -357,6 +390,33 @@ constexpr unsigned BarEntryLimit=8;
 bool barWindow(uintptr_t bar) {
     return bar>=0x10000 && bar<=UINTPTR_MAX-(0x5c+12*BarEntryLimit);
 }
+bool submitCommand(uintptr_t bar,unsigned cursor,ListSnapshot& s,unsigned epoch) {
+    const auto entry=bar+0x5c+12*cursor;
+    s.pane=static_cast<unsigned>(ListPane::Bar);s.row=cursor;
+    s.nameBytes=captureFfx2Encoded(read<uintptr_t>(entry),s.name.data(),static_cast<unsigned>(s.name.size()));
+    if(s.nameBytes<2) return false;
+    s.helpBytes=captureFfx2Encoded(read<uintptr_t>(entry+4),s.help.data(),static_cast<unsigned>(s.help.size()));
+    captureFfx2Icons(s.help.data(),s.helpBytes,s.icons);
+    return submitRow(s,epoch);
+}
+FieldMenuVisit emptyCommand; // Native owner. Examine remains selected when Backspace restores the bar.
+bool emptyAccessories(Event& e) {
+    const auto window=e.args[0];
+    if(!window || window>UINTPTR_MAX-ffx2menu::ListWindowBytes || !ffx2MainStory() ||
+       read<uintptr_t>(ffx2Address(Ffx2Only::ItemsWindow))!=window || read<uint8_t>(window+0x46)!=2 ||
+       read<unsigned>(window+0x84,1) || read<unsigned>(window+0x98,~0u)!=0) return false;
+    // 0x37c4d7 builds a two-command bar and 0x38ad20 selects Examine
+    // under the Items window. Even a zero-count list owns input in phase 4.
+    const auto bar=read<uintptr_t>(address(0)+ffx2menu::PrimaryBar);
+    if(!barWindow(bar) || read<uint16_t>(bar+0x30)!=2 || read<int16_t>(bar+0x4c,-1)!=0 ||
+       read<uint8_t>(bar+0x48)!=1) return false;
+    const auto phase=readPhase(bar);
+    if(phase!=6 && phase!=7) return false;
+    if(!listFocus.changed(window,e.epoch,e.arrival,0,0,bar)) return true;
+    ListSnapshot s{};s.window=window;s.rowTicket=listFocus.revision.load();s.empty=1;
+    if(submitCommand(bar,0,s,e.epoch)) emptyCommand={bar,e.epoch};
+    return true;
+}
 void barBefore(Event& e) {
     if(!barWindow(e.args[0])) return;
     e.before[0]=readPhase(e.args[0]);
@@ -385,15 +445,10 @@ void barAfter(Event& e) {
         if(changed || phase!=5) *visit={};
         return;
     }
-    *visit={};
-    const auto entry=bar+0x5c+12*static_cast<unsigned>(cursor);
-    ListSnapshot s{};s.pane=static_cast<std::uint32_t>(ListPane::Bar);s.row=static_cast<unsigned>(cursor);
-    s.nameBytes=captureFfx2Encoded(read<uintptr_t>(entry,0),s.name.data(),static_cast<unsigned>(s.name.size()));
-    if(!s.nameBytes) return;
-    s.helpBytes=captureFfx2Encoded(read<uintptr_t>(entry+4,0),s.help.data(),static_cast<unsigned>(s.help.size()));
-    captureFfx2Icons(s.help.data(),s.helpBytes,s.icons);
-    s.charsetBytes=captureFfx2Charset(s.charset);
-    if(s.charsetBytes && speechq::captureDomain(speechq::Ffx2ListDomain,s,e.epoch)) *visit={bar,e.epoch};
+    const bool restored=emptyCommand.current(bar,e.epoch,e.arrival) && count==2 && cursor==0;
+    emptyCommand={};*visit={};
+    ListSnapshot s{};
+    if(restored || submitCommand(bar,static_cast<unsigned>(cursor),s,e.epoch)) *visit={bar,e.epoch};
 }
 
 // 0x75c490 uses the same node memory as grid editing, but for the
@@ -427,8 +482,8 @@ void panelUpdateAfter(Event& e) {
         // The edit list submits from its nested +0x3c callback. Keep its
         // ticket until the panel stops taking input, just like node focus.
         if(panel==ffx2Address(Ffx2Only::GarmentGridChooserPanel) ||
-           (panel==ffx2Address(Ffx2Only::GridListPanel) && (read<uint8_t>(panel+4,1) ||
-            !read<uint8_t>(panel+5) || read<uint8_t>(panel+6,5)==5))) retireGridRow(panel);
+           (panel==ffx2Address(Ffx2Only::GridListPanel) && !ffx2menu::activePanel(
+            read<uint8_t>(panel+4,1),read<uint8_t>(panel+5),read<uint8_t>(panel+6,5)))) retireGridRow(panel);
         return;
     }
     const auto state=(std::uint64_t{entry.character}<<32)|static_cast<unsigned>(entry.pane);
@@ -440,7 +495,9 @@ void panelUpdateAfter(Event& e) {
     const auto table=entry.menuText?ffx2MenuTextTable(MenuTextSpace):read<uintptr_t>(ffx2Address(entry.table),0);
     // For creatures the game can select alternate help fields. Keep their
     // names without borrowing a party member's description.
-    const bool help=!entry.menuText && (entry.pane==ListPane::GarmentGrids || entry.character<3);
+    // The Remove command also has native help (0x1e58f7, record 0x1071).
+    const bool help=entry.menuText?entry.pane==ListPane::EquipAccessory:
+        entry.pane==ListPane::GarmentGrids || entry.character<3;
     captureText(s,table,id,help,e.epoch);
 }
 

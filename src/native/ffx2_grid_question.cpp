@@ -24,7 +24,7 @@ std::atomic<unsigned> gridRowsVisit{1};
 uintptr_t gridRowOwner=0; // Native owner only. Never dereferenced.
 constexpr Ffx2Only QuestionPanels[]={Ffx2Only::GridQuestionPanel,Ffx2Only::GridLayoutQuestionPanel};
 bool questionActive(uintptr_t panel,bool layout) {
-    return read<uint8_t>(panel+4,1)==0 && read<uint8_t>(panel+5,0) && read<uint8_t>(panel+6,5)!=5 &&
+    return ffx2menu::activePanel(read<uint8_t>(panel+4,1),read<uint8_t>(panel+5),read<uint8_t>(panel+6,5)) &&
         read<uintptr_t>(panel+0x30,0)==address(0)+(layout?0x1f2150:0x1f1eb0) &&
         read<uintptr_t>(panel+0x34,0)==address(0)+(layout?0x1f3830:0x1f3800);
 }

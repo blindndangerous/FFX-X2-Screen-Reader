@@ -132,13 +132,16 @@ bool readFieldTrack(FieldTrack& t) {return tracking.tryRead(t) && t.serial;}
 void prepareFieldMotion(const FieldMotion& m,const speechq::Header& h) {
     if(m.serial!=serial || m.revision!=x2nav::fieldRevision() || GetTickCount64()-m.at>250) return;
     FieldTrack t;
-    if(!readFieldTrack(t) || t.context!=navAudioContextSerial() || t.epoch!=generation()) return;
+    if(!readFieldTrack(t) || m.sample.context!=navAudioContextSerial() || t.epoch!=generation()) return;
+    const bool recovered=t.context!=m.sample.context;
+    if(recovered && (!t.walk || t.walk!=x2nav::currentWalk())) return;
     followFieldCues(m.sample,h,m.position,m.center,t.walk!=0,m.confirmed);
     // A moving actor can travel more than two steps across many valid samples.
     // Bound each displacement from the last worker-accepted pose.
-    if(t.target.kind==1 && (distanceXZ(t.target.position,m.position)>.1 || distanceXZ(t.target.talkCenter,m.center)>.1)) {
-        t.target.position=m.position;t.target.talkCenter=m.center;tracking.publish(t);
-    }
+    const bool moved=t.target.kind==1 && (distanceXZ(t.target.position,m.position)>.1 ||
+        distanceXZ(t.target.talkCenter,m.center)>.1);
+    if(moved) {t.target.position=m.position;t.target.talkCenter=m.center;}
+    if(moved || recovered) {t.context=m.sample.context;tracking.publish(t);}
 }
 void interruptFieldWalk(unsigned request,unsigned room,Point player) {
     interrupted=request;resume.arm(GetTickCount64(),room,player,false);

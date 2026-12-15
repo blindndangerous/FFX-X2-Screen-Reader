@@ -21,15 +21,14 @@ enum class TitleReport : unsigned { Focus, ImageMismatch, UnknownSprite };
 struct TitleSnapshot { unsigned cursor=0,count=0,ticket=0; TitleReport report=TitleReport::Focus; };
 uintptr_t observedTable=0,module=0;
 unsigned lastCursor=~0u,nextTicket=0,pendingTicket=0,pendingEpoch=0;
-unsigned loadReturnCursor=~0u;
 bool qualified=false,refusalLogged=false,unknownRowLogged=false;
 // Native owns focus history. Preparation returns only a lock-free receipt.
 std::atomic<unsigned> activeTicket{0},completion{0};
 static_assert(std::atomic<unsigned>::is_always_lock_free);
 
-void suspendTitle(bool restart=false) {
+void suspendTitle() {
     activeTicket.store(0,std::memory_order_release);pendingTicket=0;
-    if(restart) lastCursor=~0u;
+    lastCursor=~0u;
 }
 void settlePending(unsigned currentEpoch) {
     if(!pendingTicket) return;
@@ -70,7 +69,7 @@ void refuse() {
 uintptr_t titleModule() {
     const auto table=read<uintptr_t>(address(0)+ffx2Rva(Ffx2Only::MagicDispatchTable));
     if(table!=observedTable) {
-        suspendTitle(true);
+        suspendTitle();
         observedTable=table;qualified=false;
         if(!table) return 0;
         const auto base=loadedImageBase(table);
@@ -100,30 +99,21 @@ bool interactive(uintptr_t base) {
             (read<unsigned>(base+0x970690,~0u)==0 && read<unsigned>(base+0x17062c,~0u)==2));
 }
 void titleBefore(Event& e) {
-    e.before[0]=e.before[1]=0;
+    e.before[0]=0;
     if(e.args[0]!=1) return;
     const auto base=titleModule();
     if(!base) return;
-    // A fresh DLL starts with zero row phase, including same-address reloads.
-    // A confirmed Load departure carries its cursor across this restart.
-    if(read<unsigned>(base+0x170640,~0u)==0) suspendTitle(true);
-    else if(!dispatchActive() || !interactive(base)) suspendTitle();
-    if(dispatchActive()) {
-        e.before[0]=static_cast<intptr_t>(base);e.before[1]=interactive(base);
-    }
+    // Entering Load ends this visit, even if the same DLL and cursor return.
+    if(!dispatchActive()) {suspendTitle();return;}
+    if(!interactive(base)) suspendTitle();
+    e.before[0]=static_cast<intptr_t>(base);
 }
 void titleAfter(Event& e) {
     const auto base=static_cast<uintptr_t>(e.before[0]);
     const auto currentBase=titleModule();
     if(!base || currentBase!=base) return;
-    // +0x859b selects cursor+1; +0x85ee starts the confirm fade. Timeout
-    // instead selects zero and uses a 60-frame fade, so it cannot arm Load.
-    if(e.before[1] && read<unsigned>(base+CursorOffset,~0u)==1 &&
-        (read<unsigned>(base+0x97294c)&0x20) && read<int>(base+0xc664,-1)==0 &&
-        read<unsigned>(base+0x9706a8)==0xe && read<uintptr_t>(base+0x9729ac)==base+0x7a90)
-        loadReturnCursor=1;
     if(!dispatchActive() || !interactive(base)) {
-        suspendTitle(read<unsigned>(base+0x170640,~0u)==0);return;
+        suspendTitle();return;
     }
     if(e.epoch!=generation()) return;
     settlePending(e.epoch);
@@ -132,9 +122,6 @@ void titleAfter(Event& e) {
     if(extra>1) return;
     snapshot.count=extra?4u:2u;
     snapshot.cursor=read<unsigned>(base+CursorOffset,~0u);
-    if(snapshot.cursor<snapshot.count && snapshot.cursor!=2 && loadReturnCursor!=~0u) {
-        lastCursor=loadReturnCursor;loadReturnCursor=~0u;
-    }
     // Native input and drawing skip row 2 even in the four-record layout.
     if(snapshot.cursor>=snapshot.count || snapshot.cursor==2 || snapshot.cursor==lastCursor) return;
     if(snapshot.cursor==3) {
@@ -148,7 +135,7 @@ void titleAfter(Event& e) {
     activeTicket.store(snapshot.ticket,std::memory_order_release);
     if(speechq::captureDomain(speechq::Ffx2TitleDomain,snapshot,e.epoch)) {
         lastCursor=snapshot.cursor;pendingTicket=snapshot.ticket;pendingEpoch=e.epoch;
-    } else suspendTitle(true);
+    } else suspendTitle();
 }
 void prepareTitle(const speechq::Header& header,const std::wstring& owned) {
     TitleSnapshot snapshot;
@@ -174,11 +161,6 @@ void prepareTitle(const speechq::Header& header,const std::wstring& owned) {
 }
 }
 #endif
-void resetFfx2TitleLoadReturn() {
-#if FFX2_EXPERIMENTAL_TITLE
-    loadReturnCursor=~0u;
-#endif
-}
 bool installFfx2Title() {
 #if FFX2_EXPERIMENTAL_TITLE
     if(nativeProfile!=NativeProfile::Ffx2) return false;

@@ -86,9 +86,26 @@ void parityChecks() {
     encounter();automatic=false;move();check(!nav::awaitingFieldWalk(),"turning Auto walk off cancels resume");
     automatic=true;command(VK_OEM_3);command(VK_OEM_6);command(VK_OEM_5);
     put(axes,uint16_t{0x8080});sample(event);
-    put(ptr(Actors)+0xc,12.f);put(axes,uint16_t{0x8080});sample(event);
     const auto prior=chimes;
+    move();check(lastAudio.beacon,"route beacon is active outside talk range");
+    // The control setter fires before the actor is cleared. Its pre-hook
+    // still sees a valid controller, even on a one-tick actor re-selection.
+    put(target(Key::FieldController),uint8_t{139});
+    const auto walking=x2nav::currentWalk();
+    put(axes,uint16_t{0x8080});spoken.clear();disable(event);
+    check(walking && x2nav::currentWalk()==walking && spoken.empty() && !lastAudio.active,
+        "pilot-pad withdrawal holds the route, silence and neutral input");
+    sample(event);
+    check(read<uint16_t>(axes)==0x8080,"pad cannot steer from a pre-withdrawal pose");
+    put(target(Key::ControlledActor),uintptr_t{0});move();sample(event);
+    check(x2nav::currentWalk()==walking && read<uint16_t>(axes)==0x8080 && chimes==prior,
+        "missing actor on the pad cannot steer or claim arrival");
+    put(target(Key::ControlledActor),ptr(Actors));move();
+    check(lastAudio.beacon,"same-actor recovery resumes the existing beacon");
+    put(ptr(Actors)+0xc,12.f);put(axes,uint16_t{0x8080});sample(event);
     move();check(chimes==prior,"auto walk does not chime at initial range");
+    disable(event);move();
+    check(lastAudio.active && chimes==prior && spoken.empty(),"withdrawal inside talk range still requires a settled arrival");
     put(ptr(Actors)+0xc,27.f);
     check(waitForArrival([&] {put(axes,uint16_t{0x8080});sample(event);move();}),"walker confirms the settled talk approach");
     move();check(chimes==prior+1 && spoken==L"Arrived.","settled auto walk chimes once with one arrival line");

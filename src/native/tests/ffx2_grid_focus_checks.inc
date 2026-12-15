@@ -21,6 +21,8 @@ void gridFocusChecks() {
     frame(Ffx2Only::PanelUpdate,panel,[&]{bytes[8]=1;});
     check(say(Ffx2Only::PanelUpdate,panel,[&]{bytes[6]=5;}).empty(),
         "a closing chooser drops queued grid focus even before deactivation");
+    check(say(Ffx2Only::PanelUpdate,panel,[&]{bytes[6]=6;}).empty(),
+        "unregistering the chooser never repeats the last grid on Backspace");
     bytes[6]=0;bytes[8]=0;
     check(say(Ffx2Only::PanelUpdate,panel,[]{})==L"Grid One. First help.",
         "first already-active grid observation speaks without a move");
@@ -55,6 +57,10 @@ void gridFocusChecks() {
     check(say(Ffx2Only::PanelUpdate,dresses,[&]{list[8]=0;})==L"Gunner. Ranged attacks.",
         "Abilities dressphere chooser speaks Up");
     check(say(Ffx2Only::PanelUpdate,dresses,[]{ }).empty(),"idle dressphere chooser stays silent");
+    check(say(Ffx2Only::PanelUpdate,dresses,[&]{list[6]=5;}).empty(),"closing Abilities retires the chooser");
+    check(say(Ffx2Only::PanelUpdate,dresses,[&]{list[6]=6;}).empty(),
+        "unregistering Abilities never repeats Gunner");
+    list[6]=1;
     check(say(Ffx2Only::PanelUpdate,dresses,[&]{list[4]=1;list[5]=0;}).empty(),"departing dressphere chooser stays silent");
     check(say(Ffx2Only::PanelUpdate,dresses,[&]{list[4]=0;list[5]=1;})==L"Gunner. Ranged attacks.",
         "return from ability pane reannounces dressphere");
@@ -147,7 +153,9 @@ void gridQuestionChecks() {
         check(say(Ffx2Only::PanelUpdate,first,[&]{panel[8]=1;})==L"No" && utterances.size()==1 && interrupted,
             "moving speaks only the newly focused choice");
         check(say(Ffx2Only::PanelUpdate,first,[]{}).empty(),"held question stays quiet");
-        check(say(Ffx2Only::PanelUpdate,first,[&]{panel[6]=5;panel[8]=0;}).empty(),"No closes without stale selection");
+        check(say(Ffx2Only::PanelUpdate,first,[&]{panel[6]=5;}).empty(),"No closes without stale selection");
+        check(say(Ffx2Only::PanelUpdate,first,[&]{panel[6]=6;}).empty(),
+            "removal retains activation and No bytes but cannot reopen the prompt");
     }
     utterances.clear();packet=parentPacket;drain();
     check(utterances.empty(),"closing No retires queued speech from the underlying grid row");
@@ -197,6 +205,9 @@ void gridQuestionChecks() {
     check(utterances==std::vector<std::wstring>{L"Keep this layout?",L"Yes"},"layout warning uses the second question");
     check(panelSay(Ffx2Only::GridListSelect,Ffx2Only::GridListPanel,0).empty(),"background dressphere row stays quiet under the layout warning");
     say(Ffx2Only::PanelUpdate,second,[&]{panel[6]=5;});
+    check(say(Ffx2Only::PanelUpdate,second,[&]{panel[6]=6;}).empty(),"layout removal cannot reopen the warning");
+    check(panelSay(Ffx2Only::GridListSelect,Ffx2Only::GridListPanel,0)==L"Gunner. Ranged attacks.",
+        "removed dialogs no longer cover the restored grid list");
 }
 
 void gridHelpChecks() {
@@ -238,4 +249,27 @@ void gridHelpChecks() {
     check(currentNode.ticketSource && currentNode.ticketSource->load()==currentNode.ticket,
         "help changing without movement preserves the current node through output");
     drain();
+    // The native dispatcher consumes mode 3 and sets 4 before updating the node.
+    auto& panel=memory[node];panel.resize(0x60);panel[5]=0;panel[6]=1;panel[0x1a]=1;
+    const auto confirm=address(0x1f34f0);
+    std::memcpy(panel.data()+0x34,&confirm,4);
+    put(mode,uint8_t{4});put(help,0x1b02305du);
+    memory[MenuText]=kernelTable(0x96,8,{{0x1095,{"","\x15 Place dressphere"}},
+        {0x1096,{"","\x15 Switch dresspheres, \x14 Remove dressphere, \x16 Done"}}});
+    put(0x580000+0x1a4+4*5,5u);put(0x580000+0x1a4+4*6,6u);
+    for(unsigned i=5;i<=7;++i) {
+        const auto key=label+16*i;
+        std::memcpy(keys.data()+4*i,&key,4);
+        memory[key]={static_cast<uint8_t>(i==5?'X':i==6?'V':'C'),0};
+    }
+    utterances.clear();
+    say(Ffx2Only::PanelUpdate,node,[&]{panel[5]=1;panel[8]=1;});
+    check(utterances.size()==2 && utterances[0].find(L"Empty")!=std::wstring::npos &&
+        utterances[1]==L"C Switch dresspheres, V Remove dressphere, X Done" && !interrupted,
+        "native Rearrange activation speaks the selected node then all three bound controls");
+    check(nodeSay(0)==L"Gunner","moving after Rearrange does not repeat controls");
+    check(say(Ffx2Only::PanelUpdate,node,[&]{panel[0x1a]=0;})==L"C Place dressphere",
+        "native placement uses the other help record even with the same global pointer");
+    check(say(Ffx2Only::PanelUpdate,node,[&]{panel[6]=6;panel[8]=1;}).empty(),
+        "removed node panel cannot speak stale help or selection");
 }

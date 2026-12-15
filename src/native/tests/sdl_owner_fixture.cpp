@@ -2,6 +2,7 @@
 #include "../events.hpp"
 #include "../controller.hpp"
 #include "../physical_gamepad.hpp"
+#include "../profile.hpp"
 #include "../nav_audio.hpp"
 #include "../input_device.hpp"
 #include "../settings.hpp"
@@ -96,6 +97,16 @@ int main(int argc,char** argv) {
     nativeThread=GetCurrentThreadId();const char* mode=argc>1?argv[1]:"normal";
     SetEnvironmentVariableA("FFX_SDL_TEST_CASE",mode);char tid[32]{};sprintf_s(tid,"%lu",nativeThread);SetEnvironmentVariableA("FFX_SDL_TEST_MAIN",tid);
     if(!std::strcmp(mode,"preloaded")) check(LoadLibraryW(L"SDL3.dll")!=nullptr,"surrogate preloaded host SDK");
+    if(!std::strcmp(mode,"x2")) {
+        nativeProfile=NativeProfile::Ffx2;
+        startNavAudio(); // X-2 has no controller pump to release the SDL owner.
+        sdk.load();
+        until([&]{return sdk.get(7)!=0;},"X-2 opens the audio stream without a controller pump");
+        check(physical::audioAvailable() && sdk.get(7)!=sdk.get(0) && !sdk.get(1) && !sdk.get(8),
+            "X-2 SDL initialization and stream opening run on separate workers");
+        check(!frame().connected,"X-2 audio does not claim or announce a mod controller");
+        std::puts("PASS: X-2 navigation audio without controller pump");return 0;
+    }
     startNavAudio();installController();nativePump();sdk.load();
     if(!std::strcmp(mode,"version") || !std::strcmp(mode,"owner") || !std::strcmp(mode,"preloaded") || !std::strcmp(mode,"pads")) {
         Sleep(40);for(unsigned i=0;i<20;++i)nativePump();const auto prior=originalReads;state();

@@ -91,6 +91,7 @@ std::vector<unsigned char> encode(const std::string& text) {
     for(char c:text) {
         if(c=='\x1b') {out.push_back(0x0b);out.push_back(0x89);continue;}
         if(c=='\x1c') {out.push_back(0x0b);out.push_back(0x33);continue;}
+        if(c>='\x14' && c<='\x16') {out.push_back(0x0b);out.push_back(0x34+c-'\x14');continue;}
         if(c>='\x11' && c<='\x13') {out.push_back(0x12);out.push_back(0x30+c-'\x11');continue;}
         out.push_back(static_cast<unsigned char>(0x30+Ascii.find(c)));
     }

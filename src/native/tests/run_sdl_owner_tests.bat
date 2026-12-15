@@ -21,7 +21,7 @@ cl /nologo /W4 /WX /EHsc /std:c++17 /MT /I"%SDL3_SOURCE%\include" /LD /Fe:SDL3.d
 if not "%errorlevel%"=="0" goto failed
 cl /nologo /W4 /WX /EHa /std:c++17 /MT /DFFX_READER_TEST /DFFX_SDL_OWNER_TEST /I"%SDL3_SOURCE%\include" /Fe:sdl_owner_fixture.exe "%TEST_SRC%sdl_owner_fixture.cpp" "%TEST_SRC%..\controller.cpp" "%TEST_SRC%..\physical_gamepad.cpp" "%TEST_SRC%..\sdl_runtime.cpp" "%TEST_SRC%..\nav_audio.cpp" audio_assets.res /link user32.lib
 if not "%errorlevel%"=="0" goto failed
-for %%C in (normal init audio version owner preloaded pads) do (
+for %%C in (x2 normal init audio version owner preloaded pads) do (
     sdl_owner_fixture.exe %%C
     if errorlevel 1 goto failed
 )

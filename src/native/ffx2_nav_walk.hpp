@@ -12,6 +12,7 @@ bool offerWalk(unsigned request,unsigned epoch,ULONGLONG captured,const Pose&,co
 bool prepareWalkUpdate(const speechq::Header&,const std::wstring&);
 void sampleWalkAxis(Event&);
 void observeFieldTick(const Pose*,unsigned epoch,PoseFailure failure=PoseFailure::None);
+void checkWalkGap(unsigned epoch);
 bool recentField(unsigned epoch);
 unsigned fieldRevision();
 unsigned fieldRoomVisit();

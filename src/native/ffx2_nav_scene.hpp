@@ -35,7 +35,7 @@ struct Targets {
     unsigned charsetBytes=0;
 };
 int reidentifiedWorker(const Targets&,const Target&,bool sameRevision);
-enum class PoseFailure {None,Unavailable,Controller,NullActor,InactiveActor,Position,Yaw,Room};
+enum class PoseFailure {None,Unavailable,Controller,NullActor,InactiveActor,Position,Yaw,Room,ControlTransition};
 // A failed read suppresses field activity but cannot arm an encounter.
 enum class BattleState { Unknown, Field, Battle };
 BattleState battleState();

@@ -76,6 +76,21 @@ void abilityChecks() {
     check(say(input,DressphereObject,[&]{learning=1;})==L"Darkproof. Learning. 12/30 AP. Protects from darkness.",
         "learning selection changes without moving the cursor");
     check(say(input,DressphereObject,[]{}).empty(),"unchanged learning row stays silent");
+    // Native phase 7 selects the success template. Phase 9 opens it for display.
+    const uint32_t popup=0x2f20000;
+    memory[popup]=encode("Will learn \x11.");
+    std::memcpy(dressWindow.data()+0x24,&popup,4);dressWindow[0x80]=1;
+    setPhase(DressphereObject,7);
+    check(say(input,DressphereObject,[]{setPhase(DressphereObject,9);}).empty(),"no learning announcement before reveal");
+    check(say(input,DressphereObject,[]{setPhase(DressphereObject,10);})==L"Will learn Darkproof.",
+        "learning popup expands the native template with the revealed ability");
+    check(say(input,DressphereObject,[]{}).empty(),"held popup stays silent");
+    setPhase(DressphereObject,9);dressWindow[0x80]=0;
+    check(say(input,DressphereObject,[]{setPhase(DressphereObject,10);}).empty(),"refusal is not a learning confirmation");
+    dressWindow[0x80]=1;
+    frame(input,DressphereObject,[]{});
+    check(say(input,DressphereObject,[]{setPhase(DressphereObject,11);}).empty(),"closing the popup retires delayed confirmation");
+    setPhase(DressphereObject,5);
     frame(input,DressphereObject,[&]{learning=0;});
     check(!packet.empty(),"a change of the learning marker is captured");
     check(say(input,DressphereObject,[&]{rows[last*16]=0;}).empty(),"hidden row retires delayed AP speech");
@@ -122,6 +137,24 @@ void barChecks() {
     bar[0x48]=0;
     state(5);cursor(5);
     check(say(Ffx2Only::BarInput,Bar,[&]{cursor(4);}).empty(),"a cursor past the count speaks nothing");
+
+    auto& list=memory[ItemsObject];list=window(2,0);list[0x46]=2;
+    memory[Labels]=encode("Examine");memory[Labels+0x80]=encode("View and rearrange accessories.");
+    state(7);cursor(0);bar[0x30]=2;bar[0x48]=1;
+    const auto enter=[] {return say(Ffx2Only::ItemsInput,ItemsObject,[]{setPhase(ItemsObject,4);});};
+    check(enter()==L"Examine. View and rearrange accessories. No accessories.",
+        "empty Accessories speaks the selected command, help and empty state on entry");
+    check(enter().empty() && say(Ffx2Only::BarInput,Bar,[]{}).empty(),"empty Accessories stays quiet at rest");
+    frame(Ffx2Only::ItemsInput,ItemsObject,[]{setPhase(ItemsObject,0x15);});
+    check(say(Ffx2Only::BarInput,Bar,[&]{state(5);bar[0x48]=0;}).empty(),
+        "Backspace does not repeat the same empty-list command");
+    check(say(Ffx2Only::BarInput,Bar,[&]{cursor(1);})==L"Sort. Sort items.","moving off Examine still speaks Sort");
+    state(7);cursor(0);bar[0x48]=1;
+    check(enter()==L"Examine. View and rearrange accessories. No accessories.","reopening empty Accessories re-arms speech");
+    list[0x46]=0;
+    check(enter().empty(),"other empty inventory modes never borrow the Accessories command");
+    list[0x46]=2;bar[0x30]=3;
+    check(enter().empty(),"a three-row shop bar cannot label empty Accessories");
 }
 
 void shopBarChecks() {

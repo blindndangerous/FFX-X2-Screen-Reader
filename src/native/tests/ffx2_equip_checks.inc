@@ -24,7 +24,7 @@ void equipChecks() {
     memory[gridTable]=kernelTable(3,8,{{1,{"First Steps","Grid with six nodes."}},{2,{"Grid Two","Second help."}}});
     put(at(Ffx2Only::KernelAccessoryText),accessories);
     memory[accessories]=kernelTable(8,0x30,{{0x9001,{"Ring","Raises defense."}},{0x9002,{"Charm","Raises luck."}}});
-    memory[MenuText]=kernelTable(0x90,8,{{0x106d,{"Empty",""}},{0x1071,{"Remove",""}}});
+    memory[MenuText]=kernelTable(0x90,8,{{0x106d,{"Empty",""}},{0x1071,{"- Remove -","Remove this accessory."}}});
     put(at(Ffx2Only::MenuCharacter),0u);
     put(address(0x1665b18),1u);put(address(0x9f5d84),0x5004u);
     put(address(0x9f5eac),0x9001u);put(address(0x9f5eb0),0u);
@@ -57,12 +57,15 @@ void equipChecks() {
     const auto latest=packet;
     packet=old;spoken.clear();drain();
     check(!old.empty() && spoken.empty(),"moving before preparation drops the previous accessory");
-    packet=latest;drain();check(spoken==L"Remove","final row uses the native remove record");
+    packet=latest;drain();check(spoken==L"- Remove -. Remove this accessory.","final row reads the native remove label and help");
     check(say(input,pick,[&]{list[0xe]=4;}).empty(),"inconsistent removal bound rejected");
     list[0xe]=3;list[6]=5;
     check(say(input,pick,[&]{list[8]=0;}).empty(),"closing accessory picker cannot speak a stale preview");
     put(address(0x9f5eb0),0x9002u);
     check(say(input,slots,[&]{slot[4]=0;})==L"Accessory 2: Charm. Raises luck.","slot reads changed gear on return");
+    check(say(input,slots,[&]{slot[6]=5;}).empty(),"closing Equip retires the last slot");
+    check(say(input,slots,[&]{slot[6]=6;}).empty(),"unregistering Equip never repeats the last slot");
+    slot[6]=1;
     slot[4]=1;frame(input,slots,[]{});
     const auto grids=panel(0x16c9be0,0x75aef0,2,1);
     check(say(input,grids,[]{})==L"Grid Two. Second help.","Equip grid picker follows sorted ids");

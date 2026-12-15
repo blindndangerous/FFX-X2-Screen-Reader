@@ -1267,7 +1267,19 @@ No target is written to settings or a save.
 Only a new request copies the list and route floor. Movement supplies the
 selected worker, pose and collision facts. The wall worker caches geometry.
 Preparation computes route bearings and submits audio to the shared SDL
-mixer. Assisted arrival waits for the walker to confirm the live approach.
+mixer. FFX releases the parked SDL owner from its controller pump. X-2
+has no such pump, so bootstrap signals that owner after creating its events.
+It initializes events and audio without opening a mod gamepad. Only the
+device worker waits for audio readiness.
+
+The pre-hook at `0x32c890` signals a control transition before the actor
+setter runs. During an active field walk it starts the existing 600 ms
+pose grace period measured from the last verified movement tick. The input
+pump enforces expiry even if field callbacks stop. While suspended the mod
+silences cues and leaves native axes untouched. A fresh movement tick must
+verify the same room, epoch and actor. The surviving walk can restore its
+audio context after checking the live floor and target. Assisted arrival
+still waits for the walker to confirm the live approach.
 The [gameplay checks](ffx2-ingame-checklist.md#navigation-audio-and-battle-return)
 cover cue timing, control changes, and battle transitions that offline
 fixtures cannot establish.
@@ -1514,7 +1526,7 @@ These are captured replay cases and investigation estimates for the main-story b
 5. **Celsius elevator.** The experimental field reader observes the room script's sprite-show handler. See [Celsius elevator bindings](#celsius-elevator-bindings).
 6. **Shop bars.** The initial Buy/Sell/Done bar and Sell items/accessories sub-bar are silent. Buy rows and amounts already speak. Shop module slot 9 is selected by 0x365280. Calls at 0x383d76, 0x383d89 and 0x383d93 fetch 0x10d9..0x10db. Sell categories have call sites at 0x382d87 and 0x382d91. Existing list callbacks at 0x383070 and 0x384270 run after these choices. Bind both bar cursors and the displayed help. Estimate 1 to 2 days.
 7. **Battle results.** After Leblanc the observed EXP/gil/items page, Level up and Exit were silent. The `Resultpage.dds.phyre` name at 0x84cd60 is referenced from the texture descriptor at 0x964688. This identifies an asset. Trace the battle-end transition through the award reveal, level-up and exit input phases. The battle grid entry at 0x1f4800 is unrelated to the award screen. Estimate 3 to 5 days.
-8. **Title rows.** The experimental [title reader](#title-menu-reader) observes the confirmed magic DLL cursor. Initial focus, movement, title restart and silent unchanged Load return have offline fixtures. The optional third selectable sprite stays silent and logs once because its label is unresolved.
+8. **Title rows.** The experimental [title reader](#title-menu-reader) observes the confirmed magic DLL cursor. Initial focus, movement, title restart and restored Load focus have offline fixtures. The optional third selectable sprite stays silent and logs once because its label is unresolved.
 
 ### Shared command bar
 
@@ -1648,15 +1660,8 @@ enable title focus. The FFX-only build installs no title hook or domain.
   table at `+0x221697`. Load cancellation can therefore return through DLL
   initialization, even at the same base; cursor equality alone cannot identify
   the visit. The SWF close helper `+0x11f050` merely clears its own UI flag.
-- Native capture recognizes the confirmed row-1 departure from the interactive
-  state, confirm input bit `+0x97294c & 0x20`, fade state `+0xc664 == 0`,
-  duration `+0x9706a8 == 14` and callback `+0x9729ac == base+0x7a90`.
-  A one-shot Load-return cursor survives table departure and initialization.
-  The next valid interactive row consumes it: unchanged Load stays silent,
-  including retired pending speech, while changed focus speaks. The existing
-  FFX-2 map-load completion owner clears this exception after a field load,
-  preventing a successful load from silencing a later title visit. Ordinary
-  timeout selects zero and starts a 60-frame fade, so it never arms Load return.
+- Losing interactivity invalidates pending output and ends the focus visit.
+  The first valid row on return speaks once even when Load remains selected.
   No native pointer goes to preparation.
 
 Synthetic fixtures cover entry, idle, Up/Down, Load return, pressure, stale
@@ -1755,7 +1760,9 @@ reader captures that localized name in slot order. The preparation worker
 expands value tokens 0 through 2 with the field reader's bounded token copier.
 Panel `0x16c9ca0` uses draw callback `0x1f2150` and record `0x108e` for the
 disconnected-layout warning. Both panels use the same two choice records.
-Closing phase +6 == 5 retires the visit and its pending speech.
+Closing phase +6 == 5 retires the visit and its pending speech. Removal
+at `0x1edc4c` sets +6 to 6 and can leave +4/+5 and the cursor unchanged.
+Both phases exclude the question, chooser, node and equipment readers.
 The prompt lasts for the visit. A cursor move retires only the preceding
 choice. An unknown cursor keeps the grid covered and produces a diagnostic
 without a spoken guess. Missing party names defer the question until ready.
@@ -1768,13 +1775,16 @@ grid ID is +0xe; values come from `[0x9f4fc0] + grid*32 + node`. Zero is empty.
 The list/action cursor is +8 in its own panel. Existing synthetic fixtures
 cover activation, node moves, empty/locked nodes and dressphere/action rows.
 Observed node moves match the grid bytes and remain silent while idle; cancel
-retires the panel speech. During edit mode (byte `0x9f5fb0` equals 3),
-the list reader captures the current `HelpText` pointer at `0x12bd97c`
-on entry and when the pointer changes. The game selects help record `0x1095`
-for placing and `0x1096` for switching. Button labels come from the active bindings.
+retires the panel speech. Edit request 3 at `0x9f5fb0` sets `HelpText`
+at `0x12bd97c`. This is a pointer. The dispatcher promotes the panel at
+`0x1f2997`, sets mode 4 at `0x1f29a4` and then calls the panel loop.
+In mode 4 the reader checks confirm callback `0x1f34f0` at +0x34 and
+reads the panel word at +0x1a. Zero selects space 1 help record `0x1095`
+for placing and one selects `0x1096` for switching (`0x1f33aa`, `0x1f32c1`).
+Button labels come from the active bindings.
 If a binding is unavailable, the node can still speak. The reader retries
-the help on subsequent updates. Leaving edit mode or replacing the help
-pointer retires queued instructions for the previous selection.
+the help on subsequent updates. Leaving edit mode or changing the action
+retires queued instructions for the previous selection.
 FFX command-bar `planEncoded`/`OwnedTextMode::First` trims whitespace, preserving
 decorative dashes. X-2 `menuLine` matches that behavior; action dashes remain.
 
@@ -1874,15 +1884,16 @@ Live retest, in priority order (use `send-game-keys.ps1`):
    should leave native input untouched without a stop message. Expect walking to resume
    when the same actor returns within 600 ms of the last valid field tick.
    A longer loss should say "Auto walk stopped: player control disabled".
-   Both movement and pad callbacks use this deadline. Manual input, room or
-   actor changes and the explicit disable hook can still stop the walk.
+   The movement, pad and input callbacks use this deadline. Manual input,
+   room or actor changes and battle or focus loss still stop assistance.
    The stop log's `pose-test` names the failed check (controller, null or
-   inactive actor, position, yaw, or room). The pilot pad's actual cause and
+   inactive actor, position, yaw, room or field control transition). The pilot pad's actual cause and
    duration still need a live check.
 4. Press V, open Garment Grids, select First Steps (or another equipped grid)
    and press Enter. Expect the question to name each user, followed by Yes.
    Press Down, Up, then Backspace. Expect No, Yes, No. Press Enter on No.
-   Listen for stale speech on close. With a disposable layout, finish editing
+   Expect the restored grid with help once, without another question or No.
+   With a disposable layout, finish editing
    disconnected dresspheres to hear the second question and its focused choice.
 5. Reopen the grid, choose Yes, select Rearrange and enter the node editor.
    Expect the current node and the bound buttons for Switch dresspheres,
@@ -1999,7 +2010,7 @@ selector as Abilities. Only mode 2 rejects a character ID of 3 or higher
 (`0x386481`, `83 e8 02 74 2e`, and `0x3864bf`, `83 f8 03`).
 All Equip captures use the existing experimental PanelUpdate hook. Match
 the panel and its +0x3c selection callback together. Signed cursor +8,
-count +0x1e, +4 zero, +5 set and +6 other than 5 qualify focus.
+count +0x1e, +4 zero, +5 set and +6 below 5 qualify focus.
 
 - Slots panel `0x16c9b20` has seven rows (`0x75b87c`,
   `c7 05 3c 9b ac 01 07 00 07 00`). The constructor supplies `0x75c420`
@@ -2025,7 +2036,9 @@ count +0x1e, +4 zero, +5 set and +6 other than 5 qualify focus.
   to 128 IDs (`0x21db4a`, `c7 00 80 00 00 00`) plus one final row
   (`0x1e52ed`, `8d 78 01`). The selector compares cursor against word
   +0xe minus one at `0x75c52b` (`0f bf 40 0e 48 3b c8`). That last row
-  draws menu record `0x1071` at `0x1e344e` (`68 71 10 00 00`). Other
+  draws menu record `0x1071` at `0x1e344e` (`68 71 10 00 00`). Its selector
+  passes -1 at `0x75c59d` to `0x1e5890`, which selects the same record's
+  help at `0x1e58f7`. Other
   rows read byte IDs at `0x9f5030` (`0x1ea5d6`, `0f b6 80 30 50 df 00`)
   and add family 9 (`0x75c5b7`, `81 cf 00 90 00 00`).
 
@@ -2054,6 +2067,12 @@ at `0x37ebbb` (`0f b7 04 8d 00 94 1b 01`) and stock at `0x37f80a`
 (`0f b6 44 b0 03`). A first observation already in phase 4 now speaks
 and an intervening move or close cancels the delayed row. Whether a
 missed phase edge caused the original silence remains unverified.
+
+With zero entries at +0x98, the phase 4 input path still accepts cancel
+at `0x37e171`. The constructor creates a two-command bar at `0x37c4e3`
+and selects Examine via `0x38ad20`. In this case the list reader copies
+the selected command and help on entry and appends “No accessories.”
+Returning to the unchanged command does not repeat it.
 
 ### Garment Grid focus lifetime
 
@@ -2085,6 +2104,12 @@ Draw tests +3 at `0x3781d6` (`80 7c f7 03 01`), Master +2 at
 `0x378341` (`ff 74 f7 0c`) and `0x378348` (`ff 74 f7 08`). **Inferred
 wording.** "Learning" names the selected target. Verify the marker after
 confirming, returning and changing dresspheres. Hidden rows remain silent.
+
+The learning confirmation uses template `0x107a` at `0x3775c1` and value
+zero from the selected ability at `0x3775ac`. Phase 9 opens the popup and
+sets phase 10 at `0x37767e`. The reader copies the displayed template at
+window +0x24 and the revealed name only on the success path (+0x80 == 1).
+The worker expands the name. Closing or replacing the row retires pending speech.
 
 ### Rearrange confirmation identity
 

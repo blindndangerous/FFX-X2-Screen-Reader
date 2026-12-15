@@ -54,8 +54,8 @@ inline bool panelEntry(uintptr_t panel,PanelEntry& entry) {
         entry.pane=site.pane;
         break;
     }
-    if(entry.pane==ListPane::None || !ffx2MainStory() || read<uint8_t>(panel+4,1) ||
-       !read<uint8_t>(panel+5) || read<uint8_t>(panel+6,5)==5) return false;
+    if(entry.pane==ListPane::None || !ffx2MainStory() ||
+       !activePanel(read<uint8_t>(panel+4,1),read<uint8_t>(panel+5),read<uint8_t>(panel+6,5))) return false;
     const auto cursor=read<int16_t>(panel+8,-1),count=read<int16_t>(panel+0x1e,0);
     if(cursor<0 || cursor>=count) return false;
     entry.row=static_cast<unsigned>(cursor);

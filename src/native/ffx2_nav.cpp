@@ -98,8 +98,12 @@ void captureCues(const Pose& p,unsigned epoch) {
     if(!nav::readFieldTrack(t) || t.epoch!=epoch || t.visit!=fieldRoomVisit()) return;
     if(refresh && !currentWalk() && !nav::awaitingFieldWalk() &&
        (t.context!=navAudioContextSerial() || !t.floor.root)) {submit(Query::Route,true);return;}
-    if(t.context!=navAudioContextSerial() || t.revision!=fieldRevision()) return;
+    if(t.revision!=fieldRevision()) return;
     const bool confirmed=t.walk && arrivedWalk()==t.walk;
+    // A short actor gap silences the mixer. Only the same surviving walk
+    // can rebind its cues, after the live geometry and target checks below.
+    const bool continuing=t.walk && currentWalk()==t.walk;
+    if(t.context!=navAudioContextSerial() && !continuing) return;
     if((t.walk && !confirmed && currentWalk()!=t.walk) || !p.camera ||
        (beacon && t.floor.root && (!geometry || facts.root!=t.floor.root ||
         facts.triangleSource!=t.floor.triangleSource || facts.vertexSource!=t.floor.vertexSource ||
@@ -111,7 +115,7 @@ void captureCues(const Pose& p,unsigned epoch) {
     Target live;
     if(!currentTarget(p,t.target,nullptr,nullptr,&live)) {pauseNavRouteAudio();return;}
     nav::FieldMotion m;
-    m.sample={p.player,p.forward,epoch,t.context,p.floor,p.camera};
+    m.sample={p.player,p.forward,epoch,navAudioContextSerial(),p.floor,p.camera};
     m.position=live.position;m.center=live.talkCenter;m.at=GetTickCount64();
     m.revision=t.revision;m.serial=t.serial;m.confirmed=confirmed;
     if(!speechq::captureDomain(speechq::Ffx2NavigationDomain,m,epoch)) pauseNavRouteAudio();
@@ -138,6 +142,7 @@ void pumpFfx2Navigation() {
     if(!modEnabled.load() || ffx2LastMission()) {cancelWalk();nav::forgetFieldWalk();}
     if(!modEnabled.load() || !gameFocused() || modMenuActive() || battleState()!=BattleState::Field ||
        (controlled && !recentField(generation()))) suspend(generation());
+    else if(currentWalk()) checkWalkGap(generation());
     else if(!controlled && nav::awaitingFieldWalk()) nav::resumeFieldWalk(battleState(),nullptr);
 }
 bool installFfx2Navigation() {
@@ -155,7 +160,12 @@ bool installFfx2Navigation() {
     if(!hookAddress(address(0)+movementRva,ffx2HookId(movementRva),nullptr,movement) ||
        !hookAddress(address(0)+padRva,ffx2HookId(padRva),nullptr,[](Event& e){if(ffx2NavigationReady) sampleWalkAxis(e);}) ||
        !hookAddress(address(0)+disable,ffx2HookId(disable),[](Event& e){
-           if(ffx2NavigationReady && nativeGameThread()) suspend(e.epoch);
+           if(!ffx2NavigationReady || !nativeGameThread()) return;
+           // 0x32c890 starts a control transition. The before hook cannot
+           // distinguish a brief actor re-selection from lasting control loss.
+           const bool field=modEnabled.load() && gameFocused() && !modMenuActive() &&
+               battleState()==BattleState::Field && ffx2MainStory();
+           suspend(e.epoch,field?PoseFailure::ControlTransition:PoseFailure::Unavailable);
        },nullptr)) return false;
     installFfx2Location();
     speechq::registerDomain(speechq::Ffx2NavigationDomain,prepare,[](unsigned){retire();});

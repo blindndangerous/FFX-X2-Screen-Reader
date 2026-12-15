@@ -90,6 +90,7 @@ const char* poseFailureName(PoseFailure failure) {
     case PoseFailure::Yaw: return "yaw";
     case PoseFailure::Room: return "room";
     case PoseFailure::Unavailable: return "reader unavailable";
+    case PoseFailure::ControlTransition: return "field control transition";
     default: return "none";
     }
 }
@@ -127,8 +128,15 @@ bool walkPoseReady(const Pose* pose,unsigned epoch,PoseFailure failure,bool pad)
         lastField=0;gapFailure=PoseFailure::None;
         return false;
     }
-    return pose!=nullptr;
+    // The withdrawal hook runs before the native setter. A pad read can
+    // still see the old actor. Only a fresh movement tick may resume steering.
+    return pose!=nullptr && !(pad && gap);
 }
+}
+void checkWalkGap(unsigned epoch) {
+    // The input pump continues even if the field stops calling both hooks.
+    if(wanted.load() && gapFailure!=PoseFailure::None)
+        walkPoseReady(nullptr,epoch,gapFailure,false);
 }
 void observeFieldTick(const Pose* pose,unsigned epoch,PoseFailure failure) {
     walkPoseReady(pose,epoch,failure,false);

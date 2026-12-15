@@ -2,9 +2,9 @@
 
 FFX and experimental main-story X-2 share T, H, O and shifted battle review in `battle_review`. X-2 reports drawn ATB and party values. No CTB prediction, charge percentage or hidden enemy HP. See [bindings and limits](Docs/ffx2-addresses.md#main-story-battle-party-review) and [gameplay checks](Docs/ffx2-ingame-checklist.md#battle-party-review).
 
-Experimental main-story X-2 navigation uses the shared F6 and F8 audio controls, collision-route beacon, wall tones, arrival cue, remembered camera target and battle resume rules. Selection stays in the game-specific browser. See the [battle phase evidence and limits](Docs/ffx2-addresses.md#main-story-navigation-audio-and-battle-return) and [nonvisual checks](Docs/ffx2-ingame-checklist.md#navigation-audio-and-battle-return). Gameplay and NVDA delivery remain unverified.
+Experimental main-story X-2 navigation uses the shared F6 and F8 audio controls, collision-route beacon, wall tones, arrival cue, remembered camera target and battle resume rules. X-2 releases the SDL owner at startup without claiming a gamepad. The control withdrawal hook starts the same 600 ms grace period as a missing pose. A fresh movement tick must validate the same actor before steering resumes. See the [battle phase evidence and limits](Docs/ffx2-addresses.md#main-story-navigation-audio-and-battle-return) and [nonvisual checks](Docs/ffx2-ingame-checklist.md#navigation-audio-and-battle-return). Audio and pilot pad recovery still need live confirmation.
 
-The experimental X-2 menu reader covers Equip slots and pickers, active Accessories rows, Garment Grid focus and questions, and the learning target with AP. Status remains unbound. See [static menu bindings and live checks](Docs/ffx2-addresses.md#experimental-equipment-and-menu-focus).
+The experimental X-2 menu reader covers Equip slots and picker help, empty and populated Accessories lists, Garment Grid focus and questions, and the learning target with AP and confirmation. Panel phases 5 and 6 retire speech. Active node editing uses the panel action and menu help records. Status remains unbound. See [static menu bindings and live checks](Docs/ffx2-addresses.md#experimental-equipment-and-menu-focus).
 
 The experimental X-2 battle reader captures queue text, numeric HP/MP popups, KO latch transitions and opening reward totals for the shared results review. F7 toggles Autodetail. F8 also offers it under Miscellaneous. Confirm preserves accepted totals. A new encounter cancels queued speech from the last battle. See the [static bindings and live limits](Docs/ffx2-addresses.md#x-2-battle-sites-december-12-static-evidence).
 
@@ -20,10 +20,9 @@ See [bindings and remaining limits](Docs/ffx2-addresses.md#silent-menu-focus-bin
 Both X-2 builds enable the title reader. It observes the native
 dispatcher with DLL signature checks and owned worker speech. Rows 0/1 use the
 confirmed English labels New Game and Load Game. Row 3 has unresolved sprite
-text, stays silent and logs once. Title restarts reset focus history; unchanged
-Load return preserves it through a one-shot confirmed-departure exception.
-Field-load completion clears that exception. Capture rejection or pre-emission
-retirement retries except across Load return; emitOwned refusal settles focus.
+text, stays silent and logs once. Leaving interactive title focus retires the
+visit. Returning from Load announces the restored row once, even if unchanged.
+Capture rejection or pre-emission retirement retries. An emitOwned refusal settles focus.
 Queue/backend validation rejects superseded title tickets in the same generation.
 See [title bindings](Docs/ffx2-addresses.md#title-menu-reader)
 and the [single live procedure](Docs/ffx2-ingame-checklist.md#title-and-load-evidence-gate).
@@ -57,7 +56,8 @@ scope. The X-2 table-text reader captures the 310-byte English menu charset,
 terminated field charsets and terminated help text for worker preparation.
 The pure submenu parsers have no new live hook. Grid nodes, Dressphere parent/list/help and nine Config
 label/value records have static bindings. Config's 16-byte arrays are animation,
-not text. The list experiment now follows the edit-mode help pointer. Every FFX-2
+not text. Active Rearrange uses the node panel's action to select the help
+record. Its bound controls still need a live retest. Every FFX-2
 address/offset remains UNVERIFIED in game.
 November 21 (`feat/ffx2-next` worktree, uncommitted): Config help is the selected
 value's help (0x3891b4..0x3891cc: value ID, 0x379150, setter 0x3638a0). A

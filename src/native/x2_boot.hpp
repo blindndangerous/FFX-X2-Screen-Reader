@@ -23,6 +23,4 @@ void installFfx2LoadBoundaries();
 bool installFfx2TopMenu();
 // Title sprites are enabled with FFX2_SUPPORT unless explicitly disabled.
 bool installFfx2Title();
-// Native map-load completion retires the one-shot title Load-return exception.
-void resetFfx2TitleLoadReturn();
 }

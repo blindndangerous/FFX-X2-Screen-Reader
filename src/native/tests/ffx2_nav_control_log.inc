@@ -55,6 +55,16 @@ void controlStopLogs() {
     check(std::strstr(text,"controller-state=3 controller-flags=7 pose-test=controller"),"failed pose retains raw controller values");
 
     const auto tick=sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldMovement))).after;
+    const auto disable=sites.at(ffx2HookId(ffx2Rva(Ffx2Only::DisableFieldControl))).before;
+    reset();event.epoch=epoch;put(ctrl,uint8_t{139});tick(event);disable(event);
+    check(currentWalk() && spoken.empty(),"the disable pre-hook alone is not proof of lost control");
+    Sleep(640);pumpFfx2Navigation();
+    check(!currentWalk() && spoken==L"Auto walk stopped: player control disabled" && captures==1,
+        "a real control withdrawal expires even with no more field or pad callbacks");
+    owner=false;captured.formatter(captured,text,sizeof text);owner=true;
+    check(std::strstr(text,"pose-test=field control transition"),"withdrawal diagnostic identifies the pre-hook");
+    reset();event.epoch=epoch;disable(event);put(target(Ffx2Only::ControlledActor),ptr(Actors)+0x910);tick(event);
+    verify("observeFieldTick field=actor");
     reset();event.epoch=epoch;
     const auto beforeGap=fieldRevision();
     put(target(Ffx2Only::ControlledActor),uintptr_t{0});

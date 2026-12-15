@@ -32,9 +32,9 @@ See [current bindings](ffx2-addresses.md#title-menu-reader).
    stays silent because its sprite label is unresolved; do not confirm it.
    Do not create clear data to expose it.
 3. Move to spoken `Load Game`, then press Enter. Expect the existing Load list
-   reader. Press Backspace without loading any save. The title must retain
-   Load focus and stay silent. Press Down: expect `New Game`. Press Up:
-   expect `Load Game`. Report changed or repeated return focus.
+   reader. Press Backspace without loading any save. Expect the restored title
+   row once, normally `Load Game`. From Load, Down reads `New Game` and Up
+   reads `Load Game`. Report silence, an incorrect row or a repeated announcement.
 4. Repeat Down/Up rapidly. The latest focused row must win without native
    input stalls or delayed stale speech. Let the title time out to the opening
    movie (roughly 40 to 60 seconds): no title announcements during the movie.
@@ -223,14 +223,12 @@ animation ends (hook 0x388c40, phase 1 to 3 at 0x38925c, UNVERIFIED in game).
 
 Run these only with a test build compiled with that flag
 (`src\proxy\build_dinput8.bat --ffx2-experimental` turns it on together with
-the Config and field text readers). Every
-hook here is UNVERIFIED in game: Items input 0x37e100 (phase 4), Abilities
-dressphere pane 0x377190 (phase 5), ability pane 0x376ea0 (phase 5), the
-Garment Grids dressphere list callback 0x1f30d0, the Dresspheres menu
-callback 0x75e6b0 and the shared panel update 0x1f0870 (for the Garment
-Grids node panel only). Speech interrupts the previous
-menu line. Names, quantities and help must match what the screen shows; a
-sighted helper or the help window is the reference.
+the Config and field text readers). The list readers use Items input
+0x37e100 (phase 4), Abilities dressphere pane 0x377190 (phase 5 and the
+phase 10 learning message), ability pane 0x376ea0 (phase 5), the Garment
+Grids dressphere list callback 0x1f30d0, the Dresspheres menu callback
+0x75e6b0 and the shared panel update 0x1f0870. Check each move for one
+fresh line. Use F11 to repeat the last line if needed.
 
 30. Items list entry. Open Items from the top menu (top-menu speech as item 9).
     When the item list is ready, expect the focused item once, in the form
@@ -262,10 +260,12 @@ sighted helper or the help window is the reference.
     move speaks the new ability; a greyed ability speaks only its name.
     Cancel back to the dressphere pane: the focused dressphere is spoken
     again. Do not learn or set any ability during this check.
-35. List boundaries. With the list build, open Config: it behaves as items 26
-    to 29 only if the Config flag is also on. In Garment Grids, only the list
-    (items 36 and 37) and the grid nodes (item 43) speak. Cancel out of
-    every menu and confirm no list speech continues in the field.
+35. List boundaries. Config checks 26 to 29 require the Config flag.
+    Press Enter on Accessories with an empty inventory. Expect
+    `Examine. View and rearrange accessories. No accessories.` once.
+    Backspace must not echo Examine. Right reads Sort. Left and Enter
+    reopen the empty list. With equipment available, verify name, quantity
+    and help on each move. Cancel out without changing inventory.
 36. Garment Grids dressphere list. Open Garment Grids (top-menu speech as
     item 12) and move to the list of dresspheres beside the grid. Expect the
     focused dressphere once as `Name. Help`, for example `Gunner. ` followed
@@ -280,13 +280,16 @@ sighted helper or the help window is the reference.
     the new one. Switch the character if the game allows it: special
     dresspheres must name the shown character's version. Report any name or
     help that differs from the screen, and any move that stays silent.
-43. Garment Grids nodes. In Garment Grids, enter the grid itself (the node
-    view that edits the selected grid). Expect the focused node once: the
-    dressphere name on that node, or `Empty`. Move between nodes with the
-    direction keys: each move speaks the new node. Place a dressphere on a
-    node from the list if the game offers it, then return to the node: the
-    new name is spoken. Report any node that names a dressphere not shown,
-    and any silent move. The log shows `FFX-2 list pane=6` for each line.
+43. Garment Grids nodes. Press Enter on an equipped grid. Expect the users,
+    question and Yes. Down, then Enter on No should restore the grid name
+    and help once without repeating the question or choice. Reopen it,
+    accept Yes, move to Rearrange and press Enter. Expect the grid name
+    and the focused dressphere or `Empty` once. Listen for the bound Switch,
+    Remove and Done controls after the node. Wait three seconds. Right
+    should speak only the new node. Press the announced Done key without
+    making changes. Expect Rearrange. Press Backspace for the grid name
+    and help once, then Backspace for Garment Grids without a grid echo.
+    The log shows `FFX-2 list pane=6` for each node line.
 
 ### Shop bars in the list experiment
 

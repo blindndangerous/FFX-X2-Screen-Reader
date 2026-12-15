@@ -141,7 +141,8 @@ int main(int argc,char** argv) {
     put(Module+0xc664,0);tick(1);expect(L"","Load transition stays silent");
     put(Exe+0xa11f5c,0u);tick(0);expect(L"","inactive dispatcher stays silent");
     put(Exe+0xa11f5c,5u);put(Module+0xc664,-1);
-    ++epoch;tick(1);expect(L"","Load return keeps cursor without repeating across epochs");
+    ++epoch;tick(1);expect(L"Load Game","Load return announces restored focus across epochs");
+    tick(1);expect(L"","idle after Load return does not repeat");
     tick(0);expect(L"New Game","movement after Load return speaks");
     tick(1,0);expect(L"","non-update dispatch stays silent");
     tick(1);put(Module+0xc504,0u);expect(L"Load Game","queued row survives native memory reuse");
@@ -162,7 +163,7 @@ int main(int argc,char** argv) {
     tick(0);expect(L"","replacement completion stays settled");
     tick(1);put(Module+0xc664,0);tick(1);++epoch;
     expect(L"","Load departure cancels pending title output");
-    put(Module+0xc664,-1);tick(1);expect(L"","Load return suppresses even a retired pending row");
+    put(Module+0xc664,-1);tick(1);expect(L"Load Game","return announces fresh focus after a retired pending row");
     tick(0);expect(L"New Game","changed focus after pending Load return speaks");
     put(Module+0xc664,0);tick(0);++epoch;
     put(Module+0xc664,-1);tick(1);expect(L"Load Game","changed cursor on Load return speaks");
@@ -180,22 +181,22 @@ int main(int argc,char** argv) {
     put(Exe+0xa11f58,uintptr_t{0});tick(1);++epoch;
     put(Exe+0xa11f58,Table);put(Module+0x170640,0u);tick(1);
     put(Module+0x170640,1u);put(Module+0xc664,-1);put(Module+0x97294c,0u);
-    tick(1);expect(L"","confirmed Load cancel stays silent across DLL teardown and restart");
+    tick(1);expect(L"Load Game","confirmed Load cancel restores focus across DLL teardown and restart");
+    tick(1);expect(L"","restored focus speaks once");
     put(Module+0x170640,0u);tick(1);put(Module+0x170640,1u);
-    tick(1);expect(L"Load Game","Load-return exception is consumed before the next movie restart");
-    const auto reloadLoad=[&](bool fieldLoaded,unsigned restored) {
+    tick(1);expect(L"Load Game","movie restart still announces the focused row");
+    const auto reloadLoad=[&](unsigned restored) {
         tick(0);drain();tick(1); // Leave Load output pending when confirmed.
         Event confirm;confirm.epoch=epoch;confirm.args[0]=1;enter(confirm);
         put(Module+0x97294c,0x20u);put(Module+0xc664,0);leave(confirm);
         expect(L"","confirmed departure drops pending Load speech");
         put(Exe+0xa11f58,uintptr_t{0});tick(1);++epoch;
-        if(fieldLoaded) resetFfx2TitleLoadReturn();
         put(Exe+0xa11f58,Table);put(Module+0x170640,0u);tick(restored);
         put(Module+0x170640,1u);put(Module+0xc664,-1);put(Module+0x97294c,0u);
         tick(restored);
     };
-    reloadLoad(false,0);expect(L"New Game","changed cursor on reloaded Load return speaks");
-    reloadLoad(true,1);expect(L"Load Game","completed field load retires the Load-return exception");
+    reloadLoad(0);expect(L"New Game","changed cursor on reloaded Load return speaks");
+    reloadLoad(1);expect(L"Load Game","unchanged cursor on reloaded Load return speaks");
     tick(0);expect(L"New Game","movement after reloaded Load return speaks");
     put(Module+0x170640,0u);tick(0);expect(L"","reloaded title waits for native start");
     put(Module+0x170640,1u);tick(0);expect(L"New Game","same-base restart announces unchanged focus");
