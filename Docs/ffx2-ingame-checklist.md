@@ -260,11 +260,17 @@ fresh line. Use F11 to repeat the last line if needed.
     move speaks the new ability; a greyed ability speaks only its name.
     Cancel back to the dressphere pane: the focused dressphere is spoken
     again. Do not learn or set any ability during this check.
+    In a separate authorized learning test, open Yuna's Gunner list and
+    move Down twice from Attack to Enchanted Ammo. Confirm only if the
+    in-memory change and achievement risk are acceptable. Expect
+    `Will learn Enchanted Ammo.` once while the message is open. Enter
+    dismisses it. Check the Learning marker and AP on the restored row.
 35. List boundaries. Config checks 26 to 29 require the Config flag.
     Press Enter on Accessories with an empty inventory. Expect
-    `Examine. View and rearrange accessories. No accessories.` once.
-    Backspace must not echo Examine. Right reads Sort. Left and Enter
-    reopen the empty list. With equipment available, verify name, quantity
+    `No accessories.` once. Backspace should read
+    `Examine. View and rearrange accessories.` once. Right reads Sort.
+    Left reads Examine. Enter should repeat only the empty list label.
+    With equipment available, verify name, quantity
     and help on each move. Cancel out without changing inventory.
 36. Garment Grids dressphere list. Open Garment Grids (top-menu speech as
     item 12) and move to the list of dresspheres beside the grid. Expect the
@@ -379,6 +385,23 @@ Use the experimental main story with stereo sound. Note the original settings.
    destination and press Backslash. Expect “Auto walk” and one “Arrived.”
    with a chime after settling. Confirm interaction manually. A second
    Backslash while walking should stop it immediately.
+   On Celsius – Bridge near the elevator, press grave, then right bracket
+   until Brother. Press P to check the starting distance, about 20 steps.
+   Press Backslash once and leave movement neutral. Expect one “Arrived.”
+   and one chime at the pilot pad, even if the script still holds control.
+   Listen for duplicates or restarted movement when control returns. Press
+   P again and record the distance, previously 4.5 steps north. The pad does
+   not guarantee talk range. Leave Enter alone. Record the controller state,
+   field age, distance, site, source and the four hexadecimal talk fields
+   (`talk-state`, `flags36`, `aa`, `ab`) from the pilot pad arrival log.
+   `source=player-worker` confirms that the controlled actor slot was null.
+   If the walk stops, keep the `FFX-2 pilot pad declined` reason and the
+   full stop line, including the pilot flag. Record any missing line.
+   Separately use a Gagazet save before the jumping tutorial. In Floating
+   Ruins – Upper Tier select the reachable Save Sphere and press Backslash.
+   Expect “Auto walk stopped: player control disabled” around the 600 ms
+   deadline, then the tutorial. Expect room 179 and `pilot=0` in the stop
+   log. No pilot diagnostic, arrival, chime or automatic restart.
 4. Later, in a field with random encounters, start a longer walk. Finish
    a battle and leave movement neutral. Expect silence during battle and a
    new route to the same target after one second of steady field control.

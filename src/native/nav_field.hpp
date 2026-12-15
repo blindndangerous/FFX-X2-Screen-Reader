@@ -30,6 +30,7 @@ struct FieldMotion {
     bool confirmed=false;
 };
 void prepareFieldRequest(const FieldRequest&,const speechq::Header&);
+void captureFieldMotion(const FieldTrack&,const x2nav::Pose&,const x2nav::Target&,bool confirmed);
 void prepareFieldMotion(const FieldMotion&,const speechq::Header&);
 bool readFieldTrack(FieldTrack&);
 void interruptFieldWalk(unsigned request,unsigned room,Point player);

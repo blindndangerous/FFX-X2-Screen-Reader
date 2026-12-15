@@ -158,16 +158,16 @@ void prepareList(const speechq::Header& source,const std::wstring& owned) {
         const auto node=empty?std::wstring(L"Empty"):wideFromUtf8(ffx2text::decode(s.name.data(),s.nameBytes,charset));
         speech=join({heading,node,s.cannotPlace?L"Cannot place a dressphere.":L""},L". ");
     } else if(s.pane==static_cast<unsigned>(ListPane::LearningPopup)) {
-        const std::array<std::string,2> values{ffx2text::decode(s.name.data(),s.nameBytes,charset),{}};
+        const std::array<std::string,2> values{"",ffx2text::decode(s.name.data(),s.nameBytes,charset)};
         speech=ffx2text::menuLine(ffx2text::decode(s.help.data(),s.helpBytes,charset,s.icons,&values));
+    } else if(s.empty && s.pane==static_cast<unsigned>(ListPane::Items)) {
+        speech=L"No accessories.";
     } else {
         if(s.slot>=std::size(ffx2menu::EquipSlots)) return;
-        const bool emptyBar=s.empty && s.pane==static_cast<unsigned>(ListPane::Bar);
-        speech=ffx2menu::listSpeech(s.empty && !emptyBar?"Empty":ffx2text::decode(s.name.data(),s.nameBytes,charset),
+        speech=ffx2menu::listSpeech(s.empty?"Empty":ffx2text::decode(s.name.data(),s.nameBytes,charset),
             s.hasQuantity!=0,s.quantity,ffx2text::decode(s.help.data(),s.helpBytes,charset,s.icons),s.mpCost!=0,
             s.hasProgress!=0,s.currentAp,s.maxAp,s.mastered!=0,
             ffx2menu::EquipSlots[s.slot],s.unavailable!=0,s.learning!=0);
-        if(emptyBar && !speech.empty()) speech+=speech.back()==L'.'?L" No accessories.":L". No accessories.";
     }
     recordLog("FFX-2 list pane=%u row=%u id=%u",s.pane,s.row,s.id);
     if(header.generation!=generation() || speech.empty()) return;
@@ -205,7 +205,7 @@ void captureText(ListSnapshot& s,uintptr_t table,unsigned id,bool help,unsigned 
     submitRow(s,epoch);
 }
 
-// Phase 7 selects template 0x107a and binds value zero to the ability name.
+// Phase 7 selects template 0x107a and binds the name to bank 0, slot 1 (12 31).
 // Phase 9 actually opens the message. +0x80 is zero on the refusal path.
 void learningPopup(Event& e) {
     const auto window=e.args[0];
@@ -216,11 +216,25 @@ void learningPopup(Event& e) {
     ListSnapshot s{};s.pane=static_cast<unsigned>(ListPane::LearningPopup);s.window=window;s.row=row;s.id=entry.id;
     unsigned values=0;
     s.helpBytes=captureFfx2Encoded(read<uintptr_t>(window+0x24),s.help.data(),static_cast<unsigned>(s.help.size()),&values);
-    if(!s.helpBytes || values!=1) return;
+    if(!s.helpBytes || values!=(1u<<1)) return;
     s.rowTicket=listFocus.revision.load();
     captureText(s,read<uintptr_t>(ffx2Address(textTable(entry.id))),entry.id,false,e.epoch);
 }
-bool emptyAccessories(Event& e);
+bool emptyAccessories(Event& e) {
+    const auto window=e.args[0];
+    if(!window || window>UINTPTR_MAX-ffx2menu::ListWindowBytes || !ffx2MainStory() ||
+       read<uintptr_t>(ffx2Address(Ffx2Only::ItemsWindow))!=window || read<uint8_t>(window+0x46)!=2 ||
+       read<unsigned>(window+0x84,1)) return false;
+    // +0x98 is capacity (0x21db2a), including unused 0xff slots. Only
+    // populated rows increment the counter at 0x37d5aa. The bar owns no focus.
+    const auto capacity=read<unsigned>(window+0x98,~0u);
+    if(capacity && (capacity!=128 || read<unsigned>(ffx2Address(Ffx2Only::AccessoryCount),~0u)!=0)) return false;
+    if(!listFocus.changed(window,e.epoch,e.arrival,0,0,static_cast<unsigned>(ListPane::Items))) return true;
+    ListSnapshot s{};s.pane=static_cast<unsigned>(ListPane::Items);s.empty=1;
+    s.window=window;s.rowTicket=listFocus.revision.load();
+    submitRow(s,e.epoch);
+    return true;
+}
 template<ListPane Pane> void listBefore(Event& e) {
     ListEntry entry;unsigned row=0;
     const bool ok=readEntry(Pane,e.args[0],entry,row);
@@ -399,24 +413,6 @@ bool submitCommand(uintptr_t bar,unsigned cursor,ListSnapshot& s,unsigned epoch)
     captureFfx2Icons(s.help.data(),s.helpBytes,s.icons);
     return submitRow(s,epoch);
 }
-FieldMenuVisit emptyCommand; // Native owner. Examine remains selected when Backspace restores the bar.
-bool emptyAccessories(Event& e) {
-    const auto window=e.args[0];
-    if(!window || window>UINTPTR_MAX-ffx2menu::ListWindowBytes || !ffx2MainStory() ||
-       read<uintptr_t>(ffx2Address(Ffx2Only::ItemsWindow))!=window || read<uint8_t>(window+0x46)!=2 ||
-       read<unsigned>(window+0x84,1) || read<unsigned>(window+0x98,~0u)!=0) return false;
-    // 0x37c4d7 builds a two-command bar and 0x38ad20 selects Examine
-    // under the Items window. Even a zero-count list owns input in phase 4.
-    const auto bar=read<uintptr_t>(address(0)+ffx2menu::PrimaryBar);
-    if(!barWindow(bar) || read<uint16_t>(bar+0x30)!=2 || read<int16_t>(bar+0x4c,-1)!=0 ||
-       read<uint8_t>(bar+0x48)!=1) return false;
-    const auto phase=readPhase(bar);
-    if(phase!=6 && phase!=7) return false;
-    if(!listFocus.changed(window,e.epoch,e.arrival,0,0,bar)) return true;
-    ListSnapshot s{};s.window=window;s.rowTicket=listFocus.revision.load();s.empty=1;
-    if(submitCommand(bar,0,s,e.epoch)) emptyCommand={bar,e.epoch};
-    return true;
-}
 void barBefore(Event& e) {
     if(!barWindow(e.args[0])) return;
     e.before[0]=readPhase(e.args[0]);
@@ -445,10 +441,9 @@ void barAfter(Event& e) {
         if(changed || phase!=5) *visit={};
         return;
     }
-    const bool restored=emptyCommand.current(bar,e.epoch,e.arrival) && count==2 && cursor==0;
-    emptyCommand={};*visit={};
+    *visit={};
     ListSnapshot s{};
-    if(restored || submitCommand(bar,static_cast<unsigned>(cursor),s,e.epoch)) *visit={bar,e.epoch};
+    if(submitCommand(bar,static_cast<unsigned>(cursor),s,e.epoch)) *visit={bar,e.epoch};
 }
 
 // 0x75c490 uses the same node memory as grid editing, but for the

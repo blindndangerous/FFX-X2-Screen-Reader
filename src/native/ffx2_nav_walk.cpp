@@ -46,6 +46,7 @@ unsigned pendingUpdate=0;
 Plan active;
 Point lastPlayer;
 unsigned completed=0;
+bool completedOnPad=false;
 TalkArrival arrival;
 WalkProgress progress;
 WalkOctant steering;
@@ -57,6 +58,9 @@ unsigned firstLeg(const Plan& plan,Point player) {
 }
 void stop(const wchar_t* why) {
     if(cancelWalk()) output(why,false,"ffx2-auto-walk");
+}
+void arrive(unsigned request) {
+    completed=request;stop(L"Arrived.");
 }
 const char* changedFloor(const Plan& walk,TargetChange& change) {
     std::array<uint32_t,16> remaps;
@@ -85,6 +89,7 @@ const char* poseFailureName(PoseFailure failure) {
     switch(failure) {
     case PoseFailure::Controller: return "controller";
     case PoseFailure::NullActor: return "controlled actor null";
+    case PoseFailure::PlayerWorker: return "player worker unavailable";
     case PoseFailure::InactiveActor: return "controlled actor not live";
     case PoseFailure::Position: return "position";
     case PoseFailure::Yaw: return "yaw";
@@ -97,23 +102,89 @@ const char* poseFailureName(PoseFailure failure) {
 void controlStop(const char* site,unsigned epoch,const TargetChange& change,PoseFailure failure,bool expired=false) {
     if(wanted.load()) {
         const auto ctrl=fieldAddress(Ffx2Only::FieldController);
-        recordLog("FFX-2 auto walk stop: %s field=%s old=%.17g new=%.17g epoch=%u field-epoch=%u field-age-ms=%llu controller-state=%u controller-flags=%u pose-test=%s",
+        recordLog("FFX-2 auto walk stop: %s field=%s old=%.17g new=%.17g epoch=%u field-epoch=%u field-age-ms=%llu controller-state=%u controller-flags=%u pose-test=%s room=%u destination-id=%u pilot=%u",
             site,change.field,change.before,change.after,epoch,fieldEpoch,GetTickCount64()-lastField,
-            read<uint8_t>(ctrl,0xff),read<uint16_t>(ctrl+0x1a,0xffff),poseFailureName(failure));
+            read<uint8_t>(ctrl,0xff),read<uint16_t>(ctrl+0x1a,0xffff),poseFailureName(failure),fieldRoom,
+            active.request?active.target.local:~0u,static_cast<unsigned>(active.request && active.target.bridgePilot));
         stop(expired?WalkStoppedControlDisabled:L"Auto walk stopped. Field control changed.");
     }
 }
+// The Bridge pad interrupted the last approach at 4.5 steps from Brother.
+// Live round 13 saw controller 139 there and round 14 saw 137, the same value
+// as the Gagazet tutorial, so the state cannot tell them apart. Only the
+// Brother target in its own room within five steps counts. This is not a
+// talk radius.
+bool finishPilotApproach(const Pose* pose,unsigned epoch,const char* site) {
+    if(!active.request || !active.target.bridgePilot) return false;
+    const unsigned controller=read<uint8_t>(fieldAddress(Ffx2Only::FieldController));
+    double steps=-1;
+    TargetChange change;
+    // Once per walk. The caller retires this request immediately on decline.
+    const auto decline=[&](const char* reason) {
+        recordLog("FFX-2 pilot pad declined: reason=%s controller=%u steps=%.2f site=%s field-age-ms=%llu destination-id=%u source=%s old=%.17g new=%.17g",
+            reason,controller,steps,site,GetTickCount64()-lastField,active.target.local,
+            !pose?"unavailable":pose->viaPlayerWorker?"player-worker":"controlled",change.before,change.after);
+        return false;
+    };
+    if(gapFailure!=PoseFailure::Controller) return decline(poseFailureName(gapFailure));
+    if(active.request!=wanted.load()) return decline("request");
+    if(active.epoch!=epoch) return decline("epoch");
+    if(active.room!=fieldRoom) return decline("room");
+    if(!gameFocused()) return decline("focus");
+    if(modMenuActive()) return decline("menu");
+    if(!setting(Setting::AutoWalk)) return decline("AutoWalk");
+    if(controller!=137 && controller!=139) return decline("controller state");
+    // The pump can reach the deadline before movement. Never use lastPlayer
+    // or the old failure reason as evidence of the player's current location.
+    // At 137 the pad holds control, so read the live pose without it.
+    Pose fresh;
+    if(!pose) {
+        PoseFailure failure;
+        if(!fieldPose(fresh,&failure,PoseUse::PilotPad)) return decline(poseFailureName(failure));
+        pose=&fresh;
+    }
+    if(!pose->camera) return decline("camera");
+    if(pose->actor!=fieldActor || pose->actor!=active.actor) return decline("player changed");
+    if(pose->room!=fieldRoom) return decline("pose room");
+    PilotTalkState talk;
+    if(changedFloor(active,change) || !pilotPadTarget(*pose,active.target,change,talk)) return decline(change.field);
+    steps=distanceXZ(pose->player,active.target.position)/nav::UnitsPerStep;
+    if(steps>5) return decline("distance");
+    recordLog("FFX-2 pilot pad arrival: field-age-ms=%llu controller-state=%u destination-id=%u steps=%.2f site=%s source=%s "
+        "talk-state=0x%04x flags36=0x%02x aa=0x%02x ab=0x%02x",
+        GetTickCount64()-lastField,controller,active.target.local,steps,site,pose->viaPlayerWorker?"player-worker":"controlled",
+        talk.state,talk.flags36,talk.aa,talk.ab);
+    completedOnPad=true;
+    arrive(active.request);
+    lastField=0; // Only a movement tick may restore field availability.
+    // State 137 cannot reach the normal movement cue capture. Hand the
+    // validated final position to the same worker without resuming control.
+    // A null ControlledActor also blocks ordinary movement at 139.
+    // Even with control back at 139 the talk worker can still be disabled.
+    nav::FieldTrack track;
+    if(nav::readFieldTrack(track) && track.walk==completed && track.epoch==epoch &&
+       track.visit==roomVisit && track.revision==fieldRevision())
+        nav::captureFieldMotion(track,*pose,active.target,true);
+    return true;
+}
 // Both native callbacks can see the first missing or recovered pose. Measure
 // from the last verified movement tick. A failed sample never supplies axes.
-bool walkPoseReady(const Pose* pose,unsigned epoch,PoseFailure failure,bool pad) {
+enum class WalkSite { Movement,Pad,Pump };
+bool walkPoseReady(const Pose* pose,unsigned epoch,PoseFailure failure,WalkSite source) {
+    const bool pad=source==WalkSite::Pad;
+    const char* site=pad?"sampleWalkAxis":source==WalkSite::Pump?"checkWalkGap":"observeFieldTick";
     const bool canWait=failure!=PoseFailure::None && failure!=PoseFailure::Unavailable && failure!=PoseFailure::Room;
     const bool tracking=lastField && wanted.load();
     const auto room=pose?pose->room:(tracking && canWait?read<uint16_t>(fieldAddress(Ffx2Only::FieldSave),0xffff):fieldRoom);
     const bool same=lastField && fieldEpoch==epoch && generation()==epoch && fieldRoom==room;
-    if(!pose && tracking && same && canWait) gapFailure=failure;
+    // The controller can regain bit 1 before the player is attached.
+    // Preserve a witnessed controller gap across that null-actor interval.
+    const bool reattaching=active.target.bridgePilot && gapFailure==PoseFailure::Controller && failure==PoseFailure::NullActor;
+    if(!pose && tracking && same && canWait && !reattaching) gapFailure=failure;
     const bool gap=tracking && same && gapFailure!=PoseFailure::None && (pose || canWait);
     const bool expired=gap && GetTickCount64()-lastField>WalkFieldGapMs;
     if(!pose && gap && !expired) return false;
+    if(expired && finishPilotApproach(pose,epoch,site)) return false;
 
     TargetChange change;
     if((tracking && change.differs("epoch",epoch,generation())) ||
@@ -123,7 +194,7 @@ bool walkPoseReady(const Pose* pose,unsigned epoch,PoseFailure failure,bool pad)
        ((pad || lastField) && !gap && change.differs("recentField",1,recentField(epoch)))) {
         if(tracking && active.request && gameFocused() && !modMenuActive() && setting(Setting::AutoWalk))
             nav::interruptFieldWalk(active.request,fieldRoom,lastPlayer);
-        controlStop(pad?"sampleWalkAxis":"observeFieldTick",epoch,change,expired?gapFailure:failure,expired);
+        controlStop(site,epoch,change,expired?gapFailure:failure,expired);
         if(lastField) ++revision;
         lastField=0;gapFailure=PoseFailure::None;
         return false;
@@ -136,10 +207,10 @@ bool walkPoseReady(const Pose* pose,unsigned epoch,PoseFailure failure,bool pad)
 void checkWalkGap(unsigned epoch) {
     // The input pump continues even if the field stops calling both hooks.
     if(wanted.load() && gapFailure!=PoseFailure::None)
-        walkPoseReady(nullptr,epoch,gapFailure,false);
+        walkPoseReady(nullptr,epoch,gapFailure,WalkSite::Pump);
 }
 void observeFieldTick(const Pose* pose,unsigned epoch,PoseFailure failure) {
-    walkPoseReady(pose,epoch,failure,false);
+    walkPoseReady(pose,epoch,failure,WalkSite::Movement);
     if(pose) {
         gapFailure=PoseFailure::None;
         if(fieldEpoch!=epoch || fieldRoom!=pose->room) ++roomVisit;
@@ -147,12 +218,13 @@ void observeFieldTick(const Pose* pose,unsigned epoch,PoseFailure failure) {
     }
 }
 unsigned requestWalk() {
-    nav::forgetFieldWalk();completed=0;
+    nav::forgetFieldWalk();completed=0;completedOnPad=false;
     if(!++serial) ++serial;
     gapFailure=PoseFailure::None;wanted.store(serial);return serial;
 }
 unsigned currentWalk() {return wanted.load();}
 unsigned arrivedWalk() {return completed;}
+bool arrivedOnPilotPad() {return completedOnPad;}
 bool cancelWalk() {active.request=0;gapFailure=PoseFailure::None;return wanted.exchange(0)!=0;}
 void rejectWalk(unsigned request) {if(request) wanted.compare_exchange_strong(request,0);}
 namespace {
@@ -207,7 +279,7 @@ bool fieldControl(unsigned epoch,Pose& pose) {
     }
     PoseFailure failure;
     const bool valid=fieldPose(pose,&failure);
-    if(!walkPoseReady(valid?&pose:nullptr,epoch,failure,true)) return false;
+    if(!walkPoseReady(valid?&pose:nullptr,epoch,failure,WalkSite::Pad)) return false;
     if(control.differs("camera",1,pose.camera)) {
         controlStop("sampleWalkAxis",epoch,control,PoseFailure::None);return false;
     }
@@ -270,9 +342,6 @@ TalkStep talkStep(const Pose& pose,const Target& target,bool final,Point endpoin
 void sampleWalkAxis(Event& e) {
     const auto request=wanted.load();
     if(!nativeGameThread() || (!request && !nav::awaitingFieldWalk())) return;
-    Pose pose;
-    const bool ready=request && fieldControl(e.epoch,pose);
-    if(!ready && !wanted.load() && !nav::awaitingFieldWalk()) return;
     const auto axes=fieldAddress(Ffx2Only::FieldAxes);
     const unsigned input=read<uint16_t>(axes);
     const int horizontal=input>>8,vertical=input&255;
@@ -285,8 +354,10 @@ void sampleWalkAxis(Event& e) {
        std::abs(horizontal-128)>16 || std::abs(vertical-128)>16) {
         stop(L"Auto walk stopped.");return;
     }
+    Pose pose;
+    if(!fieldControl(e.epoch,pose)) return;
     const auto now=GetTickCount64();
-    if(!ready || !adoptRoute(request,pose,now)) return;
+    if(!adoptRoute(request,pose,now)) return;
     TargetChange change;
     const char* changed=change.differs("epoch",active.epoch,e.epoch)?"epoch":
         change.differs("room",active.room,pose.room)?"room":
@@ -310,7 +381,7 @@ void sampleWalkAxis(Event& e) {
     } else if(talk==TalkStep::FollowRoute && following) {
         progress.adopt(pose.player,goal,now);
     }
-    if(talk==TalkStep::Arrived) {completed=request;stop(L"Arrived.");return;}
+    if(talk==TalkStep::Arrived) {arrive(request);return;}
     if(!refreshRoute(request,e.epoch,pose,refreshed,moved,talk!=TalkStep::Hold,now)) return;
     if(talk==TalkStep::Hold) return; // Leave the fresh native pad sample unassisted.
     const double d=distanceXZ(pose.player,goal);
@@ -325,7 +396,7 @@ void sampleWalkAxis(Event& e) {
         } else reached=false; // Talk arrival is decided only by the live zone check above.
     }
     if(reached) {
-        if(++leg==active.count) {completed=request;stop(L"Arrived.");return;}
+        if(++leg==active.count) {arrive(request);return;}
         progress.nextWaypoint(pose.player,active.points[leg],now);return;
     }
     if(progress.fieldBlocked(pose.player,d,now)) {stop(L"Auto walk stopped. Movement blocked.");return;}

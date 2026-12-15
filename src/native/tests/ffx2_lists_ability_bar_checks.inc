@@ -78,17 +78,39 @@ void abilityChecks() {
     check(say(input,DressphereObject,[]{}).empty(),"unchanged learning row stays silent");
     // Native phase 7 selects the success template. Phase 9 opens it for display.
     const uint32_t popup=0x2f20000;
-    memory[popup]=encode("Will learn \x11.");
+    // 0x107a has emphasis around value slot 1 (0a 43 12 31 0a 41).
+    memory[popup]=encode("Will learn ");
+    memory[popup].pop_back();
+    memory[popup].insert(memory[popup].end(),{0x0a,0x43,0x12,0x31,0x0a,0x41,0x31,0});
     std::memcpy(dressWindow.data()+0x24,&popup,4);dressWindow[0x80]=1;
     setPhase(DressphereObject,7);
     check(say(input,DressphereObject,[]{setPhase(DressphereObject,9);}).empty(),"no learning announcement before reveal");
     check(say(input,DressphereObject,[]{setPhase(DressphereObject,10);})==L"Will learn Darkproof.",
         "learning popup expands the native template with the revealed ability");
     check(say(input,DressphereObject,[]{}).empty(),"held popup stays silent");
+    setPhase(DressphereObject,9);
+    progressRow(last,0x3035,true,false,0,30);
+    memory[AbilityText]=kernelTable(0x1ff,0x30,{{0x3035,{"Enchanted Ammo","Inflict magical damage on one enemy."}}});
+    check(say(input,DressphereObject,[]{setPhase(DressphereObject,10);})==L"Will learn Enchanted Ammo.",
+        "command ability popup uses the same value slot as an auto ability");
+    check(say(input,DressphereObject,[]{setPhase(DressphereObject,5);})==
+        L"Enchanted Ammo. Learning. 0/30 AP. Inflict magical damage on one enemy.","dismissal restores the learning row once");
+    check(say(input,DressphereObject,[]{}).empty(),"held learning row does not repeat");
+    memory[AbilityText]=abilityHelp;
+    progressRow(last,0x8052,true,false,12,30);
+    setPhase(DressphereObject,9);memory[popup]=encode("Wrong \x11.");
+    check(say(input,DressphereObject,[]{setPhase(DressphereObject,10);}).empty(),"slot zero is not the bound learning value");
+    memory[popup]=encode("Will learn \x12.");
     setPhase(DressphereObject,9);dressWindow[0x80]=0;
     check(say(input,DressphereObject,[]{setPhase(DressphereObject,10);}).empty(),"refusal is not a learning confirmation");
     dressWindow[0x80]=1;
+    rows[last*16+2]=1;
+    check(say(input,DressphereObject,[]{}).empty(),"mastered row never confirms learning");
+    rows[last*16+2]=0;rows[last*16]=0;
+    check(say(input,DressphereObject,[]{}).empty(),"hidden row never confirms learning");
+    rows[last*16]=1;
     frame(input,DressphereObject,[]{});
+    check(!packet.empty(),"learning confirmation is pending before dismissal");
     check(say(input,DressphereObject,[]{setPhase(DressphereObject,11);}).empty(),"closing the popup retires delayed confirmation");
     setPhase(DressphereObject,5);
     frame(input,DressphereObject,[&]{learning=0;});
@@ -138,23 +160,44 @@ void barChecks() {
     state(5);cursor(5);
     check(say(Ffx2Only::BarInput,Bar,[&]{cursor(4);}).empty(),"a cursor past the count speaks nothing");
 
-    auto& list=memory[ItemsObject];list=window(2,0);list[0x46]=2;
+    // The native window spans 128 slots. Only non-0xff records increment the count.
+    auto& list=memory[ItemsObject];list=window(2,128);list[0x46]=2;
+    auto& slots=memory[at(Ffx2Only::AccessoryRows)];slots.assign(128*4,0);
+    for(unsigned i=0;i<128;++i) slots[4*i]=0xff;
+    const auto used=address(0x12bf504);
+    put(used,0u);
     memory[Labels]=encode("Examine");memory[Labels+0x80]=encode("View and rearrange accessories.");
-    state(7);cursor(0);bar[0x30]=2;bar[0x48]=1;
+    state(7);cursor(-1);bar[0x30]=2;bar[0x48]=1;
     const auto enter=[] {return say(Ffx2Only::ItemsInput,ItemsObject,[]{setPhase(ItemsObject,4);});};
-    check(enter()==L"Examine. View and rearrange accessories. No accessories.",
-        "empty Accessories speaks the selected command, help and empty state on entry");
+    check(enter()==L"No accessories.","empty Accessories speaks only list focus, independent of the hidden bar");
     check(enter().empty() && say(Ffx2Only::BarInput,Bar,[]{}).empty(),"empty Accessories stays quiet at rest");
     frame(Ffx2Only::ItemsInput,ItemsObject,[]{setPhase(ItemsObject,0x15);});
-    check(say(Ffx2Only::BarInput,Bar,[&]{state(5);bar[0x48]=0;}).empty(),
-        "Backspace does not repeat the same empty-list command");
+    check(say(Ffx2Only::BarInput,Bar,[&]{state(5);cursor(0);bar[0x48]=0;})==L"Examine. View and rearrange accessories.",
+        "Backspace speaks Examine when the bar takes focus");
+    check(say(Ffx2Only::BarInput,Bar,[]{}).empty(),"restored Examine speaks once");
     check(say(Ffx2Only::BarInput,Bar,[&]{cursor(1);})==L"Sort. Sort items.","moving off Examine still speaks Sort");
+    check(say(Ffx2Only::BarInput,Bar,[&]{cursor(0);})==L"Examine. View and rearrange accessories.","Left restores Examine");
     state(7);cursor(0);bar[0x48]=1;
-    check(enter()==L"Examine. View and rearrange accessories. No accessories.","reopening empty Accessories re-arms speech");
-    list[0x46]=0;
-    check(enter().empty(),"other empty inventory modes never borrow the Accessories command");
-    list[0x46]=2;bar[0x30]=3;
-    check(enter().empty(),"a three-row shop bar cannot label empty Accessories");
+    check(enter()==L"No accessories.","reopening empty Accessories re-arms speech");
+    setRow(ItemsObject,1);
+    check(enter().empty(),"moving between unused slots does not repeat an empty list");
+    put(used,1u);slots[12]=1;slots[13]=0x90;slots[15]=2;
+    check(enter().empty(),"an unused slot in a populated list is not an empty inventory");
+    memory.erase(used);
+    check(enter().empty(),"an unreadable count cannot prove an empty inventory");
+    put(used,0u);slots[12]=0xff;slots[13]=slots[15]=0;
+    list[0x84]=1;
+    check(enter().empty(),"inactive Accessories cannot speak");
+    list[0x84]=0;
+    list[0x46]=6;
+    check(enter().empty(),"other inventory modes never borrow the Accessories label");
+    list[0x46]=2;setRow(ItemsObject,0);
+    frame(Ffx2Only::ItemsInput,ItemsObject,[]{});
+    check(!packet.empty(),"first observed active empty list captures focus");
+    check(say(Ffx2Only::ItemsInput,ItemsObject,[]{setPhase(ItemsObject,0x15);}).empty(),
+        "leaving the empty list retires delayed output");
+    list=window(2,0);list[0x46]=2;
+    check(enter()==L"No accessories.","zero capacity is also empty without borrowing Examine");
 }
 
 void shopBarChecks() {

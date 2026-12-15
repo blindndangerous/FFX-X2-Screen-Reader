@@ -7,6 +7,7 @@ unsigned requestWalk();
 bool cancelWalk();
 unsigned currentWalk();
 unsigned arrivedWalk();
+bool arrivedOnPilotPad();
 void rejectWalk(unsigned request);
 bool offerWalk(unsigned request,unsigned epoch,ULONGLONG captured,const Pose&,const Target&,const Floor&,const std::vector<Point>&,const InteractionZone&);
 bool prepareWalkUpdate(const speechq::Header&,const std::wstring&);

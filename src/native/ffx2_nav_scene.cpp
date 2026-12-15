@@ -93,6 +93,18 @@ uintptr_t workerAt(const Layout& layout,unsigned index) {
     }
     return 0;
 }
+// 0x32c890 clears ControlledActor before withdrawing control. 0x32cc47
+// can even set the control bit with that pointer still null. Resolve only
+// the current player slot (0x320cd7), as checked by 0x32caf0..0x32cb10.
+uintptr_t withdrawnPlayer() {
+    Layout layout;
+    const auto index=read<uint16_t>(fieldAddress(Ffx2Only::FieldController)+0xa,0xffff);
+    if(!workers(layout) || index>=layout.total) return 0;
+    const auto w=workerAt(layout,index);
+    if(!w || read<uint8_t>(read<uintptr_t>(w))!=1 || read<uint16_t>(w+0x2e,0xffff)!=index ||
+       read<uint8_t>(w+0xaa)!=1 || read<int>(w+0x40,-1)==-1) return 0;
+    return read<uintptr_t>(w+0x9c);
+}
 bool enabled(uintptr_t w,unsigned kind) {
     const auto state=read<uint16_t>(w+0x34);
     if(!(state&0x80)) return false;
@@ -160,7 +172,7 @@ BattleState battleState() {
         return BattleState::Unknown;
     return phase?BattleState::Battle:BattleState::Field;
 }
-bool fieldPose(Pose& s,PoseFailure* failure) {
+bool fieldPose(Pose& s,PoseFailure* failure,PoseUse use) {
     if(failure) *failure=PoseFailure::None;
     const auto fail=[&](PoseFailure issue) {
         if(failure) *failure=issue;
@@ -169,10 +181,18 @@ bool fieldPose(Pose& s,PoseFailure* failure) {
     if(!nativeGameThread() || !nativeReaderResourcesReady() || !ffx2MainStory()) return fail(PoseFailure::Unavailable);
     if(battleState()!=BattleState::Field) return fail(PoseFailure::Unavailable);
     const auto ctrl=fieldAddress(Ffx2Only::FieldController);
-    if((read<uint8_t>(ctrl)&3)!=3 || read<uint16_t>(ctrl+0x1a,0xffff)!=0) return fail(PoseFailure::Controller);
+    const auto state=read<uint8_t>(ctrl);
+    const bool controller=use==PoseUse::PilotPad?(state==137 || state==139):(state&3)==3;
+    if(!controller || read<uint16_t>(ctrl+0x1a,0xffff)!=0)
+        return fail(PoseFailure::Controller);
     s.actors=read<uintptr_t>(fieldAddress(Ffx2Only::FieldActors));
     s.count=read<unsigned>(fieldAddress(Ffx2Only::FieldActorCount));
-    s.actor=read<uintptr_t>(fieldAddress(Ffx2Only::ControlledActor));
+    if(!copy(fieldAddress(Ffx2Only::ControlledActor),&s.actor,sizeof s.actor)) return fail(PoseFailure::Unavailable);
+    s.viaPlayerWorker=!s.actor && use==PoseUse::PilotPad;
+    if(s.viaPlayerWorker) {
+        s.actor=withdrawnPlayer();
+        if(!s.actor) return fail(PoseFailure::PlayerWorker);
+    }
     if(!s.actor) return fail(PoseFailure::NullActor);
     if(s.count>128 || !liveActor(s,s.actor)) return fail(PoseFailure::InactiveActor);
     if(!point(s.actor+0xc,s.player)) return fail(PoseFailure::Position);
@@ -221,14 +241,15 @@ bool fieldTargets(const Pose& s,Targets& out) {
     if(needsCharset) out.charsetBytes=captureFfx2Charset(out.charset);
     return true;
 }
-bool currentTarget(const Pose& s,const Target& row,const char** why,TargetChange* change,Target* refreshed) {
+static bool validateTarget(const Pose& s,const Target& row,const char** why,TargetChange* change,Target* refreshed,
+                           PilotTalkState* pad) {
     const char* unused=nullptr;
     auto& reason=why?*why:unused;
     TargetChange ignored;
     auto& detail=change?*change:ignored;
     // Only the walk owner may refresh a moving talk actor. Bound horizontal
     // displacement to two navigation steps; vertical/identity guards stay exact.
-    const double drift=refreshed && row.kind==1 && (row.modelKey[0]=='n' || row.modelKey[0]=='c')?2*11.13:.1;
+    const double drift=!pad && refreshed && row.kind==1 && (row.modelKey[0]=='n' || row.modelKey[0]=='c')?2*11.13:.1;
     const auto moved=[&](const char* xz,const char* y,Point before,Point after) {
         const auto distance=distanceXZ(before,after);
         return (distance>drift && detail.differs(xz,0,distance)) ||
@@ -240,9 +261,14 @@ bool currentTarget(const Pose& s,const Target& row,const char** why,TargetChange
        detail.differs("destination worker address",row.record,workerAt(layout,row.worker)) ||
        detail.differs("target header",row.header,read<uintptr_t>(row.record)) ||
        detail.differs("target chunk",row.chunk,read<uintptr_t>(row.record+4)) ||
-       detail.differs("destination id",row.local,read<uint16_t>(row.record+0x2e,0xffff)) ||
-       detail.differs("target enabled",1,enabled(row.record,row.kind)) ||
-       detail.differs("target callback",row.entry,callback(row.record,row.header,row.kind))) return false;
+       detail.differs("destination id",row.local,read<uint16_t>(row.record+0x2e,0xffff))) return false;
+    if(pad) {
+        // The pad can disable talk before expiry. Missing data is still a rejection.
+        const auto w=row.record;
+        if(detail.differs("talk state available",1,copy(w+0x34,&pad->state,sizeof pad->state) &&
+            copy(w+0x36,&pad->flags36,1) && copy(w+0xaa,&pad->aa,1) && copy(w+0xab,&pad->ab,1))) return false;
+    } else if(detail.differs("target enabled",1,enabled(row.record,row.kind))) return false;
+    if(detail.differs("target callback",row.entry,callback(row.record,row.header,row.kind))) return false;
     Point pos,end;auto latest=row;
     if(row.kind==1) {
         auto shape=row;reason="talk shape";
@@ -268,6 +294,15 @@ bool currentTarget(const Pose& s,const Target& row,const char** why,TargetChange
     if(moved("target position XZ displacement","target position Y",row.position,pos)) return false;
     latest.position=pos;if(refreshed) *refreshed=latest;
     reason=nullptr;return true;
+}
+bool currentTarget(const Pose& s,const Target& row,const char** why,TargetChange* change,Target* refreshed) {
+    return validateTarget(s,row,why,change,refreshed,nullptr);
+}
+bool pilotPadTarget(const Pose& s,Target& row,TargetChange& change,PilotTalkState& talk) {
+    if(change.differs("pilot room",182,s.room) || change.differs("pilot kind",1,row.kind) ||
+       change.differs("pilot tag",1,row.bridgePilot)) return false;
+    // Use the live model position for the five-step limit, even within stationary drift.
+    return validateTarget(s,row,nullptr,&change,&row,&talk);
 }
 bool facesAway(const Target& row) {
     // 0x3211e7 calls 0x349a10 with the player worker's facing at geometry +0x34,

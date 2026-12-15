@@ -90,6 +90,7 @@ void browseField(const FieldRequest& f,const speechq::Header& h) {
         const auto end=f.targets.rows.begin()+f.targets.count;
         const auto target=std::find_if(f.targets.rows.begin(),end,[&](const Target& t){return static_cast<int>(t.worker)==e.worker;});
         b.identity=*target; // fieldEntities emits only captured workers.
+        b.identity.bridgePilot=f.pose.room==182 && target->kind==1 && e.name==L"Brother";
         b.destination=e;
     };
     if(f.resume) {
@@ -129,12 +130,19 @@ void prepareFieldRequest(const FieldRequest& f,const speechq::Header& h) {
     browseField(f,h);
 }
 bool readFieldTrack(FieldTrack& t) {return tracking.tryRead(t) && t.serial;}
+void captureFieldMotion(const FieldTrack& t,const Pose& p,const Target& live,bool confirmed) {
+    FieldMotion m;
+    m.sample={p.player,p.forward,t.epoch,navAudioContextSerial(),p.floor,p.camera};
+    m.position=live.position;m.center=live.talkCenter;m.at=GetTickCount64();
+    m.revision=t.revision;m.serial=t.serial;m.confirmed=confirmed;
+    if(!speechq::captureDomain(speechq::Ffx2NavigationDomain,m,t.epoch)) pauseNavRouteAudio();
+}
 void prepareFieldMotion(const FieldMotion& m,const speechq::Header& h) {
     if(m.serial!=serial || m.revision!=x2nav::fieldRevision() || GetTickCount64()-m.at>250) return;
     FieldTrack t;
     if(!readFieldTrack(t) || m.sample.context!=navAudioContextSerial() || t.epoch!=generation()) return;
     const bool recovered=t.context!=m.sample.context;
-    if(recovered && (!t.walk || t.walk!=x2nav::currentWalk())) return;
+    if(recovered && (!t.walk || (!m.confirmed && t.walk!=x2nav::currentWalk()))) return;
     followFieldCues(m.sample,h,m.position,m.center,t.walk!=0,m.confirmed);
     // A moving actor can travel more than two steps across many valid samples.
     // Bound each displacement from the last worker-accepted pose.

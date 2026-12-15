@@ -11,7 +11,7 @@ struct Pose {
     int floor=-1;
     float yaw=0;
     Point player,forward;
-    bool camera=false;
+    bool camera=false,viaPlayerWorker=false;
 };
 struct Target {
     unsigned worker=0,local=0,kind=0,model=0;
@@ -22,7 +22,7 @@ struct Target {
     float talkRange=0,talkHeight=0,talkAngle=0,lineHeight=0;
     char modelKey[16]{};
     int party=-1;
-    bool shop=false,speaker=false;
+    bool shop=false,speaker=false,bridgePilot=false;
     std::array<uint8_t,40> label{};
     unsigned labelBytes=0;
     unsigned scriptLength=0,scriptWorkers=0;
@@ -35,11 +35,14 @@ struct Targets {
     unsigned charsetBytes=0;
 };
 int reidentifiedWorker(const Targets&,const Target&,bool sameRevision);
-enum class PoseFailure {None,Unavailable,Controller,NullActor,InactiveActor,Position,Yaw,Room,ControlTransition};
+enum class PoseFailure {None,Unavailable,Controller,NullActor,InactiveActor,Position,Yaw,Room,ControlTransition,PlayerWorker};
 // A failed read suppresses field activity but cannot arm an encounter.
 enum class BattleState { Unknown, Field, Battle };
 BattleState battleState();
-bool fieldPose(Pose&,PoseFailure* failure=nullptr);
+// The pilot pad may hold state 137. Only a terminal arrival check can use
+// that pose. All other callers require player control and clear flags.
+enum class PoseUse { Navigation, PilotPad };
+bool fieldPose(Pose&,PoseFailure* failure=nullptr,PoseUse use=PoseUse::Navigation);
 bool fieldTargets(const Pose&,Targets&);
 // Owned scalar evidence for the first failed guard; formatting stays on the log worker.
 struct TargetChange {
@@ -51,6 +54,11 @@ struct TargetChange {
     }
 };
 bool currentTarget(const Pose&,const Target&,const char** why=nullptr,TargetChange* change=nullptr,Target* refreshed=nullptr);
+struct PilotTalkState {
+    uint16_t state=0;
+    uint8_t flags36=0,aa=0,ab=0;
+};
+bool pilotPadTarget(const Pose&,Target&,TargetChange&,PilotTalkState&);
 bool facesAway(const Target&);
 std::vector<Entity> fieldEntities(const Pose&,const Targets&);
 }

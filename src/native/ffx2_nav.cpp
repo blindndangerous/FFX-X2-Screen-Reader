@@ -96,14 +96,14 @@ void captureCues(const Pose& p,unsigned epoch) {
     } else cancelWallCues();
     nav::FieldTrack t;
     if(!nav::readFieldTrack(t) || t.epoch!=epoch || t.visit!=fieldRoomVisit()) return;
-    if(refresh && !currentWalk() && !nav::awaitingFieldWalk() &&
+    const bool confirmed=t.walk && arrivedWalk()==t.walk && t.revision==fieldRevision();
+    if(refresh && !confirmed && !currentWalk() && !nav::awaitingFieldWalk() &&
        (t.context!=navAudioContextSerial() || !t.floor.root)) {submit(Query::Route,true);return;}
     if(t.revision!=fieldRevision()) return;
-    const bool confirmed=t.walk && arrivedWalk()==t.walk;
-    // A short actor gap silences the mixer. Only the same surviving walk
+    // A control gap silences the mixer. Only the same walk or its confirmation
     // can rebind its cues, after the live geometry and target checks below.
     const bool continuing=t.walk && currentWalk()==t.walk;
-    if(t.context!=navAudioContextSerial() && !continuing) return;
+    if(t.context!=navAudioContextSerial() && !continuing && !confirmed) return;
     if((t.walk && !confirmed && currentWalk()!=t.walk) || !p.camera ||
        (beacon && t.floor.root && (!geometry || facts.root!=t.floor.root ||
         facts.triangleSource!=t.floor.triangleSource || facts.vertexSource!=t.floor.vertexSource ||
@@ -113,12 +113,13 @@ void captureCues(const Pose& p,unsigned epoch) {
         pauseNavRouteAudio();return;
     }
     Target live;
-    if(!currentTarget(p,t.target,nullptr,nullptr,&live)) {pauseNavRouteAudio();return;}
-    nav::FieldMotion m;
-    m.sample={p.player,p.forward,epoch,navAudioContextSerial(),p.floor,p.camera};
-    m.position=live.position;m.center=live.talkCenter;m.at=GetTickCount64();
-    m.revision=t.revision;m.serial=t.serial;m.confirmed=confirmed;
-    if(!speechq::captureDomain(speechq::Ffx2NavigationDomain,m,epoch)) pauseNavRouteAudio();
+    if(!currentTarget(p,t.target,nullptr,nullptr,&live)) {
+        // The pad already silenced the beacon and queued its terminal pose.
+        // A still-disabled talk worker must not cancel that pending chime.
+        if(!confirmed || !arrivedOnPilotPad()) pauseNavRouteAudio();
+        return;
+    }
+    nav::captureFieldMotion(t,p,live,confirmed);
 }
 void movement(Event& e) {
     if(!ffx2NavigationReady || !nativeGameThread()) return;

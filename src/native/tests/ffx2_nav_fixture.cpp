@@ -108,28 +108,33 @@ double timedRoute() {
     check(spoken.find(L"north")!=spoken.npos,"timed request produced connected route speech");
     return std::chrono::duration<double,std::milli>(std::chrono::steady_clock::now()-start).count();
 }
-void destinationNames() {
-    // Synthetic strings use a different character order from the retail font.
-    const std::string alphabet=" ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!?,/:.()-@_";
-    std::string font=alphabet;
+// Synthetic strings use a different character order from the retail font.
+const std::string fieldAlphabet=" ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!?,/:.()-@_";
+constexpr uint8_t talkMessage[]={0xae,0,0,0xae,0,0,0xd8,0x64,0,0xae,0,0,0xae,0,0,0xd8,0x6a,0,0x3c};
+void writeText(uintptr_t p,const char* value,uint8_t end) {
+    while(*value) put(p++,static_cast<uint8_t>(0x30+fieldAlphabet.find(*value++)));
+    put(p,end);
+}
+void namedTalkActor(const char* name) {
+    std::string font=fieldAlphabet;
     for(unsigned i=0;i<118;++i) font+="\xc3\xa9";
     check(font.size()==ffx2menu::EnglishCharsetBytes,"synthetic field charset size");
     std::memcpy(reinterpret_cast<void*>(ptr(0x30000)),font.data(),font.size());
     put(target(Ffx2Only::Charset),ptr(0x30000));
-    const auto writeText=[&](uintptr_t p,const char* value,uint8_t end) {
-        while(*value) put(p++,static_cast<uint8_t>(0x30+alphabet.find(*value++)));
-        put(p,end);
-    };
-    const auto actor=ptr(Actors)+0x910,worker=ptr(Workers),code=ptr(Chunk)+0x400;
     const auto ctrl=target(Ffx2Only::FieldController),messages=ptr(0x31000),bank=ptr(0x32000);
     put(ctrl+0x34,messages);put(messages,8u);put(messages+4,8u);
     put(target(Ffx2Only::TextBanks),bank);put(bank+0x18,bank+0x100);
     put(bank+0x100,uint16_t{4});
-    writeText(bank+0x104,"Lian",0);
+    writeText(bank+0x104,name,0);
     put(ptr(Workers)+0xb98+0xab,uint8_t{0}); // Only the talk actor.
-    const uint8_t message[]={0xae,0,0,0xae,0,0,0xd8,0x64,0,0xae,0,0,0xae,0,0,0xd8,0x6a,0,0x3c};
-    std::memcpy(reinterpret_cast<void*>(code),message,sizeof message);
+    std::memcpy(reinterpret_cast<void*>(ptr(Chunk)+0x400),talkMessage,sizeof talkMessage);
     put(messages+8,uint8_t{0x19});put(messages+9,uint8_t{0x30});put(messages+10,uint8_t{3});
+}
+void destinationNames() {
+    namedTalkActor("Lian");
+    const auto& message=talkMessage;
+    const auto actor=ptr(Actors)+0x910,worker=ptr(Workers),code=ptr(Chunk)+0x400;
+    const auto messages=ptr(0x31000),bank=ptr(0x32000);
     command(VK_OEM_3);check(spoken.find(L"Lian,")!=spoken.npos,"direct actor's dictionary speaker heading");
 #include "ffx2_nav_delegated_names.inc"
     // ATEL also loads literal window/message arguments from the worker's constant pool.
@@ -602,6 +607,7 @@ int main(int argc,char** argv) {
     boundedTalkHoming();
     controlStopLogs();
     parityChecks();
+    pilotPadChecks();
     std::printf("FFX-2 navigation: %u checks passed\n",checks);return 0;
 }
 #else

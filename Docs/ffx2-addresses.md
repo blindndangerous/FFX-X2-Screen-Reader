@@ -1279,7 +1279,75 @@ pump enforces expiry even if field callbacks stop. While suspended the mod
 silences cues and leaves native axes untouched. A fresh movement tick must
 verify the same room, epoch and actor. The surviving walk can restore its
 audio context after checking the live floor and target. Assisted arrival
-still waits for the walker to confirm the live approach.
+waits for the walker to confirm the approach.
+
+**Bridge pilot pad, inferred.** Two Bridge stops showed zero flags and
+different states, 137 (0x89) at 609 ms and 139 (0x8b) at 625 ms. P reported
+4.5 steps in both runs, as early as 367 ms after the second stop. Gagazet
+also showed 137 at 641 ms before the jumping tutorial. The old stop log
+combined the stored pose failure with current controller bytes. It did
+not record the actual callback, actor binding or distance at expiry.
+The last “Route to Brother” hint came from the camera cut cue.
+
+**Native actor binding.** Withdrawal passes null to the controlled actor
+setter at `0x32c89a` before clearing controller bit 1 at `0x32ca2e`.
+The usual restore installs the player worker's actor at `0x32cb6c`.
+The alternative at `0x32cc47` passes null and still sets bit 1 at
+`0x32cc56`. Either observed state can therefore lack a controlled actor.
+The offline fixture reproduced both stops this way.
+
+**Observed at expiry.** In room 182 the input pump reached 610 ms with
+controller 137, flags zero, destination 3 and `source=player-worker`.
+The controlled actor slot was null and the player worker supplied a live pose.
+`reason=target enabled` with `old=1 new=0` means the eligibility test returned
+false. The check stopped before validating the callback, talk shape, actor
+or distance. P reported 4.5 steps north about 27 seconds later. The log
+cannot identify the failed bit or establish that a script disabled talk.
+In Gagazet room 179, controller 137 at 625 ms correctly stopped the walk
+to the Save Sphere before the jumping tutorial.
+
+Only a walk to the English talk target Brother in room 182 can finish at the
+pad after a controller gap expires. Require 137 or 139, zero flags at
+controller +0x1a, a fresh pose and camera, the original actor, epoch, room,
+floor geometry and stationary target, and at most five horizontal steps
+to the model. Use the current position even when the script still holds
+control. An old position could be on either side of the five-step limit.
+That limit rounds up the later distance reports. It does not establish talk range.
+
+The terminal check alone accepts a disabled talk worker. Keep the worker
+slot, address, header, chunk, local ID, callback, actor, model, live pool
+membership, party binding where present and talk shape checks. Keep the
+0.1-unit stationary drift limit for the talk center and model. Measure
+the five steps against the fresh model position even within that drift.
+All four talk fields must be readable. The arrival log records the state
+word at +0x34 and bytes at +0x36, +0xaa and +0xab in hexadecimal.
+Ordinary talk eligibility still requires state bit 0x80 set, mask 0x220
+clear, mask 0x08 at +0x36 clear, +0xaa equal to 1 and mask 0x01 at +0xab set.
+
+Only when the controlled actor slot reads successfully as null may this
+terminal check use the player worker. Native code at `0x320cd7..0x320cfe`
+resolves controller +0xa through the worker layout. Check type 1, local
+ID, +0xaa and party assignment before reading worker +0x9c, following
+`0x32cad1..0x32cb10`. The actor must still be live in the current pool
+and match both the plan and the last field tick. Read its position now.
+An observed controller gap survives a null actor during reattachment.
+An isolated missing actor never establishes that gap.
+
+For either controller state, the walk owner sends the validated final
+pose to the field motion queue for the matching walk, epoch, room visit
+and revision. A disabled talk worker can outlast the control gap. Ordinary
+movement still rejects it but preserves the queued chime for that completed
+pad arrival. The worker checks the serial,
+context and 250 ms age limit before consuming the route's single arrival
+cue. Neither path writes axes or arms battle resume. The terminal pose
+never restores navigation.
+
+At expiry, record the callback and pose source on arrival. A failed
+pilot check logs its first rejection once as `FFX-2 pilot pad declined`
+before stopping. A negative step value means no validated distance.
+The control stop includes the room, destination ID and pilot flag even
+if the plan lacked the pilot tag. The input pump runs on the native owner
+and identifies itself as `checkWalkGap`.
 The [gameplay checks](ffx2-ingame-checklist.md#navigation-audio-and-battle-return)
 cover cue timing, control changes, and battle transitions that offline
 fixtures cannot establish.
@@ -1883,12 +1951,14 @@ Live retest, in priority order (use `send-game-keys.ps1`):
    onto the pilot pad. A temporary missing pose in the same room and epoch
    should leave native input untouched without a stop message. Expect walking to resume
    when the same actor returns within 600 ms of the last valid field tick.
-   A longer loss should say "Auto walk stopped: player control disabled".
+   At the pilot pad expect one "Arrived." and one enabled chime even if
+   the script still holds control at expiry. A loss outside the pad or on
+   another route should say "Auto walk stopped: player control disabled".
    The movement, pad and input callbacks use this deadline. Manual input,
    room or actor changes and battle or focus loss still stop assistance.
    The stop log's `pose-test` names the failed check (controller, null or
-   inactive actor, position, yaw, room or field control transition). The pilot pad's actual cause and
-   duration still need a live check.
+   inactive actor, position, yaw, room or field control transition). Record
+   the pilot pad arrival or decline, any stop log and the next P distance.
 4. Press V, open Garment Grids, select First Steps (or another equipped grid)
    and press Enter. Expect the question to name each user, followed by Yes.
    Press Down, Up, then Backspace. Expect No, Yes, No. Press Enter on No.
@@ -2068,11 +2138,15 @@ at `0x37ebbb` (`0f b7 04 8d 00 94 1b 01`) and stock at `0x37f80a`
 and an intervening move or close cancels the delayed row. Whether a
 missed phase edge caused the original silence remains unverified.
 
-With zero entries at +0x98, the phase 4 input path still accepts cancel
-at `0x37e171`. The constructor creates a two-command bar at `0x37c4e3`
-and selects Examine via `0x38ad20`. In this case the list reader copies
-the selected command and help on entry and appends “No accessories.”
-Returning to the unchanged command does not repeat it.
+The constructor copies slot capacity from RVA `0x12bf4f4` to +0x98 at
+`0x37c47a`. The inventory getters at `0x21db20` and `0x21db40` both set
+128 slots, including unused ones. The builder clears the occupied count at
+RVA `0x12bf504` at `0x37d36f`, skips ID `0x00ff` at `0x37d58b` and increments
+that count at `0x37d5aa` even for a populated row with zero stock.
+In the active primary mode 2 list, phase 4 with no occupied rows speaks
+“No accessories.” once. A blank slot in a populated inventory stays silent.
+Cancel at `0x37e6c5` enters phase 0x15. Examine and its help belong to
+the command bar when it takes focus in phase 5.
 
 ### Garment Grid focus lifetime
 
@@ -2105,8 +2179,10 @@ Draw tests +3 at `0x3781d6` (`80 7c f7 03 01`), Master +2 at
 wording.** "Learning" names the selected target. Verify the marker after
 confirming, returning and changing dresspheres. Hidden rows remain silent.
 
-The learning confirmation uses template `0x107a` at `0x3775c1` and value
-zero from the selected ability at `0x3775ac`. Phase 9 opens the popup and
+The learning confirmation uses template `0x107a` at `0x3775c1`. Its emphasized
+placeholder is `0a 43 12 31 0a 41`. The game gets the selected ability at
+`0x3775ac` and passes bank 0, slot 1 and the name to `0x396230` at
+`0x3775bc`. The slot mask is 2. Phase 9 opens the popup and
 sets phase 10 at `0x37767e`. The reader copies the displayed template at
 window +0x24 and the revealed name only on the success path (+0x80 == 1).
 The worker expands the name. Closing or replacing the row retires pending speech.
