@@ -206,9 +206,37 @@ void replay(const Point* samples,unsigned count) {
     restore();cancelPedestal();frame(0);stopAutoWalk();delayRoute=false;
 }
 }
+void exitControlFixtures() {
+    // Both transfer orders can reach Common 005E before a route sample
+    // crosses the line. Kilika W37 then runs a 60-frame event before loading.
+    for(unsigned workerId:{24u,33u,37u}) for(bool unrelated:{false,true}) {
+        setup(2,6,{});
+        position(playerActor(),{3,0,unrelated?39.0:97.0});
+        integrationLeg={};auto& leg=integrationLeg;
+        leg.epoch=generation();leg.goal=leg.final={0,0,100};
+        leg.target.worker=workerId;leg.target.fieldExit=true;
+        auto& zone=leg.target.zone;zone.valid=zone.crossing=true;
+        zone.shape=2;zone.center={-8,0,99};zone.end={8,0,99};zone.height=3;
+        write<uint16_t>(script.controller+0xc,96);
+        write<uint8_t>(read<uintptr_t>(worker(workerId)),2);
+        legValid=true;startAutoWalk(false);
+        check(autoWalkActive(),"field exit approach starts");
+        position(playerActor(),{3,0,unrelated?40.0:98.5});updateAutoWalk();
+        check(autoWalkActive() && spoken.empty(),"walk remains active before native takeover");
+        disable(unrelated?10:workerId,4,workerId==37?61041:32194,workerId==37);
+        check(!autoWalkActive(),"native exit callback releases movement before the map request");
+        if(workerId==37 || unrelated) for(unsigned i=0;i<61;++i) tick();
+        Event request;dispatch(0x46fed0,true,request);updateAutoWalk();
+        check(unrelated?spoken.size()==1 && spoken.front()==L"Auto walk stopped: player control disabled":spoken.empty(),
+            "only the selected exit callback or same-update map request owns control loss");
+        restore();frame(0);
+    }
+}
+
 int main() {
     base=reinterpret_cast<uintptr_t>(VirtualAlloc(nullptr,0x2100000,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE));
     check(base!=0,"isolated trace memory");installPedestal();installAutoWalk();
+    exitControlFixtures();
     const Point at{.2215,-10,144.1042};
     setup(2,6,at);values[0x0c00005a]=2;position(playerActor(),{at.x-5.4,at.y,at.z+1});
     const Point goal{at.x,at.y,at.z+10};

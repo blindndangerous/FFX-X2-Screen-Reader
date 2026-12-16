@@ -235,6 +235,17 @@ void freshTarget(Point position) {
 
 }
 }
+// Reuse the active interpreter scope tracked for native contact callbacks.
+// A line's crossing entry can take control before the next sampled pose.
+bool navigationExitCallback(const Event& event,int worker) {
+    if(event.parentRva!=pedestal_rva::Interpreter || !interpreter || interpreterEpoch!=generation() || worker<0) return false;
+    const auto controller=read<uintptr_t>(address(0xf26ae8));
+    if(!controller || worker>=read<uint16_t>(controller+0xc)) return false;
+    using Getter=uintptr_t(__cdecl*)(int);
+    if(reinterpret_cast<Getter>(address(0x46a7c0))(worker)!=interpreter || read<uint8_t>(read<uintptr_t>(interpreter))!=2) return false;
+    const auto signal=read<uintptr_t>(interpreter+0x90);
+    return signal && read<uint16_t>(signal+8,0xffff)==4;
+}
 // Returns true when a rejected approach will be requested again. A route leg
 // published while a Kilika push cycle still settles can be refused once; in
 // game round 28 that single refusal ended the whole push. The request bound

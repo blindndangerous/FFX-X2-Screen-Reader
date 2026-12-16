@@ -79,6 +79,7 @@ bool pedestalWalkLeg(NavLeg& next,Point pose) {
     if(fixtureContactSteering) {next.start=pose;next.goal=next.final=pedestalContactGoal(next.target,pose);}
     return false;
 }
+bool navigationExitCallback(const Event&,int) {return false;}
 bool pedestalAssistanceActive() {return false;}
 void pedestalPlayerInput(unsigned vk) {if(vk==VK_DOWN) pedestalSawMovement=true;}
 int setting(Setting s) { return s==Setting::Speech || (s==Setting::AutoWalk && enabled); }

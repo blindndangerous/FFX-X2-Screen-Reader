@@ -30,6 +30,7 @@ namespace {
 std::atomic<NavigationKeyboardAssist> keyboardAssist{nullptr};
 std::atomic<NavigationControllerAssist> controllerAssist{nullptr};
 std::atomic<bool> engaged{false},cancel{false};
+std::atomic<bool> pendingExitLoss{false};
 std::atomic<bool> exitWalk{false};
 std::atomic<unsigned> manualRevision{1};
 std::atomic<unsigned> mask{0},maskEpoch{0};
@@ -260,6 +261,7 @@ const wchar_t* const ControlDisabled=L"player control disabled";
 void mapTransfer(Event&) {
     // The map request can invalidate the route before a control-disable event.
     // Resource callbacks may run off-owner. Use only the published walk kind.
+    pendingExitLoss=false;
     if(autoWalkActive() && exitWalk.load()) requestStop("exit transfer");
 }
 bool retireResumeCandidate() {
@@ -320,7 +322,14 @@ void stopForControlLoss() {
     if(autoWalkActive() && destinationTookControl()) stop("arrived");
     else stop("native player control disabled",ControlDisabled);
 }
-void controlDisabled(Event&) {stopForControlLoss();}
+void controlDisabled(Event& event) {
+    if(!autoWalkActive() || !walking.fieldExit || epoch!=generation()) {stopForControlLoss();return;}
+    if(navigationExitCallback(event,walking.worker) || destinationTookControl()) {stop("exit transfer");return;}
+    // A map request can follow this hook in the same field update. Drop
+    // steering now. Only an unmatched loss needs a cue on the next update.
+    pendingExitLoss=true;
+    if(!stop("native player control disabled")) pendingExitLoss=false;
+}
 void controlRestored(Event&) {if(resumePhase.load()==ResumeCandidate && !inBattle()) resumePhase=ResumeNone;}
 // Battle completion can run without intervening field-input updates. Confirm
 // the candidate before native completion restores control or reloads the field.
@@ -365,6 +374,7 @@ bool autoWalkSteeringGoal(Point& goal) {if(!nativeGameThread() || !autoWalkActiv
 
 void startAutoWalk() {startAutoWalk(true);}
 void startAutoWalk(bool announce) {
+    pendingExitLoss=false;
     resumePhase=ResumeNone;resumeCancel=false;
     rerouted=reroutePending && rerouteInput==manualRevision.load(std::memory_order_acquire);reroutePending=false;
     if(rerouted) announce=false; // The no-progress reroute continues the same walk silently.
@@ -446,6 +456,7 @@ void serviceResume() {
     recordLog("auto walk resume after battle: %s",handler && handler(walking)?"requested":"unavailable");
 }
 void updateAutoWalk() {
+    if(pendingExitLoss.exchange(false) && epoch==generation()) announceStop(ControlDisabled);
     if(!engaged) serviceResume();
     if(engaged && epoch!=generation()) {stop("map changed",L"map changed");return;}
     if(!engaged) {retireDrivingTicket();return;}

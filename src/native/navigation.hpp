@@ -74,6 +74,7 @@ void refreshTargetZone(Entity&,uintptr_t worker,unsigned channels);
 void refreshNavigationTarget(Entity&);
 double actorContactRadius(uintptr_t actor,uintptr_t player);
 std::wstring pedestalInstruction(const Entity&);
+bool navigationExitCallback(const Event&,int worker);
 bool inInteractionZone(const InteractionZone&,Point);
 bool inInteractionZone(const NativeInteractionZone&,Point);
 double signedZoneEdgeDistanceXZ(const InteractionShape&,Point);
