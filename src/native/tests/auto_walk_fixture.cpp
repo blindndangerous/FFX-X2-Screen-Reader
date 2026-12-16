@@ -180,6 +180,21 @@ int main() {
     begin();speech.clear();check(toggleAutoWalkOff(),"Backslash during a walk is taken as the stop toggle");updateAutoWalk();updateAutoWalk();
     check(!autoWalkActive() && !keyboard()[0xc8] && speech.size()==1 && speech.back()==L"Auto walk stopped: cancelled","the toggle reports cancellation exactly once");
     speech.clear();check(!toggleAutoWalkOff() && speech.empty(),"with no walk active Backslash keeps its route command");
+    // Round 40, Kilika step 12. Replay the Backslash press and fresh input
+    // buffers past the reported stop. Never feed injected steering back as input.
+    begin();speech.clear();
+    const auto routeRevision=autoWalkInputRevision();
+    autoWalkPlayerInput(VK_OEM_5);
+    for(unsigned i=0;i<75;++i) {
+        std::array<uint8_t,256> physical{};if(i==0) physical[0x2b]=0x80;
+        pad::State neutral{};autoWalkKeyboard(physical.data());autoWalkController(neutral);
+        clockValue+=33;player.z+=.5;updateAutoWalk();
+    }
+    check(autoWalkActive() && speech.empty() && autoWalkInputRevision()==routeRevision,
+        "Backslash and fresh neutral input do not cancel a moving walk after 2.2 seconds");
+    std::array<uint8_t,256> takeover{};takeover[0xcb]=0x80;autoWalkKeyboard(takeover.data());updateAutoWalk();updateAutoWalk();
+    check(!autoWalkActive() && speech.size()==1 && speech.back()==L"Auto walk stopped: player input",
+        "a real movement press after the neutral interval cancels once");
     begin();speech.clear();autoWalkPlayerInput(VK_ESCAPE);updateAutoWalk();
     check(!autoWalkActive() && speech.size()==1 && speech.back()==L"Auto walk stopped: player input","manual input announces its cancellation");
     begin();speech.clear();known=false;updateAutoWalk();updateAutoWalk();
