@@ -24,12 +24,24 @@ phase. The first owner to report a route failure claims its speech.
 
 The control-disable hook and the field update both check the copied walk-in
 region and final endpoint against the native pose. Reaching the destination
-releases movement silently. A waypoint alone cannot suppress an unexpected
-takeover. The Djose reset tile also retires its route. Once the original
-destination is available across a native crossing, the worker retires the
+releases movement silently. For a field exit, the check also covers the
+last movement segment crossing a finite exit line and entry into a rectangle
+before the route's inset. A native map request or field initialization can
+retire an exit walk after the leg has been invalidated. The new map owns
+the announcement. A waypoint alone cannot suppress an unexpected takeover.
+The Djose reset tile also retires its route. Once the original destination
+is available across a native crossing, the worker retires the
 approach silently. A new selection invalidates pending actions and ends both
 the walk and pedestal assistance before clearing the route. The selection
 supplies feedback. The explicit Backslash toggle still reports cancellation.
+
+For a stalled Besaid or Kilika approach, the existing progress check stops
+steering and queues one reason and manual instruction through the speech
+owner. The push side uses the current camera and next push goal. Without a
+usable direction the cue refers to the announced side.
+For a held push the guide and arrival worker use the copied physical action
+mask 0x40. They read keyboard rows 5 and 54 or controller row 19, independent
+of the menu Confirm swap. Single presses still use the field Confirm mask.
 
 The worker compares each refreshed contact band against the initial request
 within 0.1 units. This allows a scan to finish through idle animation without

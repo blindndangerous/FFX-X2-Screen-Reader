@@ -9,9 +9,11 @@ On a confirmed Escape opening over the airship password grid, the Escape
 reader can queue the localized Resume row before it has cached a focus
 event. The first matching callback supplies the row tags without repeating
 speech. A refused capture leaves the callback free to speak.
-Closing the same movie with Resume focused queues “Escape menu closed”
-only after the visibility change succeeds. Closing drops pending opening
-speech. Reopening retires any pending close.
+A confirmed visible-to-hidden transition of the same movie queues
+“Escape menu closed” even from System setting. The hidden Resume reset
+supplies the next opening's focus tags without speaking or displacing the
+close. Closing drops pending opening speech. Reopening retires any pending
+close.
 The native owner copies the UI language on close. The worker chooses the
 English, French, Spanish or German close cue from the menu text. These four
 languages also explain empty-password Backspace in the Unavailable cue help.
@@ -28,6 +30,13 @@ development and non-development builds exercise the focus checks offline.
 On a load, only confirmed Resume focus on the retained menu and movie
 survives. A password opening alone cannot supply that confirmation.
 [Navigation](features/navigation/index.md) covers contact and arrival speech.
+
+Round 40's Kilika step 12 interruption remains unexplained. The quoted
+13:05:44.586 stop has no input source. Backslash followed by fresh neutral
+keyboard and controller samples keeps the walk active in the fixture.
+A recurrence needs the first cancellation source, physical input before
+steering, input revision and walk state from the same update. Keep the
+existing movement, Escape and controller cancellation rules.
 
 ## December15 hand-merges and version 1.0.4
 

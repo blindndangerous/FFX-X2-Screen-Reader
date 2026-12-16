@@ -18,6 +18,14 @@ Backslash still announces cancellation. Confirmed battle takes precedence
 over simultaneous dialogue. Escape close and empty-password cue help now
 cover English, French, Spanish and German.
 
+Round 40 extended the [Escape and movement checks](Docs/plan.md#ffx-follow-ups)
+to same-movie submenu closure, hidden Resume focus and ordinary exit crossings.
+The [navigation worker](Docs/features/navigation/index.md) names both saved
+keyboard bindings for held pushes. A stalled Kilika or Besaid approach
+explains the failure and gives the manual push side. The reported Kilika
+step 12 input stop remains unattributed. Keep manual cancellation intact
+pending device evidence.
+
 The default FFX proxy and launcher built successfully. The full offline x86
 suite passed with 310 PASS lines and zero failures or skips, including both
 development and non-development Auto walk focus checks. Both reader
