@@ -820,3 +820,23 @@ Repeat a cue with Mission cues off. Speech should remain. Stop at the
 first misleading, silent or late action. Record room, preceding action,
 binding, expected and actual feedback and delay. Offline fixtures cannot
 establish NVDA output, physical reachability or a complete playthrough.
+
+## Shared installation
+
+These checks need an authorized installation of the basic X-2 build.
+Offline fixtures use synthetic game files. They cannot verify Steam launch,
+spoken output, hardware timing or the real folder's permissions.
+
+1. Close both games and the launcher. Check that setup lists the shared HD
+   Remaster folder once. Use Browse to select it again. Stop on a different
+   path, a failed stock check or an unexpected loader warning.
+2. Install once. Start the screen reader and launch FFX through Steam.
+   Check title speech and F8. Quit, choose Final Fantasy X-2 and check
+   startup, New Game, Load Game, F11 and F8. Basic Load slots are silent.
+   Cancel without saving. Use an existing main-story session for the
+   [top-menu Autodetail checks](#autodetail-and-f11). Restore the preference.
+3. With both games closed, reinstall. Check preserved settings and both
+   launches. When removal is intended, verify the shared Uninstall warning
+   and default No. After confirmed removal check the original launcher,
+   any prior loader and both games. Report wrong paths, missing speech,
+   changed settings, input stalls or stale lines with the action and delay.

@@ -1,6 +1,8 @@
-# FFX player guide — 1.0.1
+# FFX and FFX-2 player guide
 
-This is the full control reference for the 1.0.1 release of the native FFX reader. See the [README](../README.md) for installation and a concise release overview, and the [changelog](../CHANGELOG.md) for release history.
+This guide covers the current source. The published 1.0.2 release covers FFX.
+For X-2, start with [Final Fantasy X-2](#final-fantasy-x-2). See the
+[README](../README.md) for installation and the [changelog](../CHANGELOG.md) for release history.
 
 ## Launcher setup
 
@@ -10,7 +12,19 @@ Launcher choices are spoken with Up/Down or Left/Right navigation in all eight n
 
 Close the game and launcher, extract the release ZIP and run **InstallFFXScreenReader.exe**. Select the detected installation or use **Browse**. If setup reports a previous launch redirect, choose **Repair launch redirection**, review and confirm the listed changes, and save the backup. Then choose **Install** and wait for **Installation complete**.
 
-Setup verifies original game files, backs up/removes added DLL/ASI mods and old Frida files, and preserves settings, saves and unrelated launcher XML. File backups are in `FFX_SR_Install_Backups`. Normal installation makes no registry changes. Optional repair removes only the listed FFX `Debugger` launch values; **Restore launch backup** reverses it. **Check launch redirection** is read-only. Use the same installer to update. The [README](../README.md#installation) includes missing-file repair and Steam Launch Options instructions.
+The current installer uses one folder for both games, beside `FFX.exe` and
+`FFX-2.exe`. It checks original files and backs up the files it changes in
+`FFX_SR_Install_Backups`. Setup removes legacy Frida and Tolk files. It keeps
+other added DLL and ASI mods, settings, saves and unrelated launcher XML.
+If setup replaces another mod's `dinput8.dll`, that loader's ASI mods stop
+loading. **Uninstall** removes the reader from both games and restores the
+backed-up loader and launcher configuration.
+
+Normal installation makes no registry changes. Optional repair removes only
+the listed launch redirects. **Restore launch backup** reverses that repair.
+**Check launch redirection** is read-only. See [installation](../README.md#installation)
+for Steam verification and Launch Options.
+
 ### Development builds
 
 In a local development build, **Shift+F1 in the field** opens the utility
@@ -41,7 +55,70 @@ language value from lowercase `jp` to lowercase `en`, save, and restart the game
 This is optional for launcher accessibility; launcher speech follows the native
 launcher language setting.
 
-## Keys
+## Final Fantasy X-2
+
+Choose Final Fantasy X-2 in the launcher. Use English text for the main
+story. Last Mission is not supported. Listen for “FFX-2 screen reader
+loaded. F8 opens accessibility settings.” If you hear only the launcher,
+check that your build includes X-2. The reader recognizes one Steam version
+of `FFX-2.exe`. Setup can also recognize an older installation for FFX.
+
+### Title and main menu
+
+Use the arrows to hear New Game or Load Game. An additional title choice
+can be silent. Only the experimental build reads the list of saves.
+Avoid confirming a choice you cannot identify.
+
+When you have field control, press the game menu key, usually **V**.
+Listen for the first highlighted command, then use Up and Down. The reader
+names Items, White Magic, Equip, Garment Grids, Abilities, Accessories,
+Dresspheres, Creature, Party Members and Config when available.
+The basic reader stops at these top-level commands.
+
+- **F11** repeats the last game line and adds its description when available.
+  For example, on Config you should hear “Config. Configure gameplay settings.”
+- **F7** switches Autodetail on or off. It starts off. With it on, moving
+  to a command reads the description automatically. F11 still works.
+- **F8** opens or closes the accessibility menu. Up and Down move between
+  rows. Enter opens a submenu. Left and Right change a value. **I** describes
+  the selected setting. Escape or Backspace goes back.
+- **Ctrl+Shift+F12** switches the mod off or on until you quit.
+
+In F8, **Speech** controls speech. **Speech options** includes Speak
+punctuation names. Under **Miscellaneous**, **Autodetail** changes the
+same preference as F7. Settings save in `FFXAccessibility.ini`, shared with FFX.
+
+### Experimental X-2 controls
+
+These features require a build made with `--ffx2-experimental`. They are
+incomplete. Keep a save before time limits, major choices and chapter endings.
+
+- In menus, move with the game's arrows and use the configured Confirm
+  and Cancel keys. Try **F11** for item help, a character's stats or an
+  equipment preview. The reader also covers selected shop screens,
+  Save and Load, Config, and Mission Select on the Celsius.
+- In the field, **M** reads the room. **Shift+M** reads your position.
+  On a US keyboard, press **grave accent** to scan. Use **left bracket**
+  and **right bracket** to browse destinations. Hold **Shift** with
+  either bracket to change category. **P** repeats the distance.
+- **Backslash** gives directions. If you enable Auto walk under **F8**,
+  **Navigation**, Backslash starts or stops walking where a route is
+  available. Confirm interactions yourself. Some crossings need manual movement.
+  **F6** toggles the beacon. **Navigation audio** controls beacon, wall,
+  arrival and mission sounds.
+- During the Floating Ruins race or Duty Calls, **T** repeats the active
+  timer or score. You still perform the actions yourself.
+- During battle, **T** names the character choosing a command. **H** reads
+  HP and MP. **O** reads the active time gauge. **Shift+H** and **Shift+O**
+  read the displayed party values. **Shift+T** reports that no turn order
+  is displayed. On results, use **I** for rewards and **comma** or **period**
+  to review rows.
+
+Field prompts, battles, puzzles and minigames still have gaps. See the
+[chapter notes and minigames](../README.md#final-fantasy-x-2) for details
+and the [nonvisual checks](ffx2-ingame-checklist.md) for expected speech.
+
+## FFX keys
 
 ### Game Controls
 
@@ -63,8 +140,7 @@ Triangle or the configured menu key: open the field menu
 launch. When off, speech, cues and assistance stop, and normal keys pass to the
 game. Turning it on announces **Screen reader mod on** and re-reads the current
 supported state without replaying a backlog; turning it off says **Screen reader
-mod off**. The toggle listener also works in FFX-2, where screen reading remains
-unsupported.
+mod off**. The toggle also works in FFX-2.
 
 After turning the mod back on, script-dependent navigation and puzzle helpers
 wait for a newly observed resource load. Cross a normal area boundary with the
