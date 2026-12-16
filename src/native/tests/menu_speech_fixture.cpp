@@ -6,6 +6,8 @@
 #include "../selection_details.hpp"
 #include "../copied_controls.hpp"
 #include "../navigation.hpp"
+#include "../esc_details.hpp"
+#include "../naming.hpp"
 #include "ready_speech_adapter.hpp"
 #include <cstdio>
 #include <cstdlib>
@@ -50,11 +52,6 @@ void refreshMinigameAudio() {}
 void installShops() {}
 void installConfirmations() {}
 void installEscSettings() {}
-void installEscDetails() {}
-void resetEscDetails() {}
-bool announceEscSetting(uintptr_t) {return false;}
-bool escMenuActive() {return false;}
-bool readEscControls() {return false;}
 bool readHelpControls() {return false;}
 uintptr_t airshipRowHelpSource() {return 0;}
 bool readBattleSummonDetail() {return false;}
@@ -245,6 +242,51 @@ void passwordRejection() {
     check(said.size()==n,"ordinary naming in the airship room does not own password rejections");
     setSetting(Setting::UnavailableCue,0);
 }
+constexpr unsigned escMenu=0x2210000,escEntry=0x2211000;
+void __cdecl escLabel(unsigned id,char* out,unsigned capacity) {
+    check(owner,"Escape localization stays on the native owner");
+    strcpy_s(out,capacity,id==0x217?"Resume":id==0x218?"Resume game":id==0x221?"Audio":"Audio settings");
+}
+void visibility(bool show,bool accepted=true,bool consume=true) {
+    auto listener=listeners.at(0x628ef0);Event e;e.epoch=generation();e.ecx=address(escMenu);e.args[0]=show;
+    listener.enter(e);
+    if(accepted) set<uint8_t>(escMenu+0x70,show);
+    listener.leave(e);
+    if(consume) drain();
+}
+void passwordPause() {
+    resetEscDetails();resetNaming();setSetting(Setting::AutoDetail,0);
+    stub(0x2414a0,escLabel);set<uintptr_t>(0x8cc868,address(escMenu));
+    set<uintptr_t>(escMenu+0x6c,address(escMenu+0x2000));set<uint8_t>(escMenu+0x70,0);
+    set<unsigned>(escEntry,0x218);set<int16_t>(escEntry+4,1);set<int16_t>(escEntry+6,0);
+    passwordGrid();
+    auto n=said.size();visibility(true,false);
+    check(said.size()==n,"refused Escape opening over the password stays silent");
+    visibility(true);
+    check(said.size()==n+1 && said.back().first==L"Resume","first password pause needs no cached Resume focus");
+    visibility(true);event(0x28e6e0,address(escEntry));
+    check(said.size()==n+1,"unchanged visibility and first native Resume focus cannot duplicate the opening");
+    event(0x28e6e0,address(escEntry));
+    check(said.size()==n+2,"later native Resume focus still speaks");
+    visibility(false);resetEscDetails();n=said.size();
+    speechq::fixture::refusedDomain=speechq::EscMenuDomain;
+    visibility(true);speechq::fixture::refusedDomain=0;
+    event(0x28e6e0,address(escEntry));
+    check(said.size()==n+1 && said.back().first==L"Resume","native focus recovers from refused password opening capture");
+    visibility(false);++testEpoch;resetEscDetails();resetNaming();n=said.size();
+    setSetting(Setting::AutoDetail,1);visibility(true);event(0x28e6e0,address(escEntry));
+    check(said.size()==n+2 && said[n].first==L"Resume" && said.back().first==L"Resume game",
+        "load keeps confirmed password Resume on the same movie and reads its help only once");
+    visibility(false);setSetting(Setting::AutoDetail,0);
+    set<uintptr_t>(escMenu+0x6c,address(escMenu+0x3000));++testEpoch;resetEscDetails();n=said.size();
+    visibility(true);
+    check(said.size()==n,"an unrelated cold opening still requires native focus");
+    visibility(false);passwordGrid();visibility(true,true,false);
+    // Loading can hide the movie without delivering the closing callback.
+    set<uint8_t>(escMenu+0x70,0);++testEpoch;resetNaming();resetEscDetails();n=said.size();
+    visibility(true);
+    check(said.size()==n,"a password opening without native focus tags cannot seed a field replay after load");
+}
 void availability() {
     setSetting(Setting::AutoDetail,0);setSetting(Setting::MenuIndex,0);setSetting(Setting::UnavailableCue,0);
     items(1);auto n=said.size();
@@ -301,6 +343,7 @@ int main(int argc,char** argv) {
     if(mode=="all" || mode=="index") indexing();
     if(mode=="all" || mode=="availability") availability();
     if(mode=="all" || mode=="password") passwordRejection();
+    if(mode=="all" || mode=="password-pause") passwordPause();
     std::printf("PASS: menu speech (%s), %u checks; synthetic fixtures only\n",mode.c_str(),checks);
     VirtualFree(reinterpret_cast<void*>(testBase),0,MEM_RELEASE);return 0;
 }

@@ -5,6 +5,11 @@ native naming update emits its rejection sound. The existing readback
 still handles successful deletion. Confirm the sound and parent callback
 in gameplay. Synthetic menu tests exercise the event and its exclusions.
 
+On a confirmed Escape opening over the airship password grid, the Escape
+reader can queue the localized Resume row before it has cached a focus
+event. The first matching callback supplies the row tags without repeating
+speech. A refused capture leaves the callback free to speak.
+
 ## December15 hand-merges and version 1.0.4
 
 The owner approved integrating the reviewed parts of PRs #34 through #47
