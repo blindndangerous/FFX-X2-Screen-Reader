@@ -174,7 +174,8 @@ int main() {try {
     check(guide(OwnedGuideAction::Previous).find(L"Step 1 of")!=std::wstring::npos,"owned previous clamps at first step");
     changeGuideValue(0x5c0000ec,1);check(guide(OwnedGuideAction::Step).find(L"Step 1 of")!=std::wstring::npos,"state change cannot auto-advance manual selection");
     check(guide(OwnedGuideAction::Expected).find(L"Step 2 of")!=std::wstring::npos,"expected follows actual copied durable checkpoint");
-    check(guide(OwnedGuideAction::Step).find(L"Step 2 of")!=std::wstring::npos,"expected moves manual selection to the exact step");
+    check(guide(OwnedGuideAction::Step).find(L"Step 1 of")!=std::wstring::npos,"Besaid expected step preserves manual selection");
+    check(guide(OwnedGuideAction::Next).find(L"Step 2 of")!=std::wstring::npos,"manual next reaches the reported checkpoint");
     check(guide(OwnedGuideAction::Next).find(L"Step 3 of")!=std::wstring::npos,"manual next advances one step");guide(OwnedGuideAction::Completed);
     check(guide(OwnedGuideAction::Step).find(L"Step 3 of")!=std::wstring::npos,"completion without a new exact step leaves manual selection unchanged");
     for(unsigned i=0;i<20;++i) guide(OwnedGuideAction::Next);check(guide(OwnedGuideAction::Step).find(L"Step 13 of 13")!=std::wstring::npos,"last-step clamp preserved");
@@ -253,8 +254,8 @@ int main() {try {
         // W9 takes field control and disables its collision before setting the hunt flag.
         put(controller.data(),uint8_t{0});put(starter.data()+0x194,0x100u);
         sample();sample();
-        check(navigationSaid.size()==routed && !navLeg(leg),
-            "starter contact retires the audible leg silently while the start script holds control");
+        check(navigationSaid.size()==routed && navRouteObservationPending && navLeg(leg) && leg.pendingObservation,
+            "starter contact pauses the audible leg silently while the start script holds control");
         scalar=1;put(starter.data()+2,uint16_t{0});put(controller.data(),uint8_t{2});sample();sample();
         check(!navRouteKnown() && navigationSaid.size()==routed,
             "confirmed hunt activation has no navigation loss or arrival announcement");
