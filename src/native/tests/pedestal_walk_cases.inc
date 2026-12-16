@@ -108,6 +108,32 @@ void walkConsentTests() {
         "completed short contact replans from the actual pedestal pose");
     cancelPedestal();frame(0);
 }
+void shortPushTests() {
+    for(double travel:{0.,.8}) {
+        Point at{.2215,-10,144.1042};
+        auto target=setup(2,6,at);values[0x0c00005a]=2;
+        position(playerActor(),{at.x,-10,at.z-5});
+        refreshTargetZone(target,worker(6),1);armPedestal(target,true);
+        for(unsigned i=0;i<3;++i) {
+            position(playerActor(),{at.x,-10,at.z-5});frame(0);frame(0);
+            position(playerActor(),{at.x,-10,at.z-3});disable(6,4,0x274b);
+            check(read<uint16_t>(address(0xf27080))==0x1000,"a short push starts on the intended face");
+            at.z+=travel;target.position=at;position(read<uintptr_t>(worker(6)+0x9c),at);
+            spoken.clear();restore();complete(6,4);frame(0);
+            if(i<2) {
+                check(capturePedestalNavigationState().armed && spoken.empty(),"two short pushes retry silently");
+                refreshTargetZone(target,worker(6),1);OwnedNavTarget owned;
+                check(captureOwnedNavTarget(target,owned),"copy the refreshed push face");
+                updatePedestalOwnedTarget(owned.native);
+            }
+        }
+        check(!capturePedestalNavigationState().armed && spoken.size()==1 && spoken.back()==(travel==0?
+            L"Pedestal push did not start. Walk into the pedestal from the push side by hand.":
+            L"Pedestal push keeps stopping after a short move. Walk into the pedestal from the push side by hand."),
+            "three short Kilika pushes speak one reason and manual recovery");
+        frame(0);
+    }
+}
 // Live Kilika step 15: a walk-only push touched the pedestal while it
 // routed round to the push face, and the fourth such touch ended the session.
 void strayContactTests() {

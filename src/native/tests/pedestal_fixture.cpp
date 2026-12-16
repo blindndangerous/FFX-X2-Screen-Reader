@@ -393,7 +393,7 @@ int main() {
     r45LateralCase();if(GetEnvironmentVariableA("R45_CASE",nullptr,0)) return 0;
     macalaniaCancelCase();kilikaLegTwoContactCase();
     if(approachCases()) return 0;
-    ruleTests();walkConsentTests();strayContactTests();legTurnTests();narrowFloorTests();strayWalkTests();
+    ruleTests();walkConsentTests();shortPushTests();strayContactTests();legTurnTests();narrowFloorTests();strayWalkTests();
     auto activeTarget=setup(1,7,{0,40,-65.6}); values[0x5c0000cc]=1; ready(activeTarget);
     PedestalPlan activeCopy; pedestalAllocations=0; trackPedestalAllocations=true;
     const bool activeCopied=pedestalActivePlan(activeTarget,activeCopy);

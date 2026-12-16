@@ -29,7 +29,7 @@ struct Session {
     std::array<unsigned,3> directions{};
     bool held=false,owned=false,started=false,single=false,stopping=false,approaching=false,crossing=false,contact=false,committed=false,waitingShape=false;
     bool walk=false,ended=false,recovering=false,offSide=false,moving=false,routed=false,approachFaced=false;
-    unsigned walkInput=0,attempts=0,failures=0,strays=0,requests=0,announcedDirection=0;
+    unsigned walkInput=0,attempts=0,failures=0,shortPushes=0,strays=0,requests=0,announcedDirection=0;
     double touch=0;
     Point pushFrom;
     uintptr_t signal=0,pawn=0;
@@ -441,9 +441,23 @@ void updatePedestalInput() {
         if((logical&0xf000) && !walking && !active.approaching) { stop("manual directional input"); return; }
         if(active.target.pushControl<=2 && active.recovering) {
             if(!active.ended || !fieldControl()) return;
-            const bool moved=distanceXZ(snapshot.position,active.pushFrom)>=.1;
+            const auto travel=distanceXZ(snapshot.position,active.pushFrom);
+            const bool moved=travel>=.1;
             if(moved) {active.failures=active.strays=0;active.approachProgress={};}
-            if(++active.attempts>128 || (!moved && (active.offSide?++active.strays>StrayTouchLimit:++active.failures>3))) {
+            // Only an accepted push has an interpreter signal. Staging and
+            // wrong-side touches retain their separate retry limits.
+            const bool pushed=active.signal!=0;active.signal=0;
+            if(travel>=1.5) active.shortPushes=0;
+            else if(pushed) {
+                recordLog("pedestal push stopped short: moved %.2f, player offset %.2f %.2f",
+                    travel,player.x-snapshot.position.x,player.z-snapshot.position.z);
+                if(++active.shortPushes>=3) {
+                    output(travel<.3?L"Pedestal push did not start. Walk into the pedestal from the push side by hand.":
+                        L"Pedestal push keeps stopping after a short move. Walk into the pedestal from the push side by hand.",false,"pedestal-push");
+                    stop("push stopped short");return;
+                }
+            }
+            if(++active.attempts>128 || (!pushed && !moved && (active.offSide?++active.strays>StrayTouchLimit:++active.failures>3))) {
                 stop("native contact made no progress",true);return;
             }
             if(live.moves.empty()) {stop("push plan unavailable",true);return;}
