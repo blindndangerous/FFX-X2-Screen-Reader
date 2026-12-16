@@ -13,7 +13,7 @@ struct EscPacket {
     std::array<EscBindingText,23> bindings{};
     SelectionDetailToken detail;
     EscCaptureKind kind=EscCaptureKind::DetailOnly;
-    unsigned epoch=0,serial=0,index=0,value=0,count=0;
+    unsigned epoch=0,serial=0,index=0,value=0,count=0,locale=1;
     bool pad=false,video=false,automatic=false;
 };
 void prepareEscPacket(EscPacket&,EscCaptureKind);

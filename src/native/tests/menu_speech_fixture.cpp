@@ -7,6 +7,7 @@
 #include "../copied_controls.hpp"
 #include "../navigation.hpp"
 #include "../esc_details.hpp"
+#include "../menu_list_text.hpp"
 #include "../naming.hpp"
 #include "ready_speech_adapter.hpp"
 #include <cstdio>
@@ -294,6 +295,17 @@ void passwordPause() {
     check(said.size()==n+1 && said.back().first==L"Escape menu closed","ordinary Resume uses the same close cue");
     n=said.size();visibility(true,true,false);visibility(false);
     check(said.size()==n+1 && said.back().first==L"Escape menu closed","fast Resume retires the queued opening");
+    struct CloseCase {unsigned locale;const wchar_t* line;};
+    const CloseCase closes[]={
+        {1,L"Escape menu closed"},{2,L"Menu \u00c9chap ferm\u00e9"},{3,L"Men\u00fa de Escape cerrado"},
+        {4,L"Esc-Men\u00fc geschlossen"},{99,L"Escape menu closed"}
+    };
+    for(const auto& close:closes) {
+        visibility(true);n=said.size();uiLanguage=close.locale;
+        visibility(false,true,false);uiLanguage=1;drain();
+        check(said.size()==n+1 && said.back().first==close.line,
+            "committed Resume close uses the UI language captured before worker dispatch");
+    }
     visibility(true);n=said.size();visibility(false,true,false);visibility(true);event(0x28e6e0,address(escEntry));
     check(said.size()==n+1 && said.back().first==L"Resume","rapid reopening retires a pending close and reads Resume once");
     set<unsigned>(escEntry,0x222);event(0x28e6e0,address(escEntry));n=said.size();
@@ -301,6 +313,18 @@ void passwordPause() {
     check(said.size()==n,"closing on another row cannot claim Resume");
 }
 void availability() {
+    struct HelpCase {unsigned locale;const wchar_t* key;const wchar_t* password;};
+    const HelpCase help[]={
+        {1,L"Backspace",L"empty airship password"},
+        {2,L"Retour arri\u00e8re",L"mot de passe du vaisseau est vide"},
+        {3,L"Retroceso",L"contrase\u00f1a del barco volador est\u00e1 vac\u00eda"},
+        {4,L"R\u00fccktaste",L"leerem Luftschiffpasswort"}
+    };
+    for(const auto& row:help) {
+        const std::wstring text=menuAvailabilityText(row.locale).description;
+        check(text.find(row.key)!=std::wstring::npos && text.find(row.password)!=std::wstring::npos,
+            "Unavailable cue help explains Backspace on an empty airship password in the UI language");
+    }
     setSetting(Setting::AutoDetail,0);setSetting(Setting::MenuIndex,0);setSetting(Setting::UnavailableCue,0);
     items(1);auto n=said.size();
     event(0x486de0,0x80000003,{},0x4c6da0);

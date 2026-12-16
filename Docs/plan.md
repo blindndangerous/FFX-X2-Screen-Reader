@@ -12,12 +12,19 @@ speech. A refused capture leaves the callback free to speak.
 Closing the same movie with Resume focused queues “Escape menu closed”
 only after the visibility change succeeds. Closing drops pending opening
 speech. Reopening retires any pending close.
+The native owner copies the UI language on close. The worker chooses the
+English, French, Spanish or German close cue from the menu text. These four
+languages also explain empty-password Backspace in the Unavailable cue help.
 
 Auto walk now reports manual cancellation, field interruptions and context
 changes. Focus classification uses one foreground sample, and stop logging
 records the failed check. The native walk and route worker share one claim
 for route-loss feedback. Arrival stays with navigation. Verify live speech
 order during a battle, map transfer, menu opening and manual cancellation.
+Dialogue that opens during a confirmed battle uses the battle reason and
+resume checks. A later battle cannot reclassify an earlier dialogue stop.
+Destination changes and successful crossings end assistance quietly. Both
+development and non-development builds exercise the focus checks offline.
 On a load, only confirmed Resume focus on the retained menu and movie
 survives. A password opening alone cannot supply that confirmation.
 [Navigation](features/navigation/index.md) covers contact and arrival speech.

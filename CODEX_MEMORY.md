@@ -13,9 +13,14 @@ socket value for insertion and a separate flag for the reveal. Esc retains
 confirmed Resume focus across a load only if the same menu and movie survive.
 The [FFX follow-ups](Docs/plan.md#ffx-follow-ups) cover password rejection,
 Escape opening and closing, and the shared Auto walk and pedestal stop rules.
+Successful transfers and destination changes release the walk silently.
+Backslash still announces cancellation. Confirmed battle takes precedence
+over simultaneous dialogue. Escape close and empty-password cue help now
+cover English, French, Spanish and German.
 
 The default FFX proxy and launcher built successfully. The full offline x86
-suite passed with 307 PASS lines and zero failures or skips. Both reader
+suite passed with 310 PASS lines and zero failures or skips, including both
+development and non-development Auto walk focus checks. Both reader
 profiles used the qualified 371-byte Steam battle HP replay.
 The 263-byte reference replay was unavailable. Gameplay verification of this
 combination is pending.

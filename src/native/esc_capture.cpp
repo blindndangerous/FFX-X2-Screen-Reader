@@ -1,4 +1,5 @@
 #include "esc_capture.hpp"
+#include "menu_list_text.hpp"
 #include <atomic>
 #include <cstring>
 namespace ffx {
@@ -53,7 +54,7 @@ void process(const speechq::Header& header,const std::wstring& owned) {
     case EscCaptureKind::DetailOnly:detail=localized(p.text[2]);break;
     case EscCaptureKind::LabelFocus:
     case EscCaptureKind::ResumeOpening:line=localized(p.text[0]);detail=localized(p.text[2]);break;
-    case EscCaptureKind::ResumeClosed:line=L"Escape menu closed";producer="esc-closed";break;
+    case EscCaptureKind::ResumeClosed:line=escapeMenuClosedText(p.locale);producer="esc-closed";break;
     case EscCaptureKind::SpecialFocus: {
         line=localized(p.text[0]);const auto activation=specialActivation(p);
         if(!activation.empty()) {if(!line.empty()) line+=L". ";line+=activation;}
@@ -77,6 +78,7 @@ void process(const speechq::Header& header,const std::wstring& owned) {
 }
 void prepareEscPacket(EscPacket& p,EscCaptureKind kind) {
     p.kind=kind;p.epoch=generation();p.serial=serial.load();
+    if(kind==EscCaptureKind::ResumeClosed) p.locale=nativeMenuLanguage();
     if(kind==EscCaptureKind::ResumeOpening || kind==EscCaptureKind::ResumeClosed) p.index=openingRevision.load();
 }
 void copyEscLocalized(unsigned id,ReadyBytes<512>& text,unsigned limit) {
