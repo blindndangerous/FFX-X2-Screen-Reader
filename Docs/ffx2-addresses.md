@@ -1,5 +1,84 @@
 # FFX-2 address evidence
 
+## December 16 X-2 round 22
+
+### Bridge and field navigation
+
+The first Elevator route began at 14:16:13.648, 1.206 seconds after F8
+closed. The stop at 14:16:14.511 reported movement, age 640 ms, room 182,
+local 37, controller 139 and zero flags. State 139 passes the controller
+check. The reported failure was saved from the gap. The old expiry check
+reported a missing pose even if movement had already returned.
+
+The installed `hiku2900` script explains a rejection on return. Crossing
+54 runs from (-13.11, 17.25, -95.45) to (-18.28, 18.98, -93.99).
+Entry 2 withdraws control (0x5e), requests and waits for player entry 10,
+then restores control (0x5d). Entry 10 places the player near
+(-16.735, 15.082, -62.891). This moves the player about 32 horizontal
+units. The old two-step limit was 22.26. The previous stationary fixture
+could never reproduce that rejection. The native log lacks coordinates,
+so the exact live trajectory remains inferred.
+
+For the Bridge elevator alone, allow the scripted transfer from within
+5 horizontal and 3 vertical units of the crossing midpoint to within 2
+horizontal and 2 vertical units of the landing. These are mod tolerances.
+Keep the ordinary two-step limit elsewhere. A witnessed withdrawal survives
+a null-actor sample during reattachment. No assisted input during the gap.
+Only fresh movement with the original actor, room, generation, floor,
+camera and target can request a new route. Keep the 3-second ceiling and
+manual cancellation. The fixture checks the observed 640 ms gap, a pad
+sample before movement and a similar displacement elsewhere that must stop.
+
+The old nearby line was unconditional. The route packet now carries the
+controller position and player worker angle. Preparation applies the same
+wrapped strict angle comparison used by Auto walk, gives a camera-relative
+bearing to the Talk center and distinguishes facing, turn needed and
+unreadable facing. No claim about which actor a later Enter will select.
+A field cut can invalidate the hotkey guard before dispatch or retire a
+request during preparation. Backslash can report unavailable field control
+or a changed field without reusing a stale route. New generations still
+retire old requests. Input silence alone does not identify a key.
+
+Engine Room local 54 sits near Z -146. Facing into the room from there,
+positive X is right. The four chest setups at locals 15–18 use X/Z
+(-14.24, 367.12), (14.16, 367.39), (-15.55, 325.94) and (15.88, 326.16).
+Their names use far left, far right, near left and near right from the
+elevator. Selection, P and route speech share these identities.
+
+### Floating Ruins recovery
+
+The rounded Shift+M readings (258.6, 694.1, 75.6), (229.3, 688.6, 85.5)
+and (224.3, 687.6, 85.8) project onto faces 179, 183 and 113. The table
+omitted their entire connected terrace, explaining the empty Event scans.
+The installed floor flood includes 113, 169–183, 192, 201–203 and 211–213.
+After elevator progress, Event offers “Return to Base climb 9”. Face 113
+meets wall 209 at (211.58, 683.38, 81.11). Face 210 leads to 1467 on the
+climb 9 terrace. The guide waits for the actual landing. It also accepts a
+later terrace if continued movement already reached climb 10. The replay
+checks the route stays on the lower floor. The high drop now names the
+observed diagonal input, holding the bound action with Up and Right.
+Releasing the action remains the optional chest drop.
+
+### HD Remaster system menu
+
+The 14:05:41 Escape produced only input silence. The round 22 screenshot
+record identifies the five English home rows in order. The installed X-2
+movie includes `EscMenuHelpTextRefresh`. RVA 0xa6b2a registers 0xa52c0,
+which looks up page and row and queues 0xa5270 at 0xa53f4. The callback
+consumes argument zero as a help record. The two tables at RVAs 0x92a408
+and 0x92a520 begin with five 8-byte records, help IDs 0x4fc through 0x504
+in steps of two, page 1, rows 0–4. The matching captions passed to
+`setHomePage` at 0xa56fb have the preceding odd IDs.
+
+The movie pointer lives at RVA 0x9d10d0. The setter at 0x52aa00 writes
+the visibility byte at +0x70. Show, Escape close and Resume call it at
+0xa6e6b, 0xa6de6 and 0xa6bbb. Both builds check both hook signatures and
+ignore other movies. The menu worker receives only a row or visibility
+event and a revision. Later focus or hide retires queued speech. No row
+is inferred from a key. This covers the main-story English home page.
+Submenu values, popup choices and live callback timing remain unverified.
+See the [nonvisual retest](ffx2-ingame-checklist.md#round-23).
+
 ## December 16 X-2 round 21
 
 The installed-image checks in `ffx2_celsius_map_replay.py` pin the following
@@ -10,10 +89,8 @@ X-2 builds use the top menu change. The other changes are experimental.
   at 0x373302. The current top-menu callback captures only 5 to 0x16 in
   the main story. The worker speaks "Main menu closed" once. Character
   selection and submenu returns follow other branches.
-- The HD Remaster overlay has no verified X-2 visibility, focus and label
-  source. The FFX Escape reader uses FFX-specific menu state and callbacks.
-  Escape alone cannot establish a visible page, selected option or value.
-  A future reader needs matched X-2 open, move, value and close observations.
+- The HD Remaster overlay remained silent in this build. See the round 22
+  native bindings above for the separate X-2 home reader.
 - In battle phase 1, T identifies the active ally with "Command: Rikku"
   or answers "No active command." between turns. Target selection may
   independently speak an unprefixed name. Round 21 recorded no physical
@@ -35,6 +112,7 @@ X-2 builds use the top menu change. The other changes are experimental.
   up to the existing 3-second arm limit from the last valid tick. Input
   stays neutral. A movement tick must verify the actor, room, generation,
   camera, floor, displacement within two steps and unchanged target.
+  Round 22 adds one verified scripted displacement exception above.
   The worker then computes a new route. A pad read alone cannot resume
   steering. Manual input still cancels.
 - Deck page 111 in hiku2800 and hiku3200 uses action 10 (0b 33), a
@@ -1953,7 +2031,7 @@ The supplied session notes give this replay case for main story. The target stay
 
 The two raw logs span 15:32:15.609 through 15:39:45.578 and 18:47:36.743 through 18:54:33.318. Neither contains a stop from that interval. The speech line comes from one combined guard in `sampleWalkAxis`. It can indicate changed epoch, room or controlled actor, mismatched floor or collision data, or a target that no longer matches the route sample. Collision flags and target displacement both independently invalidate a route. The recorded words cannot distinguish them. The later arrival establishes that a shorter route worked. Counter orientation and the first two stops remain separate observations.
 
-The game accepts Enter only when the player also faces the talk center. 0x320ef0 tests range and height, then 0x3211e7 calls 0x349a10 with the player worker's facing at geometry +0x34, the talk angle at +0x3c and the controller position +0x218/+0x220. 0x349730 returns atan2 of the Z and X differences, and 0x349ce0 wraps the difference into one turn. The player worker index is controller +0xa. Its geometry is +0x284 for kinds 5 and 6 and +0x558 otherwise. Auto walk keeps steering toward the talk center while a readable facing fails that test, and ends the route once it passes. A route requested inside the zone tests only range and height. It now says "Brother is nearby. Face Brother to interact." with the selected name.
+The game accepts Enter only when the player also faces the talk center. 0x320ef0 tests range and height, then 0x3211e7 calls 0x349a10 with the player worker's facing at geometry +0x34, the talk angle at +0x3c and the controller position +0x218/+0x220. 0x349730 returns atan2 of the Z and X differences, and 0x349ce0 wraps the difference into one turn. The player worker index is controller +0xa. Its geometry is +0x284 for kinds 5 and 6 and +0x558 otherwise. Auto walk keeps steering toward the talk center while a readable facing fails that test, and ends the route once it passes. A route requested inside the zone uses the captured Talk view for the bearing and facing response described above.
 
 Each stop logs `FFX-2 auto walk stop:` with the first failed comparison: epoch, room, actor, floor, collision groups, actor flags, target worker, talk shape, target actor, target line or target position. The compared values are the room/actor, floor root 0xd6e5c4, triangles 0xd6e5b4, count 0xd6e5b8, vertices 0xd6e5bc, scale 0xd6e5c0, the 16 remaps at 0xd6e508 + 48 DWORDs and the actor's group-13 bit at +0x1a4. For the target compare worker and actor identity, model, position and talk center (XZ or vertical difference above 0.1), range, height and angle. Route age, manual input and loss of field control have different messages. Earlier logs carry no stop reason, so no tolerance changed.
 

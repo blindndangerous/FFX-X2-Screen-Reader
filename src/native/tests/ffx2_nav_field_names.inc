@@ -17,7 +17,7 @@ void fieldObjectNames() {
     const auto chests=[&](unsigned first,unsigned last) {
         for(t.local=first;t.local<=last;++t.local) {
             const auto e=row();
-            check(e.name==L"Treasure Chest" && e.category==L"Treasure Chest",
+            check(e.name.find(L"Treasure Chest")==0 && e.category==L"Treasure Chest",
                 "bound treasure uses the FFX chest category and never reveals its contents");
         }
         unknown();
@@ -35,14 +35,21 @@ void fieldObjectNames() {
         for(unsigned i=0;i<engine.count;++i) {
             auto& chest=engine.rows[i];chest=t;strcpy_s(chest.modelKey,"f006");
             chest.local=15+i;chest.worker=42+i;
-            chest.position={i%2?5.0:-5.0,0,i<2?-460.0:-501.0};
+            chest.position={i%2?14.0:-14.0,0,i<2?501.0:460.0};
         }
         const auto rows=fieldEntities({},engine);
         check(rows.size()==4,"four independent Engine Room Talk entries survive equal distances");
-        for(unsigned i=0;i<engine.count;++i)
-            check(std::count_if(rows.begin(),rows.end(),[&](const auto& e){
-                return e.worker==static_cast<int>(42+i) && e.name==L"Treasure Chest";
-            })==1,"each Engine Room chest remains separately selectable");
+        constexpr const wchar_t* labels[]={L"far left",L"far right",L"near left",L"near right"};
+        for(unsigned i=0;i<engine.count;++i) {
+            const auto found=std::find_if(rows.begin(),rows.end(),[&](const auto& e){
+                return e.worker==static_cast<int>(42+i);
+            });
+            const auto name=std::wstring(L"Treasure Chest, ")+labels[i]+L" from elevator";
+            check(found!=rows.end() && found->name==name,"Engine Room chests use stable positions from the elevator");
+            check(browser.rowLine(*found,{},4,false,[]{return true;},L"",L"").find(name+L": ")==0 &&
+                  browser.rowLine(*found,{},4,true,[]{return true;},L"",L"").find(name+L", ")==0,
+                "equal distance pairs keep their distinct positions on P and the indexed row");
+        }
     }
     strcpy_s(t.script,"mtgz1200");t.scriptLength=96297;t.scriptWorkers=107;
     strcpy_s(t.modelKey,"f002");chests(18,23);

@@ -227,6 +227,7 @@ enum class Ffx2Only : unsigned {
     MagicDispatchTable,
     MagicDispatchPhase,
     TopMenuUpdate, // top-level menu module update (module VA 0xd62e20, slot 0)
+    EscHelp, EscVisibility, EscMovie, EscHome, EscAlternateHome,
     TopMenuCursor, // dword cursor index into the item array
     TopMenuItems,  // 12 entries of 8 bytes: dword menu id, word available, word needs member
     TopMenuCount,  // dword number of items in the array
@@ -339,6 +340,11 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::MagicDispatchTable, 0xa11f58},
     {Ffx2Only::MagicDispatchPhase, 0xa11f5c},
     {Ffx2Only::TopMenuUpdate, 0x373170},
+    {Ffx2Only::EscHelp, 0x0a5270},
+    {Ffx2Only::EscVisibility, 0x52aa00},
+    {Ffx2Only::EscMovie, 0x9d10d0},
+    {Ffx2Only::EscHome, 0x92a408},
+    {Ffx2Only::EscAlternateHome, 0x92a520},
     {Ffx2Only::TopMenuCursor, 0x12bef0c},
     {Ffx2Only::TopMenuItems, 0x12befe0},
     {Ffx2Only::TopMenuCount, 0x12bf040},

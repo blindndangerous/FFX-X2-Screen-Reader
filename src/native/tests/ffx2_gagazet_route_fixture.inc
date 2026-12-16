@@ -41,7 +41,7 @@ void ruinsLandings() {
     check(rows.size()==1 && rows[0].name==L"Climb point. Hold Z on approach",
         "an enabled later tutorial cannot preempt the current physical move");
     rows=scan(473,1);
-    check(rows.size()==1 && rows[0].name==L"Drop point. Hold Z to jump across. Release Z for the chest",
+    check(rows.size()==1 && rows[0].name==L"Drop point. Hold Z with Up and Right to jump across. Release Z for the chest",
         "same drop point after popup, distinguish the optional chest from the crossing");
     const auto drop=targets.rows[0];
     rows=scan(482,1);
@@ -56,6 +56,15 @@ void ruinsLandings() {
     check(scan(1204,15).empty(),"no invented eastern crossing when line 64 is disabled");
     check(scan(983,0x562ff).empty(),"no invented summit path when exit 52 is disabled");
     check(scan(267,15).size()==1,"Base route after elevator");
+    for(auto face:std::array<uint16_t,4>{113,179,183,213}) {
+        rows=scan(face,15);
+        check(rows.size()==1 && rows[0].category==L"Event" &&
+            rows[0].name==L"Return to Base climb 9. Hold Z on approach",
+            "lower terrace has a climb 9 recovery action before and after battle");
+        check(scan(face,1).empty(),"recovery cannot precede elevator progress");
+    }
+    check(scan(209,15).empty(),"climbing the recovery wall cannot advance the guide");
+    check(scan(1467,15).front().name==L"Base climb 9. Hold Z on approach","recovery landing selects climb 9");
     put(ptr(0x490000)+0xa00,uint16_t{1501});
     check(fieldTargets(pose,targets) && fieldEntities(pose,targets).empty(),"later chapter cannot inherit mission guidance");
     ruinsScene(false,267,15);put(target(Ffx2Only::FieldController)+0x2c,uintptr_t{0});
@@ -95,7 +104,7 @@ void replayChestRecess() {
         "already at the foot of the climb");
     move(478,5.88f,-.15f,49.8f);
     command(VK_OEM_5);std::printf("Top route: %ls\n",spoken.c_str());
-    check(speechCalls.size()==1 && spoken==L"Gap jump. Hold X and move east: route destination reached",
+    check(speechCalls.size()==1 && spoken==L"Gap jump. Hold X with Up and Right: route destination reached",
         "at the upper takeoff, reverse direction");
     put(ptr(Camera)+0x60,0.f);put(ptr(Camera)+0x68,1.f);
     command('P');oneSpeech(L"Gap jump. Hold X and move north: 0.0 steps north","turn with the camera at the edge");

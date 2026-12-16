@@ -343,7 +343,13 @@ void nameTalkEntity(const Target& t,const ffx2text::Charset& charset,Entity& e) 
     }
 #if FFX2_EXPERIMENTAL_NAVIGATION
     if(treasureChest(t)) {
-        e.category=L"Treasure Chest";e.name=L"Treasure Chest";return;
+        e.category=L"Treasure Chest";e.name=L"Treasure Chest";
+        if(std::strcmp(t.modelKey,"f006")==0) {
+            // Facing into the Engine Room from its elevator, +X is right.
+            constexpr const wchar_t* positions[]={L"far left",L"far right",L"near left",L"near right"};
+            e.name+=std::wstring(L", ")+positions[t.local-15]+L" from elevator";
+        }
+        return;
     }
     if(const auto* name=cabinSpeaker(t)) {
         e.category=L"NPC";e.name=name;return;

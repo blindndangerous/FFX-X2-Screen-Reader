@@ -67,6 +67,13 @@ struct PilotTalkState {
     uint8_t flags36=0,aa=0,ab=0;
 };
 bool pilotPadTarget(const Pose&,Target&,TargetChange&,PilotTalkState&);
-bool facesAway(const Target&);
+struct TalkView {
+    Point player{};
+    float facing=0;
+    bool valid=false;
+};
+enum class Facing { Unknown, Away, Toward };
+TalkView captureTalkView();
+Facing talkFacing(const TalkView&,const Target&);
 std::vector<Entity> fieldEntities(const Pose&,const Targets&);
 }

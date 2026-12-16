@@ -41,10 +41,13 @@ void prepare(const speechq::Header& h,const std::wstring& bytes) {
     struct Release {unsigned slot;~Release(){tickets[slot].store(0);}} release{t.slot};
     nav::prepareFieldRequest(frames.get()[t.slot],h);
 }
-bool available() {
-    return ffx2NavigationReady && nativeGameThread() && recentField(generation()) && !ffx2LastMission() &&
+bool routeAvailable() {
+    // Keep the route key dispatchable across a cut. submit still requires a
+    // fresh controlled pose before it can capture a destination or arm a walk.
+    return ffx2NavigationReady && nativeGameThread() && fieldRoomVisit() && ffx2MainStory() &&
         battleState()==BattleState::Field && !modMenuActive() && gameFocused();
 }
+bool available() {return routeAvailable() && recentField(generation());}
 bool browseAvailable() {return available() || (lmBrowserAvailable() && gameFocused() && !modMenuActive());}
 void submit(Query q,bool refresh=false,unsigned resume=0) {
     if(lmBrowserAvailable()) {if(!refresh && !resume) submitLmBrowser(q);return;}
@@ -64,6 +67,7 @@ void submit(Query q,bool refresh=false,unsigned resume=0) {
         if(q!=Query::Position && !fieldTargets(pose,f.targets)) {
             tickets[slot].store(0);output(nav::NoDestinations,false,"ffx2-navigation");return;
         }
+        f.view=q==Query::Route?captureTalkView():TalkView{};
         if(q==Query::Route || (setting(Setting::Beacon) && q!=Query::Position && q!=Query::Distance)) {
             captureFloor(f.floor,pose.actor);
             if(q==Query::Route && !refresh && setting(Setting::AutoWalk)) f.walk=requestWalk();
@@ -177,7 +181,7 @@ bool installFfx2Navigation() {
     hotkeyWhen(VK_OEM_4,[](bool shift){submit(shift?Query::CategoryPrevious:Query::Previous);},browseAvailable);
     hotkeyWhen(VK_OEM_6,[](bool shift){submit(shift?Query::CategoryNext:Query::Next);},browseAvailable);
     hotkeyWhen('P',[](bool){submit(Query::Distance);},browseAvailable);
-    hotkeyWhen(VK_OEM_5,[](bool){submit(Query::Route);},available);
+    hotkeyWhen(VK_OEM_5,[](bool){submit(Query::Route);},routeAvailable);
     startWallCueWorker();ffx2NavigationReady=true;return true;
 }
 }

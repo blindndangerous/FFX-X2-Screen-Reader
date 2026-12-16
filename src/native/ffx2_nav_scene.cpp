@@ -357,7 +357,7 @@ bool pilotPadTarget(const Pose& s,Target& row,TargetChange& change,PilotTalkStat
     // Use the live model position for the five-step limit, even within stationary drift.
     return validateTarget(s,row,nullptr,&change,&row,&talk);
 }
-bool facesAway(const Target& row) {
+TalkView captureTalkView() {
     // 0x3211e7 calls 0x349a10 with the player worker's facing at geometry +0x34,
     // the talk angle and the controller position +0x218/+0x220. The bearing to
     // the talk center less the facing, wrapped to one turn, must stay under the angle.
@@ -365,15 +365,20 @@ bool facesAway(const Target& row) {
     Layout layout;
     const auto ctrl=fieldAddress(Ffx2Only::FieldController);
     const auto index=read<uint16_t>(ctrl+0xa,0xffff);
-    if(!workers(layout) || index>=layout.total) return false;
+    if(!workers(layout) || index>=layout.total) return {};
     const auto w=workerAt(layout,index);
     const auto kind=read<uint8_t>(read<uintptr_t>(w),4);
-    if(!w || kind==4) return false;
-    const auto facing=read<float>(w+(monitored(kind)?0x284:0x558)+0x34,NAN);
-    const auto x=read<float>(ctrl+0x218,NAN),z=read<float>(ctrl+0x220,NAN);
-    const auto bearing=std::remainder(std::atan2(row.talkCenter.z-z,row.talkCenter.x-x)-facing,
-        2*3.14159265358979323846);
-    return std::isfinite(bearing) && std::abs(bearing)>=row.talkAngle;
+    if(!w || kind==4) return {};
+    TalkView view;
+    view.facing=read<float>(w+(monitored(kind)?0x284:0x558)+0x34,NAN);
+    view.valid=std::isfinite(view.facing) && point(ctrl+0x218,view.player);
+    return view;
+}
+Facing talkFacing(const TalkView& view,const Target& row) {
+    if(!view.valid || row.kind!=1 || !(row.talkAngle>0)) return Facing::Unknown;
+    const auto delta=std::atan2(row.talkCenter.z-view.player.z,row.talkCenter.x-view.player.x)-view.facing;
+    const auto angle=std::abs(std::remainder(delta,2*3.14159265358979323846));
+    return angle<row.talkAngle?Facing::Toward:Facing::Away;
 }
 int reidentifiedWorker(const Targets& targets,const Target& old,bool sameRevision) {
     if(!old.kind) return -1;
@@ -404,6 +409,9 @@ static void approachKey(Entity& e,const Targets& targets,bool release) {
     const auto key=actionKey(targets);
     if(!key.empty()) e.name+=release?L". Approach without holding "+key:L". Hold "+key+L" on approach";
 }
+static void dropKey(Entity& e,const std::wstring& key) {
+    if(!key.empty()) e.name+=L". Hold "+key+L" with Up and Right to jump across. Release "+key+L" for the chest";
+}
 #if FFX2_EXPERIMENTAL_NAVIGATION
 static void chestApproach(Entity& e,const Pose& pose,const Targets& targets,const ruins::Stop& stop) {
     const auto key=actionKey(targets);
@@ -412,7 +420,7 @@ static void chestApproach(Entity& e,const Pose& pose,const Targets& targets,cons
     // the tutorial name and identity, and describe both choices at its end.
     if(pose.floor<477) {
         e.name=L"Drop point";
-        if(!key.empty()) e.name+=L". Hold "+key+L" to jump across. Release "+key+L" for the chest";
+        dropKey(e,key);
         return;
     }
     // Both sides of 478/511 share X 4.61..7.14. Approach the middle of
@@ -423,8 +431,10 @@ static void chestApproach(Entity& e,const Pose& pose,const Targets& targets,cons
     // Keep a camera direction out of the moving beacon's remembered name.
     // At zero distance give the actual push, even if P would say "here".
     e.name+=L". Hold "+key;
-    if(pose.camera && inInteractionZone(e.zone,pose.player))
-        e.name+=std::wstring(L" and move ")+cameraDirectionLabel({stop.dx,0,stop.dz},pose.forward,true);
+    const auto push=cameraDirectionLabel({stop.dx,0,stop.dz},pose.forward,pose.camera);
+    if(stop.dz>0 && (!std::wcscmp(push,L"east") || !std::wcscmp(push,L"northeast")))
+        e.name+=L" with Up and Right";
+    else if(pose.camera && inInteractionZone(e.zone,pose.player)) e.name+=std::wstring(L" and move ")+push;
     else e.name+=L" on approach";
 }
 #endif
@@ -465,7 +475,8 @@ std::vector<Entity> fieldEntities(const Pose& s,const Targets& targets) {
 #endif
             if(const auto name=tutorialLine(t)) {
                 e.name=name;e.category=L"Event";
-                approachKey(e,targets,t.local==60);
+                if(t.local==60) dropKey(e,actionKey(targets));
+                else approachKey(e,targets,false);
             } else if(!nameFieldTrigger(t,e)) continue;
             if(rectangle(t.kind)) {
                 auto& z=e.zone;z.shape=3;z.valid=true;z.worker=t.worker;z.center=t.position;

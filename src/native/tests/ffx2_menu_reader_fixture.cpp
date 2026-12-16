@@ -13,7 +13,7 @@ namespace {
 int checks=0,failures=0;
 bool nativeOwner=true,queueAccepted=true;
 unsigned nativeOutputs=0,epoch=7;
-ffx::Handler enter=nullptr,leave=nullptr;
+ffx::Handler enter=nullptr,leave=nullptr,help=nullptr,visibility=nullptr;
 ffx::speechq::DomainHandler receiver=nullptr;
 ffx::speechq::Header anchor{};
 std::wstring packet,spoken;
@@ -32,6 +32,44 @@ void drain() {
     nativeOwner=false;
     if(receiver && !packet.empty()) receiver(anchor,packet);
     packet.clear();nativeOwner=true;
+}
+void overlayChecks() {
+    using namespace ffx;
+    constexpr uintptr_t menu=0x810000,home=0xd2a408,alternate=0xd2a520;
+    check(help && visibility,"Escape help and visibility use verified X-2 callbacks");
+    if(!help || !visibility) return;
+    put(0xdd10d0,menu);
+    Event e;e.epoch=epoch;e.ecx=menu;
+    const auto show=[&](bool visible) {
+        put(menu+0x70,static_cast<uint8_t>(visible));
+        e.rva=ffx2HookId(0x52aa00);e.args[0]=visible;spoken.clear();visibility(e);
+    };
+    const auto focus=[&](uintptr_t entry) {
+        e.rva=ffx2HookId(0xa5270);spoken.clear();e.args[0]=entry;help(e);
+    };
+    for(unsigned i=0;i<5;++i) {
+        const uint32_t row[]={0x4fc+2*i,1+(i<<16)};
+        put(home+8*i,row[0]);put(home+8*i+4,row[1]);
+        put(alternate+8*i,row[0]);put(alternate+8*i+4,row[1]);
+    }
+    show(false);focus(home);drain();check(spoken.empty(),"hidden Escape help stays silent");
+    show(true);focus(home);drain();check(spoken==L"Resume","first confirmed Escape row");
+    focus(home);drain();check(spoken.empty(),"duplicate help refresh is silent");
+    focus(home+8);drain();check(spoken==L"System settings","Down follows native selection");
+    focus(home);drain();check(spoken==L"Resume","Up returns to Resume");
+    focus(home+16);focus(home+24);drain();check(spoken==L"Change parameters","rapid focus retains latest selection");
+    focus(home+40);drain();check(spoken.empty(),"subpage entry cannot alias a home item");
+    focus(alternate+16);drain();check(spoken==L"Special features","second home table retains focus");
+    focus(alternate+32);drain();check(spoken==L"Quit","Quit focus alone never selects it");
+    put(home,0x501u);focus(home);drain();check(spoken.empty(),"wrong help id is not a valid row");
+    put(home,0x4fcu);queueAccepted=false;focus(home);queueAccepted=true;focus(home);drain();
+    check(spoken==L"Resume","rejected capture does not consume the next help event");
+    focus(home+8);const auto pending=packet;
+    show(false);drain();check(spoken==L"System menu closed","Resume and Escape close on native hide");
+    spoken.clear();packet=pending;drain();check(spoken.empty(),"closed overlay retires a pending row");
+    show(false);drain();check(spoken.empty(),"no second close line");
+    show(true);focus(home);drain();check(spoken==L"Resume","reopen on the same row");
+    show(false);drain();
 }
 void partyChecks() {
     using namespace ffx;
@@ -95,7 +133,13 @@ bool copy(uintptr_t source,void* out,size_t count) {
     }
     return false;
 }
-bool hookAddress(uintptr_t,unsigned,Handler before,Handler after){enter=before;leave=after;return true;}
+bool nativeGameThread(){return nativeOwner;}
+bool hookAddress(uintptr_t target,unsigned,Handler before,Handler after) {
+    if(target==address(0xa5270)) help=after;
+    else if(target==address(0x52aa00)) visibility=after;
+    else {enter=before;leave=after;}
+    return true;
+}
 bool outputAt(const std::wstring&,bool,const char*,unsigned){++nativeOutputs;return true;}
 void formatLogCapture(LogCapture&,char*,size_t){}
 namespace speechq {
@@ -130,6 +174,8 @@ int main() {
     for(unsigned i=0;i<118;++i) {memory[0x600000].push_back(0xc3);memory[0x600000].push_back(0xa9);}
     memory[0x600000][0]='A';
     memory[0x610000]={0x30,0};
+    memory[address(0xa5270)]={0x55,0x8b,0xec,0x8b,0x4d,0x08,0x56};
+    memory[address(0x52aa00)]={0x55,0x8b,0xec,0x8a,0x45,0x08,0x88,0x41,0x70};
     check(installFfx2TopMenu(),"verified prologue installs hook");
     check(receiver!=nullptr,"bootstrap registers preparation receiver");
     check(!setting(Setting::AutoDetail),"shared Autodetail defaults to Off");
@@ -189,6 +235,7 @@ int main() {
     queueAccepted=true;move(0,0);drain();check(spoken==L"Items","unchanged focus retries after rejected capture");
     spoken.clear();move(0,1);++epoch;drain();check(spoken.empty(),"retired observation stays silent");
     move(1,1);drain();check(spoken==L"Config","new generation reads unchanged top row");
+    overlayChecks();
     std::printf("FFX-2 reader fixture: %d checks, %d failures.\n",checks,failures);
     return failures?1:0;
 }

@@ -35,6 +35,7 @@ UPPER = [
     (1013, 0x56aff, "Summit climb 5"), (1018, 0x56aff, "Summit climb 6"),
     (986, 0x56aff, "Summit climb 7"), (983, 0x56aff, "Summit path", 52),
     (983, 0x26aff, "Summit approach", 69),
+    *[(face, 15, "Return to Base climb 9") for face in (113, 179, 183, 213)],
 ]
 INTERIOR = [
     (52, 0xff, "Hall climb"), (102, 0xff, "First switch climb"),
@@ -190,6 +191,10 @@ def replay_floor(read, room, cases, counts, fixture):
         start = next(i for i, case in enumerate(cases) if case[2] == label)
         if label in ("Passage return climb", "Return climb"):
             next_case = next(case for case in cases if case[0] == (361 if name == "mtgz14" else 478))
+        elif label == "Return to Base climb 9":
+            next_case = next(case for case in cases if case[0] == 127)
+            if connected(113, False) != {113, *range(169, 184), 192, 201, 202, 203, 211, 212, 213}:
+                raise ValueError("unexpected lower terrace below Base climb 9")
         else:
             next_case = next(case for case in cases[start+1:] if case[2] not in (label, "Gallery side climb"))
         landing = connected(next_case[0], False)
@@ -258,6 +263,10 @@ def replay_floor(read, room, cases, counts, fixture):
         starts[1271] = [90.66, 65.62, 96.16]
         # Shift+M rounded X 7.1 just beyond the boundary. Replay the exact
         # spoken values separately in C++ and use in-face samples here.
+        # Round 22 Shift+M to one decimal. Check both sides of the random battle.
+        starts[179] = [258.6, 694.1, 75.6]
+        starts[183] = [229.3, 688.6, 85.5]
+        starts[113] = [224.3, 687.6, 85.8]
         starts[479] = [7.07, 27.08, 67.7]
         starts[481] = [4.7, 27.27, 67.3]
         for face, pc in ((596, 0x11f), (555, 0x39a), (549, 0x400), (473, 0x44f),
@@ -276,9 +285,13 @@ def replay_floor(read, room, cases, counts, fixture):
         v = ((c[2]-a[2])*(x-c[0]) + (a[0]-c[0])*(z-c[2])) / det
         delta = abs(y - (u*a[1] + v*b[1] + (1-u-v)*c[1]))
         tolerance = 2.5 if face == 4 else .5 if face in (292, 1451, 1093) else .03
+        if name == "mtgz12" and face in (113, 179, 183):
+            tolerance = .08
         if min(u, v, 1-u-v) < -.003 or delta > tolerance:
             raise ValueError(f"placement no longer over face {face}")
     replays = [(case, starts.get(case[0], center(case[0]))) for case in cases] + arrivals
+    if name == "mtgz12":
+        replays.append(((113, 15, "Return to Base climb 9"), (211.2, 684.6, 84.4)))
     result = bytearray(struct.pack("<IIfI", faces, vertices, scale, len(replays)) + mesh)
     for (face, flags, label, *trigger), position in replays:
         action = stops[label]
@@ -288,7 +301,7 @@ def replay_floor(read, room, cases, counts, fixture):
             kind, line = crossing(room, local)
         suffix = {"Hold": ". Hold Z on approach", "Release": ". Approach without holding Z"}.get(action, "")
         if label == "Gap jump" and face < 477:
-            label, suffix = "Drop point", ". Hold Z to jump across. Release Z for the chest"
+            label, suffix = "Drop point", ". Hold Z with Up and Right to jump across. Release Z for the chest"
         elif label in ("Gap jump", "Return climb") and abs(position[2] - 50) < .4:
             suffix = ". Hold Z and move " + ("north" if label == "Gap jump" else "south")
         result.extend(struct.pack("<4HI9f96s", face, local, kind, action == "ExitLine", flags,

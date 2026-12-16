@@ -271,7 +271,7 @@ void pilotPadChecks() {
             check(chimes==prior+1 && lastAudio.active && !lastAudio.beacon,
                 "the confirmed pilot pad arrival chimes once even while control stays at 137");
             if(withdraw || state==137) {
-                check(!recentField(epoch) && !guards.at(VK_OEM_5)(),"the arrival pose cannot restore field navigation");
+                check(!recentField(epoch) && !guards.at(VK_OEM_3)(),"the arrival pose cannot restore field navigation");
                 put(target(Ffx2Only::ControlledActor),ptr(Actors));put(ctrl,uint8_t{139});move();move(Pad);move();
                 check(chimes==prior+1 && speechCalls.size()==1 && read<uint16_t>(axes)==0x8080 &&
                     !nav::awaitingFieldWalk() && !lastAudio.beacon,"control return cannot replay the arrival or resume walking");

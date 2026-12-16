@@ -1,6 +1,7 @@
 """Check Mission Select against Steam data and feed its script and pages to the native fixture."""
 import argparse
 from hashlib import sha256
+import math
 from pathlib import Path
 import struct
 import subprocess
@@ -12,7 +13,7 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "Docs/Scripts/Offline"))
 from extract_maps import parse_event, u32
 from vbf import Vbf
-from ffx2_chapter1_replay import instructions
+from ffx2_chapter1_replay import instructions, request
 
 
 def check_transitions(exe):
@@ -22,6 +23,29 @@ def check_transitions(exe):
         if not exe.startswith(instruction, rva - 0xc00):
             raise ValueError(f"unexpected X-2 transition at {rva:#x}")
 
+    # The selected page/row queues the help handler. The movie visibility
+    # setter is shared by show, Escape close and Resume.
+    check(0xa6b2a, bytes.fromhex("68 c0 52 4a 00 68 70 ed c2 00"))
+    check(0xa53f4, bytes.fromhex("68 70 52 4a 00 8b cf e8 00 55 48 00"))
+    check(0xa5270, bytes.fromhex("55 8b ec 8b 4d 08 56 8b 35 d0 10 dd 00"))
+    check(0x52aa00, bytes.fromhex("55 8b ec 8a 45 08 88 41 70 5d c2 04 00"))
+    check(0xa6e67, bytes.fromhex("6a 01 8b ce e8 90 3b 48 00"))
+    check(0xa6de2, bytes.fromhex("6a 00 8b ce e8 15 3c 48 00"))
+    check(0xa6bb7, bytes.fromhex("6a 00 8b ce e8 40 3e 48 00"))
+    # .rdata and .data have a 0x1800 RVA/file offset difference.
+    for rva, name in ((0x82ed70, b"EscMenuHelpTextRefresh"), (0x82ee4c, b"setHomePage")):
+        if not exe.startswith(name + b"\0", rva - 0x1800):
+            raise ValueError("unexpected Escape movie binding")
+    for row, push in enumerate((0xa5610, 0xa55ae, 0xa553d, 0xa54c9, 0xa5452)):
+        check(push, struct.pack("<BI", 0x68, 0x4fb + row * 2))
+        for table in (0x92a408, 0x92a520):
+            if struct.unpack_from("<IHH", exe, table - 0x1800 + row * 8) != (0x4fc + row * 2, 1, row):
+                raise ValueError("unexpected Escape home help table")
+    # Native Talk passes player facing and target angle to the wrapped strict test.
+    check(0x3211da, bytes.fromhex("d9 47 3c d9 5c 24 04 d9 40 34 d9 1c 24"))
+    check(0x3211e7, bytes.fromhex("e8 24 88 02 00 83 c4 18 85 c0 74 26"))
+    check(0x349a65, bytes.fromhex("d8 d1 df e0 f6 c4 41 75 07"))
+    check(0x349a7e, bytes.fromhex("f6 c4 05 7a 09 b8 01 00 00 00"))
     check(0x3732c5, bytes.fromhex("a8 40"))  # Top-level Cancel.
     check(0x373302, bytes.fromhex("c7 47 1c 16 00 00 00"))
     check(0x377bd3, bytes.fromhex("80 38 00 74 0d"))  # Hidden learning slot skips help.
@@ -41,8 +65,32 @@ def check_celsius_field(read):
         if bank[offset + 3:offset + 6] != bytes.fromhex("0b 33 3a") or bank.index(0, offset) != offset + 10:
             raise ValueError(f"unexpected Deck control in {name}")
 
+    def floats(event, worker, start, count):
+        ops = instructions(event, worker, 0 if worker else 10)[start:start+count]
+        if len(ops) != count or any(op != 0xaf for op, _ in ops):
+            raise ValueError(f"missing position for worker {worker}")
+        return [event["workers"][worker]["floats"][index] for _, index in ops]
+
+    bridge = parse_event(read("jppc/event/obj/hi/hiku2900/hiku2900.ebp"))
+    crossing = instructions(bridge, 54, 2)
+    line = floats(bridge, 54, 0, 6)
+    landing = floats(bridge, 0, 27, 3)
+    if (math.dist(line, [-13.11, 17.25, -95.45, -18.28, 18.98, -93.99]) > .02 or
+            instructions(bridge, 54, 0)[6] != (0xd8, 0x54) or
+            not request(crossing, 0, 10) or crossing[6] != (0xd8, 0x5e) or crossing[20] != (0xd8, 0x5d) or
+            instructions(bridge, 0, 10)[30] != (0xd8, 0x15) or
+            math.dist(landing, [-16.735, 15.082, -62.891]) > .01):
+        raise ValueError("unexpected Bridge pilot exit movement")
+
     event = parse_event(read("jppc/event/obj/hi/hiku3100/hiku3100.ebp"))
-    for local in range(15, 19):
+    if max(floats(event, 54, 0, 6)[2::3]) >= -145:
+        raise ValueError("unexpected Engine Room elevator location")
+    positions = [(-14.24, 367.12), (14.16, 367.39), (-15.55, 325.94), (15.88, 326.16)]
+    for local, expected in enumerate(positions, 15):
+        setup = instructions(event, local, 0)
+        setter = setup.index((0xd8, 0x13))
+        if math.dist(floats(event, local, setter - 3, 3)[::2], expected) > .02:
+            raise ValueError(f"unexpected chest location at local {local}")
         ops = instructions(event, local, 2)
         rewards = sorted(n for op, n in ops if op == 0xae and 187 <= n <= 206)
         first = 187 + (local - 15) * 5

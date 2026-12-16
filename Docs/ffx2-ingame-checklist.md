@@ -513,6 +513,39 @@ reopening, rapid moves, the busiest available hotspot list and any speech
 cut off by a load. Static evidence and replay limits are in
 [Celsius Mission Select](ffx2-addresses.md#celsius-mission-select).
 
+## Round 23
+
+Use the experimental build and record key times, native output and screen-reader
+speech separately. Note the starting Auto walk setting and restore it afterward.
+Preserve the autosave before a room transition. Do not save or change system settings.
+
+1. Load `ffx2_001` on Celsius Bridge. Press V then Escape. Expect System
+   menu opened or the first focus, Resume. Down should read System settings.
+   Up should return to Resume. Press Enter only on confirmed Resume. Expect
+   System menu closed once. If focus is silent, use Escape to return and
+   record the last line and time. Leave the native menu with Backspace.
+2. With Auto walk off, use Grave and brackets for Brother. Check P and
+   Backslash while approaching, immediately after a camera cut and while
+   close. Expect a route, bearing with facing or turn instruction, or a
+   reason. Turn toward Brother, repeat Backslash and press Enter promptly.
+   Record any disagreement between speech and the resulting interaction.
+3. Finish dialogue. Select Elevator from the pilot pad. Use F8, Navigation,
+   to turn Auto walk on. Close F8 and press Backslash once. Keep movement
+   neutral. Expect the scripted exit, a fresh route and arrival without a
+   second request. Capture any stop before trying again. Check that a
+   movement tap cancels a separate walk. Visit Engine Room. Use brackets
+   and P for all four unopened chests. Expect near and far pairs, each
+   left and right from the elevator. No chest needs opening.
+4. Load the preserved `ffx2_000` Floating Ruins Upper Tier autosave.
+   Turn Auto walk off. Follow [the mission steps](#floating-ruins-mission)
+   through the Base climb 9 area. Check the jump hint, recovery and
+   renewed Event scan after any battle. Stop after confirming onward
+   guidance. No race result or deliberate defeat is required.
+
+If a check fails, retain the last destination, P reading, key time and next
+response. If safe in the field, use Shift+M for position. Live speech onset,
+actual key sampling, landings and gameplay progression need this retest.
+
 ## Field destination names
 
 These checks need the experimental navigation build and ordinary main-story
@@ -557,7 +590,8 @@ indexing is on. Omit the final position and count when it is off.
    and check his name independently of his debt amount.
 3. Take the elevator to Engine Room. With four unopened chests, Shift plus
    right bracket four times from All should give “category: Treasure Chest, 4”.
-   Browse all four positions. Their contents must stay private. Return to All.
+   Use P on each. Expect near left, near right, far left and far right
+   from the elevator. Their contents must stay private. Return to All.
 4. From an Upper Tier save, advance the arrival dialogue until field
    control returns. Expect six unopened chests in Treasure Chest at the
    start of the mission. The nearby first row in All should say “Treasure
@@ -641,12 +675,10 @@ Stop at any unsafe or unidentified prompt. Keep the session time limit.
    Up for Jump point. Right reached Climbing Tutorial. Enter, then X
    with Up+Right reached the upper walkway. Follow the current bearing
    if the camera differs. Dismiss Jumping Tutorial 2. Expect “Drop
-   point. Hold X to jump across. Release X for the chest”.
-4. Follow Backslash to the turn. Press P again. On the straight section
-   expect “Gap jump. Hold X on approach”. **Keep X held before moving
-   through the edge.** With the previous camera east means Right.
-   At the lip Backslash can say “Gap jump. Hold X and move east: route
-   destination reached”. The route ends at takeoff. Keep moving to jump.
+   point. Hold X with Up and Right to jump across. Release X for the chest”.
+4. Follow Backslash to the turn. Press P again. On the round 22 approach,
+   hold X and press Up and Right together. Right alone missed the jump.
+   Listen for Gap jump. The route ends at takeoff. Keep moving to jump.
    The high edge is near Y -0.15, Z 50. The opposite side starts at Z 80.
    - If below, expect “Return climb. Hold X on approach”. At the old
      chest blockage expect “1.6 steps west” and Backslash “2 west” with
@@ -670,7 +702,12 @@ Stop at any unsafe or unidentified prompt. Keep the session time limit.
 6. Stay in Event. Follow “Base drop 1” through “Base drop 5” without X,
    “Base jump 6” and “Base jump 7” with X, then “Base climb 8” through
    “Base climb 13” with X. Check the number after every landing. Do not
-   use a fixed compass direction. Continue through “Eastern passage”.
+   use a fixed compass direction. If you slip from climb 9, press Grave.
+   Expect “Return to Base climb 9” on the lower terrace. Follow Backslash
+   to the wall. Near X 211, Z 84, holding X with Up and Right recovered
+   in round 22. Rescan after landing or after a random battle. Expect
+   climb 9 or the current later climb. Continue through “Eastern passage”
+   if the Leblanc scene has not already started.
    Follow dialogue and finish the encounter. Expect “Mission time.”
    and “Outrun the Leblanc Syndicate!” here, well after the elevator.
 7. Dismiss the objective. Expect “Mission timer. 6 minutes remaining.”

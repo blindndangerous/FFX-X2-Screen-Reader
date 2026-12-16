@@ -178,6 +178,14 @@ bool bridgeLiftTransition() {
     const auto ctrl=fieldAddress(Ffx2Only::FieldController);
     return lift && lift->elevator==t.local && read<uint8_t>(ctrl)==137 && read<uint16_t>(ctrl+0x1a,0xffff)==0;
 }
+// hiku2900 crossing 54 withdraws control, runs player entry 10 and
+// restores control beyond the usual two-step drift window. Match both
+// ends of this specific jump. The old route must never steer the landing.
+bool pilotExit(const Pose& pose) {
+    return scriptIs(active.target,"hiku2900",84310,56) && active.target.local==37 &&
+        distanceXZ(lastPlayer,{-15.70,0,-94.72})<=5 && std::abs(lastPlayer.y-18.98)<=3 &&
+        distanceXZ(pose.player,{-16.735,0,-62.891})<=2 && std::abs(pose.player.y-15.082)<=2;
+}
 // Both native callbacks can see the first missing or recovered pose. Measure
 // from the last verified movement tick. A failed sample never supplies axes.
 enum class WalkSite { Movement,Pad,Pump };
@@ -190,7 +198,7 @@ bool walkPoseReady(const Pose* pose,unsigned epoch,PoseFailure failure,WalkSite 
     const bool same=lastField && fieldEpoch==epoch && generation()==epoch && fieldRoom==room;
     // The controller can regain bit 1 before the player is attached.
     // Preserve a witnessed controller gap across that null-actor interval.
-    const bool reattaching=active.target.bridgePilot && gapFailure==PoseFailure::Controller && failure==PoseFailure::NullActor;
+    const bool reattaching=(active.target.bridgePilot || liftTransition) && gapFailure==PoseFailure::Controller && failure==PoseFailure::NullActor;
     if(!pose && tracking && same && canWait && !reattaching) {
         gapFailure=failure;
         if(source!=WalkSite::Pump) liftTransition=failure==PoseFailure::Controller && bridgeLiftTransition();
@@ -202,13 +210,17 @@ bool walkPoseReady(const Pose* pose,unsigned epoch,PoseFailure failure,WalkSite 
     // Never steer on a stale plan. Retain only the user's request for up
     // to the existing encounter arm bound. Require a fresh movement tick,
     // the original actor, floor and destination, then rebuild on the worker.
-    if(expired && liftTransition && age<=ArmMs && gameFocused() && !modMenuActive() && setting(Setting::AutoWalk)) {
+    const bool landed=gap && liftTransition && pose && pilotExit(*pose);
+    if((expired || landed) && liftTransition && age<=ArmMs && gameFocused() && !modMenuActive() && setting(Setting::AutoWalk)) {
         if(!pose || pad) return false;
         TargetChange verify;
-        if(replan && pose->camera && pose->actor==fieldActor && distanceXZ(lastPlayer,pose->player)<=2*nav::UnitsPerStep &&
+        if(replan && pose->camera && pose->actor==fieldActor && (landed || distanceXZ(lastPlayer,pose->player)<=2*nav::UnitsPerStep) &&
            !changedFloor(active,verify) && currentTarget(*pose,active.target)) {
             *replan=active.request;cancelWalk();return false;
         }
+    }
+    if(landed) {
+        stop(L"Auto walk stopped. The destination or floor changed.");return false;
     }
     if(expired && finishPilotApproach(pose,epoch,site)) return false;
 
@@ -361,7 +373,7 @@ TalkStep talkStep(const Pose& pose,const Target& target,bool final,Point endpoin
     if(target.talkHeight<0) distance=std::hypot(distance,height);
     const bool inZone=final && target.kind==1 && distance<target.talkRange &&
         (target.talkHeight<0 || height<target.talkHeight);
-    const bool facing=inZone && (arrival.followingCenter || eligible) && !facesAway(target);
+    const bool facing=inZone && (arrival.followingCenter || eligible) && talkFacing(captureTalkView(),target)!=Facing::Away;
     return arrival.step(pose.player,inZone,eligible,distance<target.talkRange-ArrivalHomeUnits,facing,now);
 }
 }

@@ -340,7 +340,8 @@ void gagazetLines() {
     rows=readLine(58);
     check(rows.size()==1 && rows[0].name==L"Climb point. Hold Z on approach","climb uses remapped binding");
     rows=readLine(60);
-    check(rows.size()==1 && rows[0].name==L"Drop point. Approach without holding Z","drop reverses the instruction");
+    check(rows.size()==1 && rows[0].name==L"Drop point. Hold Z with Up and Right to jump across. Release Z for the chest",
+        "the active drop tutorial also distinguishes the jump and chest");
     put(label,'\0');
     rows=readLine(56);
     check(rows.size()==1 && rows[0].name==L"Jump point","missing binding never guesses a key");

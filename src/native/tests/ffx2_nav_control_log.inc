@@ -25,26 +25,55 @@ void bridgeReturnChecks() {
     Event e;e.epoch=++epoch;automatic=false;focused=true;beacon=false;
     put(target(Ffx2Only::FieldSave),uint16_t{182});put(ctrl,uint8_t{139});
     namedTalkActor("Brother");put(ptr(Actors)+0xc,18.f);put(ptr(Workers)+0x58c,3.14f);
+    put(ctrl+0x218,18.f);put(ptr(Workers)+0x594,1.f);
     tick(e);command(VK_OEM_3);command(VK_OEM_5);
-    check(spoken==L"Brother is nearby. Face Brother to interact." && !currentWalk(),
-        "range alone cannot promise that Enter will work");
-    put(ptr(Actors)+0xc,0.f);chaseLine("hiku2900",84310,56,37);tick(e);command(VK_OEM_3);
+    check(spoken==L"Brother is nearby. Turn east to interact." && !currentWalk(),
+        "facing away gives a camera bearing toward the talk center");
+    put(ptr(Workers)+0x58c,1.f);command(VK_OEM_5);
+    oneSpeech(L"Brother is nearby. Turn east to interact.","the native angle boundary is exclusive");
+    put(ptr(Workers)+0x58c,6.2f);keys.at(VK_OEM_5)(false);
+    put(ptr(Workers)+0x58c,3.14f);spoken.clear();owner=false;prepare(header,packet);owner=true;
+    check(spoken==L"Brother is nearby, east. Facing Brother.","wrapped facing comes from the captured worker");
+    put(ptr(Workers)+0x58c,NAN);command(VK_OEM_5);
+    oneSpeech(L"Brother is nearby, east. Facing unavailable.","missing geometry cannot claim a turn is needed");
+    put(ptr(Workers)+0x58c,0.f);put(ptr(Camera)+0x68,0.f);tick(e);command(VK_OEM_5);
+    check(spoken==L"Camera direction unavailable.","cut with invalid camera answers the route request");
+    put(ptr(Camera)+0x68,1.f);tick(e);packet.clear();keys.at(VK_OEM_5)(false);
+    const auto stale=packet;const auto staleHeader=header;
+    sites.at(ffx2HookId(ffx2Rva(Ffx2Only::DisableFieldControl))).before(e);
+    spoken.clear();owner=false;prepare(staleHeader,stale);owner=true;
+    check(spoken==L"Field changed. Request the route again.","withdrawal during preparation gives a reason, never stale directions");
+    check(guards.at(VK_OEM_5)(),"Backslash still dispatches during a camera or control gap");
+    command(VK_OEM_5);check(spoken==L"Field navigation unavailable.","a missing fresh pose gets an explicit answer");
+    put(ctrl+0x218,0.f);
+    put(ptr(Actors)+0xc,-16.8f);put(ptr(Actors)+0x14,-96.77f);
+    chaseLine("hiku2900",84310,56,37);tick(e);command(VK_OEM_3);
     check(spoken.find(L"Elevator")!=spoken.npos,"select the Bridge elevator before F8");
     menuOpen=true;pumpFfx2Navigation();automatic=true;menuOpen=false;tick(e);
     command(VK_OEM_5);put(axes,uint16_t{0x8080});sample(e);
     const auto first=currentWalk();
     check(first && read<uint16_t>(axes)!=0x8080,"first walk after menu close is engaged");
+    // hiku2900 line 54 requests player entry 10 to leave the pilot pad.
+    put(ptr(Actors)+0x14,-94.5f);put(ptr(Actors)+0x10,18.98f);tick(e);
+    sites.at(ffx2HookId(ffx2Rva(Ffx2Only::DisableFieldControl))).before(e);
     put(axes,uint16_t{0x8080});put(ctrl,uint8_t{137});spoken.clear();tick(e);
     Sleep(640);pumpFfx2Navigation();sample(e);
     check(spoken.find(L"stopped")==spoken.npos && read<uint16_t>(axes)==0x8080,
         "Bridge control withdrawal holds neutral beyond normal grace");
+    put(ptr(Actors)+0xc,-16.73f);put(ptr(Actors)+0x10,15.08f);put(ptr(Actors)+0x14,-62.89f);
     put(ctrl,uint8_t{139});sample(e);
     check(read<uint16_t>(axes)==0x8080,"a pad sample alone cannot restore steering");
     packet.clear();tick(e);
-    check(!packet.empty(),"fresh movement requests a new route after Bridge control returns");
+    check(!packet.empty() && spoken.empty(),"a 32-unit scripted exit at controller 139 replans instead of a disabled stop");
     owner=false;prepare(header,packet);owner=true;sample(e);
     check(currentWalk() && currentWalk()!=first && read<uint16_t>(axes)!=0x8080,
         "the same elevator resumes from a fresh route without a second Backslash");
+    put(axes,uint16_t{0x8080});put(ctrl,uint8_t{137});tick(e);Sleep(640);pumpFfx2Navigation();
+    put(ptr(Actors)+0x14,-31.f);put(ctrl,uint8_t{139});packet.clear();tick(e);
+    check(!currentWalk() && packet.empty() && spoken==L"Auto walk stopped: player control disabled",
+        "the same displacement elsewhere on the Bridge still stops");
+    command(VK_OEM_5);sample(e);
+    check(currentWalk()!=0,"reactivate walk for manual cancellation");
     put(axes,uint16_t{0x8080});put(ctrl,uint8_t{137});tick(e);Sleep(640);pumpFfx2Navigation();
     put(axes,uint16_t{0x2080});sample(e);put(ctrl,uint8_t{139});tick(e);
     check(!currentWalk() && !nav::awaitingFieldWalk() && read<uint16_t>(axes)==0x2080,

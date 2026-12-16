@@ -5,7 +5,7 @@
 The ordinary build leaves `FFX2_SUPPORT` off. Use `--ffx2` for the basic reader.
 With `FFX2_SUPPORT=1`, the proxy checks the executable name and SHA-256
 before starting X-2 input, load boundaries, startup speech, title focus,
-main-story top-menu focus and help, F7, F8 and F11. The global mod toggle
+main-story top-menu focus and help, HD Remaster home focus, F7, F8 and F11. The global mod toggle
 also works without the reader. `--ffx2-experimental` adds five groups.
 
 - `FFX2_EXPERIMENTAL_TITLE` is a legacy override. Title focus already
@@ -77,6 +77,11 @@ list experiment. Abilities uses a separate roster. Items and both shop bars
 share one input hook. The shop reader takes over on lists and quantities.
 See [field menu bindings](ffx2-addresses.md#silent-menu-focus-bindings).
 
+The two [HD Remaster home callbacks](ffx2-addresses.md#hd-remaster-system-menu)
+form an optional pair. They read the X-2 movie visibility change and the
+committed help record. A revision fences the row at preparation and output.
+The top-menu speech owner formats the English home labels and close event.
+
 The list experiment also observes [Celsius Mission Select](ffx2-addresses.md#celsius-mission-select).
 The native owner checks the event identity and copies visible sprite variants
 or an accepted room change. The existing list worker formats English rows
@@ -93,6 +98,11 @@ mesh and calculates speech and waypoints. Assisted walking rechecks field
 control, physical input, target and floor before supplying the next field
 stick sample. Room changes reuse the localized area table and speech queue.
 See [address evidence and boundaries](ffx2-addresses.md#november-25-main-story-field-navigation-and-arrival).
+
+Backslash remains available during short field interruptions so the user
+can hear a refusal. Only a fresh pose can start a walk. The worker uses
+a copied player view for Talk bearings and the same angle comparison as
+the walker. See [Bridge exit and recovery](ffx2-addresses.md#bridge-and-field-navigation).
 
 For Talk targets the native owner copies the bound party identity or the heading
 from a supported direct field message. It also recognizes a direct shop request.

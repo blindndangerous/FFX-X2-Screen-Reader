@@ -27,7 +27,12 @@ bool current(const FieldRequest& f) {
     return f.epoch==generation() && f.revision==fieldRevision();
 }
 void say(const FieldRequest& f,const speechq::Header& h,std::wstring text,bool interrupt=true) {
-    if(current(f) && h.generation==f.epoch) speechq::emitOwned(std::move(text),h,"ffx2-navigation",false,interrupt);
+    if(h.generation!=f.epoch || generation()!=f.epoch) return;
+    if(f.revision!=fieldRevision()) {
+        if(f.query!=BrowseAction::Route || f.refresh || f.resume) return;
+        text=L"Field changed. Request the route again.";
+    }
+    speechq::emitOwned(std::move(text),h,"ffx2-navigation",false,interrupt);
 }
 void track(const FieldRequest& f,const speechq::Header& h,const Entity& e,Mesh&& mesh,const std::vector<Point>& points) {
     if(!current(f) || f.context!=navAudioContextSerial() || GetTickCount64()-f.at>250) return;
@@ -49,9 +54,15 @@ void route(const FieldRequest& f,const speechq::Header& h,bool announce) {
         for(const auto& other:b.entities) if(other.worker!=target.worker && other.zone.talk &&
            distanceXZ(zone.center,other.zone.center)<=zone.range+other.zone.range)
             zone.competing.push_back(static_cast<const InteractionShape&>(other.zone));
-        if(inInteractionZone(zone,f.pose.player)) {
-            // This worker has range and height, but only the native owner can verify facing.
-            fail(target.name+L" is nearby. Face "+target.name+L" to interact.");return;
+        const auto player=f.view.valid && b.identity.kind==1?f.view.player:f.pose.player;
+        if(inInteractionZone(zone,player)) {
+            const auto bearing=destinationDirection(player,zone.center,false);
+            const auto facing=talkFacing(f.view,b.identity);
+            if(facing==Facing::Away && bearing!=L"here")
+                fail(target.name+L" is nearby. Turn "+bearing+L" to interact.");
+            else fail(target.name+L" is nearby, "+bearing+
+                (facing==Facing::Toward?L". Facing "+target.name+L".":L". Facing unavailable."));
+            return;
         }
     }
     const auto points=interactionRoute(mesh,f.pose.player,zone);
@@ -68,7 +79,11 @@ void route(const FieldRequest& f,const speechq::Header& h,bool announce) {
     }
     b.walk=walk;
     // At a manual rim the cue owner already speaks the action and arrival.
-    if(announce && !(b.identity.kind==RuinsGuide && inInteractionZone(zone,f.pose.player))) {
+    const bool atRim=b.identity.kind==RuinsGuide && inInteractionZone(zone,f.pose.player);
+    if(announce && atRim && (!current(f) || f.context!=navAudioContextSerial() || GetTickCount64()-f.at>250)) {
+        fail(L"Route expired. Request the route again.");return;
+    }
+    if(announce && !atRim) {
         std::wstring text=target.name+L". "+routeDirectionsText(points,UnitsPerStep,setting(Setting::PartialSteps)!=0);
         if(b.walk) text=setting(Setting::AutoWalkPath)?L"Auto walk. "+text:L"Auto walk to "+target.name;
         say(f,h,std::move(text));
@@ -125,7 +140,11 @@ void browseField(const FieldRequest& f,const speechq::Header& h) {
 }
 }
 void prepareFieldRequest(const FieldRequest& f,const speechq::Header& h) {
-    if(h.generation!=f.epoch || !current(f)) {x2nav::rejectWalk(f.walk);return;}
+    if(h.generation!=f.epoch || !current(f)) {
+        x2nav::rejectWalk(f.walk);
+        say(f,h,{}); // Only an explicit same-generation route gets a refusal.
+        return;
+    }
     if(f.query==BrowseAction::Position) {
         wchar_t text[160];
         swprintf_s(text,L"Position X %.1f, Y %.1f, Z %.1f. Field heading %.0f degrees.",

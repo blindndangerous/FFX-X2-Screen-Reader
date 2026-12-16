@@ -73,7 +73,12 @@ When you have field control, press the game menu key, usually **V**.
 Listen for the first highlighted command, then use Up and Down. The reader
 names Items, White Magic, Equip, Garment Grids, Abilities, Accessories,
 Dresspheres, Creature, Party Members and Config when available.
-The basic reader stops at these top-level commands.
+The basic field menu reader stops at these top-level commands.
+
+**Escape** opens the separate HD Remaster system menu. Both X-2 builds
+read its English home rows and announce when it closes. Press Enter only
+on a confirmed choice. Settings values and confirmation dialogs in this
+overlay still lack speech.
 
 - **F11** repeats the last game line and adds its description when available.
   For example, on Config you should hear “Config. Configure gameplay settings.”
@@ -103,9 +108,16 @@ incomplete. Keep a save before time limits, major choices and chapter endings.
   either bracket to change category. **P** repeats the distance.
 - **Backslash** gives directions. If you enable Auto walk under **F8**,
   **Navigation**, Backslash starts or stops walking where a route is
-  available. Confirm interactions yourself. Some crossings need manual movement.
+  available. When close to a person, listen for a bearing and whether
+  you are facing them. Confirm interactions yourself. Some crossings need
+  manual movement. If field control is unavailable, try again after it returns.
   **F6** toggles the beacon. **Navigation audio** controls beacon, wall,
   arrival and mission sounds.
+- In the Engine Room, chest names give the side and row as you face into
+  the room from the elevator. In Floating Ruins, select Event and rescan
+  after each landing. At the high drop, hold the action key, normally X,
+  with Up and Right to jump across. Release the action for the chest.
+  If you slip near Base climb 9, rescan for a return climb.
 - During the Floating Ruins race or Duty Calls, **T** repeats the active
   timer or score. You still perform the actions yourself.
 - During battle, **T** names the character choosing a command. **H** reads

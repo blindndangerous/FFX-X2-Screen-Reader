@@ -11,6 +11,7 @@ namespace ffx::nav {
 struct FieldRequest {
     x2nav::Pose pose;
     x2nav::Targets targets;
+    x2nav::TalkView view;
     x2nav::Floor floor;
     BrowseAction query{};
     ULONGLONG at=0;
