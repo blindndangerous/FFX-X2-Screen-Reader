@@ -45,6 +45,7 @@ bool treasureChest(const Target& t) {
 #include "ffx2_chapter2_chests.inc"
 #include "ffx2_chapter3_chests.inc"
 #include "ffx2_chapter4_chests.inc"
+#include "ffx2_chapter5_chests.inc"
         };
         for(const auto& row:chests)
             if(t.local>=row.first && t.local<=row.last && scriptIs(t,row.script,row.length,row.workers)) return true;
@@ -271,6 +272,7 @@ static const wchar_t* boxAction(const Target& t,unsigned& entry) {
 #include "ffx2_chapter2_controls.inc"
 #include "ffx2_chapter3_controls.inc"
 #include "ffx2_chapter4_controls.inc"
+#include "ffx2_chapter5_controls.inc"
     };
     for(const auto& row:controls) {
         if(row.local!=t.local || !scriptIs(t,row.script,row.length,row.workers)) continue;
@@ -303,6 +305,7 @@ static bool chapterTrigger(const Target& t,Entity& e) {
 #include "ffx2_chapter2_triggers.inc"
 #include "ffx2_chapter3_triggers.inc"
 #include "ffx2_chapter4_triggers.inc"
+#include "ffx2_chapter5_triggers.inc"
     };
     for(const auto& row:triggers) {
         if(t.kind!=row.kind || t.local!=row.local || !scriptIs(t,row.script,row.length,row.workers)) continue;
@@ -368,6 +371,7 @@ void nameTalkEntity(const Target& t,const ffx2text::Charset& charset,Entity& e) 
 #include "ffx2_chapter2_actors.inc"
 #include "ffx2_chapter3_actors.inc"
 #include "ffx2_chapter4_actors.inc"
+#include "ffx2_chapter5_actors.inc"
         };
         for(const auto& actor:actors)
             if(t.local==actor.local && t.entry==actor.entry && scriptIs(t,actor.script,actor.length,actor.workers) &&

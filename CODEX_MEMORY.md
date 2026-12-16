@@ -822,3 +822,5 @@ Experimental X-2 [Chapter 4 navigation](Docs/ffx2-chapter4-gaps.md) adds
 bindings for 46 Talk targets. The bridge uses exact Talk overrides.
 The archive replay covers 62 scripts including 24 direct CommSphere destinations.
 Camera use, rehearsal, live speech and progression remain unverified.
+
+December 16. The experimental X-2 [Chapter 5 sweep](Docs/ffx2-chapter5-gaps.md) adds bindings in 77 field scripts through Vegnagun. The archive replay checks all five flight handoffs, episode visits, optional dungeons and the ending. The existing owners resolve 160 new crossings, 145 controls, 56 chests and 274 other Talk targets. Dynamic puzzle input, ending branches and live progression remain unverified.

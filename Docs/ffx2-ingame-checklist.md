@@ -780,3 +780,11 @@ Keep saves before the network, landing and show. Check Buddy before and
 after the fourth connection, Luca broadcasts, Mi'ihen camera switches,
 both Moonflow banks, rehearsal, the Fiend Haunt battle and the return
 through Maechen, Leblanc and Shinra.
+
+## Chapter 5 and the ending
+
+Follow the [Chapter 5 test order](ffx2-chapter5-gaps.md#nonvisual-test-order).
+Keep separate saves before leaving the Celsius and before the final passage.
+Check the available holes, Abyss return, optional episodes, keyboards,
+pedestals, final approaches and ending prompts. Record the first missing
+or stale announcement, input, location and delay.

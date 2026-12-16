@@ -2787,3 +2787,13 @@ channel-zero overrides with opcode 79, including Buddy 32, Tobli 12 and
 Shinra 38. Preparation matches the already captured callback. The Fiend
 Haunt uses monitored box 18 for the battle and line 17 for the return.
 The north tower viewpoint uses crossing entry 4 on type 3 local 46.
+
+## Chapter 5 field navigation
+
+The [Chapter 5 tracker](ffx2-chapter5-gaps.md) maps Bridge 18:4/5,
+the five transfers into 221, the Abyss portal to 245, the keyboards at
+`wegn0000` 202/209/217, the final passage to 246 and the ending.
+The [archive replay](../src/native/tests/ffx2_chapter5_replay.py) checks
+97 scripts, including delegated Via Infinito exits and scene-only props.
+The experimental tables reuse the existing script signature, local,
+channel and model checks. No new hook or address. Gameplay remains open.
