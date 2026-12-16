@@ -131,7 +131,8 @@ void installPedestal() {}
 void preparePedestalZone(Entity&,uintptr_t) {}
 std::wstring pedestalInstruction(const Entity&) { return L"Fixture push instruction"; }
 bool nativeReaderResourcesReady() noexcept {return true;}
-unsigned autoWalkInputRevision() {return 0;}
+unsigned fixtureInputRevision=0;
+unsigned autoWalkInputRevision() {return fixtureInputRevision;}
 unsigned pedestalConfirmMask() {return 0x20;}
 PedestalNavigationState capturePedestalNavigationState() {return {};}
 bool armPedestalOwned(const NativeRouteTarget&,const UtilityScript&,const PedestalPlan&,bool) {return true;}
@@ -1006,8 +1007,22 @@ int main(int argc, char** argv) {
     fixtureWalking=fixtureRoute=true;fixtureLeg={};fixtureLeg.arrived=true;
     auto& arrivalZone=fixtureLeg.target.zone;arrivalZone.valid=arrivalZone.talk=true;arrivalZone.shape=1;
     arrivalZone.center=playerPosition();arrivalZone.range=3;arrivalZone.height=5;
-    count=said.size();event(0x43d3b0,0);
+    count=said.size();event(0x43d3b0,0);event(0x43d3b0,0);
     check(said.size()==count,"Auto walk settling against its target does not say Movement blocked");
+    const auto move=[&] {event(0x43d3b0,0,[=]{set<float>(actors+0xc,read<float>(address(actors+0xc))+1);});};
+    // A recovered Kilika touch was followed by a refused frame immediately
+    // before the second contact. A continuing obstruction must still speak.
+    fixtureLeg.arrived=false;move();count=said.size();event(0x43d3b0,0);
+    fixtureWalking=false;navContactHoldWorker=30;move();event(0x43d3b0,0);
+    navContactHoldWorker=-1;fixtureWalking=true;move();
+    check(said.size()==count,"a single refused movement before pedestal recovery is quiet");
+    event(0x43d3b0,0);event(0x43d3b0,0);
+    check(said.size()==count+1 && said.back().first==L"Movement blocked","sustained Auto walk obstruction still speaks once");
+    move();keys[VK_OEM_5](false);count=said.size();
+    event(0x43d3b0,0);move();event(0x43d3b0,0);
+    check(said.size()==count,"both residual refusals after Backslash are silent");
+    ++fixtureInputRevision;event(0x43d3b0,0);
+    check(said.size()==count+1 && said.back().first==L"Movement blocked","new manual input restores immediate blocked feedback");
     fixtureWalking=fixtureRoute=false;fixtureLeg={};set<float>(actors+0xc,0);
     keys[VK_OEM_4](true); expect(L"category: Object, 0","previous category wrap");
     keys[VK_OEM_4](true); expect(L"Villager, 10.8 steps unknown, 1 of 1","NPC category selection");
