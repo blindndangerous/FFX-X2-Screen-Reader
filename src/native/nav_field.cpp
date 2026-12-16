@@ -56,7 +56,9 @@ void route(const FieldRequest& f,const speechq::Header& h,bool announce) {
     const auto points=interactionRoute(mesh,f.pose.player,zone);
     if(points.size()<2) {fail(L"No connected collision route to "+target.name+L".");return;}
     // A rim is a manual action, with no native crossing to steer through.
-    const unsigned walk=b.identity.kind==RuinsGuide?0:f.walk;
+    // Rectangles also need manual approaches. The walker's line-side test
+    // cannot validate entry into a box or the facing of a hidden control.
+    const unsigned walk=b.identity.kind==RuinsGuide || b.identity.kind==3?0:f.walk;
     if(walk) {
         if(!current(f) || !offerWalk(f.walk,f.epoch,f.at,f.pose,b.identity,f.floor,points,zone)) {
             fail(L"Auto walk unavailable. Request the route again.");return;

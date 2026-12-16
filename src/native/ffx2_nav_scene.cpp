@@ -14,10 +14,6 @@
 
 namespace ffx::x2nav {
 namespace {
-struct LucaExits { const char* script; unsigned length,workers,locals[6]; };
-constexpr LucaExits exits[]={
-#include "ffx2_luca_exits.inc"
-};
 struct Vector { float x,y,z; };
 bool point(uintptr_t p,Point& result) {
     Vector v;
@@ -28,25 +24,6 @@ bool point(uintptr_t p,Point& result) {
 bool liveActor(const Pose& s,uintptr_t actor) {
     return s.actors && actor>=s.actors && actor<=UINTPTR_MAX-0x90f && (actor-s.actors)%0x910==0 &&
         (actor-s.actors)/0x910<s.count && read<uint8_t>(actor+2)!=0;
-}
-unsigned exitNumber(const Target& target) {
-    for(const auto& row:exits)
-        if(scriptIs(target,row.script,row.length,row.workers)) {
-            for(unsigned j=0;j<6 && row.locals[j];++j)
-                if(row.locals[j]==target.local) return j+1;
-        }
-    return 0;
-}
-const wchar_t* chaseLine(const Target& t) {
-    if(const auto* lift=celsius::findScript(t.script,t.scriptLength,t.scriptWorkers);
-       lift && lift->elevator==t.local) return L"Elevator";
-    if(t.local==14 && scriptIs(t,"open0100",6549,19)) return L"Continue chase";
-    if(scriptIs(t,"open0200",14241,26)) {
-        if(t.local==22) return L"Return to previous dock";
-        if(t.local==23) return L"Continue chase";
-    }
-    if(t.local==28 && scriptIs(t,"open0300",34372,30)) return L"Boss approach";
-    return nullptr;
 }
 // mtgz1200 player crossings run the tutorials in slot 1. They mark the
 // approach, not an input window or a safe landing on the opposite side.
@@ -119,20 +96,26 @@ uintptr_t withdrawnPlayer() {
        read<uint8_t>(w+0xaa)!=1 || read<int>(w+0x40,-1)==-1) return 0;
     return read<uintptr_t>(w+0x9c);
 }
-bool enabled(uintptr_t w,unsigned kind) {
+bool enabled(uintptr_t w,unsigned kind,unsigned entry=0) {
     const auto state=read<uint16_t>(w+0x34);
     if(!(state&0x80)) return false;
     const auto flags=read<uint8_t>(w+0xab);
+    if(kind==3 && entry==2) return (flags&1)!=0; // 0x321648, no associated actor.
+    if(kind==3 && entry==5) return (flags&0x28)==0x28; // Inside and enter, 0x32f736.
     return kind!=1?(flags&0x10)!=0:
         (flags&1) && !(state&0x220) && !(read<uint8_t>(w+0x36)&8) && read<uint8_t>(w+0xaa)==1;
 }
 // At 0x32f5c0 a non-null override replaces the type's default callback table.
-unsigned callback(uintptr_t worker,uintptr_t header,unsigned kind) {
+unsigned callback(uintptr_t worker,uintptr_t header,unsigned kind,unsigned expected) {
     uintptr_t table;
     if(!copy(worker+0x44,&table,sizeof table)) return 0xffff;
-    const unsigned channel=kind==1?0:4;
-    const auto entry=table?read<uint16_t>(table+2*channel,0xffff):(kind==2?4:2);
-    return entry<read<uint16_t>(header+8)?entry:0xffff;
+    const auto count=read<uint16_t>(header+8);
+    const bool lift=kind==3 && expected==5;
+    // 0x3215e9 and 0x321612 dispatch the lift action and its entering prompt.
+    if(lift && (count<=6 || (table && read<uint16_t>(table+10,0xffff)!=6))) return 0xffff;
+    const unsigned channel=lift?3:kind==1 || (kind==3 && expected==2)?0:4;
+    const auto entry=table?read<uint16_t>(table+2*channel,0xffff):expected;
+    return entry<count?entry:0xffff;
 }
 bool playerLine(const Target& t) {
     if(t.kind!=5) return true;
@@ -156,10 +139,13 @@ bool talkBody(const Target& row,uintptr_t& start,unsigned& remaining) {
     start=row.chunk+code+pc;remaining=length-pc;
     return read<uint8_t>(start,0x3c)!=0x3c;
 }
+float talkReach(uintptr_t g) {
+    return read<float>(g+0x40,NAN)+read<float>(fieldAddress(Ffx2Only::FieldController)+0x1f0,NAN);
+}
 bool talkShape(Target& row) {
     // 0x3210ff..0x321149 tests range squared, height and the worker's talk gates.
     const auto g=row.record+0x558;
-    row.talkRange=read<float>(g+0x40,NAN)+read<float>(fieldAddress(Ffx2Only::FieldController)+0x1f0,NAN);
+    row.talkRange=talkReach(g);
     row.talkHeight=read<float>(g+0x2c,NAN);row.talkAngle=read<float>(g+0x3c,NAN);
     return point(g,row.talkCenter) && std::isfinite(row.talkRange) && row.talkRange>0 &&
         std::isfinite(row.talkHeight) && row.talkHeight!=0 && std::isfinite(row.talkAngle) && row.talkAngle>0;
@@ -238,16 +224,25 @@ bool fieldTargets(const Pose& s,Targets& out) {
         const auto w=workerAt(layout,i),header=read<uintptr_t>(w),chunk=read<uintptr_t>(w+4);
         if(!chunk || header<chunk || header-chunk>=0x800000) continue;
         Target row{};row.kind=read<uint8_t>(header);
-        if((row.kind!=1 && row.kind!=2 && row.kind!=5) || !enabled(w,row.kind)) continue;
+        if(row.kind!=1 && row.kind!=2 && row.kind!=5 && !(FFX2_EXPERIMENTAL_NAVIGATION && row.kind==3)) continue;
+        if(row.kind!=3 && !enabled(w,row.kind)) continue;
         row.worker=i;row.record=w;row.chunk=chunk;row.header=header;row.local=read<uint16_t>(w+0x2e,0xffff);
-        row.entry=callback(w,header,row.kind);
-        if(row.entry==0xffff || (row.kind==2 && row.entry!=4) || (row.kind==5 && row.entry!=2)) continue;
         row.scriptWorkers=read<uint16_t>(chunk+0x34);
         if(row.local>=row.scriptWorkers || row.local>=500 ||
            read<unsigned>(chunk+0x38+row.local*4,~0u)!=header-chunk) continue;
         const auto off=read<unsigned>(chunk+0xc);
         if(off && off<=0x800000 && chunk<=UINTPTR_MAX-off-sizeof row.script &&
            copy(chunk+off,row.script,sizeof row.script)) row.scriptLength=read<unsigned>(chunk);
+        unsigned expected=row.kind==1 || row.kind==5?2:4;
+#if FFX2_EXPERIMENTAL_NAVIGATION
+        if(row.kind==3) {
+            if(boxPrompt(row)) expected=2;
+            else if(liftPrompt(row)) expected=5;
+            if(!enabled(w,row.kind,expected)) continue;
+        }
+#endif
+        row.entry=callback(w,header,row.kind,expected);
+        if(row.entry==0xffff || (row.kind!=1 && row.entry!=expected)) continue;
         if(row.kind==1) {
             uintptr_t talk=0;unsigned remaining=0;
             if(!talkBody(row,talk,remaining) || !readActorTarget(s,row) || !talkShape(row)) continue;
@@ -257,7 +252,16 @@ bool fieldTargets(const Pose& s,Targets& out) {
             const auto g=geometry(row);
             row.lineHeight=read<float>(g+0x1c,NAN);
             if(!row.scriptLength || !playerLine(row) || !std::isfinite(row.lineHeight) ||
-               !point(g,row.position) || !point(g+0x30,row.end) || distanceXZ(row.position,row.end)<.001) continue;
+               !point(g,row.position) || !point(g+0x30,row.end)) continue;
+            // Type 3 overlays the second endpoint with half width, rotation and half depth.
+            if(row.kind==3) {
+                if(row.end.x<=0 || row.end.z<=0) continue;
+                if(row.entry==2) {
+                    row.talkCenter=row.position;
+                    row.talkRange=talkReach(g);
+                    if(!std::isfinite(row.talkRange) || row.talkRange<0) continue;
+                }
+            } else if(distanceXZ(row.position,row.end)<.001) continue;
             needsAction|=tutorialLine(row)!=nullptr;
         }
         out.rows[out.count++]=row;
@@ -290,13 +294,16 @@ static bool validateTarget(const Pose& s,const Target& row,const char** why,Targ
        detail.differs("target header",row.header,read<uintptr_t>(row.record)) ||
        detail.differs("target chunk",row.chunk,read<uintptr_t>(row.record+4)) ||
        detail.differs("destination id",row.local,read<uint16_t>(row.record+0x2e,0xffff))) return false;
+    const bool boxTalk=row.kind==3 && row.entry==2;
     if(pad) {
         // The pad can disable talk before expiry. Missing data is still a rejection.
         const auto w=row.record;
         if(detail.differs("talk state available",1,copy(w+0x34,&pad->state,sizeof pad->state) &&
             copy(w+0x36,&pad->flags36,1) && copy(w+0xaa,&pad->aa,1) && copy(w+0xab,&pad->ab,1))) return false;
-    } else if(detail.differs("target enabled",1,enabled(row.record,row.kind))) return false;
-    if(detail.differs("target callback",row.entry,callback(row.record,row.header,row.kind))) return false;
+    } else if(detail.differs("target enabled",1,enabled(row.record,row.kind,row.entry))) return false;
+    if(detail.differs("target callback",row.entry,callback(row.record,row.header,row.kind,row.kind==1?2:row.entry))) return false;
+    if(row.kind==3 && (detail.differs("box type",3,read<uint8_t>(row.header)) ||
+       (boxTalk && detail.differs("box talk range",row.talkRange,talkReach(geometry(row)))))) return false;
     Point pos,end;auto latest=row;
     if(row.kind==1) {
         auto shape=row;reason="talk shape";
@@ -454,19 +461,17 @@ std::vector<Entity> fieldEntities(const Pose& s,const Targets& targets) {
             if(const auto name=tutorialLine(t)) {
                 e.name=name;e.category=L"Event";
                 approachKey(e,targets,t.local==60);
-            } else if(t.kind==5) {
-                const auto label=chaseLine(t);if(!label) continue;
-                e.name=label;
-                e.category=t.local==28 && scriptIs(t,"open0300",34372,30)?L"Event":L"Exit";
+            } else if(!nameFieldTrigger(t,e)) continue;
+            if(t.kind==3) {
+                auto& z=e.zone;z.shape=3;z.valid=true;z.worker=t.worker;z.center=t.position;
+                z.width=t.end.x;z.angle=t.end.y;z.depth=t.end.z;z.height=t.lineHeight;
+                z.talk=t.entry==2;z.crossing=!z.talk;z.range=t.talkRange;
             } else {
-                const auto exit=exitNumber(t);if(!exit) continue;
-                if(std::any_of(targets.rows.begin(),targets.rows.begin()+targets.count,
+                if(t.kind==2 && std::any_of(targets.rows.begin(),targets.rows.begin()+targets.count,
                     [&](const Target& named){return sharesDoorway(t,named);})) continue;
-                e.name=L"Exit "+std::to_wstring(exit);
-                e.category=L"Exit";
+                e.position={(t.position.x+t.end.x)/2,(t.position.y+t.end.y)/2,(t.position.z+t.end.z)/2};
+                e.zone.shape=2;e.zone.center=t.position;e.zone.end=t.end;e.zone.crossing=true;e.zone.valid=true;e.zone.height=t.lineHeight;
             }
-            e.position={(t.position.x+t.end.x)/2,(t.position.y+t.end.y)/2,(t.position.z+t.end.z)/2};
-            e.zone.shape=2;e.zone.center=t.position;e.zone.end=t.end;e.zone.crossing=true;e.zone.valid=true;e.zone.height=t.lineHeight;
         } else {
             e.zone.valid=true;e.zone.shape=1;e.zone.center=t.talkCenter;e.zone.worker=t.worker;
             e.zone.range=t.talkRange;e.zone.height=t.talkHeight;e.zone.viewAngle=t.talkAngle;e.zone.talk=true;

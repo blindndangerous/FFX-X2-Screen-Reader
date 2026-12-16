@@ -81,6 +81,12 @@ void formattedSpeakers() {
         put(source+4,uint8_t{0});command(VK_OEM_3);
         check(spoken.find(L"Person 1,")==0,"a formatted mention without a heading stays unnamed");
     }
+    writeText(source+2,"Pukutak",3);
+    command(VK_OEM_3);
+    check(spoken.find(L"Pukutak,")==0,"formatted literal name before the separator names a Macalania speaker");
+    writeText(source+2,"Pukutak",0);
+    command(VK_OEM_3);
+    check(spoken.find(L"Person 1,")==0,"a formatted literal needs a speaker separator");
     const uint8_t empty[]={9,0x30,3,0x19,0x30,3};
     std::memcpy(reinterpret_cast<void*>(source),empty,sizeof empty);
     command(VK_OEM_3);

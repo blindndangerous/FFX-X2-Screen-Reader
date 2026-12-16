@@ -1,5 +1,17 @@
 # FFX-2 address evidence
 
+## Chapter 1 field interactions
+
+The [Chapter 1 tracker](ffx2-chapter1-gaps.md#evidence-and-limits) records
+installed VBF evidence by location, room inference, callback guards and
+the exact remaining live reads. Experimental navigation copies enabled
+type 3 boxes into the existing target snapshot. At RVA 0x3214d0, crossing
+dispatch uses channel 4. Talk tests channel 0 at 0x321648. Mushroom Rock
+lifts need channel 3 entry 5 while inside (0x3215e9) and channel 5 entry 6
+on entering (0x321612). The active callback table and both flags must
+agree. The preparation worker names the target and uses the shared
+rectangle route. Steering remains manual for these interactions.
+
 ## Gameplay qualification (November 15)
 
 Every FFX-2 address and structure offset recorded here remains **UNVERIFIED

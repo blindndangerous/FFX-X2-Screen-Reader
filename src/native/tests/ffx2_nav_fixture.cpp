@@ -423,6 +423,7 @@ void replayCrossing(const char* filename) {
 #include "ffx2_nav_homing_fixture.inc"
 #include "ffx2_nav_parity.inc"
 #include "ffx2_nav_field_names.inc"
+#include "ffx2_chapter1_fixture.inc"
 }
 namespace ffx {
 // Link the production cue owners, but fail on any FFX memory or hook path.
@@ -529,6 +530,7 @@ int main(int argc,char** argv) {
     auto axis=sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldPadSample))).after;
     tick(event);check(arrivals==1,"controllable field arrival");
     formattedSpeakers();
+    chapterOneTargets();
     destinationNames();
     command('M',true);check(spoken.find(L"Field heading 0 degrees")!=spoken.npos,"field position and facing");
     const auto line=ptr(Workers)+0xb98;

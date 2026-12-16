@@ -8,6 +8,29 @@
 
 namespace ffx::x2nav {
 namespace {
+struct LucaExits { const char* script; unsigned length,workers,locals[6]; };
+constexpr LucaExits exits[]={
+#include "ffx2_luca_exits.inc"
+};
+unsigned exitNumber(const Target& target) {
+    for(const auto& row:exits)
+        if(scriptIs(target,row.script,row.length,row.workers)) {
+            for(unsigned j=0;j<6 && row.locals[j];++j)
+                if(row.locals[j]==target.local) return j+1;
+        }
+    return 0;
+}
+const wchar_t* chaseLine(const Target& t) {
+    if(const auto* lift=celsius::findScript(t.script,t.scriptLength,t.scriptWorkers);
+       lift && lift->elevator==t.local) return L"Elevator";
+    if(t.local==14 && scriptIs(t,"open0100",6549,19)) return L"Continue chase";
+    if(scriptIs(t,"open0200",14241,26)) {
+        if(t.local==22) return L"Return to previous dock";
+        if(t.local==23) return L"Continue chase";
+    }
+    if(t.local==28 && scriptIs(t,"open0300",34372,30)) return L"Boss approach";
+    return nullptr;
+}
 bool personModel(const Target& t) {return t.modelKey[0]=='c' || t.modelKey[0]=='n';}
 
 #if FFX2_EXPERIMENTAL_NAVIGATION
@@ -15,6 +38,14 @@ bool personModel(const Target& t) {return t.modelKey[0]=='c' || t.modelKey[0]=='
 // Match the script local, never the display slot. Contents remain unrevealed.
 bool treasureChest(const Target& t) {
     if(t.kind!=1 || t.entry!=2) return false;
+    if(std::strcmp(t.modelKey,"f002")==0) {
+        struct Chests {const char* script;unsigned length,workers,first,last;};
+        static constexpr Chests chests[]={
+#include "ffx2_chapter1_chests.inc"
+        };
+        for(const auto& row:chests)
+            if(t.local>=row.first && t.local<=row.last && scriptIs(t,row.script,row.length,row.workers)) return true;
+    }
     if(t.local>=18 && t.local<=23 && std::strcmp(t.modelKey,"f002")==0)
         return scriptIs(t,"mtgz1200",96297,107);
     if(t.local<15 || t.local>18 || std::strcmp(t.modelKey,"f006")!=0) return false;
@@ -44,15 +75,18 @@ void captureHeading(Target& t,unsigned id) {
     if(first%8 || id>=first/8) return;
     const auto at=offset(read<uint32_t>(table+id*8));
     if(at<first) return;
-    const auto source=table+at;
+    auto source=table+at;
     if(source>UINTPTR_MAX-t.label.size()) return;
     uint8_t head[3]{};
     if(!copy(source,head,sizeof head)) return;
 #if FFX2_EXPERIMENTAL_NAVIGATION
     // Celsius also uses 09 30 before a single dictionary heading. Do not
     // skip an empty speaker line or look for a name in the message body.
-    if(head[0]==9 && head[1]==0x30 && head[2]==0x19 && personModel(t) &&
-       !copy(source+2,head,sizeof head)) return;
+    // Macalania also formats literal speaker names this way.
+    if(head[0]==9 && head[1]==0x30 && (head[2]==0x19 || head[2]>=0x30) && personModel(t)) {
+        source+=2;
+        if(source>UINTPTR_MAX-t.label.size() || !copy(source,head,sizeof head)) return;
+    }
 #endif
     // A dictionary token occupying the entire speaker line. The three
     // playable leads can answer an NPC and need an independent party ID.
@@ -198,6 +232,69 @@ void captureTalkName(Target& t,uintptr_t code,unsigned length) {
     t.labelBytes=captureFfx2CharacterName(party,t.label.data(),static_cast<unsigned>(t.label.size()));
 }
 
+#if FFX2_EXPERIMENTAL_NAVIGATION
+// Each entry 2 opens a page or enables the people behind the counter.
+// A and B distinguish the two beach locations without giving the code order.
+const wchar_t* boxPrompt(const Target& t) {
+    if(t.kind!=3) return nullptr;
+    if(t.local==40 && scriptIs(t,"bsil0600",402468,49)) return L"Cipher clue";
+    if(t.local==25 && scriptIs(t,"bsil0400",296909,30)) return L"Cipher clue";
+    if((t.local==31 || t.local==32) && scriptIs(t,"bsil0000",123402,55))
+        return t.local==31?L"Beach cipher clue A":L"Beach cipher clue B";
+    if(t.local==9 && scriptIs(t,"djyt0200",4604,12)) return L"Registration counter";
+    if(t.local==48 && scriptIs(t,"luca0100",71624,61)) return L"Broadcast window";
+    return nullptr;
+}
+// Entry 6 displays the direction. Entry 5 tests the action while inside.
+const wchar_t* liftPrompt(const Target& t) {
+    if(t.kind!=3) return nullptr;
+    if(t.local>=53 && t.local<=54 && scriptIs(t,"kino0000",103193,76))
+        return t.local==53?L"Lift up":L"Lift down";
+    if(t.local>=45 && t.local<=47 && scriptIs(t,"kino0100",81968,87))
+        return t.local==46?L"Lift down":L"Lift up";
+    if(t.local>=26 && t.local<=32 && scriptIs(t,"kino0500",32074,44))
+        return t.local==28 || t.local==29 || t.local==31?L"Lift up":L"Lift down";
+    return nullptr;
+}
+static bool chapterTrigger(const Target& t,Entity& e) {
+    if(t.kind==3 && (t.entry==2 || t.entry==5)) {
+        const auto* prompt=t.entry==2?boxPrompt(t):liftPrompt(t);
+        if(!prompt) return false;
+        e.name=prompt;e.category=L"Event";
+        return true;
+    }
+    if(t.entry!=(t.kind==5?2u:4u)) return false;
+    struct Trigger {const char* script;unsigned length,workers,kind,local;const wchar_t* name;bool transfer=false;};
+    static constexpr Trigger triggers[]={
+#include "ffx2_chapter1_triggers.inc"
+    };
+    for(const auto& row:triggers) {
+        if(t.kind!=row.kind || t.local!=row.local || !scriptIs(t,row.script,row.length,row.workers)) continue;
+        e.name=row.name;e.category=t.kind==5 && !row.transfer?L"Event":L"Exit";
+        return true;
+    }
+    return false;
+}
+#endif
+
+bool nameFieldTrigger(const Target& t,Entity& e) {
+#if FFX2_EXPERIMENTAL_NAVIGATION
+    if(chapterTrigger(t,e)) return true;
+#endif
+    if(t.kind==5) {
+        const auto* label=chaseLine(t);
+        if(!label) return false;
+        e.name=label;
+        e.category=t.local==28 && scriptIs(t,"open0300",34372,30)?L"Event":L"Exit";
+        return true;
+    }
+    if(t.kind!=2) return false;
+    const auto exit=exitNumber(t);
+    if(!exit) return false;
+    e.name=L"Exit "+std::to_wstring(exit);e.category=L"Exit";
+    return true;
+}
+
 void nameTalkEntity(const Target& t,const ffx2text::Charset& charset,Entity& e) {
     // The bound f001 actor opens the game's Save Sphere Tutorial. As in FFX,
     // the verified sphere model supplies the service name and category even
@@ -211,6 +308,32 @@ void nameTalkEntity(const Target& t,const ffx2text::Charset& charset,Entity& e) 
     }
     if(const auto* name=cabinSpeaker(t)) {
         e.category=L"NPC";e.name=name;return;
+    }
+    if(t.kind==1 && t.entry==2 && t.party<0 && !t.shop && t.labelBytes<=1) {
+        // Props speak through a party member or an empty heading. Clasko starts
+        // with an empty page. Do not replace a visible speaker or party identity.
+        struct Actor {const char* script;unsigned length,workers,local;const char* model;const wchar_t* name;};
+        static constexpr Actor actors[]={
+            {"bsil0200",142559,31,10,"f087",L"Cipher door"},
+            {"bsil0800",24160,32,6,"f095",L"Sphere"},
+            {"bsil0800",24160,32,8,"f094",L"Cave cipher switch"},
+            {"dome0300",21731,27,5,"n115",L"Tour guide"},
+            {"dome0700",23302,43,17,"n115",L"Lift guide"},
+            {"kino0000",103193,76,3,"n160",L"Clasko"},
+            {"genk0000",69900,58,3,"n166",L"Hypello assistant"},
+            {"genk0100",139197,62,3,"n148",L"Tobli"},
+            {"genk0500",22406,22,3,"n166",L"Shoopuf attendant"},
+            {"genk1200",21298,22,1,"n166",L"Shoopuf attendant"},
+            {"bika0800",848809,103,11,"n104",L"Pilot"},
+            {"bika0800",848809,103,38,"m267",L"Picket"},
+            {"luca0100",71624,61,33,"n114",L"Broadcast staff 1"},
+            {"luca0100",71624,61,36,"n129",L"Broadcast staff 2"},
+        };
+        for(const auto& actor:actors)
+            if(t.local==actor.local && scriptIs(t,actor.script,actor.length,actor.workers) &&
+               std::strcmp(t.modelKey,actor.model)==0) {
+                e.category=personModel(t)?L"NPC":L"Event";e.name=actor.name;return;
+            }
     }
 #endif
     const bool person=personModel(t);

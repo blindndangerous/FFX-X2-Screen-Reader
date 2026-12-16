@@ -1,5 +1,11 @@
 # FFX-2 in-game checklist
 
+For Chapter 1 after Gagazet, follow the [nonvisual test order and save
+dependencies](ffx2-chapter1-gaps.md#nonvisual-test-order). Prioritize
+Besaid's clue climbs and numeric lock, Zanarkand's lift and riddle, then
+optional visits before the final Kilika mission. The repeated guard
+question remains a possible speech-only blocker.
+
 Gameplay testing is pending. Run this later, when the current FFX test has
 finished and the owner has installed the intended test build. This work did not
 launch, attach to, control or deploy either game. Use the normal main story,
