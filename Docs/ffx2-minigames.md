@@ -1,9 +1,11 @@
-# FFX-2 story minigames and skill checks
+# FFX-2 story minigames, skill checks and optional activities
 
-This is an offline inventory for reaching the main ending. It includes short
+The chapter sections cover the main ending. They include short
 field challenges that can block a blind player. Ordinary battles, menu
 tutorials, completion percentage and alternate endings are outside this route.
 A required scene can have optional practice, rewards or a losing route.
+See the [optional inventory](#optional-activities) for side quests, games,
+completion branches, coverage, priorities and remaining probe steps.
 
 ## How to check the evidence
 
@@ -482,3 +484,435 @@ for saves and expected feedback.
    tones already older than 100 ms. Neither bound proves end-to-end
    latency or audible output. A late prompt or a stale direction that
    prevents the next action blocks acceptance.
+
+## Optional activities
+
+The goal is independent play through every offered branch. An optional
+reward can require a perfect run even when the main story accepts failure.
+No activity is classified as impossible for blind players. A spoken timer
+alone cannot locate a target, and a visible cue alone does not establish
+enough time to act. The inventory groups repeat visits, difficulty tiers,
+opponents and alternate endings by the interaction the player has to learn.
+
+The numbered sections set the order for further work and for the
+[nonvisual checks](ffx2-ingame-checklist.md#optional-activity-checks).
+**HUD** means new offline-tested speech in the field-text experiment.
+**Shared** means reuse of existing experimental dialogue, choices, item or
+field navigation support. **Open** identifies missing evidence or access.
+None of these ratings establishes a playable route. Room IDs, pages and
+script operands come from the installed archive. The
+[side quest index](https://jegged.com/Games/Final-Fantasy-X-2/Side-Quests/)
+is a scope cross-check. The chapter trackers cover individual transfers,
+Talk targets and rewards.
+
+### 1. Timed games and repeatable rewards
+
+- **Sphere Break, Luca. HUD.** Start with a practice opponent and four
+  different entry coins. Repeat in the Chapter 3 tournament in 295/296,
+  including refusal, qualification, defeat, Shinra and a later rematch.
+  Room 188 reads the focused number, stock, gil value and selections
+  remaining. In 189 listen for core, entry or border number, displayed
+  trait, current sum, three next multiples, turn, quota, visible echoes
+  and time. Movement reads changes. T restores the whole state, including
+  entry stock and price. A high cue marks a turn and a middle cue a changed
+  sum unless a clock cue takes precedence. **Open** are selection-list art and trait synchronization, equal adjacent coins,
+  board coordinates, border expiry, legality, results and prizes. Compare
+  the focus and layer reads below. Never speak a future draw.
+- **Bikanel excavation. HUD.** Get Gippal's introduction and the camp
+  permit, then keep a save before the Pilot. Try the first yellow find,
+  later destinations, unusual finds, interruption, expiry, hover return and
+  appraisal. Clock thresholds and T work on matching pages in 233–240.
+  **Open** are heading and distance to each revealed mark, motion and
+  colour, successful dig, hover bearing and return boundary. Check
+  [Chapter 5](ffx2-chapter5-gaps.md) variants 238/239 separately. Never
+  infer an underground item or its reward from an unopened spot.
+- **Cactuar Nation. Shared and HUD.** From 119, compare each mother,
+  clue and child before and after return. Include all ten gatekeepers,
+  the paired encounter and nine duel scripts 297–305, retries, cave,
+  seal and Angra Mainyu at camp. Use Chapter 3 and late-game saves.
+  Duel openings and T give HP, ammo, score and chain. Listen for HP and
+  ammo changes. **Open** are appeared child versus decoy, the safe input
+  and the end of that opportunity. Passage of Sand in 284 has a separate
+  clock. Its crossings and treasure route need current hazard positions.
+- **Gunner's Gauntlet. HUD.** Start with Beclem in 126 in Chapter 2,
+  then a high-score run from 135 to 136 after the Chapter 3 temple rescue.
+  Check each course segment, refill, low ammo, HP loss, score change,
+  clock, timeout and course completion. T gives all four resources.
+  **Open** are current target, approach, range, lock, shot type and gauge,
+  chains, pickups, route obstructions and level rewards. Distinguish the
+  ordinary temple route with no course active.
+- **Thunder Plains calibration. HUD.** Visit towers 1–5 in 96 and 6–10
+  in 98. Include Yuna, Rikku and Paine, memory, reversal, paired actions,
+  accelerated rounds, retry and the technician's reward. The game here
+  presents calibration prompts. Lightning Dodger belongs to FFX. Read
+  the current binding on a single visible icon, sound the input phase,
+  and signal hits or misses without interrupting the next instruction.
+  T reads tower and totals. **Open** are simultaneous icons as a chord,
+  exact recall order and response deadlines. Test the shortest windows
+  before calling the harder towers accessible.
+- **Mi'ihen. HUD and shared.** Save before Calli's Chapter 2 chase.
+  Check pursuit, lost-sight countdown in 41, forks, ambush, rescue
+  countdown through 37–39, hover help, Clasko and recruitment. The
+  Chapter 3 Machina Mayhem standings in 37, 38 and 41 give Gullwings
+  and Al Bhed totals. **Open** are direction, blocking position, route
+  splits and moving units. The later investigation has separate controls.
+- **Moonflow and Luca. HUD and shared.** Save before escorting the
+  Hypello wagon in Chapter 1 and before Tobli's Chapter 2 ticket sales.
+  Track bandits, cargo pickup and recovery, customer eligibility, offer,
+  refusal, price and receipt. Sales in 57, 58, 60 and 69 give pitched,
+  sold and profit, with a sale or refusal sound. Check final gift and show
+  outcome with different earlier results. Chapter 4 scooter pursuit is
+  separate. In Luca 167, count the ten moogle balloon handouts and
+  check skipped and repeat recipients. **Open** are cargo and recipient
+  identity, available offer controls and tracking a moving target.
+
+### 2. Calm Lands and chocobos
+
+Keep a save at the first travel agency, one after Clasko joins, and a
+late one with the new attractions and ranch available. Check both operators
+and the merged company where unlocked. Use room 100, `nagi0000` pages
+265–267, 323–345 and 376–382. Confirm access separately in 306.
+The [attraction list](https://jegged.com/Games/Final-Fantasy-X-2/Side-Quests/Calm-Lands-Attractions.html)
+and the US help describe five different games.
+
+- **Credits, prizes, hovers and VIP rewards. HUD and shared.** Use
+  Open Air locals 93/96/99 and Argent 94/97/100. Check counter and
+  lost gil at 155–156. Compare hover pages 343–345, 406, 411 and 446.
+  Pages 404 and 410 offer Gull Force and Feed the Monkey. Listen
+  for company, balance, destination, cost, quantity with leading zeroes,
+  cursor place, confirmation and receipt. Test 0000 cancel in each shop.
+  Compare the actual arrival and the repeat-ride reward (page 383).
+  **Open** are any separate exchange list, discount and destination cursor.
+- **Lupine Dash. HUD.** Win and double wagers read entrant numbers,
+  ticket count, limit and cost. Compare the two possible stat cards on
+  page 255. **Open** are card focus, odds, race order, result and payout.
+  Do not conflate entrant with the lupine's number.
+- **Reptile Run. HUD.** The time display and tally use native units.
+  Track difficulty, each forward or diagonal move, safe landing, attack
+  range, finish, cash out and retry. **Open** are sphere positions, fiend
+  type, rotation, occupied lanes and warning interval (pages 10–12).
+- **Sky Slots. HUD.** Check bet and remaining credits, then top, middle
+  and bottom stops. **Open** are cursor column, current symbols, stop
+  acceptance, settling motion and payout. Pages 239–240 explain why the
+  input alone cannot identify the stopped row.
+- **Gull Force. HUD.** Bet and balance, stage, hits, target and misses
+  have readings. Hits and misses have distinct sounds. **Open** are
+  visible positions, spin onset and direction, firing window and stage
+  result. Pages 242–243 and 413–420 distinguish decoys and changed rules.
+  Do not expose the hidden identity before a distinguishing animation.
+- **Feed the Monkey. HUD.** Check weight against maximum, opened chests,
+  calls left for Rikku and Paine, payout including hundredths and
+  changed-weight sounds. **Open** are focus across five chests, reveal,
+  effect, call success, exit and cash out. Compare pages 30–37, 246–247
+  and 422–430 before and after opening. Never identify unopened fruit.
+- **Publicity and Marriage campaigns. Shared.** Enrol, approach one
+  eligible and one ineligible recipient in each region, use the separate
+  pitch action, choose a line, revisit and check the agency's report.
+  Compare company changes, marriage prospects, rewards and the Chapter 5
+  merger. Check publicity pages 349/352 and 354/357, the father's
+  offer on 57 and suitor reactions on 432–440. **Open** are
+  alternate interaction availability, repeat eligibility and any point
+  display. Speak only the reaction and totals the game actually gives.
+- **Clasko, capture and ranch. HUD and shared.** Follow recruitment
+  from Mushroom Rock or Mi'ihen. In 105 check the request on page 5.
+  In 212 check the reported fiends left versus real fiends left. Fiends
+  4–19 lack ordinary Talk bodies. Compare the ranch menu on page 14,
+  destination 86, runners 87–89, reserves 123 and chocobos 20–33.
+  **Open** are gaze direction, frightened bird,
+  real-versus-illusion inference from visible clues, wild encounter,
+  greens and capture result, pen identity, nature, level, heart, feed,
+  dispatch, return, escape, finds and release. Test a free stall and full
+  ranch. This is X-2's chocobo catch and raising system. The FFX race
+  reader cannot determine these states.
+- **Gorge rescue, Chamber and Ruin Depths. Shared.** Use a Chapter 3
+  save before the rescue, then Chapter 5 after dispatch unlocks the ruin.
+  Check stranded parties, carrying capacity, teleporter and energy,
+  rescued total, cave key reward and chamber exit. In 212 take 72 to
+  258. Check switches 40–50, gates, boss, Amazing Chocobo and return 39.
+  **Open** are which gates can be crossed, current passengers, remaining
+  groups and observed pen or reward changes.
+
+### 3. Regional quests, diversions and optional dungeons
+
+Use the target, window and menu reads below. Save in the listed chapter
+before a choice, a rescue or a scene that removes a target. These are
+**shared** unless marked otherwise. The chapter trackers give exact
+actor and transfer lists for [Chapter 1](ffx2-chapter1-gaps.md),
+[Chapter 2](ffx2-chapter2-gaps.md), [Chapter 3](ffx2-chapter3-gaps.md),
+[Chapter 4](ffx2-chapter4-gaps.md) and
+[Chapter 5](ffx2-chapter5-gaps.md#episode-visits-and-optional-routes).
+
+- **Besaid.** With the Besaid Key and Search Sphere check the four
+  search locations in and around 127 and 120–126. **Open** are detector
+  strength, camera pan, zoom and each revealed digit. **HUD** covers
+  the second cave lock in 190, leading zeroes, place and verdict.
+  Check treasure, village visitors and the Wakka, Lulu and Beclem scenes.
+- **Kilika.** In 180, 183, 244, 70 and 71 check the dock and residential
+  detours, boat, binoculars, construction observations and later island
+  reward, musicians, Dona and Barthello. Check the Squatter Monkey offer,
+  each Woods local 72–84 on inside entry 5, found count and turn-in.
+  Compare heist guard counts, gate practice and treasure paths before
+  and after the rescue. **Open** are view direction, interaction range,
+  remaining finds and visual guard clues.
+- **Luca.** Include the opening moogle encounter, optional dock detours,
+  interviews and theater or broadcast menus when offered. In Chapter 5
+  follow the whistle through the bridge, square, docks and outskirts.
+  **Open** are the next audible direction and which crossing is live.
+  Coached Blitzball has its own menu investigation below.
+- **Mi'ihen mystery and Fiend Colony.** Keep earlier incident choices
+  through the Chapter 4 [Rin investigation](https://jegged.com/Games/Final-Fantasy-X-2/Side-Quests/Miihen-Highroad-Mystery.html).
+  Check 35 worker 47:6 pages 28–29, enabled views across 33, 35, 37–39,
+  camera switch, pan, zoom, Call Rin, clue, refusal and Chapter 5 result.
+  **Open** are actual name focus and visible evidence in each feed.
+  After a ranch discovery take 37 local 97 to 268. Read each wall
+  96–127, explosive selection, amount, feedback 32–36, changed passage,
+  encounter chests versus rewards and exits 134–136.
+- **Mushroom Rock.** Compare faction branches, escort/fiend cleanup,
+  Youth League HQ, lifts, Clasko, Lucil, Elma, Yaibal, Maechen and
+  Nooj. In the Chapter 5 tournament check withdrawal and each match at
+  43 locals 61–65. Collect and view the Crimson Spheres. Check seal
+  refusal in 196 at 25, then Den of Woe in 287 at 56 and return 55.
+  **Open** are enabled opponents, seal state and repeat rewards.
+- **Djose and Gippal.** Check queue, hiring and letter, wages terminal
+  in 51, machine sequence in 48, optional altar password in 53 and the
+  dig parts handed in. In 55 compare the Experiment's displayed attack,
+  defense and special levels, repair manuals, challenge, repeat and
+  maximum-level reward. Local 6 requests 33:8, pages 29 and 3.
+  **Open** are current machine order, stat display and repair selection.
+- **Guadosalam and Leblanc.** Check the Chapter 2 information purchase,
+  changing buyer clues and sale in and around 82 (pages 32–33). Compare Syndicate
+  pursuits and uniform rewards, Chateau in 87–88, hidden passage 224,
+  spheres, Logos and Ormi, secret rooms, Tromell, Guado return, musicians,
+  Time Capsule and both Farplane visits. [Duty Calls](#duty-calls-bindings)
+  already covers massage direction and satisfaction. **Open** are buyer
+  eligibility, trap safety, optional chest access and scene-dependent exits.
+- **Thunder Plains.** Compare the concert cleanup and 248 with Chapter 5
+  tower encounters, the technician in 98 and the new cave 249. Check
+  references at 47–49, wall 50–65, two clues, gil and battles, entry and
+  correction, paired chests, encounter 67 and exit 66. **Open** are active
+  wall, counters and code editor. Page 149 lacks the cipher input token.
+- **Macalania.** Check O'aka's pursuit, refuge, debt, shops and Wantz,
+  Tromell, spring and lake scenes, musician search, butterflies, Hypello
+  and agency defense. Compare the woods and agency before and after
+  the Chapter 3 battles, including retreat, and both Chapter 5 outcomes.
+  **Open** are moving search objects, remaining debt, rescue outcome
+  and changes to the shops.
+- **Bevelle.** Compare faction access, central lift, optional gaol and
+  underground platform and chain puzzles, remaining spheres, ribbon and
+  other side rewards. For Via Infinito use HQ 171 local 57. In 269 check
+  encounters 31–32, sphere 21, chest 19, lift 33, return 34, descent 35.
+  In 270–274 compare exits 16:3, 22:3, 24:3, 25:3 and 31:3. Match later
+  `stbv` variants from 313 by actual loaded name. **Open** are cloister
+  number, randomized layout, mechanisms, moving hazards, safe drops,
+  unlocked Great Cloisters, re-entry and deepest bosses. Room alone
+  cannot identify a floor.
+- **Gagazet.** Check Kimahri and Ronso answers over chapters, Lian and
+  Ayde's travels and direction choice, Garik's blockade, optional hot
+  springs scenes, summit and monument branches. Include the Floating
+  Ruins race reward. **Open** are branches after each answer, alternate
+  teleporter landings and which scenes permit input.
+- **Zanarkand.** Check tour, historical conversations, treasure detours
+  and bonus password answer. In 149 page 47 start matchmaking. Record
+  each selected monkey's name, carried partner, acceptance, rejection,
+  remaining pairs, visitor changes and the late return. **Open** are
+  moving target identity and whether the next pair is selectable.
+
+### 4. Menus, scenes and completion
+
+- **Creature Creator and Fiend Arena. Shared entry, open dedicated
+  menus.** Start with Shinra on the Celsius. Compare no pod, one small
+  pod and several sizes, region and species choices, placement, retrieval,
+  full roster and release. Read selected creature, level, size, history,
+  traits, training costs, feeding, team capacity and Fiend Tale progress.
+  Include Battle Simulator, cups, unlocks, opponents, brackets, cheering
+  controls, result, prizes and retirement. Use early capture, developed
+  roster and unlocked-cup saves. A field choice and the equipment menu's
+  Creature row cannot establish these submenus.
+- **Coached Blitzball. Open.** Save in Luca before the Chapter 5 handoff.
+  Compare `bltz` rooms 191 and 254–256. Read team, scouting, contract,
+  lineup, training points and fatigue, positions, strategy, match clock,
+  possession, score, substitutions, tournament and result. Use separate
+  setup and match reads. FFX's direct-control bindings do not establish
+  X-2's controls.
+- **Shinra, collections and ship. Shared.** Check guide and tutorials,
+  dossiers, bestiary and Oversouls, sphere viewing, treasure and Crimson
+  Sphere records, Al Bhed Primers, garment grids, dresspheres including
+  special forms, optional abilities, accessories and key items. Include
+  cabin rests, visitors, Barkeep, Buddy, Brother, Paine and Maechen.
+  Compare one new unlock, help, next page, replay and return. **Open**
+  are each unbound gallery, completion counter and silent media transitions.
+- **CommSpheres and show. Shared.** Check all available connections at
+  each Chapter 4 break, including disabled feeds, Luca broadcasts,
+  alternate faction, Mi'ihen, hot springs, O'aka and the children. Use
+  the [feed list](ffx2-chapter4-gaps.md) and Network 285 focus reader.
+  Check bonus rehearsal tiers in 193/243 and the actual concert. **Open**
+  are remote camera focus, view changes, watched result, any hidden
+  prompts and usable timing for high scores.
+- **Episode Complete, alternate paths and endings. Shared.** Carry
+  separate League and New Yevon saves, interrupted and successful
+  rescues, optional boss outcomes, the region visits above and all five
+  Farplane approaches. Compare Episode Concluded, Complete, party return,
+  reunion and reward including the Mascot unlock. In the Farplane compare
+  the whistle opportunities, `ikai1000` page 1, final response, credits,
+  clear data and New Game Plus. **Open** are the displayed completion
+  percentage, scene start/end, active skip or response, bonus bosses
+  and ending gates. A transfer or loaded graphic cannot establish success
+  or a missed percentage point. Last Mission has its
+  [own checks](ffx2-ingame-checklist.md#last-mission-ffx-2-enabled-builds)
+  and must never activate any of these readers.
+
+### Optional HUD evidence
+
+Only the existing `FFX2_EXPERIMENTAL_FIELD_TEXT` observer is involved.
+No additional hook, input injection or timer. Native capture checks a
+fixed room/script tuple and a bounded set of current slots, descriptors
+and scalars. Its speech packet contains owned numbers. Preparation
+formats speech and submits tones under **F8, Navigation audio, Mission
+cues**. T reviews the current recognized display without a tone.
+Ordinary instruction, choice and action pages stay with field speech.
+An inactive display, invalid type or wrong scene withdraws HUD ownership.
+Busy input can coalesce updates. T recovers the latest full state.
+
+The [binding rows](../src/native/ffx2_optional_rooms.inc) specify room,
+name, length, worker count, descriptor pool and shared bank offset.
+[Installed replay](../src/native/tests/ffx2_optional_replay.py) runs
+from the Gagazet archive check. It reads 41 HUD scripts and one extra
+number-input script in memory. The
+[synthetic fixture](../src/native/tests/ffx2_optional_fixture.inc)
+runs in the field reader host. It drives real capture and preparation
+against artificial memory. It cannot confirm that a game displays the
+tested windows together or that a person hears a cue in time.
+
+- **Sphere Break.** `card0000` slot 0 page 20 and slot 2 pages 18,
+  25–87, setters from 753d. Slot 5 pages 3–16 carry separate trait
+  text. In `card0100` slot 3 pages 2–5 and 78, setters 25b72 and 6163
+  give turn, quota, visible echoes and clock. Slot 0 pages 0–1 give
+  sum and multiples. Bank six +6 (byte 224), +4c and +8c (dwords 262
+  and 277) give entry phase, sum and core. Worker 20:7 sets record 0
+  at 2d03. Before that write, require entry phase and zero native sum.
+  Later require equal positive sums. Check the sequence of multiples
+  against core. Slot 5 pages 350–373 give entry, empty and border focus.
+- **Excavation.** Slot 2 pages 0, 62, 0, 0, 0, 60, 0, 0 in order.
+  Opens at a529, 60a5e, 6944, 58a4, a4aa, 56760, 698c and 7cf9.
+  The next update uses CALL 009e types 2b, 2c, 2c for records 0–2.
+  Two variants lack a local US bank. Both still require a recognized
+  live page. In 284, 0262 and 0264 at 10011/10017 and two repeats
+  use the field clock with slot 3 page 14. Mi'ihen uses slot 5 pages
+  2, 2, 4 or slot 3 page 5. Require mode 6 at save +134 and read
+  seconds and frame remainder at +12c/+130. Slot 7 pages 3, 3, 6
+  independently report the two Machina Mayhem counts.
+- **Gauntlet.** In 120–126 and 136 the countdown branch tests bank
+  zero byte +192 mask 18 equal to 10. Dword +180 decrements by one
+  and the HUD divides by 30. Score +184, HP +18a and ammo +18c are
+  words. Verify the descriptors for each script separately. A shared
+  result page pair on slot 0 yields completion or timeout. In 190
+  getter 0139 at 23c5 uses slot 3 page 28 and four places. Pages
+  29–30 give the responses.
+- **Calibration.** Slots 4 or 7 show page 82 or 76. Records 0–2
+  have types 01, 2f, 2b. The two icon banks are 83–92 and 100–101
+  in 96, 78–89 in 98. Compare slots 0–2, especially paired 0 and 1.
+  Memory/input pages are 99/102 or 77/90. **Cactuars** use slots
+  3, 6 and 7. HP page 13 in 297, 7 in 305, otherwise 8. Score is
+  one page later. The initial score setter can publish chain minus
+  one. Only the signed initial -1 maps to zero.
+- **Counters.** Ticket pages 65, 89, 80, 61 use slot 2 except slot
+  3 in 60. Each producer has eleven sets of three writes
+  across the script. The balloon count uses 167 slot 1 page 83.
+  Clasko's reports use 212 slot 2 pages 290 and 298.
+- **Attractions.** In 100 getter 0139 uses slot 2 with four places.
+  Slot 3 pages 218, 221, 234 carry wager details. Require cost equal
+  to number of tickets times unit price. Slot 2 pages 241 and 245
+  use types 31, 31. In Reptile Run 142:7 requests 146:14 at 480bf.
+  Slot 4 page 244 uses variable 149, decremented at 64cd7. Slot 5
+  page 8 reports tally 152. Monkey slot 1 pages 31/32 have different
+  decimal padding. Gull Force slots 3–4 pages 419–420 give stage,
+  goal, hits and misses. Neither the wager nor these totals identifies
+  a reel position or the current target.
+
+### Optional probe procedure
+
+These are read-only checks for a separately authorized session. All
+addresses below are RVAs in the pinned X-2 executable. Do not write
+game state, drive input or log synchronously. Use the named save and
+room in the inventory. Keep a bounded observation on the native owner
+at each transition. Compare ordered, owned snapshots off-thread.
+Preserve the first revealed state, one action, accepted change, cancel,
+failure, retry, close and the next room or battle.
+
+1. **Bind the scene.** At 0x6b50a0 require main byte 0x9c5570, mode
+   0x12ef654 and battle byte 0x9f68a0 zero. Save starts at 0x9f8510,
+   first word room. Controller 0xd924d8 +1c gives worker zero.
+   Confirm local +2e zero, chunk = [worker+4], header = [worker] =
+   chunk + [chunk+38], kind 1. Check length +0, name offset +c,
+   count +34, pool offset at header +14, data offset at chunk +20.
+   Read the descriptor pair at chunk + pool + 8 times index before
+   using a variable. Bank zero comes from controller +2c. On transition
+   discard the old table. For a battle handoff record only the change
+   of ownership, then check the returning HUD afresh.
+2. **Read windows.** Compare the eight pointers at 0x18ceb20 after
+   0x396280 and 0x39b9f0. Record active +0, slot +1, state +4, page
+   +f4 and the first terminator. After 0x3926e0 or 0x392490 compare
+   cursor state +144, enabled +146, kind +147, row +148, digit count
+   +14a and value +150. At [0x12ef5b0 + 4 times slot] compare each
+   displayed record at stride 0x10, type +1 and dword +4. Check both
+   orders of closure and value updates. Use this for receipts, campaign
+   and dialogue choices, clue pages, locks, totals, payouts and results.
+   Compare device and binding names as in [the previous
+   procedure](#remaining-live-evidence). Unknown icons stay unknown.
+3. **Compare visible focus.** On the graphics owner compare 0x3ce450
+   (show), 0x3ce580 (variant) and 0x3cdb40 (apply). Read root =
+   [0x135427c], graphic = [root], table = [graphic+8], count +4 up
+   to 128, records +8 stride c0, hidden flag bit 0, Y +10 and variant
+   +96. In 189 move through each of the 16 positions, including two
+   equal neighbours, one empty and a removed coin. Compare worker 28:4,
+   getter 00fb(1), variable 260 at bank six +3c, slot 5 lifetime and
+   layers 22–25 against the current turn and actual focus. The getter
+   can change before the window. Do not assign a spoken coordinate
+   until the visible selection matches. In 188 test play, sell,
+   insufficient stock and trait change with the same number.
+4. **Compare targets and camera.** For digging, chase, cargo, whistles,
+   hunts, gates, tower sites, Clasko, wall controls and dungeons use the
+   [target read](ffx2-chapter1-gaps.md#exact-reads-for-an-authorized-live-round).
+   Compare controlled actor 0xd6e260, actor count 0x18c9600 and pool
+   0x18c9604, stride 910, active +2, XYZ +c/+10/+14, yaw +158,
+   floor +838. Compare candidate local and reach at controller +1e8
+   and +1f0. For cameras use [0x16ccd78] eye +7ac and target +60.
+   Take a stationary baseline and one turn, approach, interact, withdraw.
+   Compare marker appearance, reveal, disappearance and actual transfer.
+   A loaded actor, chest, child or feed is insufficient proof of visibility.
+5. **Identify dynamic visuals.** For each game isolate one input after
+   0x2df5f0, axes 0x18c6644 and buttons 0x18c664c. Match it to the
+   observed icon, allowed action and success/failure on successive native
+   updates. For towers capture single, pair, memory and reverse rounds.
+   For Gauntlet compare lock, hit, miss, pickup and loss separately.
+   For duels compare fire, hold, decoy and real HP loss. In 100 compare
+   the same bet with different reel stops, a safe versus attacked move,
+   real versus reversed spin and a different chest at the same weight.
+   The numerical HUD alone cannot distinguish those choices. Room 100,
+   the eight excavation scripts, the eight Gauntlet scripts and the nine
+   duel scripts lack direct 800f/801d layer calls. Correlate actor callbacks
+   and rendered positions, without assuming the Celsius layer layout.
+   Record the first differentiating draw and its caller RVA. If no
+   visible distinction exists before the action, retain that uncertainty.
+6. **Identify menus and scenes.** From Shinra or Luca record the last
+   field choice and first interactive frame. Compare the module dispatcher
+   0x365280 and registration 0x3657b0, slots 0–14 hex at 0x12bc590,
+   callbacks +0 update, +4 draw, +8 init, +10 exit, +14 release.
+   For each menu listed above move once, reverse, test a disabled row,
+   enter, cancel and return. Compare text lookup 0x21d7c0 and the
+   actual highlighted draw. Record module, caller RVA, row/count,
+   selected ID and displayed help or texture index. A dedicated module
+   or Flash callback must have its own proven lifetime. For Episode
+   Complete, compare effect 0x96e400 and flags 0xd934a4 on both outcomes,
+   field control loss 0x32c890, dialogue, skip, return and clear data.
+   Do not borrow the Floating Ruins flag interpretation.
+7. **Measure response.** Time from physical input or first revealed
+   opportunity through collection, readiness, queue, computation, first
+   usable speech or tone and sample age. Compare cold and warm entry,
+   busiest stage, rapid reversal, speech backlog, retry, pause, battle
+   and exit. The current 100 ms age guard applies to tones and to
+   preparation of board, short chase, tower and single-icon updates.
+   It is a stale-data cutoff. Measure the shortest actual opportunity
+   and time left for a response. Require useful output before that
+   deadline with no stale action or interruption of the next cue. A
+   synthetic preparation time cannot prove that end-to-end budget.

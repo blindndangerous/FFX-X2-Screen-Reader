@@ -120,6 +120,11 @@ The additional submenu and battle readers remain experimental.
 Under the field-text experiment the X-2 mission reader handles the
 Floating Ruins countdown, contextual Jump, Duty Calls and
 [required story checks](ffx2-minigames.md#required-story-bindings).
+The same observer reads [optional activities](ffx2-minigames.md#optional-hud-evidence).
+It verifies the loaded field script and current display before claiming
+specific HUD slots. Owned scalar snapshots feed the mission worker.
+Current state is available on T. Display changes retire stale focus.
+Room identity alone never enables a cue or determines a result.
 Mission Select and the CommSphere Network share the layer accessors and
 destination names. Each validates its own current display. PInput supplies
 bounded observations of the changing HUD. The existing field reader owns

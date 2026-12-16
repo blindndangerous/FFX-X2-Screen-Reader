@@ -6,6 +6,7 @@
 #include "speech_domains.hpp"
 #include "ffx2_duty_calls.hpp"
 #include "ffx2_story.hpp"
+#include "ffx2_optional_speech.hpp"
 #include "nav_audio.hpp"
 #include "settings.hpp"
 #include <atomic>
@@ -16,13 +17,14 @@ namespace {
 constexpr auto target=ffx2NativeAddress;
 constexpr unsigned TimerSlot=3,PageOffset=0xf4;
 enum class Scene { None, Ruins, Interior, Summit, Chateau, Story };
-enum class Kind { None, Start, Time, Complete, Duty, Story };
+enum class Kind { None, Start, Time, Complete, Duty, Story, Activity };
 struct Notice {
     Kind kind=Kind::None;
     unsigned seconds=0,serial=0;
     bool fraction=false,requested=false;
     duty::Update duty{};
     story::Frame story{},previous{};
+    activity::Frame activity{},before{};
     unsigned revision=0;
 };
 struct State {
@@ -32,6 +34,8 @@ struct State {
     bool fraction=false;
     duty::Frame duty{};
     story::Frame story{};
+    activity::Frame activity{};
+    unsigned slots=0;
     uintptr_t chunk=0; // Compared on the native owner only.
 };
 State last; // Native input owner only.
@@ -85,6 +89,14 @@ uintptr_t activePage(unsigned slot) {
 }
 bool hud(State& s,bool observing=false) {
     const auto room=read<uint16_t>(target(Ffx2Only::FieldSave));
+    if(const auto* id=activity::binding(room)) {
+        uintptr_t chunk=0;
+        if(scene(&chunk,id)!=Scene::Story ||
+           !activity::capture({chunk,*id},activePage,s.activity,s.slots)) return false;
+        s.chunk=chunk;
+        s.scene=Scene::Story;s.kind=Kind::Activity;
+        return true;
+    }
     if(const auto* id=story::binding(room)) {
         if(scene(&s.chunk,id)!=Scene::Story) return false;
         const story::Script script{s.chunk,*id};
@@ -127,13 +139,16 @@ bool banner(State& s) {
     return s.kind!=Kind::None;
 }
 bool crossed(const State& s) {
-    if(!s.seconds && !s.fraction) return last.seconds || last.fraction;
-    constexpr unsigned marks[]={300,240,180,120,60,30,10,5};
-    for(auto mark:marks) if(last.seconds>mark && s.seconds<=mark) return true;
-    return false;
+    return activity::urgent(s.seconds,s.fraction,last.seconds,last.fraction);
 }
 bool submit(const State& s,bool requested,bool opening=false) {
     Notice n{s.kind,s.seconds,serial.load(),s.fraction,requested};
+    if(s.kind==Kind::Activity) {
+        if(!requested && !activity::changed(s.activity,last.activity,opening)) return true;
+        n.activity=s.activity;
+        if(!opening) n.before=last.activity;
+        n.revision=requested?focusSerial.load():++focusSerial;
+    }
     if(s.kind==Kind::Story) {
         n.story=s.story;
         if(!opening) n.previous=last.story;
@@ -161,18 +176,16 @@ void query(bool) {
     State s;s.epoch=generation();
     if(field() && hud(s)) submit(s,true);
 }
-std::wstring remaining(const Notice& n) {
-    if(!n.seconds) return n.fraction?L"Less than a second remaining.":L"Time's up.";
-    const auto minutes=n.seconds/60,seconds=n.seconds%60;
-    std::wstring text;
-    if(minutes) text=std::to_wstring(minutes)+(minutes==1?L" minute ":L" minutes ");
-    if(seconds) text+=std::to_wstring(seconds)+(seconds==1?L" second ":L" seconds ");
-    return text+L"remaining.";
-}
 }
 bool ownsHud(unsigned slot,uintptr_t source) {
-    if(slot!=TimerSlot || !field()) return false;
-    if(read<uint16_t>(target(Ffx2Only::FieldSave))==duty::Room)
+    if(slot>=8 || !field()) return false;
+    const auto room=read<uint16_t>(target(Ffx2Only::FieldSave));
+    if(activity::binding(room)) {
+        State s;
+        return source && hud(s) && (s.slots&(1u<<slot)) && source==activePage(slot);
+    }
+    if(slot!=TimerSlot) return false;
+    if(room==duty::Room)
         return duty::scorePage(source) && scene()==Scene::Chateau;
     if(!clockText(source)) return false;
     const auto id=scene();
@@ -202,13 +215,14 @@ void observe(bool active) {
         }
     }
     const bool changed=now.epoch!=last.epoch || now.kind!=last.kind || now.scene!=last.scene || now.chunk!=last.chunk ||
+        (now.kind==Kind::Activity && now.activity.mode!=last.activity.mode) ||
         (now.kind==Kind::Duty && now.duty.round<last.duty.round);
     if(changed) {
         ++serial;
-        if(last.kind==Kind::Story) ++focusSerial;
+        if(last.kind==Kind::Story || last.kind==Kind::Activity) ++focusSerial;
         navAudioCancelGagazetBeep();
     }
-    if(now.kind!=Kind::None && (changed || now.kind==Kind::Duty || now.kind==Kind::Story || (now.kind==Kind::Time && crossed(now))) &&
+    if(now.kind!=Kind::None && (changed || now.kind==Kind::Duty || now.kind==Kind::Story || now.kind==Kind::Activity || (now.kind==Kind::Time && crossed(now))) &&
        !submit(now,false,changed)) return;
     last=now;
 }
@@ -219,6 +233,13 @@ void prepare(const speechq::Header& header,const std::wstring& owned) {
     float tone=0;
     bool interrupt=n.requested;
     switch(n.kind) {
+    case Kind::Activity:
+        if(n.revision!=focusSerial.load()) return;
+        if((n.activity.mode==activity::Mode::Board || n.activity.mode==activity::Mode::Chase ||
+           n.activity.mode==activity::Mode::Tower) && GetTickCount64()-header.queuedAt>100) return;
+        text=activity::describe(n.activity,n.before,n.requested,tone);
+        interrupt=interrupt || n.before.mode==n.activity.mode;
+        break;
     case Kind::Story:
         if(n.revision && n.revision!=focusSerial.load()) return;
         if(n.story.mode==story::Mode::Gate && GetTickCount64()-header.queuedAt>100) return;
@@ -228,11 +249,8 @@ void prepare(const speechq::Header& header,const std::wstring& owned) {
     case Kind::Start:text=L"Mission time.";break;
     case Kind::Complete:text=L"Mission complete.";break;
     case Kind::Time:
-        text=L"Mission timer. "+remaining(n);
-        if(!n.seconds && !n.fraction) tone=330;
-        else if(n.seconds && n.seconds<=5) tone=1100;
-        else if(n.seconds && n.seconds<=10) tone=880;
-        else if(n.seconds && n.seconds<=30) tone=660;
+        text=L"Mission timer. "+activity::remaining(n.seconds,n.fraction);
+        tone=activity::urgency(n.seconds,n.fraction);
         break;
     case Kind::Duty:
         if(!n.requested && !n.duty.opening && !n.duty.scored && n.duty.focusSerial!=focusSerial.load()) return;
@@ -241,7 +259,8 @@ void prepare(const speechq::Header& header,const std::wstring& owned) {
     default:return;
     }
     if(!n.requested) timingCue(tone,header.generation,header.queuedAt);
-    const auto producer=n.kind==Kind::Story?"ffx2-story":n.kind==Kind::Duty?"ffx2-duty-calls":"ffx2-gagazet";
+    const auto producer=n.kind==Kind::Activity?"ffx2-activity":
+        n.kind==Kind::Story?"ffx2-story":n.kind==Kind::Duty?"ffx2-duty-calls":"ffx2-gagazet";
     auto output=header;
     if(n.revision) {output.ticketSource=&focusSerial;output.ticket=n.revision;}
     if(!text.empty()) speechq::emitOwned(std::move(text),output,producer,false,interrupt);

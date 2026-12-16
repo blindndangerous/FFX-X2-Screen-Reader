@@ -223,7 +223,7 @@ void numberUpdated(Event& e) {
     const bool same=last.set && last.window==window && last.lifetime==lifetimes[slot];
     if(same && last.value==value && last.cursor==cursor) return;
     Packet p;p.number=true;p.slot=slot;p.version=versions[slot].load();
-    if(slot==3 && digits==4) p.room=storyRoom();
+    if((slot==3 || slot==2) && digits==4) p.room=storyRoom();
     p.value=value;p.digits=digits;p.cursor=cursor;p.digitOnly=same && last.value==value;p.interrupt=same;
     if(speechq::captureDomain(speechq::Ffx2FieldTextDomain,p,e.epoch)) last={window,lifetimes[slot],value,cursor,true};
 }
@@ -251,9 +251,18 @@ float storyPrompt(const Packet& p,std::wstring& prompt) {
         }
         prompt=L"Collected ciphers. "+digits+L".";
     }
-    if(p.room==121 && !p.slot && text[0]==9 && text[1]==0x30 && text[2]==3) {
+    if((p.room==121 || p.room==190) && !p.slot && text[0]==9 && text[1]==0x30 && text[2]==3) {
         if(length==18 && text[17]==0x3b) return 1320;
         if(length==19 && text[18]==0x48) return 330;
+    }
+    if(((p.room>=120 && p.room<=126) || p.room==136) && !p.slot && text[0]==9 && text[1]==0x30 && text[2]==3) {
+        if(length==19 && text[3]==0x52 && text[4]==0x7e && text[18]==0x3b) return 1320;
+        if(length==13 && text[3]==0x63 && text[4]==0x58 && text[12]==0x3b) return 330;
+    }
+    if(p.room==96 || p.room==98) {
+        if(p.slot<=2 && length==5 && text[3]==0x0b &&
+           ((text[0]==9 && text[1]==0x30 && text[2]==3) || (text[0]==3 && text[1]==9 && text[2]==0x30))) return 1320;
+        if(p.slot==1 && length==14 && text[3]==0x58 && text[4]==0x7d && text[9]==0x5f) return 1100;
     }
     if(p.room==205 && p.slot==1 && text[3]==0x0b && text[4]==0x37) {
         if(length==18) return 880;
@@ -274,7 +283,8 @@ float storyPrompt(const Packet& p,std::wstring& prompt) {
     return 0;
 }
 std::wstring numberSpeech(const Packet& p) {
-    if(p.room!=121) return p.digitOnly?ffx2text::numberDigit(p.value,p.digits,p.cursor):ffx2text::numberText(p.value,p.digits);
+    const bool places=(p.slot==3 && (p.room==121 || p.room==190)) || (p.slot==2 && p.room==100);
+    if(!places) return p.digitOnly?ffx2text::numberDigit(p.value,p.digits,p.cursor):ffx2text::numberText(p.value,p.digits);
     auto digits=ffx2text::numberText(p.value,p.digits);
     if(p.cursor>=digits.size()) return {};
     std::wstring result;
@@ -304,7 +314,9 @@ void process(const speechq::Header& header,const std::wstring& owned) {
     // pages as unvoiced; do not enable it in a distributed build.
     if(opening && !page.prompt.empty()) {
         auto prompt=wideFromUtf8(page.prompt);
-        x2gagazet::timingCue(storyPrompt(p,prompt),header.generation,p.copiedAt);
+        const auto cue=storyPrompt(p,prompt);
+        if((p.room==96 || p.room==98) && cue==1320 && GetTickCount64()-p.copiedAt>100) return;
+        x2gagazet::timingCue(cue,header.generation,p.copiedAt);
         emitMessageLine(prompt,header,"ffx2-field-prompt");
     }
     promptPages[p.slot]=p.page;

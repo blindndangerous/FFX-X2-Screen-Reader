@@ -12,6 +12,7 @@ from extract_maps import parse_event, u16, u32
 from vbf import Vbf
 from ffx2_gagazet_route_replay import check_mission
 from ffx2_story_replay import check_story
+from ffx2_optional_replay import check_optional
 
 
 def check_duty(read, call, message, rooms):
@@ -87,6 +88,7 @@ def replay(path, fixture):
     rooms = archive.read(entries["ffx_ps2/ffx2/proj/event/jp/header/eventid.bin"])
     check_duty(read, call, message, rooms)
     check_story(read, call, message, rooms)
+    check_optional(read, call, message, rooms)
     event = script("mtgz1200", 96297, 107)
     for pc in (0x158e5, 0x15946):
         call(event, pc, 0x64, 4, 9)

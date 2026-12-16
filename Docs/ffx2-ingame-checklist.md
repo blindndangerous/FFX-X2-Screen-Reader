@@ -826,6 +826,44 @@ first misleading, silent or late action. Record room, preceding action,
 binding, expected and actual feedback and delay. Offline fixtures cannot
 establish NVDA output, physical reachability or a complete playthrough.
 
+## Optional activity checks
+
+Use the experimental build and an existing save before each activity.
+The [inventory and save requirements](ffx2-minigames.md#optional-activities)
+give the locations and the separate developer probe procedure. No memory
+inspection is needed for these gameplay checks.
+
+1. Start with Sphere Break practice. Choose four coins. Move, reverse,
+   confirm one and press T. Expect the current coin, core, sum, next
+   multiples, turn, quota and time. Try an empty position, two similar
+   coins, echoes, failure and a rematch before risking the tournament.
+2. At Bikanel, start the tutorial dig and press T. Expect the current
+   remaining time, then a cue around 30, 10 and 5 seconds and at zero.
+   A timer cannot guide the return to the hover. Report the first point
+   where the missing bearing prevents play. Compare the Passage of Sand
+   and a duel only after meeting the appropriate mothers.
+3. Try the first calibration tower before a harder pair or memory tower.
+   Listen for the current bound control. T gives hits and misses.
+   Try Beclem's course, then T for time, HP, ammo and score. Check a
+   miss, damage, refill, completion or timeout and normal temple entry.
+   Stop if the feedback leaves too little time to act.
+4. With a save before spending credits, try 0000 cancel and a wager
+   in each unlocked Calm Lands game. Check the ticket total or credit
+   balance, then the available timer, hits or weight and calls. Report
+   any missing position or reveal separately from a wrong number.
+   Check Clasko's count, recruitment, ranch and dispatch when unlocked.
+5. Check the optional Besaid lock, Mi'ihen pursuit and rescue, Machina
+   standings, Luca handouts and ticket sales. Follow the regional list
+   for the hunts, publicity, marriage, investigation, arena, Blitzball,
+   dungeons and Episode outcomes. Keep saves before branch choices.
+
+Repeat a timed action after turning off Mission cues under F8, Navigation
+audio. Speech should remain. Cancel, retry and enter a battle. Expect no
+old prompt and no field takeover of battle T. Report the chapter, save
+progress, last action, heard line, expected information and delay at the
+first blocker. The archive and simulated windows cannot establish live
+speech, timing, reveal boundaries or independent completion.
+
 ## Shared installation
 
 These checks need an authorized installation of the basic X-2 build.
