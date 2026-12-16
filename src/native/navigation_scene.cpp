@@ -566,6 +566,25 @@ bool callPointTarget(const Scene& s,const WorkerFact& w,unsigned index,unsigned 
     target.zone=region;target.zone.worker=index;target.inactive=!(channels&0x28);
     entities.push_back(std::move(target));return true;
 }
+// Kilika uses two scripted approaches to each of these doors. The paired
+// crossing entries load the same room and entrance. Keep the guide's worker
+// only when both are present on the same copied line in this script part.
+void mergeKilikaDoor(BuildContext& context,unsigned primary,unsigned alias) {
+    auto& entities=context.entities;
+    const auto find=[&](unsigned local) {
+        return std::find_if(entities.begin(),entities.end(),[&](const Entity& e) {
+            if(e.worker<0 || unsigned(e.worker)>=context.scene.count || e.category!=L"Exit" || e.inactive ||
+                !e.zone.valid || !e.zone.crossing || e.zone.shape!=2) return false;
+            const auto& w=context.scene.workers[e.worker];
+            return w.part==context.part && w.local==local;
+        });
+    };
+    const auto a=find(primary),b=find(alias);
+    if(a==entities.end() || b==entities.end()) return;
+    const auto same=[](Point p,Point q) {return p.x==q.x && p.y==q.y && p.z==q.z;};
+    if(same(a->zone.center,b->zone.center) && same(a->zone.end,b->zone.end) &&
+        a->zone.height==b->zone.height && a->zone.range==b->zone.range) entities.erase(b);
+}
 void buildPart(const OwnedAtelGuardView& view,void* opaque) {
     auto& context=*static_cast<BuildContext*>(opaque);const auto& s=context.scene;const auto& script=view.script;const auto catalog=navigationCatalog(script);const auto course=butterflyCourse(script);
     const wchar_t* categories[]={L"",L"Exit",L"Event",L"Save Sphere",L"Treasure Chest",L"NPC",L"Object",L"Shop"};
@@ -684,6 +703,10 @@ void buildPart(const OwnedAtelGuardView& view,void* opaque) {
         if(trial && script.name=="djyt0600") djoseGapApproach(e,s,w.part,index);
         context.entities.push_back(std::move(e));
     }
+    if(catalog && script.name=="klyt1000") {
+        mergeKilikaDoor(context,37,39);
+        mergeKilikaDoor(context,38,40);
+    } else if(catalog && script.name=="klyt1100") mergeKilikaDoor(context,22,23);
 }
 }
 bool scanNavigationScene(const Scene& s,std::vector<Entity>& entities,const SceneNameLookup& areas,const SceneNameLookup& people,int* activeHuntStarter) {

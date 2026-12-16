@@ -74,6 +74,35 @@ void work() {nativeOwner=false;ffx::drainSpeechDomainsForTest();ffx::drainReacha
 void key(unsigned vk,bool shift=false) {nativeOwner=true;navigationKeys.at(vk)(shift);}
 void fresh(unsigned events=3) {for(unsigned i=0;i<events;++i) {ownerEvent();work();}}
 ffx::Entity selected() {ffx::Entity target;nativeOwner=false;check(ffx::navigationSelectedForTest(target),"owned command selection available");nativeOwner=true;return target;}
+void kilikaExitFixture(const char* script,unsigned first,unsigned second,float x,float z,float endX,float endZ) {
+    using namespace ffx;
+    prepare(script);
+    static nav::Scene exits;exits.workers.fill({});
+    exits.epoch=generation();exits.count=unsigned(workers.size());
+    exits.actorCount=exits.partCount=1;exits.playerIndex=0;exits.saved.valid=true;
+    check(nativeAtelSpan(chunk,exits.parts[0].span),"retained Kilika script available");
+    for(unsigned index:{first,second}) {
+        auto& row=exits.workers[index];row={};row.valid=true;row.part=0;row.local=row.global=index;row.type=2;
+        row.header=word<unsigned>(chunk+0x38+index*4);
+        row.interactions.channels=16;row.interactions.entries[4]=4;
+        put(row.geometry.data(),x);put(row.geometry.data()+8,z);
+        put(row.geometry.data()+0x30,endX);put(row.geometry.data()+0x34,0.f);put(row.geometry.data()+0x38,endZ);
+    }
+    nativeOwner=false;
+    const auto scan=[&](bool primary,bool alias) {
+        std::vector<Entity> found;
+        check(nav::scanNavigationScene(exits,found,[](int){return std::wstring(L"Kilika");},[](int){return std::wstring{};}),
+            "scan retained Kilika exit callbacks");
+        const auto listed=[&](unsigned n) {return std::any_of(found.begin(),found.end(),[&](const Entity& e){
+            return e.worker==int(n) && e.category==L"Exit" && e.zone.valid;});};
+        check(listed(first)==primary && listed(second)==alias,"Kilika lists one row per shared doorway and keeps distinct or sole exits");
+    };
+    scan(true,false);
+    put(exits.workers[second].geometry.data(),x+1);scan(true,true);
+    put(exits.workers[second].geometry.data(),x);
+    exits.workers[first].interactions.channels=0;scan(false,true);
+    nativeOwner=true;
+}
 void remiemPassageFixture() {
     using namespace ffx;
     prepare("nagi0000");setScene();put(savedData.data(),uint16_t{223});
@@ -120,6 +149,9 @@ void remiemPassageFixture() {
 }
 int main() {try {
     using namespace ffx;check(startAtelResources(),"pipeline resource bootstrap");installAtelResources();installNavigation();
+    kilikaExitFixture("klyt1000",37,39,-22.097f,297.225f,18.f,297.579f);
+    kilikaExitFixture("klyt1000",38,40,-10.436f,-284.798f,10.463f,-285.34f);
+    kilikaExitFixture("klyt1100",22,23,-14.879f,-126.499f,14.894f,-120.543f);
     remiemPassageFixture();
     statuePassageFixture();
     // Native encoded title getter: all requested IDs share a controlled ready
