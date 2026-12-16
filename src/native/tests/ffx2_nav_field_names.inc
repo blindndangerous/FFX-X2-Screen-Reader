@@ -65,7 +65,9 @@ void celsiusPeople() {
         ++t.scriptWorkers;named(L"Person 9");
     }
     strcpy_s(t.script,"hiku2903");t.scriptLength=123570;t.scriptWorkers=69;
-    t.local=10;t.entry=2;named(L"Person 9"); // Same model, empty speaker line.
+    t.local=10;t.entry=2;named(L"Hypello 1"); // Same model, empty speaker line.
+    t.local=11;named(L"Hypello 2");
+    t.local=12;named(L"Person 9");
 }
 
 void formattedSpeakers() {

@@ -44,6 +44,7 @@ bool treasureChest(const Target& t) {
 #include "ffx2_chapter1_chests.inc"
 #include "ffx2_chapter2_chests.inc"
 #include "ffx2_chapter3_chests.inc"
+#include "ffx2_chapter4_chests.inc"
         };
         for(const auto& row:chests)
             if(t.local>=row.first && t.local<=row.last && scriptIs(t,row.script,row.length,row.workers)) return true;
@@ -269,6 +270,7 @@ static const wchar_t* boxAction(const Target& t,unsigned& entry) {
     static constexpr Control controls[]={
 #include "ffx2_chapter2_controls.inc"
 #include "ffx2_chapter3_controls.inc"
+#include "ffx2_chapter4_controls.inc"
     };
     for(const auto& row:controls) {
         if(row.local!=t.local || !scriptIs(t,row.script,row.length,row.workers)) continue;
@@ -300,6 +302,7 @@ static bool chapterTrigger(const Target& t,Entity& e) {
 #include "ffx2_chapter1_triggers.inc"
 #include "ffx2_chapter2_triggers.inc"
 #include "ffx2_chapter3_triggers.inc"
+#include "ffx2_chapter4_triggers.inc"
     };
     for(const auto& row:triggers) {
         if(t.kind!=row.kind || t.local!=row.local || !scriptIs(t,row.script,row.length,row.workers)) continue;
@@ -342,10 +345,11 @@ void nameTalkEntity(const Target& t,const ffx2text::Charset& charset,Entity& e) 
     if(const auto* name=cabinSpeaker(t)) {
         e.category=L"NPC";e.name=name;return;
     }
-    if(t.kind==1 && t.entry==2 && t.party<0 && !t.shop && t.labelBytes<=1) {
+    if(t.kind==1 && t.party<0 && !t.shop && t.labelBytes<=1) {
         // Props speak through a party member or an empty heading. Clasko starts
         // with an empty page. Do not replace a visible speaker or party identity.
-        struct Actor {const char* script;unsigned length,workers,local;const char* model;const wchar_t* name;};
+        // The Chapter 4 bridge installs different Talk entries as the story advances.
+        struct Actor {const char* script;unsigned length,workers,local;const char* model;const wchar_t* name;unsigned entry=2;};
         static constexpr Actor actors[]={
             {"bsil0200",142559,31,10,"f087",L"Cipher door"},
             {"bsil0800",24160,32,6,"f095",L"Sphere"},
@@ -363,9 +367,10 @@ void nameTalkEntity(const Target& t,const ffx2text::Charset& charset,Entity& e) 
             {"luca0100",71624,61,36,"n129",L"Broadcast staff 2"},
 #include "ffx2_chapter2_actors.inc"
 #include "ffx2_chapter3_actors.inc"
+#include "ffx2_chapter4_actors.inc"
         };
         for(const auto& actor:actors)
-            if(t.local==actor.local && scriptIs(t,actor.script,actor.length,actor.workers) &&
+            if(t.local==actor.local && t.entry==actor.entry && scriptIs(t,actor.script,actor.length,actor.workers) &&
                std::strcmp(t.modelKey,actor.model)==0) {
                 e.category=personModel(t)?L"NPC":L"Event";e.name=actor.name;return;
             }

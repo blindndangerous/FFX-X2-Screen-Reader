@@ -2777,3 +2777,13 @@ and confirm callbacks at +0x30 and +0x34. See `0x1f2f63` (`68 b0 1e 5f 00`),
 Require both callbacks before covering grid speech or announcing a question.
 **Unverified live.** Confirm actual party names, the default choice, repeat
 visits and cancellation during rapid input.
+
+## Chapter 4 field interactions
+
+The [Chapter 4 tracker](ffx2-chapter4-gaps.md#evidence-and-limits) covers
+Celsius, the network, Moonflow and the Thunder Plains. The experimental
+actor table defaults to Talk entry 2. Both bridge scripts install specific
+channel-zero overrides with opcode 79, including Buddy 32, Tobli 12 and
+Shinra 38. Preparation matches the already captured callback. The Fiend
+Haunt uses monitored box 18 for the battle and line 17 for the return.
+The north tower viewpoint uses crossing entry 4 on type 3 local 46.

@@ -772,3 +772,11 @@ With the experimental build, continue in this order. Use normal progression and 
 Offline limits and static instruction evidence:
 [addresses](ffx2-addresses.md). The code owner resolves pointers, callbacks,
 thread ownership and remaining bindings; gameplay feedback requires no code review.
+
+## Chapter 4 field navigation
+
+Follow the [nonvisual test order](ffx2-chapter4-gaps.md#nonvisual-test-order).
+Keep saves before the network, landing and show. Check Buddy before and
+after the fourth connection, Luca broadcasts, Mi'ihen camera switches,
+both Moonflow banks, rehearsal, the Fiend Haunt battle and the return
+through Maechen, Leblanc and Shinra.

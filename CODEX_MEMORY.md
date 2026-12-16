@@ -816,3 +816,9 @@ when natively enabled; both reader profiles and warning-free build pass.
 hashes match, settings/named saves/ZIPs unchanged. Full ride/gameplay pending.
 Originals remain outside Git. These changes are included in verified0.5.9;
 no game launch/control/probe.
+
+Experimental X-2 [Chapter 4 navigation](Docs/ffx2-chapter4-gaps.md) adds
+31 crossings, a tower viewpoint, five Fiend Haunt chests and 64 fallback
+bindings for 46 Talk targets. The bridge uses exact Talk overrides.
+The archive replay covers 62 scripts including 24 direct CommSphere destinations.
+Camera use, rehearsal, live speech and progression remain unverified.

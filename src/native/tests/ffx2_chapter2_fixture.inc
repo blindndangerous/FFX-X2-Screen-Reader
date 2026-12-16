@@ -83,8 +83,8 @@ void chapterNames(Cases cases) {
     Targets targets{};targets.count=1;
     auto& t=targets.rows[0];
     const auto named=[&](const char* script,unsigned length,unsigned count,unsigned local,unsigned kind,
-                         const char* model,const wchar_t* name,const wchar_t* category) {
-        t={};t.kind=kind;t.entry=kind==2?4:2;t.local=local;t.end={8,0,0};
+                         const char* model,const wchar_t* name,const wchar_t* category,unsigned entry=2) {
+        t={};t.kind=kind;t.entry=kind==2?4:entry;t.local=local;t.end={8,0,0};
         strcpy_s(t.script,script);strcpy_s(t.modelKey,model);
         t.scriptLength=length;t.scriptWorkers=count;
         const auto rows=fieldEntities({},targets);
