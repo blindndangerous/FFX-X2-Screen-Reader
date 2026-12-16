@@ -93,7 +93,7 @@ namespace FfxScreenReader.Setup
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             var intro = new Label { AutoSize = true, MaximumSize = new Size(700, 0), Text =
-                "Install the screen reader and original launcher speech, including PRISM, SDL3 and their licenses. Tolk is backed up and removed. Close the game, launcher, and mod manager first. " +
+                "Install once in the shared Final Fantasy X and X-2 folder. Setup includes launcher speech, PRISM, SDL3 and their licenses. Tolk is backed up and removed. Close both games, the launcher and mod manager first. " +
                 "Settings and saves are preserved. Old Frida files are backed up and removed; other added DLL/ASI mods stay in place. Original game files are checked first. Select a detected installation or browse to a Steam folder, library, or game folder. Repair launch redirection is optional and changes the registry only after confirmation and backup." };
             layout.Controls.Add(intro);
             layout.Controls.Add(new Label { Text = "Detected &game installation:", AutoSize = true });
@@ -162,6 +162,7 @@ namespace FfxScreenReader.Setup
                 catch (Exception ex) { status.Text = "Steam discovery could not finish: " + ex.Message + ". Use Browse to select your Steam library or game folder."; }
                 if (!String.IsNullOrWhiteSpace(preferred)) {
                     try {
+                        preferred = SteamDiscovery.GameFolder(preferred);
                         AddGames(SteamDiscovery.Find(new[] { preferred }));
                         games.SelectedItem = known.Find(delegate(string path) { return String.Equals(path, preferred, StringComparison.OrdinalIgnoreCase); });
                     } catch (Exception ex) { status.Text = ex.Message; }
@@ -187,13 +188,13 @@ namespace FfxScreenReader.Setup
         {
             using (var dialog = new FolderBrowserDialog())
             {
-                dialog.Description = "Select your Steam directory, Steam library, or Final Fantasy X game folder.";
+                dialog.Description = "Select your Steam directory, Steam library, or shared Final Fantasy X and X-2 game folder.";
                 dialog.ShowNewFolderButton = false;
                 if (dialog.ShowDialog(this) != DialogResult.OK) return;
                 try
                 {
                     List<string> found = SteamDiscovery.Find(new[] { dialog.SelectedPath });
-                    if (found.Count == 0) { ShowMessage("No game installation found in that folder. Select a Steam directory, Steam library, or the folder containing FFX.exe and FFX&X-2_LAUNCHER.exe.", true); return; }
+                    if (found.Count == 0) { ShowMessage("No game installation found in that folder. Select a Steam directory, Steam library, or the shared folder containing FFX.exe, FFX-2.exe and FFX&X-2_LAUNCHER.exe.", true); return; }
                     AddGames(found);
                     games.SelectedItem = known.Find(delegate(string path) { return String.Equals(path, found[0], StringComparison.OrdinalIgnoreCase); });
                     status.Text = found.Count == 1 ? "Game folder found. Choose Install." : "Several game folders found. Select the one to update, then choose Install.";
@@ -240,7 +241,7 @@ namespace FfxScreenReader.Setup
         // Same '&' problem as ShowMessage: the question names the game folder.
         private bool ConfirmUninstall(string folder)
         {
-            string text = "Uninstall the screen reader from " + folder + "? Setup removes the screen reader files, including those of older versions, and restores the original launcher configuration. Saves, settings and other mods stay.";
+            string text = "Uninstall the screen reader from " + folder + "? This affects both Final Fantasy X and X-2. Setup removes the screen reader files, including those of older versions, and restores the original launcher configuration. Saves, settings and other mods stay.";
             const string title = "Uninstall screen reader";
             var config = new TaskDialogConfig {
                 Size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(TaskDialogConfig)), Owner = Handle,

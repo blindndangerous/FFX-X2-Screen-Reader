@@ -146,7 +146,7 @@ namespace FfxScreenReader.Setup
 
         public string Install(string directory, Action<string> status)
         {
-            string game = InstallerPaths.Full(directory);
+            string game = SteamDiscovery.GameFolder(directory);
             if (!Directory.Exists(game)) throw new InvalidOperationException("Select the installed Steam game folder. No files were changed.");
             closedProcesses();
             var prism = new PrismInstall(readPayload, closedProcesses, delegate { });
@@ -321,7 +321,7 @@ namespace FfxScreenReader.Setup
         // from 1.x also ends with the stock game. Other mods' files are restored.
         public string Uninstall(string directory, Action<string> status)
         {
-            string game = InstallerPaths.Full(directory);
+            string game = SteamDiscovery.GameFolder(directory);
             if (!Directory.Exists(game)) throw UninstallRefused("Select the installed Steam game folder.");
             closedProcesses();
             string backup = NewestInstall(game);

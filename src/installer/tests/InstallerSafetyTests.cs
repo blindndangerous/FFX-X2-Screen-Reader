@@ -36,6 +36,7 @@ internal static class InstallerSafetyTests
         resources["prism.lock.json"] = Encoding.UTF8.GetBytes(new JavaScriptSerializer().Serialize(new Dictionary<string, object> {
             { "schema", 1 }, { "package_id", "synthetic-prism" }, { "version", "0.0.0" }, { "source_commit", "synthetic" },
             { "platform", "windows" }, { "architecture", "x86" }, { "files", files } }));
+        SharedRemaster();
         OtherModsStay();
         PayloadFailureRollsBack();
         UninstallRestores();
@@ -64,9 +65,9 @@ internal static class InstallerSafetyTests
         using (var sha = SHA1.Create()) return new StockFile(name, BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", ""), bytes.Length);
     }
 
-    private static InstallerEngine Engine()
+    private static InstallerEngine Engine(BaseGameCatalog catalog = null)
     {
-        var catalog = new BaseGameCatalog("synthetic", new[] {
+        if (catalog == null) catalog = new BaseGameCatalog("synthetic", new[] {
             Stock("FFX.exe", "Synthetic fixture; not a game executable."),
             Stock("FFX&X-2_LAUNCHER.exe", "Synthetic fixture; not a launcher executable.")
         });
@@ -125,6 +126,58 @@ internal static class InstallerSafetyTests
         catch (Exception ex) { error = ex.Message; }
         assert(error != null && error.IndexOf(message, StringComparison.OrdinalIgnoreCase) >= 0,
             label + ": expected refusal containing '" + message + "', got: " + (error ?? "success"));
+    }
+
+    private static void SharedRemaster()
+    {
+        string game = Game("FINAL FANTASY FFX&FFX-2 HD Remaster");
+        string x = Path.Combine(game, "FFX.exe"), x2 = Path.Combine(game, "FFX-2.exe");
+        const string title = @"magicFiles\FFX-2\magic_0353.dll";
+        var catalog = new BaseGameCatalog("shared", new[] {
+            Stock("FFX.exe", File.ReadAllText(x)), Stock("FFX-2.exe", "X-2 fixture"),
+            Stock("FFX&X-2_LAUNCHER.exe", File.ReadAllText(Path.Combine(game, "FFX&X-2_LAUNCHER.exe"))),
+            Stock(title, "X-2 title")
+        });
+        assert(SteamDiscovery.IsGame(game), "FFX and launcher discovery still works");
+        File.WriteAllText(x2, "X-2 fixture");
+        var found = SteamDiscovery.Find(new[] { x2 });
+        assert(found.Count == 1 && found[0] == game, "Selecting FFX-2.exe resolves its shared game folder");
+        assert(SteamDiscovery.Find(new[] { x, x2, game }).Count == 1, "Both games share one setup selection");
+        Directory.CreateDirectory(Path.GetDirectoryName(Path.Combine(game, title)));
+        File.WriteAllText(Path.Combine(game, title), "X-2 title");
+        File.WriteAllText(Path.Combine(game, @"magicFiles\FFX-2\other.asi"), "unrelated mod");
+        File.WriteAllText(Path.Combine(game, "FFX-2.exe.config"), "unrelated settings");
+        var before = Snapshot(game);
+        var engine = Engine(catalog);
+        string backup = engine.Install(x2, delegate { });
+        assert(engine.LeftInPlace.Count == 1 && engine.LeftInPlace[0] == @"magicFiles\FFX-2\other.asi",
+            "Only the exact stock X-2 module is exempt from the other-mod report");
+        assert(!File.Exists(Path.Combine(backup, title)) && !File.Exists(Path.Combine(backup, "FFX-2.exe")),
+            "Stock X-2 files stay outside setup ownership");
+        assert(File.ReadAllText(Path.Combine(game, "dinput8.dll")) == "Safety payload dinput8.dll",
+            "The shared proxy is next to both executables");
+        engine.Install(game, delegate { });
+        engine.Uninstall(x2, delegate { });
+        Unchanged(game, before, "Shared reinstall and uninstall restore the original loader and settings");
+        Reject(delegate { engine.Install(x2, delegate(string text) {
+            if (text == "Configuring launcher speech") throw new IOException("Synthetic failure");
+        }); }, "Previous files were restored", "X-2 rollback");
+        Unchanged(game, before, "X-2 rollback");
+        foreach (string name in new[] { "FFX-2.exe", title }) {
+            string path = Path.Combine(game, name);
+            string original = File.ReadAllText(path);
+            File.WriteAllText(path, original.ToLowerInvariant());
+            Reject(delegate { engine.Install(game, delegate { }); }, "missing or modified: " + name, "Changed X-2 file");
+            assert(File.ReadAllText(path) == original.ToLowerInvariant(), "Setup never repairs stock files: " + name);
+            File.WriteAllText(path, original);
+        }
+        File.Delete(x);
+        assert(SteamDiscovery.IsGame(game), "X-2 and launcher identify a damaged installation");
+        before = Snapshot(game);
+        Reject(delegate { engine.Install(x2, delegate { }); }, "missing or modified: FFX.exe", "Incomplete shared depot");
+        Unchanged(game, before, "Discovery cannot bypass shared stock checks");
+        File.Delete(Path.Combine(game, "FFX&X-2_LAUNCHER.exe"));
+        assert(SteamDiscovery.Find(new[] { x2 }).Count == 0, "An isolated X-2 executable is not a Steam installation");
     }
 
     private static void OtherModsStay()
