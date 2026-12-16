@@ -217,6 +217,7 @@ void macalaniaStartFixture() {
     // make the walk's own read pending before its first movement update.
     check(pedestalAssistanceActive(),"Macalania assistance armed before walk start");
     integrationLeg.pendingObservation=true;startAutoWalk();
+    check(spoken.size()==1 && !pedestalAssistanceActive(),"first rejected start gives a reason and disarms in the same update");
     for(unsigned i=0;i<2100;++i) {pedestalTestClock+=33;updateAutoWalk();frame(0);}
     check(!autoWalkActive() && !pedestalAssistanceActive() && !toggleAutoWalkOff() && spoken.size()==1 &&
         spoken.front().find(L"Auto walk unavailable") == 0,"pending first route releases assistance and explains the refusal once");
@@ -230,23 +231,40 @@ void macalaniaStartFixture() {
 void exitControlFixtures() {
     // Both transfer orders can reach Common 005E before a route sample
     // crosses the line. Kilika W37 then runs a 60-frame event before loading.
-    for(unsigned workerId:{24u,33u,37u}) for(bool unrelated:{false,true}) {
+    struct Exit {unsigned worker,pc;Point a,b;};
+    constexpr Exit exits[]={
+        {24,32193,{-42.480,-63.931,-346.341},{7.636,-63.931,-361.865}},
+        {33,47832,{792.423,-39.998,914.540},{777.424,-39.998,811.983}},
+        {37,61041,{-22.097,-11.996,297.225},{18,-11.996,297.579}}
+    };
+    for(const auto& exit:exits) for(bool unrelated:{false,true}) {
+        const auto workerId=exit.worker;
         setup(2,6,{});
-        position(playerActor(),{3,0,unrelated?39.0:97.0});
+        // The log has no last pose. Model an approach normal to each
+        // archived line, three units along it from the route's center.
+        const double length=distanceXZ(exit.a,exit.b);
+        const double dx=(exit.b.x-exit.a.x)/length,dz=(exit.b.z-exit.a.z)/length;
+        const auto pose=[&](double along,double across) {
+            return Point{(exit.a.x+exit.b.x)/2+dx*along-dz*across,exit.a.y,(exit.a.z+exit.b.z)/2+dz*along+dx*across};
+        };
+        position(playerActor(),pose(3,unrelated?-40:-2));
         integrationLeg={};auto& leg=integrationLeg;
-        leg.epoch=generation();leg.goal=leg.final={0,0,100};
+        leg.epoch=generation();leg.goal=leg.final=pose(0,1);
         leg.target.worker=workerId;leg.target.fieldExit=true;
         auto& zone=leg.target.zone;zone.valid=zone.crossing=true;
-        zone.shape=2;zone.center={-8,0,99};zone.end={8,0,99};zone.height=3;
+        zone.shape=2;zone.center=exit.a;zone.end=exit.b;zone.height=10;
         write<uint16_t>(script.controller+0xc,96);
         write<uint8_t>(read<uintptr_t>(worker(workerId)),2);
         legValid=true;startAutoWalk(false);
         check(autoWalkActive(),"field exit approach starts");
-        position(playerActor(),{3,0,unrelated?40.0:98.5});updateAutoWalk();
+        position(playerActor(),pose(3,unrelated?-39:-.5));updateAutoWalk();
         check(autoWalkActive() && spoken.empty(),"walk remains active before native takeover");
-        disable(unrelated?10:workerId,4,workerId==37?61041:32194,workerId==37);
+        disable(unrelated?10:workerId,4,exit.pc,workerId==37);
         check(!autoWalkActive(),"native exit callback releases movement before the map request");
-        if(workerId==37 || unrelated) for(unsigned i=0;i<61;++i) tick();
+        if(workerId==37 || unrelated) for(unsigned i=0;i<61;++i) {
+            pedestalTestClock+=33;updateAutoWalk();frame(0);
+            check(spoken.size()==unsigned(unrelated),"the next update resolves a real interruption exactly once");
+        }
         Event request;dispatch(0x46fed0,true,request);updateAutoWalk();
         check(unrelated?spoken.size()==1 && spoken.front()==L"Auto walk stopped: player control disabled":spoken.empty(),
             "only the selected exit callback or same-update map request owns control loss");
