@@ -14,6 +14,8 @@ The experimental X-2 battle reader captures party ready cues, applied actions an
 
 FFX-2 Celsius elevator focus uses the field-text experiment's room-script sprite hook. The navigation experiment lists the elevator in Exit. The Deck transitions directly. See [bindings and remaining live checks](Docs/ffx2-addresses.md#celsius-elevator-bindings).
 
+FFX-2 experimental lists also read Celsius Mission Select. The English sprite rows, hotspots, difficulty, travel choices and accepted map requests have offline replays. Field text still owns mission details and Yes/No. [Static evidence and live limits](Docs/ffx2-addresses.md#celsius-mission-select) and [nonvisual checks](Docs/ffx2-ingame-checklist.md#celsius-mission-select).
+
 FFX-2 experimental Last Mission readers cover shared save/load, whole floors, the object browser, player vitals and script dialogue. See [bindings and live limits](Docs/ffx2-addresses.md#last-mission-dungeon-readers).
 
 FFX-2 top-menu focus includes first active observation, return and resume.

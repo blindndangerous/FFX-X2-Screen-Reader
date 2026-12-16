@@ -47,6 +47,12 @@ list experiment. Abilities uses a separate roster. Items and both shop bars
 share one input hook. The shop reader takes over on lists and quantities.
 See [field menu bindings](ffx2-addresses.md#silent-menu-focus-bindings).
 
+The list experiment also observes [Celsius Mission Select](ffx2-addresses.md#celsius-mission-select).
+The native owner checks the event identity and copies visible sprite variants
+or an accepted room change. The existing list worker formats English rows
+and travel choices with the FFX airship formatter. Field text owns prompts,
+mission details and Yes/No. Location speech still announces the loaded area.
+
 ### FFX-2 field navigation, November 25
 
 The hash-locked main-story profile can install the default-off field movement,

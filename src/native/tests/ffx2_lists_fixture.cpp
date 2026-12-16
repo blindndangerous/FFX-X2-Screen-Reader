@@ -2,7 +2,13 @@
 // experimental hooks over synthetic memory. Built twice: default (no hooks)
 // and with FFX2_EXPERIMENTAL_LISTS=1. Names and help lines are synthetic
 // stand-ins for the kernel tables; the charset is synthetic, never the game's.
+// The separate Mission Select replay also supplies an installed charset and
+// nine pages for its own local decoder, outside the synthetic kernel setup.
 #include "../ffx2_lists.hpp"
+#include "../ffx2_field_text.hpp"
+#include "../settings.hpp"
+#include <chrono>
+#include <fstream>
 #include "../ffx2_config.hpp"
 #include "../x2_boot.hpp"
 #include "../events.hpp"
@@ -58,6 +64,8 @@ bool hookAddress(uintptr_t target,unsigned,Handler before,Handler after){
     if(target==failedHook) return false;
     ++hooks;installed[target]={before,after};return true;
 }
+bool nativeGameThread(){return nativeOwner;}
+bool hook(unsigned rva,Handler before,Handler after) {return hookAddress(address(rva),rva,before,after);}
 bool outputAt(const std::wstring&,bool,const char*,unsigned){++nativeOutputs;return true;}
 void formatLogCapture(LogCapture&,char*,size_t){}
 namespace speechq {
@@ -473,10 +481,12 @@ void nodeChecks() {
 // entry i label +0x5c+12*i and help +0x60+12*i.
 #include "ffx2_grid_focus_checks.inc"
 #include "ffx2_equip_checks.inc"
+#include "ffx2_celsius_map_checks.inc"
 
-void hookChecks() {
+void hookChecks(const char* input) {
     nativeProfile=NativeProfile::Ffx2;
     setupMemory();
+    if(!mapData(input)) {check(false,"installed Mission Select data required");return;}
     auto& prologue=memory[at(Ffx2Only::AbilityListInput)];
     prologue[3]=0x51;check(!installFfx2Lists() && !hooks && !receiver,"one prologue mismatch installs nothing");prologue[3]=0x53;
     failedHook=at(Ffx2Only::CharacterSelectInput);
@@ -484,7 +494,7 @@ void hookChecks() {
     frame(Ffx2Only::ItemsInput,ItemsObject,[]{setRow(ItemsObject,1);});
     check(!capturedPackets,"a partial install leaves earlier callbacks inert");
     installed.clear();hooks=0;failedHook=0;packet.clear();setRow(ItemsObject,0);
-    check(installFfx2Lists() && hooks==8 && receiver,"verified prologues install eight hooks and the worker");
+    check(installFfx2Lists() && hooks==12 && receiver,"verified prologues install list and map listeners");
     itemChecks();
     otherItemChecks();
     abilityChecks();
@@ -497,17 +507,19 @@ void hookChecks() {
     equipChecks();
     gridQuestionChecks();
     gridHelpChecks();
+    mapChecks();
 }
 #endif
 }
 
-int main() {
+int main(int argc,char** argv) {
     pureChecks();
     nativeProfile=NativeProfile::Reference;
     check(!installFfx2Lists() && !hooks && !receiver,"FFX profile installs no list reader or worker");
 #if FFX2_EXPERIMENTAL_LISTS
-    hookChecks();
+    hookChecks(argc==2?argv[1]:nullptr);
 #else
+    (void)argc;(void)argv;
     nativeProfile=NativeProfile::Ffx2;setupMemory();
     check(!installFfx2Lists() && !hooks && !receiver,"default build installs no list hook even under FFX-2");
 #endif

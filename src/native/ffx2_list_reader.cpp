@@ -13,6 +13,7 @@
 // windows, rows and phases. See Docs/ffx2-addresses.md (Native submenu
 // investigation).
 #include "ffx2_lists.hpp"
+#include "ffx2_celsius_map.hpp"
 #include "ffx2_grid_question.hpp"
 #include "message_speech.hpp"
 #include "field_menu_speech.hpp"
@@ -125,7 +126,7 @@ void prepareList(const speechq::Header& source,const std::wstring& owned) {
     ListSnapshot s;
     if(!speechq::ownedSnapshot(header,owned,s)) {
         GridCaptureFailure failure;
-        if(!speechq::ownedSnapshot(header,owned,failure)) return;
+        if(!speechq::ownedSnapshot(header,owned,failure)) {celsius::prepareMap(header,owned);return;}
         if(failure.question) recordLog("FFX-2 grid question unavailable: layout=%u cursor=%d",failure.id,failure.cursor);
         else recordLog("FFX-2 grid edit help unavailable: grid=%u node=%d",failure.id,failure.cursor);
         return;
@@ -577,6 +578,7 @@ bool installFfx2Lists() {
     }
     speechq::registerDomain(speechq::Ffx2ListDomain,prepareList,nullptr);
     listsInstalled=true;
+    if(!celsius::installMap()) recordLog("FFX-2 Mission Select reader unavailable");
     return true;
 #else
     return false;

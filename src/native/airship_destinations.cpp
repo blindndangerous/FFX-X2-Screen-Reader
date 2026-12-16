@@ -215,7 +215,7 @@ void receive(const speechq::Header& header,const std::wstring& bytes) {
     if(!label || !*label) return;
     // Opening appends after the native Select destination/New location prompt.
     // Native TK text remains its sole producer; only the focused image is added.
-    speechq::emitOwned(std::wstring(label)+(packet.count?menuIndex(packet.index,packet.count):L""),header,
+    speechq::emitOwned(airshipChoice(label,packet.index,packet.count),header,
                       isConfirmation?"airship-confirmation":"airship-destination",false,!packet.opening);
 }
 }

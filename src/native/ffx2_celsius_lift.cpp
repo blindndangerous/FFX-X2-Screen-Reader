@@ -1,4 +1,5 @@
 #include "ffx2_celsius_lift.hpp"
+#include "ffx2_atel.hpp"
 #include "ffx2_table_text.hpp"
 #include "ffx2_top_menu.hpp"
 #include "x2_boot.hpp"
@@ -29,13 +30,6 @@ struct Focus {
 };
 uintptr_t site(Ffx2Only id) {return address(0)+ffx2Rva(id);}
 
-// Read the integer arm of the native argument pop at 0x3288e0 without consuming it.
-unsigned showObject(uintptr_t stack) {
-    if(!stack || stack>UINTPTR_MAX-0x68) return ~0u;
-    const auto count=read<unsigned>(stack);
-    if(!count || count>20 || read<uint8_t>(stack+0x54+count-1)!=1) return ~0u;
-    return read<unsigned>(stack+4*count,~0u);
-}
 const Script* menuScript(uintptr_t worker,uintptr_t& chunk,uintptr_t& header) {
     if(!worker || worker>UINTPTR_MAX-0x30) return nullptr;
     chunk=read<uintptr_t>(worker+4);header=read<uintptr_t>(worker);
@@ -81,7 +75,7 @@ unsigned rowForMarker(unsigned current,unsigned count,unsigned object) {
 }
 void show(Event& e) {
     if(e.epoch!=generation() || !nativeGameThread()) return;
-    const unsigned object=showObject(e.args[2]);
+    const unsigned object=ffx2atel::integer(e.args[2]);
     if(object!=0 && (object<0x0b || object>0x0e)) return;
     uintptr_t chunk=0,header=0;
     const auto worker=e.args[0];
@@ -144,7 +138,7 @@ bool installReader() {
 #if FFX2_EXPERIMENTAL_FIELD_TEXT
     if(nativeProfile!=NativeProfile::Ffx2) return false;
     const auto target=site(Ffx2Only::FieldShowSprite);
-    constexpr uint8_t signature[]={0x55,0x8b,0xec,0xff,0x75,0x10,0xff,0x75,0x08,0xe8,0x32,0x38,0xff,0xff};
+    constexpr auto& signature=ffx2atel::ShowSpriteCode;
     uint8_t bytes[sizeof signature];
     if(!copy(target,bytes,sizeof bytes) || std::memcmp(bytes,signature,sizeof bytes)) return false;
     speechq::registerDomain(speechq::Ffx2LiftDomain,prepare,nullptr);

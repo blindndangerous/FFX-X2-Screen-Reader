@@ -319,6 +319,9 @@ enum class Ffx2Only : unsigned {
     BattleEnqueue, BattleReadyQueue, BattleApplyResult, BattleRefreshStatus,
     BattleCommitDress, BattleGrantAp, KernelMonsterCommandText,
 #endif
+#if FFX2_EXPERIMENTAL_LISTS
+    FieldApplySprite, FieldGraphics, FieldSetMessage, MissionTravelReturn, MissionBridgeReturn,
+#endif
 };
 struct Ffx2OnlyRva { Ffx2Only name; unsigned rva; };
 inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
@@ -395,6 +398,13 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::DressphereTextRemap, 0x948288},
     {Ffx2Only::MenuCharacter, 0x9f5d80},
     {Ffx2Only::FieldShowSprite, 0x3350a0},
+#if FFX2_EXPERIMENTAL_LISTS
+    {Ffx2Only::FieldApplySprite, 0x335340},
+    {Ffx2Only::FieldGraphics, 0x135427c},
+    {Ffx2Only::FieldSetMessage, 0x313a30},
+    {Ffx2Only::MissionTravelReturn, 0x3143d1},
+    {Ffx2Only::MissionBridgeReturn, 0x314075},
+#endif
     {Ffx2Only::FieldNumberInput, 0x392490},
     {Ffx2Only::NameTableIndex, 0x12bf6d4},
     {Ffx2Only::NameTables, 0xa0eb74},

@@ -2365,6 +2365,100 @@ The worker decodes the focused macrodic area name (210 through 213) captured by 
 
 The room-ID mapping, the private cursor address and the three-row destination order outside Bridge still require gameplay confirmation. Only the destination order affects speech. A single opening log records the worker identity, room, area, marker, row count and cursor address/value before the script stores its new cursor. [Nonvisual elevator checks](ffx2-ingame-checklist.md#celsius-elevator)
 
+## Celsius Mission Select
+
+P2.6, December 15. Main story, experimental lists only. All executable addresses
+below are RVAs in the pinned Steam FFX-2 image. Script offsets are relative to
+the start of the ATEL code. Proven here means static evidence or an offline
+replay. No live observations.
+
+### Installed evidence
+
+**Proven.** In `data/FFX2_Data.vbf`, under `ffx_ps2/ffx2/master/`, the event is
+`jppc/event/obj/mi/missionsel/missionsel.ebp`. The corresponding English text is
+`new_uspc/event/obj_ps3/mi/missionsel/missionsel.bin` (267 pages). The executable
+selects `hiku21` at 0x3a03f1. The English images are in
+`ffx-2_data/gamedata/ps3data/map_2d_ui_us/2d/hiku/hiku21/tex/d3d11/`.
+The row and popup labels are images. Reading only the field text misses them.
+
+- Worker 22 shows layer 4 and applies the chapter at 0x108b. The reader
+  announces "Mission Select Menu." once here. At 0xe23 + 36*i the worker
+  assigns variant i to layer 11+i. The 15 English DDS rows
+  `0_{11+i}_152_16_{i}.dds.phyre` give the order in the
+  [checklist](ffx2-ingame-checklist.md#celsius-mission-select).
+- Worker 30 initializes v75 to 0, maximum 14, at 0x25c79. Down at 0x26690
+  and Up at 0x270b8 wrap. Layer 26 follows Y = 114 + 17*i. Layer 10 gets
+  v75 immediately before 0x25ccc, 0x26712 and 0x2713a. Confirm at 0x27d16
+  copies v75 to v71 for worker 23. The fixed Mt. Gagazet path at 0x27d1e
+  draws row 13. Worker 31 can draw a preview without accepting list input.
+- Worker 27 animates new hotspot strips 30+i. For example, 0x2238b..0x223e1
+  slides layer 43 to (0,335) and stores 13 in v86. The following animation
+  shows layer 51, "Hotspot!". Only the final show at X=0 and the row's Y
+  qualifies for the separate announcement. Worker 22 can restore existing
+  strips (e.g. 0x93f6). A row reads the visible strip even without animation.
+  No further independent "new mission" flag was established.
+- Worker 26 displays the layer 45 meter, variants 0..4 for one through five
+  stars (e.g. 0x1da13..0x1da73). Worker 28 draws the focused choice on layer
+  29. Variants 0/1 are Go!/Cancel, 2/3 Mission/Cancel, 5/6/7 Mission 1,
+  Mission 2 and Cancel. Worker 23 alone sets variant 4, Go! without Cancel
+  (0xa239). These variants come from `0_29_160_64_*.dds.phyre`.
+- Field text retains page 162 (hotspot analysis), 177 (select), 163 (data),
+  mission details such as 97, 161 (choose again), 164/165 (faction choice)
+  and 265/266 (return to bridge and Yes/No). Worker 30 issues 0x13b at
+  0x27ba3. No restores page 177 at 0x27cdf without redrawing the cursor.
+  The list reader uses that event to repeat the still-visible row.
+
+### Native reads and live checks
+
+**Proven.** The dispatcher at 0x3327b0..0x332812 passes worker, context and
+stack. Handler 0x335340 (0x801e) consumes the layer after 0x801d sets the
+variant. 0x3350a0 (0x800f) shows a layer. 0x313a30 (0x64) sets a message.
+The shared elevator operand reader follows 0x3288e0. For stack count n
+in 1..20, top is the dword at +4*n with byte tag 1 at +0x54+n-1. For a
+message the preceding operand is slot 1. Worker +0x2e is the local word,
++4 the chunk pointer and +0 the header pointer. Require chunk length 185430,
+34 workers at +0x34, code offset 0xd84 at +0x30 and "missionsel" at the name
+offset 0x7d4 from +0xc. The worker header must match the relative entry at
++0x38+4*local, kind 4 for script workers or 1 for actor 0.
+
+**Proven.** Read root from 0x135427c, graphic from [root], table from
+[graphic+8], count from [table+4] and layer base from [table+8]. Layer i
+starts at base + 0xc0*i. Show/hide at 0x3ce450/0x3ce390 clear/set bit 0 of
+the first dword. Position uses signed dwords +0xc/+0x10 (0x3cea4a).
+0x3ce580 writes the variant word +0x96 before 0x3cdb40 applies it.
+Only scalar copies go to the list worker. Changed focus invalidates queued
+rows and difficulty. The FFX airship formatter supplies optional positions.
+
+**Proven.** Worker 23 executes 0x010b for travel. Its dispatch at
+0xb8a5..0xb91a and branches through 0xde25 tie rows to literal room numbers,
+including 126/4 for Besaid. Worker 30 instead uses 0x0011 for bridge rooms
+259, 251, 241, 211 or 182 at entrance 2. At map request 0x32a970 the two
+return RVAs are 0x3143d1 and 0x314075 respectively. Check the source script
+using worker 0 from [0xd924d8+0x1c] before the call. 0x32a995 calls
+0x34c5b0. Its stores at 0x34c63e, 0x34c65c and 0x34c666 update the save
+block at 0x9f8510. On return require the requested room at +0, prior room
+at +2 (both words), changed rooms and matching entrance byte +0xc. No old
+controller or layer pointer is read after the call. "Traveling to ..." means
+the request was accepted. The existing location reader owns arrival.
+
+**Inferred and pending live confirmation.** Check that the interactive script
+has the above identity on the Bridge route. Room 176 is a candidate from
+`hiku2900`, never a speech condition. At the three handlers above, compare
+the worker, layer count (reader accepts 52..128), visible bits, cursor Y,
+photo, label, hotspot and popup variants against the stated values on open,
+move, cancel and re-entry. Check star timing relative to the active row.
+For an explicitly approved trip only, compare the map-request caller,
+arguments, source worker and save fields above. Check whether departure
+speech survives the next load generation. Confirm field prompt ordering,
+English wording, talk-over and input-to-speech delay in game. The replay
+cannot establish these or coverage in other languages.
+
+`src/native/tests/ffx2_celsius_map_replay.py` uses the repository VBF and
+event parsers, checks the executable and bytecode hashes, selected calls
+and 44 inspected textures, then supplies native prologues, the script header,
+charset and nine text pages to the list fixture. Missing inputs fail the run.
+Native pointers and draw order in that fixture are simulated.
+
 ## X-2 battle sites (December 12 static evidence)
 
 Addresses below are RVAs in the pinned Steam `FFX-2.exe` (12,281,600 bytes, SHA-256 above). The experimental battle reader checks these six function starts before registering callbacks. A failed attachment leaves every battle callback inactive. The patterns below show whole instructions. `??` marks an address operand. The tick load must point at the queue and both relative calls at results update must match the pinned image.

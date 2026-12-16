@@ -224,9 +224,9 @@ cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_lists_off_fixture.exe "%TEST
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_lists_off_fixture.exe
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /DFFX2_EXPERIMENTAL_LISTS=1 /Fe:ffx2_lists_fixture.exe "%TEST_SRC%ffx2_lists_fixture.cpp" "%TEST_SRC%..\ffx2_list_reader.cpp" "%TEST_SRC%..\ffx2_grid_question.cpp" "%TEST_SRC%..\ffx2_field_text.cpp" "%TEST_SRC%..\ffx2_lists.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
+cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /DFFX2_EXPERIMENTAL_LISTS=1 /Fe:ffx2_lists_fixture.exe "%TEST_SRC%ffx2_lists_fixture.cpp" "%TEST_SRC%..\ffx2_list_reader.cpp" "%TEST_SRC%..\ffx2_celsius_map.cpp" "%TEST_SRC%..\ffx2_grid_question.cpp" "%TEST_SRC%..\ffx2_field_text.cpp" "%TEST_SRC%..\ffx2_lists.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\settings.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF user32.lib
 if not "%errorlevel%"=="0" goto failed
-.\ffx2_lists_fixture.exe
+python "%TEST_SRC%ffx2_celsius_map_replay.py" ".\ffx2_lists_fixture.exe"
 if not "%errorlevel%"=="0" goto failed
 if /I "%~1"=="--ffx2-lists" goto success
 :ffx2shop

@@ -390,6 +390,55 @@ Use the experimental build with a main-story Celsius save. For a three-row check
 4. On each floor, use Shift plus a bracket to select Exit and press a bracket to browse. Expect one Elevator. Use backslash for directions, reach the line and interact. From Deck expect a direct trip to Bridge.
 5. If speech is missing, repeated, late or names the wrong room, record the starting floor, chosen row, arrival words and whether Menu indexing was on.
 
+## Celsius Mission Select
+
+Use the experimental build, English, Menu indexing off and Slot 1
+(`ffx2_001`) at Celsius Bridge. Never save. Only step 6 allows travel to a
+destination. Stop on silent or ambiguous focus. Do not advance the story to
+reach an unavailable check.
+
+1. Press grave accent to list, then use brackets to find Buddy. Use backslash
+   for directions, approach and press Enter to talk. Follow spoken dialogue
+   to Mission Select. Expect "Mission Select Menu." once. If analysis runs,
+   expect "Analyzing hotspot information..." and the name of each revealed
+   hotspot, for example "Mt. Gagazet, Hotspot".
+2. The first trip can be fixed. Expect "Mt. Gagazet" with ", Hotspot" if
+   marked, "Displaying available mission data." and "Go!". If this is the
+   only choice, stop here without pressing Enter. Continue the checks below
+   only when free selection is available after the Floating Ruins and
+   Buddy's tutorial. A later story fork can instead say "Choose the Youth
+   League or New Yevon." with "Youth League HQ" or "New Yevon HQ". Stop
+   there without choosing a side.
+3. On "Select a destination." listen for the first row. Down follows this
+   order. "Besaid Island", "Kilika Island", "Luca", "Mi'ihen Highroad",
+   "Mushroom Rock Road", "Djose Temple", "Moonflow", "Guadosalam",
+   "Thunder Plains", "Macalania Woods", "Bikanel Desert", "Bevelle",
+   "Calm Lands", "Mt. Gagazet", "Zanarkand Ruins". Down wraps to Besaid
+   Island and Up reverses the order. A marked row adds ", Hotspot".
+   A visible star meter adds "Difficulty, N of 5" with the star count.
+   Pause, then move quickly. Expect the last row without stale difficulty.
+4. With the free list active, press Enter **once** on Besaid Island.
+   Expect "Displaying available mission data." and the current mission
+   detail. One possible title is "--Besaid Island Sphere Hunt--". Listen
+   for "Mission" or "Go!". A two-mission location instead has "Mission 1"
+   and "Mission 2". On a cancellable popup, use Down to hear "Cancel".
+   Press Backspace once. Expect "Choose another location.", then "Select
+   a destination." and the active row. Do not confirm a mission.
+5. From the list press Backspace once. Expect "Return to the bridge.",
+   "Return to the bridge?" and the current "Yes" or "No". Move to spoken
+   "No" and press Enter. Expect "Select a destination." and the same row.
+   Repeat, this time confirming only the spoken bridge "Yes". Expect
+   "Returning to the bridge." and the usual area announcement.
+6. **Only on a separately approved travel run**, reopen the free list.
+   Choose "Besaid Island" and deliberately confirm its spoken "Go!" or
+   "Mission" with Enter. Expect "Traveling to Besaid Island." when the
+   game accepts the request, then the loaded location. Stop without saving.
+
+Report the first unexpected action, words and delay. Include opening,
+reopening, rapid moves, the busiest available hotspot list and any speech
+cut off by a load. Static evidence and replay limits are in
+[Celsius Mission Select](ffx2-addresses.md#celsius-mission-select).
+
 ## Field destination names
 
 These checks need the experimental navigation build and ordinary main-story
