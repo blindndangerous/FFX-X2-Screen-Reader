@@ -1,3 +1,10 @@
+## FFX follow-ups
+
+The optional Unavailable cue covers an empty airship password when the
+native naming update emits its rejection sound. The existing readback
+still handles successful deletion. Confirm the sound and parent callback
+in gameplay. Synthetic menu tests exercise the event and its exclusions.
+
 ## December15 hand-merges and version 1.0.4
 
 The owner approved integrating the reviewed parts of PRs #34 through #47
