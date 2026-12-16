@@ -104,7 +104,15 @@ void escVisibilityAfter(Event& e) {
     const bool showing=e.before[0]==1;
     if(showing!=(read<uint8_t>(e.ecx+0x70)!=0)) return;
     retireResume();
+    const auto movie=read<uintptr_t>(e.ecx+0x6c);
+    const bool sameResume=movie && resumeFocus.menu==e.ecx && resumeFocus.epoch==e.epoch && resumeFocus.movie==movie;
     if(!showing) {
+        resetEscCapture();
+        if(sameResume && !bindingHelp && !popupOwner) {
+            resetSelectionDetail();
+            EscPacket packet;prepareEscPacket(packet,EscCaptureKind::ResumeClosed);
+            commitEscPacket(packet);
+        }
         if(resumeFocus.page<0) resumeFocus={};
         escOpeningInput.closed();return;
     }
@@ -112,9 +120,8 @@ void escVisibilityAfter(Event& e) {
     // Input adapters retire the claim on release. New Escape presses still
     // interrupt normally and pass through to the game.
     escOpeningInput.opened(gameFocused() && (GetAsyncKeyState(VK_ESCAPE)&0x8000)!=0);
-    const auto movie=read<uintptr_t>(e.ecx+0x6c);
     if(!movie || bindingHelp || popupOwner) return;
-    if(resumeFocus.menu!=e.ecx || resumeFocus.epoch!=e.epoch || resumeFocus.movie!=movie) {
+    if(!sameResume) {
         // The password grid can open Escape without a preceding focus callback.
         // Leave the row unknown until the movie supplies its actual focus tags.
         if(!airshipPasswordActive()) return;

@@ -268,7 +268,11 @@ void passwordPause() {
     check(said.size()==n+1,"unchanged visibility and first native Resume focus cannot duplicate the opening");
     event(0x28e6e0,address(escEntry));
     check(said.size()==n+2,"later native Resume focus still speaks");
-    visibility(false);resetEscDetails();n=said.size();
+    n=said.size();visibility(false,false);
+    check(said.size()==n,"refused Resume cannot announce closure");
+    visibility(false);visibility(false);
+    check(said.size()==n+1 && said.back().first==L"Escape menu closed","Resume announces one committed close");
+    resetEscDetails();n=said.size();
     speechq::fixture::refusedDomain=speechq::EscMenuDomain;
     visibility(true);speechq::fixture::refusedDomain=0;
     event(0x28e6e0,address(escEntry));
@@ -286,6 +290,15 @@ void passwordPause() {
     set<uint8_t>(escMenu+0x70,0);++testEpoch;resetNaming();resetEscDetails();n=said.size();
     visibility(true);
     check(said.size()==n,"a password opening without native focus tags cannot seed a field replay after load");
+    event(0x28e6e0,address(escEntry));n=said.size();visibility(false);
+    check(said.size()==n+1 && said.back().first==L"Escape menu closed","ordinary Resume uses the same close cue");
+    n=said.size();visibility(true,true,false);visibility(false);
+    check(said.size()==n+1 && said.back().first==L"Escape menu closed","fast Resume retires the queued opening");
+    visibility(true);n=said.size();visibility(false,true,false);visibility(true);event(0x28e6e0,address(escEntry));
+    check(said.size()==n+1 && said.back().first==L"Resume","rapid reopening retires a pending close and reads Resume once");
+    set<unsigned>(escEntry,0x222);event(0x28e6e0,address(escEntry));n=said.size();
+    visibility(false);
+    check(said.size()==n,"closing on another row cannot claim Resume");
 }
 void availability() {
     setSetting(Setting::AutoDetail,0);setSetting(Setting::MenuIndex,0);setSetting(Setting::UnavailableCue,0);

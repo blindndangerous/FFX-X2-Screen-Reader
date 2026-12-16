@@ -9,6 +9,9 @@ On a confirmed Escape opening over the airship password grid, the Escape
 reader can queue the localized Resume row before it has cached a focus
 event. The first matching callback supplies the row tags without repeating
 speech. A refused capture leaves the callback free to speak.
+Closing the same movie with Resume focused queues “Escape menu closed”
+only after the visibility change succeeds. Closing drops pending opening
+speech. Reopening retires any pending close.
 
 ## December15 hand-merges and version 1.0.4
 
