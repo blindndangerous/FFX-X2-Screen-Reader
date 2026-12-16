@@ -206,6 +206,27 @@ void replay(const Point* samples,unsigned count) {
     restore();cancelPedestal();frame(0);stopAutoWalk();delayRoute=false;
 }
 }
+void macalaniaStartFixture() {
+    auto target=setup(4,1,{34,39.994,12});
+    values[0x0c0000c6]=4;values[0x0c000096]=4;values[0x0c000097]=4;
+    position(playerActor(),{-.699,.105,-149.253});ready(target);
+    OwnedNavTarget copied;check(captureOwnedNavTarget(target,copied),"Macalania first push captured");
+    integrationLeg={playerPosition(),{-10.921,-1.729,-117.914},{34,39.994,3.8},copied.native,generation(),false};
+    legValid=true;
+    // The action already qualified and armed. A concurrent publication can
+    // make the walk's own read pending before its first movement update.
+    check(pedestalAssistanceActive(),"Macalania assistance armed before walk start");
+    integrationLeg.pendingObservation=true;startAutoWalk();
+    for(unsigned i=0;i<2100;++i) {pedestalTestClock+=33;updateAutoWalk();frame(0);}
+    check(!autoWalkActive() && !pedestalAssistanceActive() && !toggleAutoWalkOff() && spoken.size()==1 &&
+        spoken.front().find(L"Auto walk unavailable") == 0,"pending first route releases assistance and explains the refusal once");
+    integrationLeg.pendingObservation=false;ready(target);spoken.clear();startAutoWalk();
+    pad::State input;autoWalkController(input);
+    check(autoWalkActive() && (input.lx || input.ly) && spoken.size()==1 && spoken.front()==L"Auto walking to Pedestal",
+        "the next Backslash can immediately start the same six-point route");
+    stopAutoWalk();cancelPedestal();frame(0);
+}
+
 void exitControlFixtures() {
     // Both transfer orders can reach Common 005E before a route sample
     // crosses the line. Kilika W37 then runs a 60-frame event before loading.
@@ -236,6 +257,7 @@ void exitControlFixtures() {
 int main() {
     base=reinterpret_cast<uintptr_t>(VirtualAlloc(nullptr,0x2100000,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE));
     check(base!=0,"isolated trace memory");installPedestal();installAutoWalk();
+    macalaniaStartFixture();
     exitControlFixtures();
     const Point at{.2215,-10,144.1042};
     setup(2,6,at);values[0x0c00005a]=2;position(playerActor(),{at.x-5.4,at.y,at.z+1});

@@ -80,6 +80,9 @@ bool pedestalWalkLeg(NavLeg& next,Point pose) {
     return false;
 }
 bool navigationExitCallback(const Event&,int) {return false;}
+#ifndef FFX_NAV_CUES_INTEGRATION_TEST
+void cancelPedestal() {}
+#endif
 bool pedestalAssistanceActive() {return false;}
 void pedestalPlayerInput(unsigned vk) {if(vk==VK_DOWN) pedestalSawMovement=true;}
 int setting(Setting s) { return s==Setting::Speech || (s==Setting::AutoWalk && enabled); }

@@ -380,8 +380,19 @@ void startAutoWalk(bool announce) {
     if(rerouted) announce=false; // The no-progress reroute continues the same walk silently.
     stop("new route",L"new route");
     NavLeg leg;
-    if(!safe() || navRouteObservationPending.load(std::memory_order_acquire) || !navLeg(leg) ||
-        leg.pendingObservation || leg.pendingCollision || leg.arrived || leg.target.inactive || leg.target.butterfly) return;
+    // ArmAndStart has already published consent. Recheck the leg after
+    // arming: a worker publication can overlap this second read. A refused
+    // player request must not leave an idle push waiting for another key.
+    const auto unsafe=unsafeReason();
+    if(unsafe || navRouteObservationPending.load(std::memory_order_acquire) || !navLeg(leg) ||
+        leg.pendingObservation || leg.pendingCollision || leg.arrived || leg.target.inactive || leg.target.butterfly) {
+        if(announce) {
+            if(pedestalAssistanceActive()) cancelPedestal();
+            if(unsafe) announceStop(unsafe);
+            else output(L"Auto walk unavailable: the route changed. Request the path again.",false,"auto-walk");
+        }
+        return;
+    }
     diveScan=configuredActionKeyboardScan(5);
     for(unsigned i=0;i<4;++i) {
         const auto keys=configuredActionKeyboardScans(i+4);
