@@ -196,6 +196,43 @@ int main() {
             "native entry before the final point is quiet and only the Djose reset tile consumes its route");
         nativeOwner=false;clearNavRoute();
     }
+    // A line crossing has no interior. The last and current poses can both
+    // miss the line, and the final anchor can be elsewhere along it.
+    enum class Transfer {Hook,Poll,AfterUpdate,MapRequest,FieldStart,Rectangle,MidRoute,OtherFloor,BeyondEnd};
+    for(auto path:{Transfer::Hook,Transfer::Poll,Transfer::AfterUpdate,Transfer::MapRequest,Transfer::FieldStart,
+                   Transfer::Rectangle,Transfer::MidRoute,Transfer::OtherFloor,Transfer::BeyondEnd}) {
+        auto exit=target;exit.category=L"Exit";exit.id=0xffff;
+        auto& zone=exit.zone;zone.shape=2;zone.valid=zone.crossing=true;zone.height=3;
+        zone.center={-8,0,99};zone.end={8,0,99};
+        if(path==Transfer::Rectangle) {zone.shape=3;zone.center={0,0,101};zone.width=8;zone.depth=2;}
+        nativeOwner=false;updateOwnedNavAudio(observation,mesh,{exit},header,L"");
+        routeNavAudio({{},{0,0,50},exit.position},exit);
+        nativeOwner=true;begin();speech.clear();
+        check(autoWalkActive(),"exit walk starts");
+        player={0,0,50};updateAutoWalk();
+        player={3,0,98.5};updateAutoWalk();
+        Event event;
+        if(path==Transfer::MapRequest || path==Transfer::FieldStart) {
+            // The resource owner invalidates the published leg before reset.
+            clearNavRoute();nativeOwner=path==Transfer::MapRequest;
+            hooks.at(nativeOwner?0x46fed0:0x48dfe0)(event);nativeOwner=true;suspendAutoWalk();
+        } else {
+            if(path==Transfer::MidRoute) player={3,0,60};
+            else if(path==Transfer::OtherFloor) player={3,12,100};
+            else if(path==Transfer::BeyondEnd) player={25,0,99.5};
+            else if(path==Transfer::Rectangle) player={3,0,99.1};
+            else player={3,0,100};
+            if(path==Transfer::AfterUpdate) updateAutoWalk();
+            if(path==Transfer::Poll) *reinterpret_cast<uint8_t*>(address(0x1000000))=0;
+            else hooks.at(0x471980)(event);
+        }
+        updateAutoWalk();
+        check(!autoWalkActive() && !keyboard()[0xc8],"a field transition releases exit steering immediately");
+        if(path<Transfer::MidRoute) check(speech.empty(),"exit crossing or map request leaves speech to the new map");
+        else check(speech.size()==1 && speech.front()==L"Auto walk stopped: player control disabled",
+            "mid-route, wrong-floor and beyond-endpoint control loss still speaks on an exit route");
+        nativeOwner=false;clearNavRoute();
+    }
     for(bool crossing:{true,false}) {
         auto route=target;
         if(crossing) {route.worker=-1;route.viaForWorker=target.worker;}

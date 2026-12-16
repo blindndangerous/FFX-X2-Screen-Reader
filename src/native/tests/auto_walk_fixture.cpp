@@ -120,6 +120,7 @@ bool faceNavigationTarget(const NativeRouteTarget&) { ++faceCalls; return faceRe
 const char* faceNavigationTargetReason(const NativeRouteTarget&) {++faceCalls;return faceResult?nullptr:faceReason;}
 #ifndef FFX_NAV_CUES_INTEGRATION_TEST
 double signedZoneEdgeDistanceXZ(const InteractionShape&,Point) {return -.5;}
+bool crossedExitBoundary(const InteractionShape&,Point,Point) {return false;}
 bool inInteractionZone(const NativeInteractionZone& zone,Point p) {
     return zone.valid && zone.talk && distanceXZ(p,zone.center)<=zone.range;
 }

@@ -33,21 +33,21 @@ bool lineEndpoint(const InteractionZone& zone,Point to,bool horizontal=false) {
     return distanceXZ(closest,to)<=1.01 &&
         (horizontal || zone.height<=0 || std::abs(to.y-closest.y)<zone.height);
 }
-bool routeCrossesLine(const InteractionZone& zone,const std::vector<Point>& route,bool horizontal=false) {
+bool crossesLine(const InteractionShape& zone,Point from,Point to,bool horizontal) {
     const double x=zone.end.x-zone.center.x,z=zone.end.z-zone.center.z,length=x*x+z*z;
     if(length<1e-8) return false;
-    for(size_t i=1;i<route.size();++i) {
-        const auto from=route[i-1],to=route[i];
-        const double a=x*(from.z-zone.center.z)-z*(from.x-zone.center.x);
-        const double b=x*(to.z-zone.center.z)-z*(to.x-zone.center.x);
-        if(!(a*b<0 || (std::abs(a)<1e-8 && std::abs(b)>.1))) continue;
-        const double t=a/(a-b);
-        const Point crossing{from.x+t*(to.x-from.x),from.y+t*(to.y-from.y),from.z+t*(to.z-from.z)};
-        const double along=((crossing.x-zone.center.x)*x+(crossing.z-zone.center.z)*z)/length;
-        if(along<0 || along>1) continue;
-        const double height=zone.center.y+along*(zone.end.y-zone.center.y);
-        if(horizontal || zone.height<=0 || std::abs(crossing.y-height)<zone.height) return true;
-    }
+    const double a=x*(from.z-zone.center.z)-z*(from.x-zone.center.x);
+    const double b=x*(to.z-zone.center.z)-z*(to.x-zone.center.x);
+    if(!(a*b<0 || (std::abs(a)<1e-8 && std::abs(b)>.1))) return false;
+    const double t=a/(a-b);
+    const Point crossing{from.x+t*(to.x-from.x),from.y+t*(to.y-from.y),from.z+t*(to.z-from.z)};
+    const double along=((crossing.x-zone.center.x)*x+(crossing.z-zone.center.z)*z)/length;
+    if(along<0 || along>1) return false;
+    const double height=zone.center.y+along*(zone.end.y-zone.center.y);
+    return horizontal || zone.height<=0 || std::abs(crossing.y-height)<zone.height;
+}
+bool routeCrossesLine(const InteractionZone& zone,const std::vector<Point>& route,bool horizontal=false) {
+    for(size_t i=1;i<route.size();++i) if(crossesLine(zone,route[i-1],route[i],horizontal)) return true;
     return false;
 }
 Point onFloor(const Triangle& t,Point p) {
@@ -383,6 +383,13 @@ double signedZoneEdgeDistanceXZ(const InteractionShape& zone,Point p) {
         return std::hypot(std::max(0.0,x),std::max(0.0,z))+std::min(0.0,std::max(x,z))-reach;
     }
     return std::numeric_limits<double>::quiet_NaN();
+}
+bool crossedExitBoundary(const InteractionShape& zone,Point from,Point to) {
+    if(!zone.valid || zone.talk) return false;
+    if(zone.shape==2) return crossesLine(zone,from,to,false);
+    // Entry rectangles fire at their native edge, before the route's inset.
+    return zone.shape==3 && (zone.height<=0 || std::abs(to.y-zone.center.y)<zone.height) &&
+        signedZoneEdgeDistanceXZ(zone,to)<0;
 }
 InteractionZone guideTileZone(const Entity& tile) {
     InteractionZone zone;zone.worker=tile.worker;zone.shape=1;zone.center=zone.end=tile.position;zone.range=.75;zone.height=2;zone.crossing=true;

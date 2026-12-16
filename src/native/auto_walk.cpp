@@ -6,6 +6,7 @@
 // line rejoin, octant hysteresis, bounded unstick and 15 s progress cap.
 #include "auto_walk.hpp"
 #include "nav_audio.hpp"
+#include "map_transition.hpp"
 #include "settings.hpp"
 #include "mod_menu.hpp"
 #include "utilities.hpp"
@@ -29,6 +30,7 @@ namespace {
 std::atomic<NavigationKeyboardAssist> keyboardAssist{nullptr};
 std::atomic<NavigationControllerAssist> controllerAssist{nullptr};
 std::atomic<bool> engaged{false},cancel{false};
+std::atomic<bool> exitWalk{false};
 std::atomic<unsigned> manualRevision{1};
 std::atomic<unsigned> mask{0},maskEpoch{0};
 std::atomic<unsigned> maskCollisionSerial{0};
@@ -48,7 +50,7 @@ uint64_t previous=0,octantSince=0,improved=0,movingSince=0,unstickUntil=0,collis
 int octant=-1;
 bool unstickRight=false,approachPressed=false;
 double best=-1;
-Point last,approachFrom,approachPrevious,progressGoal;
+Point last,lastMoveFrom,approachFrom,approachPrevious,progressGoal;
 bool progressGoalKnown=false;
 uint64_t waypointAt=0;
 Point heldWaypoint,heldStart;unsigned heldCollision=0;bool waypointHeld=false;
@@ -230,8 +232,8 @@ bool stop(const char* reason,const wchar_t* spokenReason=nullptr,bool routeFailu
     if(was) {
         const bool dialogue=!std::strcmp(reason,"dialogue");
         const bool controlLost=!std::strcmp(reason,"native player control disabled");
-        const bool battleStop=inBattle() && (dialogue || controlLost || !std::strcmp(reason,"context") ||
-            !std::strcmp(reason,"reset") || !std::strcmp(reason,"map changed"));
+        const bool battleStop=(dialogue || controlLost || !std::strcmp(reason,"context") ||
+            !std::strcmp(reason,"reset") || !std::strcmp(reason,"map changed")) && inBattle();
         if(dialogue && battleStop) spokenReason=L"battle started";
         if(spokenReason) recordLog("auto walk stopped: %s (%ls)",reason,spokenReason);
         else recordLog("auto walk stopped: %s",reason);
@@ -255,6 +257,11 @@ bool requestStop(const char* reason) {
     return was;
 }
 const wchar_t* const ControlDisabled=L"player control disabled";
+void mapTransfer(Event&) {
+    // The map request can invalidate the route before a control-disable event.
+    // Resource callbacks may run off-owner. Use only the published walk kind.
+    if(autoWalkActive() && exitWalk.load()) requestStop("exit transfer");
+}
 bool retireResumeCandidate() {
     if(resumePhase.load()!=ResumeCandidate) return false;
     const auto reason=nativeFieldControlReason();
@@ -299,6 +306,12 @@ bool destinationTookControl() {
     // actual entry region or final point, never an intermediate waypoint.
     const auto player=playerPosition();
     const auto& zone=leg.target.zone;
+    // The interpreter can take control on either side of the movement update.
+    // Keep just the segment that delivered the current pose.
+    if(leg.target.fieldExit && std::abs(player.y-leg.final.y)<=8) {
+        const auto from=distanceXZ(last,player)>.1?last:lastMoveFrom;
+        if(crossedExitBoundary(zone,from,player)) return true;
+    }
     if(!zone.talk && (leg.arrived || (zone.valid && inInteractionZone(zone,player)))) return true;
     return distanceXZ(leg.goal,leg.final)<.01 && std::abs(leg.goal.y-leg.final.y)<.01 &&
         distanceXZ(player,leg.final)<=AutoWalkPointRange && std::abs(player.y-leg.final.y)<=8;
@@ -369,14 +382,14 @@ void startAutoWalk(bool announce) {
         output(L"Auto walk unavailable: Dive has no configured control",false,"auto-walk"); return;
     }
     if(leg.panelRevision && !panelMovementFresh(leg.panelRevision,leg.panelCapturedAt,GetTickCount64())) {output(noSafePanelRoute,false,"auto-walk");return;}
-    walking=leg.target;resumeRoom=currentRoom();
+    walking=leg.target;resumeRoom=currentRoom();exitWalk=walking.fieldExit;
     maskPanelRevision=leg.panelRevision;maskPanelAt=leg.panelCapturedAt;
     panelDrain=PanelDrainFrames;panelPulse=panelBits=0;panelPendingSince=0;
     precision={};precision.seen=playerPosition();inputTrace={};
     panelStride=0;panelSeen=playerPosition();panelWorker=leg.target.worker;panelLocal=leg.target.panelLocal;panelId=leg.target.id;
     epoch=generation(); maskEpoch=epoch; previous=0; octant=-1; best=-1;collisionPendingSince=0;approachPressed=true;progressGoalKnown=false;waypointHeld=false;
     const auto now=nowMs(); improved=movingSince=now; unstickUntil=0;
-    last=approachFrom=approachPrevious=playerPosition(); cancel=false;navDrivingArrivalTicket.store(leg.arrivalTicket,std::memory_order_release);engaged=true;
+    lastMoveFrom=last=approachFrom=approachPrevious=playerPosition(); cancel=false;navDrivingArrivalTicket.store(leg.arrivalTicket,std::memory_order_release);engaged=true;
     scans=movementKeys();
     if(announce || leg.panelRevision) {
     TextPlan announcement;prepareTextPlan(announcement,"auto-walk",false);
@@ -568,7 +581,7 @@ void updateAutoWalk() {
 
     }
     if(!leg.target.swimDepth) {
-        if(delta>.1) { last=player; movingSince=now; }
+        if(delta>.1) { lastMoveFrom=last;last=player; movingSince=now; }
         if(!progressGoalKnown || distanceXZ(progressGoal,leg.goal)>.1) {
             progressGoal=leg.goal;progressGoalKnown=true;best=-1;improved=now;
             // Live round 38 logged no waypoint before a stall; a pedestal route has few.
@@ -783,6 +796,8 @@ void movementModeAfter(Event& e) { if(e.before[0]) { stop("movement mode changed
 }
 void installAutoWalk() {
     hook(0x42b260,movementModeBefore,movementModeAfter);
+    hook(0x46fed0,mapTransfer,nullptr);
+    hook(map_transition::Initialize,mapTransfer,nullptr);
     // Inspect the installed source after the native language selection.
     // The native dialogue/control guard already blocks injection mid-call.
     hook(0x4b8980,nullptr,textOpened);

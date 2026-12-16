@@ -57,7 +57,7 @@ struct NativeRouteTarget {
     std::array<wchar_t,2049> name{};
     unsigned id=0,pushControl=0,pushLocal=0;int actor=-1,worker=-1;
     Point position;NativeInteractionZone zone;
-    unsigned panelLocal=0;bool inactive=false,butterfly=false,swimDepth=false,resetTile=false,pedestalRecess=false;uintptr_t swimChunk=0;
+    unsigned panelLocal=0;bool inactive=false,butterfly=false,swimDepth=false,resetTile=false,pedestalRecess=false,fieldExit=false;uintptr_t swimChunk=0;
 };
 static_assert(std::is_trivially_copyable_v<NativeRouteTarget> && std::is_trivially_destructible_v<NativeRouteTarget>);
 std::vector<unsigned> interactionEntries(uintptr_t worker,EntryMask entryMask,unsigned* channels=nullptr);
@@ -77,6 +77,7 @@ std::wstring pedestalInstruction(const Entity&);
 bool inInteractionZone(const InteractionZone&,Point);
 bool inInteractionZone(const NativeInteractionZone&,Point);
 double signedZoneEdgeDistanceXZ(const InteractionShape&,Point);
+bool crossedExitBoundary(const InteractionShape&,Point from,Point to);
 // Macalania push stand rectangle (macalaniaPushStand). interactionAnchors
 // recognises the stand by this size.
 constexpr double MacalaniaStandNarrow=.6,MacalaniaStandWide=1.0;
