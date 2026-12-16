@@ -62,7 +62,7 @@ void captureParty(BattleRead request) {
     PartyCapture s;s.episode=episode.load();
     s.party.request=request;s.party.gauge=BattleGauge::Atb;
     if(request==BattleRead::Turn || request==BattleRead::Stats || request==BattleRead::Meter) {
-        if(!active(s,epoch)) return;
+        if(!active(s,epoch) && request!=BattleRead::Turn) return;
     } else if(request!=BattleRead::Order && fresh(displayed,epoch)) {
         for(unsigned i=0;i<s.names.size();++i) {
             const auto id=request==BattleRead::Panels?displayed.panels[i].actor:displayed.meters[i].actor;
@@ -71,21 +71,30 @@ void captureParty(BattleRead request) {
         }
     }
     s.charsetBytes=captureFfx2Charset(s.charset);
-    if(s.charsetBytes) speechq::captureDomain(speechq::BattlePartyDomain,s,epoch);
+    if(s.charsetBytes || request==BattleRead::Turn) speechq::captureDomain(speechq::BattlePartyDomain,s,epoch);
 }
 void prepareParty(const speechq::Header& original,const std::wstring& owned) {
     PartyCapture s;
     if(!speechq::ownedSnapshot(original,owned,s) || s.episode!=episode.load()) return;
     auto header=original;header.ticketSource=&episode;header.ticket=s.episode;
     ffx2text::Charset charset;
-    if(!parseFfx2Charset(s.charset,s.charsetBytes,charset)) return;
+    const bool ready=parseFfx2Charset(s.charset,s.charsetBytes,charset);
+    const bool turn=s.party.request==BattleRead::Turn;
+    if(!ready && !turn) return;
     BattlePartyText text;
-    for(unsigned i=0;i<s.names.size();++i) {
+    for(unsigned i=0;ready && i<s.names.size();++i) {
         const auto& name=s.names[i];
         if(name.size>name.data.size()) return;
         if(!name.size) continue;
         text.names[i]=ffx2text::menuLine(ffx2text::decode(name.data.data(),name.size,charset));
-        if(text.names[i].empty()) return;
+        if(text.names[i].empty() && !turn) return;
+    }
+    // Target focus also speaks a bare name. Identify the requested command
+    // and answer even between ATB turns (native actor FF).
+    if(turn) {
+        auto& name=text.names[0];
+        if(!name.empty()) name=L"Command: "+name;
+        else name=s.names[0].size?L"Command unavailable.":L"No active command.";
     }
     if(s.ko) text.status=battlePermanentStatus[0];
     emitBattleReview(s.party,text,header);

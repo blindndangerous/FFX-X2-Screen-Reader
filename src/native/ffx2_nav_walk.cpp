@@ -1,5 +1,6 @@
 #include "ffx2_nav_walk.hpp"
 #include "ffx2_nav.hpp"
+#include "ffx2_celsius_lift.hpp"
 #include "log_capture.hpp"
 #include "nonblocking_snapshots.hpp"
 #include "mod_menu.hpp"
@@ -42,6 +43,7 @@ unsigned serial=0,fieldEpoch=0,leg=0,fieldRoom=0,roomVisit=0;
 uintptr_t fieldActor=0;
 ULONGLONG lastField=0,updateSince=0;
 PoseFailure gapFailure=PoseFailure::None; // Last missed pose of the active walk.
+bool liftTransition=false;
 unsigned pendingUpdate=0;
 Plan active;
 Point lastPlayer;
@@ -167,10 +169,19 @@ bool finishPilotApproach(const Pose* pose,unsigned epoch,const char* site) {
         nav::captureFieldMotion(track,*pose,active.target,true);
     return true;
 }
+// The Bridge can withdraw control while leaving the pilot area for the
+// elevator. A controller value alone also occurs in tutorials elsewhere.
+bool bridgeLiftTransition() {
+    if(fieldRoom!=182 || !active.request || active.request!=wanted.load() || active.target.kind!=5) return false;
+    const auto& t=active.target;
+    const auto lift=celsius::findScript(t.script,t.scriptLength,t.scriptWorkers);
+    const auto ctrl=fieldAddress(Ffx2Only::FieldController);
+    return lift && lift->elevator==t.local && read<uint8_t>(ctrl)==137 && read<uint16_t>(ctrl+0x1a,0xffff)==0;
+}
 // Both native callbacks can see the first missing or recovered pose. Measure
 // from the last verified movement tick. A failed sample never supplies axes.
 enum class WalkSite { Movement,Pad,Pump };
-bool walkPoseReady(const Pose* pose,unsigned epoch,PoseFailure failure,WalkSite source) {
+bool walkPoseReady(const Pose* pose,unsigned epoch,PoseFailure failure,WalkSite source,unsigned* replan=nullptr) {
     const bool pad=source==WalkSite::Pad;
     const char* site=pad?"sampleWalkAxis":source==WalkSite::Pump?"checkWalkGap":"observeFieldTick";
     const bool canWait=failure!=PoseFailure::None && failure!=PoseFailure::Unavailable && failure!=PoseFailure::Room;
@@ -180,10 +191,25 @@ bool walkPoseReady(const Pose* pose,unsigned epoch,PoseFailure failure,WalkSite 
     // The controller can regain bit 1 before the player is attached.
     // Preserve a witnessed controller gap across that null-actor interval.
     const bool reattaching=active.target.bridgePilot && gapFailure==PoseFailure::Controller && failure==PoseFailure::NullActor;
-    if(!pose && tracking && same && canWait && !reattaching) gapFailure=failure;
+    if(!pose && tracking && same && canWait && !reattaching) {
+        gapFailure=failure;
+        if(source!=WalkSite::Pump) liftTransition=failure==PoseFailure::Controller && bridgeLiftTransition();
+    }
     const bool gap=tracking && same && gapFailure!=PoseFailure::None && (pose || canWait);
-    const bool expired=gap && GetTickCount64()-lastField>WalkFieldGapMs;
+    const auto age=GetTickCount64()-lastField;
+    const bool expired=gap && age>WalkFieldGapMs;
     if(!pose && gap && !expired) return false;
+    // Never steer on a stale plan. Retain only the user's request for up
+    // to the existing encounter arm bound. Require a fresh movement tick,
+    // the original actor, floor and destination, then rebuild on the worker.
+    if(expired && liftTransition && age<=ArmMs && gameFocused() && !modMenuActive() && setting(Setting::AutoWalk)) {
+        if(!pose || pad) return false;
+        TargetChange verify;
+        if(replan && pose->camera && pose->actor==fieldActor && distanceXZ(lastPlayer,pose->player)<=2*nav::UnitsPerStep &&
+           !changedFloor(active,verify) && currentTarget(*pose,active.target)) {
+            *replan=active.request;cancelWalk();return false;
+        }
+    }
     if(expired && finishPilotApproach(pose,epoch,site)) return false;
 
     TargetChange change;
@@ -209,18 +235,20 @@ void checkWalkGap(unsigned epoch) {
     if(wanted.load() && gapFailure!=PoseFailure::None)
         walkPoseReady(nullptr,epoch,gapFailure,WalkSite::Pump);
 }
-void observeFieldTick(const Pose* pose,unsigned epoch,PoseFailure failure) {
-    walkPoseReady(pose,epoch,failure,WalkSite::Movement);
+unsigned observeFieldTick(const Pose* pose,unsigned epoch,PoseFailure failure) {
+    unsigned replan=0;
+    walkPoseReady(pose,epoch,failure,WalkSite::Movement,&replan);
     if(pose) {
-        gapFailure=PoseFailure::None;
+        gapFailure=PoseFailure::None;liftTransition=false;
         if(fieldEpoch!=epoch || fieldRoom!=pose->room) ++roomVisit;
         fieldEpoch=epoch;fieldRoom=pose->room;fieldActor=pose->actor;lastPlayer=pose->player;lastField=GetTickCount64();
     }
+    return replan;
 }
 unsigned requestWalk() {
     nav::forgetFieldWalk();completed=0;completedOnPad=false;
     if(!++serial) ++serial;
-    gapFailure=PoseFailure::None;wanted.store(serial);return serial;
+    gapFailure=PoseFailure::None;liftTransition=false;wanted.store(serial);return serial;
 }
 unsigned currentWalk() {return wanted.load();}
 unsigned arrivedWalk() {return completed;}

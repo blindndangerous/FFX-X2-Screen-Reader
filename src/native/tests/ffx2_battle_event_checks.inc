@@ -139,6 +139,29 @@ void deathChecks() {
     death.first(e);call(Ffx2Only::BattleStart);put(chr(0x10)+0x1787,uint8_t{1});death.second(e);
     check(drain().empty(),"an old death cannot follow a nested encounter reset");
 }
+void gameOverChecks() {
+    const auto state=at(Ffx2Only::BattleState);
+    const auto outcome=address(0x9f84b5);
+    auto observe=[&](uint8_t phase,uint8_t result,uint8_t gameOver) {
+        put(state,phase);put(outcome,result);put(outcome+2,gameOver);
+        observeBattleOutcome(epoch);
+    };
+    call(Ffx2Only::BattleStart);
+    observe(1,1,1);observe(0x1b,1,0);observe(0x1c,2,1);observe(0x21,1,0);
+    check(drain().empty(),"an individual KO, pending check, victory or scripted loss cannot say game over");
+    put(at(Ffx2Only::LastMissionFlag),uint8_t{1});observe(0x1c,1,1);
+    check(drain().empty(),"Last Mission is independent");put(at(Ffx2Only::LastMissionFlag),uint8_t{0});
+    queueReady=false;observe(0x1c,1,1);queueReady=true;
+    check(drain().empty(),"a busy queue never blocks game over");
+    timedEvents("committed defeat",[&]{observe(0x1d,1,1);observe(0x23,1,1);},[&]{put(outcome,uint8_t{});});
+    check(emitted==std::vector<std::wstring>{L"Game over."} && interrupted,
+        "game over interrupts once, independently of the title load and pending damage");
+    observe(0x24,1,1);check(drain().empty(),"holding the outcome never repeats it");
+    call(Ffx2Only::BattleStart);observe(0x1c,1,1);call(Ffx2Only::BattleStart);
+    check(drain().empty(),"next battle retires a queued game over");
+    observe(0x1c,1,1);check(drain()==L"Game over.","a new battle can report another defeat");
+    put(state,uint8_t{});put(outcome,uint8_t{});put(outcome+2,uint8_t{});
+}
 void rewardChecks() {
     // Rewards: exp/gil at +0/+4; each item is count + id; names use the
     // already-built synthetic grid/dressphere tables.

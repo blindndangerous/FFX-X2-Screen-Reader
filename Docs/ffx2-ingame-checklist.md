@@ -268,9 +268,10 @@ command focus cuts off readiness, or when the screen reader starts speaking.
 Use the experimental build in a main-story battle with a party command menu,
 an injured ally and a Potion. Substitute the current names and numbers.
 
-1. At Rikku's command, press T, H and O separately. Expect `Rikku`,
+1. At Rikku's command, press T, H and O separately. Expect `Command: Rikku`,
    `Rikku HP 95 MP 17` and, with a full primary gauge, `Rikku ATB 100%`.
    Repeat H. Check that the next command owner's name replaces Rikku.
+   Press T between turns. Expect `No active command.` when no ally owns input.
 2. Press Shift+H and Shift+O for party rows in HUD order. Expect values like
    `Rikku HP 95 MP 17, Paine HP 200 MP 40` and `Rikku ATB 100%, Paine ATB 33%`.
    Hidden panels must not repeat the previous frame. Shift+T says
@@ -280,6 +281,10 @@ an injured ally and a Potion. Substitute the current names and numbers.
    its name without HP. Cancel, finish the fight and check that the review
    keys no longer repeat battle values. Report the key, command owner and
    unexpected, missing, late or stale speech.
+4. Only on a planned loss, stop input after the final KO. Expect one
+   `Game over.` during the loss transition, before title focus. Record
+   the last KO, announcement and first title option times. A scripted
+   return to the field or an ordinary victory must stay free of this cue.
 
 ## Experimental Config build (`FFX2_EXPERIMENTAL_CONFIG=1`)
 

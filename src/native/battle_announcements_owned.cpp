@@ -38,6 +38,10 @@ void prepare(const speechq::Header& header,const std::wstring& owned) {
     Packet p;
     if(!speechq::ownedSnapshot(header,owned,p) || p.episode!=episode.load() || p.length>p.text.size()) return;
     auto ticket=header;ticket.ticketSource=&episode;ticket.ticket=p.episode;
+    if(p.kind==Observation::GameOver) {
+        speechq::emitOwned(L"Game over.",ticket,"ffx2-game-over",false,true);
+        return;
+    }
     if(p.kind==Observation::Popup && p.popup.label)
         recordLog("FFX-2 battle popup label=%u",static_cast<unsigned>(p.popup.label));
     if(!p.length) {if(!p.popup.label) unavailable(p);return;}

@@ -12,6 +12,42 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / "Docs/Scripts/Offline"))
 from extract_maps import parse_event, u32
 from vbf import Vbf
+from ffx2_chapter1_replay import instructions
+
+
+def check_transitions(exe):
+    # Verify data operands and branches used by the existing native callbacks.
+    # The pinned image maps .text at RVA 0x1000 and file offset 0x400.
+    def check(rva, instruction):
+        if not exe.startswith(instruction, rva - 0xc00):
+            raise ValueError(f"unexpected X-2 transition at {rva:#x}")
+
+    check(0x3732c5, bytes.fromhex("a8 40"))  # Top-level Cancel.
+    check(0x373302, bytes.fromhex("c7 47 1c 16 00 00 00"))
+    check(0x377bd3, bytes.fromhex("80 38 00 74 0d"))  # Hidden learning slot skips help.
+    check(0x21f01d, bytes.fromhex("8d 46 01"))  # Zero surviving party members returns 1.
+    check(0x21e891, bytes.fromhex("c6 05 a0 68 df 00 1b"))
+    check(0x21e898, bytes.fromhex("a2") + struct.pack("<I", 0xdf84b5))
+    check(0x21ee20, struct.pack("<I", 0x61e935))  # Result 1 checks the scripted-loss exception.
+    check(0x21e960, bytes.fromhex("c6 05") + struct.pack("<IB", 0xdf84b7, 1))
+    check(0x31b71e, bytes.fromhex("f7 c1 00 02 00 00"))  # Same bit 9 at battle return.
+
+
+def check_celsius_field(read):
+    for name in ("hiku2800", "hiku3200"):
+        bank = read(f"new_uspc/event/obj_ps3/hi/{name}/{name}.bin")
+        packed = u32(bank, 8 * 111)
+        offset = (packed & 0xffff) | ((packed >> 4) & 0x30000)
+        if bank[offset + 3:offset + 6] != bytes.fromhex("0b 33 3a") or bank.index(0, offset) != offset + 10:
+            raise ValueError(f"unexpected Deck control in {name}")
+
+    event = parse_event(read("jppc/event/obj/hi/hiku3100/hiku3100.ebp"))
+    for local in range(15, 19):
+        ops = instructions(event, local, 2)
+        rewards = sorted(n for op, n in ops if op == 0xae and 187 <= n <= 206)
+        first = 187 + (local - 15) * 5
+        if rewards != list(range(first, first + 5)) or (0xd8, 0x15b) not in ops:
+            raise ValueError(f"unexpected Engine Room chest at local {local}")
 
 
 def replay(game, fixture):
@@ -24,6 +60,8 @@ def replay(game, fixture):
     def read(name):
         return archive.read(entries["ffx_ps2/ffx2/master/" + name])
 
+    check_transitions(exe)
+    check_celsius_field(read)
     raw = read("jppc/event/obj/mi/missionsel/missionsel.ebp")
     event = parse_event(raw)
     code = bytes.fromhex(event["code"])

@@ -50,7 +50,8 @@ void route(const FieldRequest& f,const speechq::Header& h,bool announce) {
            distanceXZ(zone.center,other.zone.center)<=zone.range+other.zone.range)
             zone.competing.push_back(static_cast<const InteractionShape&>(other.zone));
         if(inInteractionZone(zone,f.pose.player)) {
-            fail(target.name+L" is within reach.");return;
+            // This worker has range and height, but only the native owner can verify facing.
+            fail(target.name+L" is nearby. Face "+target.name+L" to interact.");return;
         }
     }
     const auto points=interactionRoute(mesh,f.pose.player,zone);

@@ -33,7 +33,7 @@ struct Seen {
 std::array<Seen,8> seen{};
 unsigned queueEpoch=0;
 unsigned resultsEpoch=0;
-bool resultsPending=false;
+bool resultsPending=false,watchOutcome=false;
 BattleRewardSnapshot rewards;
 struct ApCapture {
     BattleRewardRow row;
@@ -291,8 +291,21 @@ void deathAfter(Event& e) {
     Packet p;p.kind=Observation::Death;p.length=e.copiedCount;p.actor=e.args[1];
     std::memcpy(p.text.data(),e.copied.data(),p.length);post(p,e.epoch);
 }
+// Input continues through the loss animation even after command and HUD
+// callbacks stop. Only a successful BattleStart hook arms this observation.
+void observeBattleOutcome(unsigned epoch) {
+    if(!watchOutcome) return;
+    const auto phase=read<uint8_t>(at(Ffx2Only::BattleState));
+    if(phase<0x1c || phase>0x26 || !ffx2MainStory()) return;
+    // 0x21e898 stores the result. Only defeat (1) with the ordinary
+    // game-over path enabled commits the flag at 0x21e960.
+    const auto result=at(Ffx2Only::BattleOutcome);
+    if(read<uint8_t>(result)!=1 || read<uint8_t>(result+2)!=1) return;
+    Packet p;p.kind=Observation::GameOver;p.episode=episode.load();
+    if(speechq::captureDomain(speechq::Ffx2BattleEventsDomain,p,epoch)) watchOutcome=false;
+}
 void battleStart(Event&) {
-    ++episode;seen={};earned={};apEpoch=0;resetMenuFocus();endResults();
+    ++episode;seen={};earned={};apEpoch=0;resetMenuFocus();endResults();watchOutcome=true;
 }
 namespace {
 struct RewardList {
@@ -347,6 +360,7 @@ void resultsOpen(Event& e) {
             rewards.dressBytes=captureFfx2TableText(read<uintptr_t>(at(Ffx2Only::KernelDressphereText)),
             dress[1]&0xfff,ffx2menu::TextNameField,rewards.dressName.data(),static_cast<unsigned>(rewards.dressName.size()));
     }
+    watchOutcome=false;
     resultsEpoch=e.epoch;resultsPending=!presentBattleRewards(rewards);
 }
 void resultsUpdate(Event& e) {

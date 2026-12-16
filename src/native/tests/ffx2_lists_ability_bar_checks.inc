@@ -49,10 +49,12 @@ void abilityChecks() {
     auto& dressWindow=memory[DressphereObject];dressWindow=window(4,9);
     abilityTextReads=autoTextReads=0;
     setRow(DressphereObject,0);
-    check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setPhase(DressphereObject,5);}).empty() && abilityTextReads==0,
-        "hidden Quarter Pounder has no name or help read");
-    check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setRow(DressphereObject,1);}).empty() && abilityTextReads==0,
-        "hidden Scattershot has no name or help read");
+    check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setPhase(DressphereObject,5);})==L"Empty slot" && abilityTextReads==0,
+        "an unrevealed learning slot never reads Quarter Pounder or its help");
+    check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{}).empty(),"held empty slot stays silent");
+    check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setRow(DressphereObject,1);})==L"Empty slot" &&
+        abilityTextReads==0 && autoTextReads==0,
+        "a second blank slot speaks without exposing Scattershot or its help");
     check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setRow(DressphereObject,2);})==L"Darkproof. 0/30 AP. Protects from darkness.",
         "pane two reports Darkproof AP progress");
     check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setRow(DressphereObject,3);})==L"Trigger Happy Lv.2. 0/80 AP. Fires multiple shots.",
@@ -76,6 +78,16 @@ void abilityChecks() {
     const auto input=Ffx2Only::DressphereListInput;
     check(say(input,DressphereObject,[]{})==L"Darkproof. 12/30 AP. Protects from darkness.",
         "index 21 reaches the last learnable row in block 31");
+    // The same column advances by two. Replay the Warrior cursor at 72, 74 and 76.
+    put(at(Ffx2Only::AbilityCharacter),uint8_t{1});blocks[2]=4;dressWindow[0x5c]=0;
+    progressRow(72,0x3010,true,false,0,20);progressRow(74,0,false,false,0,0);progressRow(76,0x3011,true,true,80,80);
+    setSetting(Setting::AutoDetail,0);
+    check(say(input,DressphereObject,[]{setRow(DressphereObject,2);})==L"Trigger Happy. 0/20 AP","first visible ability");
+    check(say(input,DressphereObject,[]{setRow(DressphereObject,3);})==L"Empty slot",
+        "a zero placeholder replaces the previous ability");
+    check(say(input,DressphereObject,[]{setRow(DressphereObject,4);})==L"Cheap Shot. Master","next visible ability");
+    setSetting(Setting::AutoDetail,1);put(at(Ffx2Only::AbilityCharacter),uint8_t{21});dressWindow[0x5c]=1;setRow(DressphereObject,7);
+    say(input,DressphereObject,[]{});
     auto& learning=rows[last*16+3];
     check(say(input,DressphereObject,[&]{learning=1;})==L"Darkproof. Learning. 12/30 AP. Protects from darkness.",
         "learning selection changes without moving the cursor");
@@ -119,7 +131,8 @@ void abilityChecks() {
     setPhase(DressphereObject,5);
     frame(input,DressphereObject,[&]{learning=0;});
     check(!packet.empty(),"a change of the learning marker is captured");
-    check(say(input,DressphereObject,[&]{rows[last*16]=0;}).empty(),"hidden row retires delayed AP speech");
+    check(say(input,DressphereObject,[&]{rows[last*16]=0;})==L"Empty slot",
+        "hidden row replaces delayed AP speech with only the empty slot label");
     rows[last*16]=1;
     check(say(input,DressphereObject,[&]{blocks[42]=32;}).empty(),"invalid block never crosses into other records");
     blocks[42]=31;

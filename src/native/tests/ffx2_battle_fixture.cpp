@@ -427,7 +427,7 @@ void hookChecks() {
     partyChecks();
     gridChecks();
     effectChecks();
-    messageChecks();popupChecks();deathChecks();apChecks();rewardChecks();
+    messageChecks();popupChecks();deathChecks();gameOverChecks();apChecks();rewardChecks();
 }
 #endif
 }

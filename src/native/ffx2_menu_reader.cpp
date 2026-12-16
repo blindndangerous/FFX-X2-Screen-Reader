@@ -47,6 +47,10 @@ void captureText(ffx2menu::MenuSnapshot& snapshot) {
 void prepareMenu(const speechq::Header& header,const std::wstring& owned) {
     ffx2menu::MenuSnapshot snapshot;
     if(!speechq::ownedSnapshot(header,owned,snapshot)) return;
+    if(snapshot.closed) {
+        ffx2menu::emitFocus({L"Main menu closed",{}},false,header,"ffx2-top-menu");
+        return;
+    }
     if(snapshot.charsetBytes>snapshot.charset.size() || snapshot.helpBytes>snapshot.help.size() ||
        snapshot.characterBytes>snapshot.character.size()) return;
     ffx2text::Charset charset;
@@ -107,6 +111,13 @@ void topMenuAfter(Event& e) {
 #if FFX2_EXPERIMENTAL_LISTS
     if(phase!=7) partyFocus.leave(e.args[0]);
 #endif
+    // The top-level Cancel branch at 0x3732c5 commits phase 0x16 at
+    // 0x373302. A submenu or character selection takes a different branch.
+    if(e.before[0]==5 && phase==0x16 && ffx2MainStory()) {
+        ffx2menu::MenuSnapshot closed{};closed.closed=true;
+        speechq::captureDomain(speechq::Ffx2MenuDomain,closed,e.epoch);
+        return;
+    }
     // 0x379050 maps ids to names differently when this flag is not zero; the
     // name table covers only the zero (main story) mapping.
     TopMenuState after;

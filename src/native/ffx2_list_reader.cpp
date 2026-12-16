@@ -110,8 +110,11 @@ bool readEntry(ListPane pane,uintptr_t window,ListEntry& entry,unsigned& row) {
     if(!primary) return false;
     const auto stride=ffx2menu::listLayout(pane).stride;
     std::uint8_t data[ffx2menu::ListRowBytes]{};
-    return copy(ffx2Address(site.rows)+row*stride,data,stride) && ffx2menu::parseListEntry(pane,data,stride,entry) &&
-        (pane==ListPane::Items || entry.available);
+    if(!copy(ffx2Address(site.rows)+row*stride,data,stride)) return false;
+    // 0x377bd3 suppresses the ability and its help when byte zero is clear.
+    // The cursor is still on a slot. Discard its hidden ID and AP entirely.
+    if(pane==ListPane::Dresspheres && !data[0]) {entry={};return true;}
+    return ffx2menu::parseListEntry(pane,data,stride,entry) && (pane==ListPane::Items || entry.available);
 }
 
 Ffx2Only textTable(unsigned id) {
@@ -165,6 +168,8 @@ void prepareList(const speechq::Header& source,const std::wstring& owned) {
     } else if(s.pane==static_cast<unsigned>(ListPane::LearningPopup)) {
         const std::array<std::string,2> values{"",ffx2text::decode(s.name.data(),s.nameBytes,charset)};
         speech.headline=ffx2text::menuLine(ffx2text::decode(s.help.data(),s.helpBytes,charset,s.icons,&values));
+    } else if(s.empty && s.pane==static_cast<unsigned>(ListPane::Dresspheres)) {
+        speech.headline=L"Empty slot";
     } else if(s.empty && s.pane==static_cast<unsigned>(ListPane::Items)) {
         speech.headline=L"No accessories.";
     } else {
@@ -283,6 +288,9 @@ template<ListPane Pane> void listAfter(Event& e) {
     s.window=e.args[0];s.row=row;s.id=entry.id;
     s.visit=visit;s.rowTicket=listFocus.revision.load();
     s.openingRow=beforePhase!=input || !e.before[1];
+    if constexpr(Pane==ListPane::Dresspheres) {
+        if(!entry.available) {s.empty=true;submitRow(s,e.epoch);return;}
+    }
     s.learning=entry.learning;
     s.hasProgress=entry.hasProgress;s.currentAp=entry.currentAp;s.maxAp=entry.maxAp;s.mastered=entry.mastered;
     s.mpCost=Pane==ListPane::Items && (entry.id>>12)==3 && read<std::uint8_t>(e.args[0]+0x46,0)==4;

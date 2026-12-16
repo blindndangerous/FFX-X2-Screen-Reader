@@ -233,6 +233,14 @@ float storyPrompt(const Packet& p,std::wstring& prompt) {
     if(p.jump) return 1320;
     const auto* text=p.text.data();
     const unsigned length=p.textLength-1;
+    // Deck page 111. Keep the device-specific action name, including
+    // remapped keys. A spoken verb also works with punctuation disabled.
+    if((p.room==206 || p.room==219) && p.slot==5 && length==10 &&
+       text[3]==0x0b && text[4]==0x33 && text[5]==0x3a) {
+        const auto action=prompt.rfind(L" Zoom");
+        if(action!=std::wstring::npos && action>0 && action+5==prompt.size())
+            prompt=L"Zoom. Press "+prompt.substr(0,action)+L".";
+    }
     if(p.room==121 && p.slot==1 && length==26 && text[20]==0x4a && text[21]==0x3a) {
         std::wstring digits;
         for(unsigned i=22;i<26;++i) {

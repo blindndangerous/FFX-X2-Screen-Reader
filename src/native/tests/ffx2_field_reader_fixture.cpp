@@ -138,6 +138,18 @@ void iconChecks() {
     memory[Text]={0x0b,0x33,0};invoke(Open,0);invoke(Ready,Window);drain();
     expect(spoken==std::vector<std::wstring>{L"Confirm"},"icon 33 resolves through action 10 and its active key binding");
 
+    for(bool pad:{false,true}) {
+        spoken.clear();image();macroImage();iconBindings(pad,false,10,7,pad?"D-pad Right":"D");
+        // The Deck uses a leading action icon, a space and a short label.
+        memory[Charset][0x3a-0x30]=' ';memory[Charset][0x69-0x30]='Z';
+        memory[Charset][0x7e-0x30]='o';memory[Charset][0x7c-0x30]='m';
+        memory[Text]={9,0x30,3,0x0b,0x33,0x3a,0x69,0x7e,0x7e,0x7c,0};
+        memory[Base+0x9f68a0]={0};memory[Base+0x9f8510]={static_cast<uint8_t>(pad?219:206),0};
+        put<uint32_t>(Base+Windows,5*4,Window);memory[Window][1]=5;
+        invoke(Open,5);invoke(Ready,Window);drain();
+        expect(spoken==std::vector<std::wstring>{pad?L"Zoom. Press D-pad Right.":L"Zoom. Press D."},
+            "Deck legend separates the active device binding from its action");
+    }
     spoken.clear();image();macroImage();iconBindings(false,false,8,12,"Up");
     put<uint32_t>(IconConfig,0x1a4+4*10,7);
     put<uint32_t>(Base+0x9c0600,4*7,SecondIconName);

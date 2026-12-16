@@ -12,7 +12,8 @@ void rejectWalk(unsigned request);
 bool offerWalk(unsigned request,unsigned epoch,ULONGLONG captured,const Pose&,const Target&,const Floor&,const std::vector<Point>&,const InteractionZone&);
 bool prepareWalkUpdate(const speechq::Header&,const std::wstring&);
 void sampleWalkAxis(Event&);
-void observeFieldTick(const Pose*,unsigned epoch,PoseFailure failure=PoseFailure::None);
+// Returns a retired request only when fresh control requires a new route.
+unsigned observeFieldTick(const Pose*,unsigned epoch,PoseFailure failure=PoseFailure::None);
 void checkWalkGap(unsigned epoch);
 bool recentField(unsigned epoch);
 unsigned fieldRevision();

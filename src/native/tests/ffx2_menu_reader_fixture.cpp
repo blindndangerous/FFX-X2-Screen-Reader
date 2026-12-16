@@ -145,6 +145,18 @@ int main() {
         check(spoken==L"Items. A","resume reads the active top row once");
         spoken.clear();move(0,0);drain();check(spoken.empty(),"idle after resume stays silent");
     }
+    {
+        Event e;e.epoch=epoch;e.args[0]=0x500000;
+        enter(e);put(0x50001c,6u);leave(e);drain();
+        check(spoken.empty(),"entering character selection does not close the menu");
+        put(0x50001c,5u);move(0,0);drain();spoken.clear();
+        enter(e);put(0x50001c,0x16u);leave(e);drain();
+        check(spoken==L"Main menu closed","native top-level cancel announces close");
+        spoken.clear();enter(e);put(0x50001c,0x17u);leave(e);drain();
+        check(spoken.empty(),"close animation never repeats the announcement");
+        put(0x50001c,5u);move(0,0);drain();
+        check(spoken==L"Items. A","opening after cancel reads the unchanged row");
+    }
     partyChecks();
     move(0,1);
     check(nativeOutputs==0,"hook does not decode or emit speech");

@@ -15,6 +15,43 @@ void poseFailureChecks() {
     check(fieldPose(pose,&failure) && failure==PoseFailure::None,"recovery clears the failure");
 }
 
+void bridgeReturnChecks() {
+    using namespace ffx;
+    using namespace x2nav;
+    const auto tick=sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldMovement))).after;
+    const auto sample=sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldPadSample))).after;
+    const auto ctrl=target(Ffx2Only::FieldController),axes=target(Ffx2Only::FieldAxes);
+    cancelWalk();std::fill(memory.begin(),memory.end(),uint8_t{});sceneData();
+    Event e;e.epoch=++epoch;automatic=false;focused=true;beacon=false;
+    put(target(Ffx2Only::FieldSave),uint16_t{182});put(ctrl,uint8_t{139});
+    namedTalkActor("Brother");put(ptr(Actors)+0xc,18.f);put(ptr(Workers)+0x58c,3.14f);
+    tick(e);command(VK_OEM_3);command(VK_OEM_5);
+    check(spoken==L"Brother is nearby. Face Brother to interact." && !currentWalk(),
+        "range alone cannot promise that Enter will work");
+    put(ptr(Actors)+0xc,0.f);chaseLine("hiku2900",84310,56,37);tick(e);command(VK_OEM_3);
+    check(spoken.find(L"Elevator")!=spoken.npos,"select the Bridge elevator before F8");
+    menuOpen=true;pumpFfx2Navigation();automatic=true;menuOpen=false;tick(e);
+    command(VK_OEM_5);put(axes,uint16_t{0x8080});sample(e);
+    const auto first=currentWalk();
+    check(first && read<uint16_t>(axes)!=0x8080,"first walk after menu close is engaged");
+    put(axes,uint16_t{0x8080});put(ctrl,uint8_t{137});spoken.clear();tick(e);
+    Sleep(640);pumpFfx2Navigation();sample(e);
+    check(spoken.find(L"stopped")==spoken.npos && read<uint16_t>(axes)==0x8080,
+        "Bridge control withdrawal holds neutral beyond normal grace");
+    put(ctrl,uint8_t{139});sample(e);
+    check(read<uint16_t>(axes)==0x8080,"a pad sample alone cannot restore steering");
+    packet.clear();tick(e);
+    check(!packet.empty(),"fresh movement requests a new route after Bridge control returns");
+    owner=false;prepare(header,packet);owner=true;sample(e);
+    check(currentWalk() && currentWalk()!=first && read<uint16_t>(axes)!=0x8080,
+        "the same elevator resumes from a fresh route without a second Backslash");
+    put(axes,uint16_t{0x8080});put(ctrl,uint8_t{137});tick(e);Sleep(640);pumpFfx2Navigation();
+    put(axes,uint16_t{0x2080});sample(e);put(ctrl,uint8_t{139});tick(e);
+    check(!currentWalk() && !nav::awaitingFieldWalk() && read<uint16_t>(axes)==0x2080,
+        "manual motion cancels even during the Bridge transition");
+    automatic=false;cancelWalk();
+}
+
 // The native callback owns only a bounded packet; formatting happens after it returns.
 void controlStopLogs() {
     using namespace ffx;

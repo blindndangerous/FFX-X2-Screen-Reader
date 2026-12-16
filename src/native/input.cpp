@@ -1,5 +1,8 @@
 // Owns bounded native-return command dispatch and context/focus retirement; ordinary pass-through stays separate. See Docs/features/runtime/index.md#input-and-settings and Docs/direct_input_ownership_20261012.md.
 #include "input_device.hpp"
+#if FFX2_EXPERIMENTAL_BATTLE
+#include "ffx2_battle.hpp"
+#endif
 #include "events.hpp"
 #if FFX2_EXPERIMENTAL_FIELD_TEXT
 #include "ffx2_gagazet.hpp"
@@ -145,6 +148,9 @@ void fieldInputBefore(Event&) {if(nativeGameThread()) clearBevelleRailInput();}
 void inputBefore(Event&) { if(observeGameThread()) { releaseBevelleRailIfUnavailable(); updateUtilityContext(); pumpController(); } }
 void ffx2InputBefore(Event&) {
     if(observeGameThread()) {
+#if FFX2_EXPERIMENTAL_BATTLE
+        if(modEnabled.load() && gameFocused() && !modMenuActive()) ffx2battle::observeBattleOutcome(generation());
+#endif
 #if FFX2_EXPERIMENTAL_FIELD_TEXT
         x2gagazet::observe(modEnabled.load() && gameFocused() && !modMenuActive());
 #endif

@@ -128,10 +128,11 @@ void movement(Event& e) {
         suspend(e.epoch,failure);return;
     }
     const auto previous=fieldRevision();
-    observeFieldTick(&pose,e.epoch);
+    const auto replan=observeFieldTick(&pose,e.epoch);
     if(previous!=fieldRevision()) {controlled=false;pauseNavAudio();}
     observeFfx2Location(e.epoch,pose.room);
-    if(const auto resume=nav::resumeFieldWalk(BattleState::Field,&pose)) submit(Query::Route,false,resume);
+    const auto resume=replan?replan:nav::resumeFieldWalk(BattleState::Field,&pose);
+    if(resume) submit(Query::Route,false,resume);
     captureCues(pose,e.epoch);
 }
 }

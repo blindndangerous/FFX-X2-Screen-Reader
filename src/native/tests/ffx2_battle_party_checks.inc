@@ -36,8 +36,11 @@ void partyChecks() {
         put(at(Ffx2Only::BattleActor),uint16_t{0});put(chr(1)+0x3b8,18);memory[chr(1)+NameOffset]=encode("Other");
     });
     check(interrupted && spoken==L"Rikku HP 95 MP 17","H owns name, current values and no invented status");
-    check(review('T')==L"Yuna","T follows the new commander");
+    check(review('T')==L"Command: Yuna" && interrupted,"T identifies the new commander separately from target speech");
     memory[chr(1)+NameOffset]=encode("Rikku");put(at(Ffx2Only::BattleActor),uint16_t{1});
+    put(at(Ffx2Only::Charset),0u);
+    check(review('T')==L"Command unavailable.","unreadable names never reuse a previous commander");
+    put(at(Ffx2Only::Charset),0x600000u);
     put(chr(1)+0x450,1u);put(chr(1)+HpOffset,0);
     check(review('H')==L"Rikku HP 0 MP 18. Status: KO","only proven KO is named");
     put(chr(1)+HpOffset,95);put(chr(1)+0x450,0u);
@@ -70,11 +73,12 @@ void partyChecks() {
     check(review('H',true)==L"No HP or MP panels displayed","unknown caller is never a panel");
     for(unsigned owner:{0x10u,0xffu,31u}) {
         put(at(Ffx2Only::BattleActor),static_cast<uint16_t>(owner));
-        check(review('T').empty() && review('H').empty() && review('O').empty(),"no enemy or invalid commander");
+        check(review('T')==L"No active command." && review('H').empty() && review('O').empty(),
+            "T answers between commands without exposing enemy or invalid actors");
     }
     put(at(Ffx2Only::BattleActor),uint16_t{1});
     queueReady=false;check(review('T').empty(),"busy queue refuses immediately");queueReady=true;
-    check(review('T')==L"Rikku","new key recovers at the same actor");
+    check(review('T')==L"Command: Rikku","new key recovers at the same actor");
     drawParty();pressReview('H');++epoch;
     check(drain().empty() && review('O').empty(),"generation retires requests and drawn frames");
     drawParty();pressReview('H',true);call(Ffx2Only::BattleStart);

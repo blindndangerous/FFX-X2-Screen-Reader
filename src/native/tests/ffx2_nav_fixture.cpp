@@ -10,6 +10,7 @@
 #include "../log_capture.hpp"
 #include "../settings.hpp"
 #include "../speech_domains.hpp"
+#include <algorithm>
 #include <cstdio>
 #include <chrono>
 #include <cstring>
@@ -22,7 +23,7 @@ namespace {
 using namespace ffx;
 std::vector<uint8_t> memory(0x1960000);
 unsigned epoch=1,arrivals=0,checks=0;
-bool owner=true,automatic=false,focused=true;
+bool owner=true,automatic=false,focused=true,menuOpen=false;
 bool beacon=false,walls=false,arrivalSound=true;
 NavAudioState lastAudio;
 unsigned chimes=0;
@@ -460,7 +461,7 @@ bool copy(uintptr_t p,void* out,size_t bytes) {
 bool nativeGameThread(){return owner;}
 bool nativeReaderResourcesReady() noexcept{return true;}
 bool gameFocused(){return focused;}
-bool modMenuActive(){return false;}
+bool modMenuActive(){return menuOpen;}
 int setting(Setting s){
     if(s==Setting::Beacon) return beacon;
     if(s==Setting::Walls) return walls;
@@ -674,6 +675,7 @@ int main(int argc,char** argv) {
     movingTargets();
     boundedTalkHoming();
     controlStopLogs();
+    bridgeReturnChecks();
     parityChecks();
     pilotPadChecks();
     std::printf("FFX-2 navigation: %u checks passed\n",checks);return 0;

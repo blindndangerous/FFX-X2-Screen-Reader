@@ -89,6 +89,7 @@ int main() {
     // FFX-2-only addresses (no FFX counterpart) resolve under FFX-2 only, to
     // the FFX-2.exe RVAs recorded in Docs/ffx2-addresses.md.
     const struct {ffx::Ffx2Only name; unsigned rva;} only[]={
+        {ffx::Ffx2Only::BattleOutcome,0x9f84b5u},
         {ffx::Ffx2Only::MagicDispatch,0x2214e0u},
         {ffx::Ffx2Only::MagicDispatchTable,0xa11f58u},{ffx::Ffx2Only::MagicDispatchPhase,0xa11f5cu},
         {ffx::Ffx2Only::TopMenuUpdate,0x373170u},{ffx::Ffx2Only::TopMenuCursor,0x12bef0cu},

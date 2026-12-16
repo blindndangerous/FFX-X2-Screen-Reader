@@ -20,7 +20,7 @@ struct StatusVitals {
     std::array<std::uint8_t,64> dress{};
 };
 struct MenuSnapshot {
-    bool automatic=false;
+    bool automatic=false,closed=false;
     unsigned id=0,charsetBytes=0,helpBytes=0,characterBytes=0;
     std::array<std::uint8_t,40> character;
     std::array<std::uint8_t,EnglishCharsetBytes> charset;

@@ -30,6 +30,20 @@ void fieldObjectNames() {
     };
     strcpy_s(t.script,"hiku3100");t.scriptLength=49680;t.scriptWorkers=65;
     strcpy_s(t.modelKey,"f006");chests(15,18);
+    {
+        Targets engine{};engine.count=4;
+        for(unsigned i=0;i<engine.count;++i) {
+            auto& chest=engine.rows[i];chest=t;strcpy_s(chest.modelKey,"f006");
+            chest.local=15+i;chest.worker=42+i;
+            chest.position={i%2?5.0:-5.0,0,i<2?-460.0:-501.0};
+        }
+        const auto rows=fieldEntities({},engine);
+        check(rows.size()==4,"four independent Engine Room Talk entries survive equal distances");
+        for(unsigned i=0;i<engine.count;++i)
+            check(std::count_if(rows.begin(),rows.end(),[&](const auto& e){
+                return e.worker==static_cast<int>(42+i) && e.name==L"Treasure Chest";
+            })==1,"each Engine Room chest remains separately selectable");
+    }
     strcpy_s(t.script,"mtgz1200");t.scriptLength=96297;t.scriptWorkers=107;
     strcpy_s(t.modelKey,"f002");chests(18,23);
     strcpy_s(t.modelKey,"f002");t.local=23;t.position={0,0,-76};

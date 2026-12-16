@@ -1,5 +1,49 @@
 # FFX-2 address evidence
 
+## December 16 X-2 round 21
+
+The installed-image checks in `ffx2_celsius_map_replay.py` pin the following
+transitions and the Celsius archive facts. No new detour is required. Both
+X-2 builds use the top menu change. The other changes are experimental.
+
+- Main menu Cancel tests bit 0x40 at RVA 0x3732c5 and commits phase 0x16
+  at 0x373302. The current top-menu callback captures only 5 to 0x16 in
+  the main story. The worker speaks "Main menu closed" once. Character
+  selection and submenu returns follow other branches.
+- The HD Remaster overlay has no verified X-2 visibility, focus and label
+  source. The FFX Escape reader uses FFX-specific menu state and callbacks.
+  Escape alone cannot establish a visible page, selected option or value.
+  A future reader needs matched X-2 open, move, value and close observations.
+- In battle phase 1, T identifies the active ally with "Command: Rikku"
+  or answers "No active command." between turns. Target selection may
+  independently speak an unprefixed name. Round 21 recorded no physical
+  key identities. The time of the reported missing request is approximate.
+- The party survival test at 0x21ef70 returns 1 for zero survivors at
+  0x21f01d. The caller sets phase 0x1b at 0x21e891 and stores the result
+  at data RVA 0x9f84b5 at 0x21e898. The result-1 entry at 0x21ee20 goes
+  to 0x21e935. With scripted-loss bit 9 clear the game sets result +2
+  to 1 at 0x21e960 and advances to 0x1c. See also the bit test at
+  0x31b71e. The existing input callback checks phases 0x1c through 0x26
+  after battle start and requires both bytes. On successful capture the
+  watch disarms. The battle worker checks the episode and speaks "Game over."
+  without waiting for the title menu. Individual KOs cannot trigger it.
+- The Bridge stop occurred 609 ms after the last good field tick. The
+  request had already started 1.674 seconds after closing F8. The log
+  proves controller 137 with flags zero in room 182 on the elevator route.
+  It does not establish F8 as the cause. Only this script-bound destination
+  and controller state can retain a request beyond the usual 600 ms,
+  up to the existing 3-second arm limit from the last valid tick. Input
+  stays neutral. A movement tick must verify the actor, room, generation,
+  camera, floor, displacement within two steps and unchanged target.
+  The worker then computes a new route. A pad read alone cannot resume
+  steering. Manual input still cancels.
+- Deck page 111 in hiku2800 and hiku3200 uses action 10 (0b 33), a
+  space and Zoom. The slot 5 legend in rooms 206 and 219 uses the
+  resolved binding in "Zoom. Press D." Engine Room hiku3100 locals
+  15 through 18 each have a Talk entry 2. Their reward messages span
+  187–191, 192–196, 197–201 and 202–206 respectively. Distances rounded
+  to a tenth of a step are insufficient to merge these four interactions.
+
 ## Chapter 3 field interactions
 
 The [Chapter 3 tracker](ffx2-chapter3-gaps.md#evidence-and-limits) records
@@ -1909,7 +1953,7 @@ The supplied session notes give this replay case for main story. The target stay
 
 The two raw logs span 15:32:15.609 through 15:39:45.578 and 18:47:36.743 through 18:54:33.318. Neither contains a stop from that interval. The speech line comes from one combined guard in `sampleWalkAxis`. It can indicate changed epoch, room or controlled actor, mismatched floor or collision data, or a target that no longer matches the route sample. Collision flags and target displacement both independently invalidate a route. The recorded words cannot distinguish them. The later arrival establishes that a shorter route worked. Counter orientation and the first two stops remain separate observations.
 
-The game accepts Enter only when the player also faces the talk center. 0x320ef0 tests range and height, then 0x3211e7 calls 0x349a10 with the player worker's facing at geometry +0x34, the talk angle at +0x3c and the controller position +0x218/+0x220. 0x349730 returns atan2 of the Z and X differences, and 0x349ce0 wraps the difference into one turn. The player worker index is controller +0xa. Its geometry is +0x284 for kinds 5 and 6 and +0x558 otherwise. Auto walk keeps steering toward the talk center while a readable facing fails that test, and ends the route once it passes. "Is within reach" still uses range and height alone.
+The game accepts Enter only when the player also faces the talk center. 0x320ef0 tests range and height, then 0x3211e7 calls 0x349a10 with the player worker's facing at geometry +0x34, the talk angle at +0x3c and the controller position +0x218/+0x220. 0x349730 returns atan2 of the Z and X differences, and 0x349ce0 wraps the difference into one turn. The player worker index is controller +0xa. Its geometry is +0x284 for kinds 5 and 6 and +0x558 otherwise. Auto walk keeps steering toward the talk center while a readable facing fails that test, and ends the route once it passes. A route requested inside the zone tests only range and height. It now says "Brother is nearby. Face Brother to interact." with the selected name.
 
 Each stop logs `FFX-2 auto walk stop:` with the first failed comparison: epoch, room, actor, floor, collision groups, actor flags, target worker, talk shape, target actor, target line or target position. The compared values are the room/actor, floor root 0xd6e5c4, triangles 0xd6e5b4, count 0xd6e5b8, vertices 0xd6e5bc, scale 0xd6e5c0, the 16 remaps at 0xd6e508 + 48 DWORDs and the actor's group-13 bit at +0x1a4. For the target compare worker and actor identity, model, position and talk center (XZ or vertical difference above 0.1), range, height and angle. Route age, manual input and loss of field control have different messages. Earlier logs carry no stop reason, so no tolerance changed.
 
@@ -2299,8 +2343,8 @@ Live retest, in priority order (use `send-game-keys.ps1`):
    should leave native input untouched without a stop message. Expect walking to resume
    when the same actor returns within 600 ms of the last valid field tick.
    At the pilot pad expect one "Arrived." and one enabled chime even if
-   the script still holds control at expiry. A loss outside the pad or on
-   another route should say "Auto walk stopped: player control disabled".
+   the script still holds control at expiry. Outside the pad expect "Auto walk stopped: player control disabled"
+   unless the Bridge elevator recovery above applies.
    The movement, pad and input callbacks use this deadline. Manual input,
    room or actor changes and battle or focus loss still stop assistance.
    The stop log's `pose-test` names the failed check (controller, null or
@@ -2752,7 +2796,10 @@ Draw tests +3 at `0x3781d6` (`80 7c f7 03 01`), Master +2 at
 `0x3782d3` (`80 7c f7 02 01`) and draws maximum/current AP at
 `0x378341` (`ff 74 f7 0c`) and `0x378348` (`ff 74 f7 08`). **Inferred
 wording.** "Learning" names the selected target. Verify the marker after
-confirming, returning and changing dresspheres. Hidden rows remain silent.
+confirming, returning and changing dresspheres. At 0x377bd3 a clear
+first byte suppresses the hidden ability's help. Only a focused learning
+slot in this state speaks "Empty slot". Its ID and AP are discarded before
+any name, help or progress lookup. Confirmation still requires a revealed row.
 
 The learning confirmation uses template `0x107a` at `0x3775c1`. Its emphasized
 placeholder is `0a 43 12 31 0a 41`. The game gets the selected ability at
