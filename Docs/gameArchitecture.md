@@ -2,7 +2,8 @@
 
 ### FFX-2 build flags
 
-The ordinary build leaves `FFX2_SUPPORT` off. Use `--ffx2` for the basic reader.
+The ordinary build and `--ffx2` share the basic reader. The default lives in
+`src/native/x2_boot.hpp`. An explicit `FFX2_SUPPORT=0` disables X-2 game hooks.
 With `FFX2_SUPPORT=1`, the proxy checks the executable name and SHA-256
 before starting X-2 input, load boundaries, startup speech, title focus,
 main-story top-menu focus and help, F7, F8 and F11. The global mod toggle

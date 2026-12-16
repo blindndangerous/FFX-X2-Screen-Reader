@@ -39,7 +39,9 @@ UNUSED_READER_ENDPOINT(resetSinCollection) UNUSED_READER_ENDPOINT(installButterf
 UNUSED_READER_ENDPOINT(resetButterfly) UNUSED_READER_ENDPOINT(installAirshipSearch)
 UNUSED_READER_ENDPOINT(resetAirshipSearch) UNUSED_READER_ENDPOINT(installIntroCue)
 UNUSED_READER_ENDPOINT(resetMessageViews)
+UNUSED_READER_ENDPOINT(announceFfx2Boot)
 #undef UNUSED_READER_ENDPOINT
+bool startFfx2Input(bool&) {std::abort();}
 bool hook(unsigned rva,Handler before,Handler after) {
     check((rva==0x4b8980 || rva==0x4b8510) && before && !after,"only rail prompt lifetime hooks may register");
     return true;

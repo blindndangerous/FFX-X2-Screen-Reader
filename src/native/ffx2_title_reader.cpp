@@ -7,12 +7,9 @@
 #include <cstring>
 #include <atomic>
 
-#ifndef FFX2_EXPERIMENTAL_TITLE
-#define FFX2_EXPERIMENTAL_TITLE FFX2_SUPPORT
-#endif
-
 namespace ffx {
-#if FFX2_EXPERIMENTAL_TITLE
+// Title focus belongs to the basic reader. Retain the old opt-out for fixtures.
+#if FFX2_SUPPORT && (!defined(FFX2_EXPERIMENTAL_TITLE) || FFX2_EXPERIMENTAL_TITLE)
 namespace {
 // magic_0353.dll: d6e0566b07f80290a627a5c1706662150a23d3f4b41e944795931976bc21948c.
 // Rows are sprites, not encoded strings. See Docs/ffx2-addresses.md.
@@ -160,9 +157,7 @@ void prepareTitle(const speechq::Header& header,const std::wstring& owned) {
     completion.store(snapshot.ticket,std::memory_order_release);
 }
 }
-#endif
 bool installFfx2Title() {
-#if FFX2_EXPERIMENTAL_TITLE
     if(nativeProfile!=NativeProfile::Ffx2) return false;
     const auto rva=ffx2Rva(Ffx2Only::MagicDispatch),target=address(0)+rva;
     const unsigned char entry[]={0x55,0x8b,0xec,0xa1};
@@ -173,8 +168,8 @@ bool installFfx2Title() {
     }
     speechq::registerDomain(speechq::Ffx2TitleDomain,prepareTitle,nullptr);
     return hookAddress(target,ffx2HookId(rva),titleBefore,titleAfter);
-#else
-    return false;
-#endif
 }
+#else
+bool installFfx2Title() { return false; }
+#endif
 }

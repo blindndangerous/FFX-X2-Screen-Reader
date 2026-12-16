@@ -78,7 +78,7 @@ Move with the arrows to hear the selected command, such as Items or Equip.
 - **F8** opens settings. Choose **Miscellaneous**, then **Autodetail** to change the same setting. FFX and X-2 share it.
 - **Ctrl+Shift+F12** turns the mod off or on for the current session.
 
-Basic support requires the `--ffx2` build switch.
+The default build and `--ffx2` both include this basic support.
 The `--ffx2-experimental` build adds submenus, shopping,
 save slots, dialogue, battle speech, navigation and selected mission cues.
 These are build options. F8 cannot enable missing readers.

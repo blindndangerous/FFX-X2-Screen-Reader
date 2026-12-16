@@ -96,7 +96,7 @@ cl /nologo /W4 /WX /EHsc /std:c++17 /MT /Fe:mod_toggle_fixture.exe "%TEST_SRC%mo
 if not "%errorlevel%"=="0" goto failed
 mod_toggle_fixture.exe
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /W4 /WX /EHsc /Gy /std:c++17 /MT /I"%MINHOOK_ROOT%\include" /Fe:mod_resume_fixture.exe "%TEST_SRC%mod_resume_fixture.cpp" "%TEST_SRC%..\mod_toggle.cpp" "%TEST_SRC%..\navigation_observations.cpp" "%TEST_SRC%..\ffx2_title_reader.cpp" /link /OPT:REF user32.lib
+cl /nologo /W4 /WX /EHsc /Gy /std:c++17 /MT /I"%MINHOOK_ROOT%\include" /Fe:mod_resume_fixture.exe "%TEST_SRC%mod_resume_fixture.cpp" "%TEST_SRC%..\mod_toggle.cpp" "%TEST_SRC%..\navigation_observations.cpp" /link /OPT:REF user32.lib
 if not "%errorlevel%"=="0" goto failed
 mod_resume_fixture.exe
 if not "%errorlevel%"=="0" goto failed
@@ -193,11 +193,15 @@ cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /DFFX2_SUPPORT=1 /DFFX2_EXPERIMENTAL_
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_party_menu_fixture.exe
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_title_off_fixture.exe "%TEST_SRC%ffx2_title_reader_fixture.cpp"
+cl /nologo /W4 /WX /EHa /std:c++17 /MT /DFFX2_SUPPORT=0 /Fe:ffx2_title_off_fixture.exe "%TEST_SRC%ffx2_title_reader_fixture.cpp"
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_title_off_fixture.exe disabled
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /W4 /WX /EHa /std:c++17 /MT /DFFX2_SUPPORT=1 /Fe:ffx2_title_reader_fixture.exe "%TEST_SRC%ffx2_title_reader_fixture.cpp"
+cl /nologo /W4 /WX /EHa /std:c++17 /MT /DFFX2_EXPERIMENTAL_TITLE=0 /Fe:ffx2_title_override_fixture.exe "%TEST_SRC%ffx2_title_reader_fixture.cpp"
+if not "%errorlevel%"=="0" goto failed
+.\ffx2_title_override_fixture.exe disabled
+if not "%errorlevel%"=="0" goto failed
+cl /nologo /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_title_reader_fixture.exe "%TEST_SRC%ffx2_title_reader_fixture.cpp"
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_title_reader_fixture.exe
 if not "%errorlevel%"=="0" goto failed

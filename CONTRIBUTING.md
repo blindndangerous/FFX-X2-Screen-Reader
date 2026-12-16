@@ -56,7 +56,7 @@ Other flags:
 
 - `--release`: build without the developer utilities. Use it for player builds.
 - `--test-build`: also builds without the developer utilities.
-- `--ffx2` enables the basic X-2 reader. The ordinary build leaves it off.
+- The default build includes the basic X-2 reader. `--ffx2` remains an alias.
 - `--ffx2-experimental` also enables the [experimental groups](Docs/gameArchitecture.md#ffx-2-build-flags).
   Keep this switch out of player builds.
 

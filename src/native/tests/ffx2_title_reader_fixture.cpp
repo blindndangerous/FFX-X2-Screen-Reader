@@ -110,7 +110,7 @@ int main(int argc,char** argv) {
         if(std::strstr(value.format.data(),"unresolved sprite")) ++unknownRows;
     };
     if(argc==2 && !std::strcmp(argv[1],"disabled")) {
-        check(!installFfx2Title() && !enter && !receiver,"default-off title installs no hook or domain");
+        check(!installFfx2Title() && !enter && !receiver,"disabled title installs no hook or domain");
         return failures?1:0;
     }
     if(argc==2) {
