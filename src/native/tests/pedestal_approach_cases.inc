@@ -84,6 +84,7 @@ void approachLoopCase(bool moving) {
     approachProgressStopLogged=false;
     const auto oldLogHandler=logCaptureHandler.exchange(captureApproachStop);
     approachCase({49.11,-10,170.79});
+    fixtureForward=moving?Point{0,0,1}:Point{1,0,0};
     position(playerActor(),{50.96,-10,165.06});frame(0);
     const Point poses[]={{49.85,-10,167.14},{50.98,-10,165.07},{51.17,-10,166.46},{50.82,-10,165.33}};
     unsigned updates=0;
@@ -93,8 +94,11 @@ void approachLoopCase(bool moving) {
     }
     check(!capturePedestalNavigationState().armed && !walking && updates<1024,
         moving?"oscillation stops despite player movement and an unchanged clock":"stationary assistance stops by native updates without a timer");
-    check(!spoken.empty() && spoken.back()==L"Pedestal assistance stopped",
-        "exhausted approach progress releases input and speaks the pedestal stop");
+    const auto count=spoken.size();frame(0);
+    check(count && spoken.size()==count && spoken.back().find(L"Pedestal assistance stopped. No progress") == 0 &&
+        spoken.back().find(moving?L"Walk into the pedestal from the south side":L"Walk into the pedestal from the east side")!=std::wstring::npos,
+        "one stalled approach cue explains why and gives the manual push side for the current camera");
+    fixtureForward={0,0,1};
     check(approachProgressStopLogged,"the stop is specifically approach made no net progress");
     check(read<unsigned>(address(0xf27080))==0,"progress stop leaves no held direction");
     logCaptureHandler.store(oldLogHandler);

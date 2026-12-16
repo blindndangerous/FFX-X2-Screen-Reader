@@ -4,6 +4,7 @@
 #include "../auto_walk.hpp"
 #include "../nav_audio.hpp"
 #include "../settings.hpp"
+#include "../text_plan.hpp"
 #include "../input_device.hpp"
 #include "../owned_retirement.hpp"
 #include "../owned_nav_target.hpp"
@@ -113,6 +114,7 @@ bool faceNavigationTarget(const NativeRouteTarget&) {
 }
 unsigned inputRevision=0;
 #ifndef FFX_PEDESTAL_WALK_INTEGRATION
+#include "auto_walk_text_plan.inc"
 bool autoWalkActive() { return walking; }
 bool autoWalkSteeringGoal(Point& goal) {if(!walking || route.empty()) return false;goal=route.back();return true;}
 unsigned autoWalkInputRevision() {return inputRevision;}

@@ -9,6 +9,7 @@
 #include "nav_audio.hpp"
 #include "movement_keys.hpp"
 #include "settings.hpp"
+#include "text_plan.hpp"
 #include "mod_menu.hpp"
 #include "utilities.hpp"
 #include <atomic>
@@ -121,6 +122,19 @@ void endSession(const char* reason,bool announce=false) {
 void stop(const char* reason,bool announce=false) {
     if(armed || active.epoch) haltWalk();
     endSession(reason,announce);
+}
+void stalledApproach(const PedestalPlan& live,Point position) {
+    Point forward,right;
+    const bool camera=cameraBasis(forward,right);
+    const auto goal=live.moves.empty()?position:live.moves.front().goal;
+    const Point side{position.x-goal.x,0,position.z-goal.z};
+    stop("approach made no net progress");
+    TextPlan cue;prepareTextPlan(cue,"pedestal-push",false);
+    cue.headline=planLiteral(cue,L"Pedestal assistance stopped. No progress toward the push position. Walk into the pedestal from the ");
+    const auto direction=camera && distanceXZ(position,goal)>.1?cameraDirectionLabel(side,forward,true):L"announced";
+    cue.headline=planConcat(cue,cue.headline,planLiteral(cue,direction));
+    cue.headline=planConcat(cue,cue.headline,planLiteral(cue,L" side to push it manually."));
+    commitTextPlan(cue);
 }
 void finishPush(const char* reason) {
     // Retire the route on the native completion event before a later copied
@@ -426,7 +440,7 @@ void updatePedestalInput() {
         if(active.target.pushControl<=2 && !active.started && !active.owned &&
             !active.approachProgress.observe(player,snapshot.position,
                 std::max(active.target.zone.contactRadius,active.target.zone.obstacleRadius),active.moving)) {
-            stop("approach made no net progress",true);return;
+            stalledApproach(live,snapshot.position);return;
         }
         if(now-active.progress>15000) { stop("no progress",true); return; }
         if(active.target.pushControl==4 && active.committed) {
