@@ -7,6 +7,7 @@
 #include "ffx2_top_menu.hpp"
 #include "field_menu_focus.hpp"
 #include "ffx2_menu_snapshot.hpp"
+#include "ffx2_menu_speech.hpp"
 #include "speech_domains.hpp"
 #include "events.hpp"
 #include "log_capture.hpp"
@@ -56,8 +57,7 @@ void prepareMenu(const speechq::Header& header,const std::wstring& owned) {
         help=ffx2text::decode(snapshot.help.data(),snapshot.helpBytes,charset);
     const auto speech=ffx2menu::topMenuSpeech(snapshot.id,help);
     recordLog("FFX-2 top menu id=%u charset glyphs=%u",snapshot.id,static_cast<unsigned>(charset.glyphs.size()));
-    if(header.generation==generation() && !speech.empty())
-        speechq::emitOwned(speech,header,"ffx2-top-menu",false,true);
+    ffx2menu::emitFocus(speech,snapshot.automatic,header,"ffx2-top-menu");
 }
 
 int menuPhase(uintptr_t object) {
@@ -118,7 +118,7 @@ void topMenuAfter(Event& e) {
     }
 #endif
     else return;
-    if(speechq::captureDomain(speechq::Ffx2MenuDomain,snapshot,e.epoch)) visit={e.args[0],e.epoch};
+    if(ffx2menu::captureFocus(speechq::Ffx2MenuDomain,snapshot,e.epoch)) visit={e.args[0],e.epoch};
 }
 
 // 0x373170 starts push ebp; mov ebp,esp; push ecx; push ebx; call rel32.

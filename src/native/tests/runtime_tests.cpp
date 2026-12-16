@@ -31,7 +31,8 @@ void processDomainFixture(const speechq::Header& header,const std::wstring& owne
     domainOwner=GetCurrentThreadId();
     auto anchor=header;
     if(data.id==30) {anchor.ticketSource=&domainTicket;anchor.ticket=data.guard;}
-    speechq::emitOwned(text,anchor,"domain-fixture",false,false);
+    if(data.id==31) speechq::emitOwned(text,anchor,"ffx2-list",false,true,L"Potion, 2. Restores HP.");
+    else speechq::emitOwned(text,anchor,"domain-fixture",false,false);
     if(data.id==30) if(const auto done=domainEmitted.load()) SetEvent(done);
 }
 size_t queuedLogBytesForTest() noexcept;
@@ -506,6 +507,19 @@ int main() {
         require(wcscmp(text,L"Current ticket")==0 && count()==beforeTickets+1,"only current ticket reaches backend in same generation");
         ffx::domainEmitted=nullptr;
         puts("PASS: same-generation ticket retirement before emitOwned and after enqueue reaches only current backend output.");
+        const auto first=count();
+        const ffx::DomainFixture selection{31,0};
+        require(ffx::speechq::captureDomain(4,selection,ffx::generation(),L"Potion, 2"),"capture short item focus");
+        ffx::repeatSpeech(false);
+        ffx::output(L"Done",true,"ffx2-list");
+        ffx::repeatSpeech(false);
+        waitCount(first+4);
+        const wchar_t* expected[]={L"Potion, 2",L"Potion, 2. Restores HP.",L"Done",L"Done"};
+        for(unsigned i=0;i<4;++i) {
+            record(first+i,text,256);
+            require(!wcscmp(text,expected[i]),"F11 includes hidden detail exactly until the next game line");
+        }
+        puts("PASS: X-2 short focus, full repeat and replacement by a plain row.");
         puts("Native runtime tests passed: copied speech, repeated events, bounded queues, nonblocking input cancellation, one Prism worker, ordered current-action details and paused reel-choice highlights.");
         return 0;
     } catch (const std::exception& error) { fprintf(stderr, "%s\n", error.what()); return 1; }

@@ -12,6 +12,7 @@
 // Built only with FFX2_EXPERIMENTAL_BATTLE=1 until a live test confirms the
 // hooks and offsets. See Docs/ffx2-addresses.md (Battle command menu and targets).
 #include "ffx2_battle.hpp"
+#include "ffx2_menu_speech.hpp"
 #include "ffx2_battle_events.hpp"
 #include "ffx2_config.hpp"
 #include "ffx2_table_text.hpp"
@@ -59,11 +60,14 @@ void prepareBattle(const speechq::Header& original,const std::wstring& owned) {
     ffx2text::Charset charset;
     if(!parseFfx2Charset(s.charset,s.charsetBytes,charset)) return;
     if(s.unboundCommand!=~0u) recordLog("FFX-2 battle command id=%x has no kernel text",s.unboundCommand);
-    std::wstring speech;
     if(s.kind==static_cast<std::uint32_t>(Kind::Command)) {
-        speech=commandSpeech(ffx2text::decode(s.actor.data(),s.actorBytes,charset),
+        const auto command=commandSpeech(ffx2text::decode(s.actor.data(),s.actorBytes,charset),
             ffx2text::decode(s.name.data(),s.nameBytes,charset),ffx2text::decode(s.help.data(),s.helpBytes,charset));
-    } else if(s.kind==static_cast<std::uint32_t>(Kind::Target)) {
+        ffx2menu::emitFocus(command,s.automatic,header,"ffx2-battle");
+        return;
+    }
+    std::wstring speech;
+    if(s.kind==static_cast<std::uint32_t>(Kind::Target)) {
         std::vector<TargetText> targets;
         for(unsigned i=0;i<s.targetCount;++i) {
             const auto& t=s.targets[i];
@@ -104,7 +108,7 @@ void prepareBattle(const speechq::Header& original,const std::wstring& owned) {
 bool capture(Snapshot& s,unsigned epoch) {
     s.episode=episode.load();
     s.charsetBytes=captureFfx2Charset(s.charset);
-    return s.charsetBytes && speechq::captureDomain(speechq::Ffx2BattleDomain,s,epoch);
+    return s.charsetBytes && ffx2menu::captureFocus(speechq::Ffx2BattleDomain,s,epoch);
 }
 
 void openBefore(Event&) {turnPending=true;focus.reset();}

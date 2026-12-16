@@ -616,18 +616,19 @@ int main() {
     menuKeyForTest(VK_RETURN);menuKeyForTest(VK_DOWN);menuKeyForTest(VK_RETURN);
     check(previews==priorPreviews+2,"both X-2 previews use shared audio");
     menuKeyForTest(VK_F8);ffx2NavigationReady=false;
-#if FFX2_EXPERIMENTAL_BATTLE
-    check(keys.count(VK_F7)==1,"X-2 battle profile registers the shared Autodetail toggle");
+    const auto x2Repeats=repeats;
+    pressForTest(VK_F11);
+    check(repeats==x2Repeats+1 && !keys.count('L'),"X-2 keeps F11 for repeat with no L binding");
+    check(keys.count(VK_F7)==1,"both X-2 builds register the shared Autodetail toggle");
     setSetting(Setting::AutoDetail,0);pressForTest(VK_F7);
     check(setting(Setting::AutoDetail)==1 && said.back()==L"Autodetail: On","X-2 F7 reports the changed setting");
     pressForTest(VK_F8);selectRow(L"Miscellaneous, submenu");menuKeyForTest(VK_RETURN);
     check(said.back().find(L"Miscellaneous. Autodetail: On")==0,"X-2 F8 shares the F7 preference");
+    menuKeyForTest('I');
+    check(said.back().find(L"F11")!=std::wstring::npos,"X-2 Autodetail explains the repeat key");
     menuKeyForTest(VK_LEFT);check(!setting(Setting::AutoDetail),"X-2 result setting can be changed from its row");
     menuKeyForTest(VK_F7);check(setting(Setting::AutoDetail),"X-2 F7 works inside the menu");
     menuKeyForTest(VK_DOWN);check(said.back().find(L"Back")==0,"no unsupported FFX settings leak into X-2");
     menuKeyForTest(VK_F8);
-#else
-    check(!keys.count(VK_F7),"X-2 without battle experiment leaves F7 free");
-#endif
     puts("PASS: modifier ownership, focus/neutral drain, gestures, spoken menu, settings persistence, reel-choice routing, bindings and scoped Zanarkand glyph review.");
 }

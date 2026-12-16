@@ -1,7 +1,7 @@
 #include "ffx2_lists.hpp"
 #include "ffx2_config.hpp"
-#include "ffx2_text.hpp"
 #include "field_menu_speech.hpp"
+#include <utility>
 
 namespace ffx::ffx2menu {
 namespace {
@@ -111,9 +111,11 @@ bool listShouldSpeak(ListPane pane,unsigned phaseBefore,unsigned phaseAfter,bool
     return input && phaseAfter==input && (phaseBefore!=input || !sameEntry);
 }
 
-std::wstring listSpeech(const std::string& nameUtf8,bool hasQuantity,unsigned quantity,const std::string& helpUtf8,bool mpCost,
+ffx2text::MenuSpeech listSpeech(const std::string& nameUtf8,bool hasQuantity,unsigned quantity,const std::string& helpUtf8,bool mpCost,
     bool hasProgress,unsigned currentAp,unsigned maxAp,bool mastered,const wchar_t* slot,bool unavailable,bool learning) {
-    return fieldListSpeech(ffx2text::menuLine(nameUtf8),ffx2text::menuLine(helpUtf8),
+    auto heading=fieldListSpeech(ffx2text::menuLine(nameUtf8),
         hasQuantity,quantity,mpCost,hasProgress,currentAp,maxAp,mastered,slot,unavailable,learning);
+    if(heading.empty()) return {};
+    return {std::move(heading),ffx2text::menuLine(helpUtf8)};
 }
 }

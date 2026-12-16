@@ -13,6 +13,7 @@
 // windows, rows and phases. See Docs/ffx2-addresses.md (Native submenu
 // investigation).
 #include "ffx2_lists.hpp"
+#include "ffx2_menu_speech.hpp"
 #include "ffx2_celsius_map.hpp"
 #include "ffx2_grid_question.hpp"
 #include "message_speech.hpp"
@@ -153,16 +154,16 @@ void prepareList(const speechq::Header& source,const std::wstring& owned) {
         emitControlHelp(ffx2text::menuLine(ffx2text::decode(s.help.data(),s.helpBytes,charset,s.icons)),header);
     };
     if(helpOnly) {speakHelp();return;}
-    std::wstring speech;
+    ffx2text::MenuSpeech speech;
     if(gridNode) {
         const auto heading=wideFromUtf8(ffx2text::decode(s.gridName.data(),s.gridNameBytes,charset));
         const auto node=empty?std::wstring(L"Empty"):wideFromUtf8(ffx2text::decode(s.name.data(),s.nameBytes,charset));
-        speech=join({heading,node,s.cannotPlace?L"Cannot place a dressphere.":L""},L". ");
+        speech.headline=join({heading,node,s.cannotPlace?L"Cannot place a dressphere.":L""},L". ");
     } else if(s.pane==static_cast<unsigned>(ListPane::LearningPopup)) {
         const std::array<std::string,2> values{"",ffx2text::decode(s.name.data(),s.nameBytes,charset)};
-        speech=ffx2text::menuLine(ffx2text::decode(s.help.data(),s.helpBytes,charset,s.icons,&values));
+        speech.headline=ffx2text::menuLine(ffx2text::decode(s.help.data(),s.helpBytes,charset,s.icons,&values));
     } else if(s.empty && s.pane==static_cast<unsigned>(ListPane::Items)) {
-        speech=L"No accessories.";
+        speech.headline=L"No accessories.";
     } else {
         if(s.slot>=std::size(ffx2menu::EquipSlots)) return;
         speech=ffx2menu::listSpeech(s.empty?"Empty":ffx2text::decode(s.name.data(),s.nameBytes,charset),
@@ -171,15 +172,15 @@ void prepareList(const speechq::Header& source,const std::wstring& owned) {
             ffx2menu::EquipSlots[s.slot],s.unavailable!=0,s.learning!=0);
     }
     recordLog("FFX-2 list pane=%u row=%u id=%u",s.pane,s.row,s.id);
-    if(header.generation!=generation() || speech.empty()) return;
     // Both reported entry echoes arrived 33 ms apart. Only coalesce consecutive
     // opening observations of the same row, window and rendered contents.
-    struct Opening {unsigned epoch=0,pane=0,visit=0,row=0,id=0;uintptr_t window=0;ULONGLONG at=0;std::wstring line;};
+    struct Opening {unsigned epoch=0,pane=0,visit=0,row=0,id=0;uintptr_t window=0;ULONGLONG at=0;ffx2text::MenuSpeech line;};
     static Opening previous; // preparation worker
     if(s.openingRow && previous.epoch==header.generation && previous.window==s.window &&
        previous.pane==s.pane && previous.visit==s.visit && previous.row==s.row && previous.id==s.id &&
-       header.queuedAt-previous.at<=50 && previous.line==speech) return;
-    if(speechq::emitOwned(speech,header,"ffx2-list",false,true)) {
+       header.queuedAt-previous.at<=50 && previous.line.headline==speech.headline &&
+       previous.line.description==speech.description) return;
+    if(ffx2menu::emitFocus(speech,s.automatic,header,"ffx2-list")) {
         if(s.openingRow) previous={header.generation,s.pane,s.visit,s.row,s.id,s.window,header.queuedAt,std::move(speech)};
         else previous={};
         if(gridNode && s.helpBytes) speakHelp();
@@ -189,7 +190,7 @@ void prepareList(const speechq::Header& source,const std::wstring& owned) {
 // Name, then the help line when wanted, then the charset; silent without a name.
 bool submitRow(ListSnapshot& s,unsigned epoch) {
     s.charsetBytes=captureFfx2Charset(s.charset);
-    if(!s.charsetBytes || !speechq::captureDomain(speechq::Ffx2ListDomain,s,epoch)) return false;
+    if(!s.charsetBytes || !ffx2menu::captureFocus(speechq::Ffx2ListDomain,s,epoch)) return false;
     if(s.rowTicket) listFocus.visit={s.window,epoch};
     return true;
 }

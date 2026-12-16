@@ -6,6 +6,7 @@
 // Built only with FFX2_EXPERIMENTAL_CONFIG=1 until a live test confirms the
 // record table, text space and phase. See Docs/ffx2-addresses.md (Config).
 #include "ffx2_config.hpp"
+#include "ffx2_menu_speech.hpp"
 #include "ffx2_table_text.hpp"
 #include "x2_boot.hpp"
 #include "speech_domains.hpp"
@@ -54,8 +55,7 @@ void prepareConfig(const speechq::Header& header,const std::wstring& owned) {
         ffx2text::decode(s.value.data(),s.valueBytes,charset),
         ffx2text::decode(s.help.data(),s.helpBytes,charset));
     recordLog("FFX-2 config change=%u",s.change);
-    if(header.generation==generation() && !speech.empty())
-        speechq::emitOwned(speech,header,"ffx2-config",false,true);
+    ffx2menu::emitFocus(speech,s.automatic,header,"ffx2-config");
 }
 
 void configBefore(Event& e) {
@@ -82,7 +82,7 @@ void configAfter(Event& e) {
     s.valueBytes=captureFfx2TableText(table,after.valueId,ffx2menu::TextNameField,s.value.data(),static_cast<unsigned>(s.value.size()));
     s.helpBytes=captureFfx2TableText(table,after.valueId,ffx2menu::TextHelpField,s.help.data(),static_cast<unsigned>(s.help.size()));
     s.charsetBytes=captureFfx2Charset(s.charset);
-    speechq::captureDomain(speechq::Ffx2ConfigDomain,s,e.epoch);
+    ffx2menu::captureFocus(speechq::Ffx2ConfigDomain,s,e.epoch);
 }
 }
 #endif

@@ -5,7 +5,7 @@
 namespace ffx {
 // Preparation worker only. Slot and item use the same separator as FFX
 // field_targets, including when the native label describes an empty slot.
-inline std::wstring fieldListSpeech(std::wstring name,const std::wstring& help,
+inline std::wstring fieldListSpeech(std::wstring name,
     bool hasQuantity,unsigned quantity,bool mpCost,bool hasProgress,unsigned currentAp,
     unsigned maxAp,bool mastered,const wchar_t* slot=nullptr,bool unavailable=false,bool learning=false) {
     if(name.empty()) return {};
@@ -17,6 +17,6 @@ inline std::wstring fieldListSpeech(std::wstring name,const std::wstring& help,
     if(unavailable) name+=FieldUnavailable;
     std::wstring progress;
     if(hasProgress) progress=mastered?L"Master":std::to_wstring(currentAp)+L"/"+std::to_wstring(maxAp)+L" AP";
-    return join({name,learning?L"Learning":L"",progress,help},L". ");
+    return join({name,learning?L"Learning":L"",progress},L". ");
 }
 }

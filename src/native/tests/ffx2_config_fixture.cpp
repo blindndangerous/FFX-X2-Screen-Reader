@@ -7,6 +7,8 @@
 #include "../events.hpp"
 #include "../profile.hpp"
 #include "../speech_domains.hpp"
+#include "../settings.hpp"
+#include "ffx2_focus_output.hpp"
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -143,13 +145,13 @@ void pureChecks() {
     check(configTransition(false,0,a,b)==ConfigChange::None && configTransition(false,5,a,b)==ConfigChange::None,
         "setup and scroll ends stay silent");
     check(configTransition(true,ConfigInputPhase,a,a)==ConfigChange::None,"ready input frame keeps the change rules");
-    check(configSpeech(ConfigChange::Row,"Subtitles","ON","Display subtitles.")==L"Subtitles: ON. Display subtitles.","row speech");
-    check(configSpeech(ConfigChange::Value,"Subtitles","OFF","Hide subtitles.")==L"OFF. Hide subtitles.","value speech skips the unchanged label");
-    check(configSpeech(ConfigChange::Row,"Guide Map","","")==L"Guide Map","row with unreadable value keeps the label");
+    check(configSpeech(ConfigChange::Row,"Subtitles","ON","Display subtitles.").full()==L"Subtitles: ON. Display subtitles.","row speech");
+    check(configSpeech(ConfigChange::Value,"Subtitles","OFF","Hide subtitles.").full()==L"OFF. Hide subtitles.","value speech skips the unchanged label");
+    check(configSpeech(ConfigChange::Row,"Guide Map","","").full()==L"Guide Map","row with unreadable value keeps the label");
     check(configSpeech(ConfigChange::Value,"Guide Map","",
-        "Hide on-screen map.").empty(),"value change without a value name is silent");
-    check(configSpeech(ConfigChange::Row,"ATB\nMode","Wait"," ")==L"ATB Mode: Wait","line breaks become spaces, blank help dropped");
-    check(configSpeech(ConfigChange::None,"a","b","c").empty(),"no change is silent");
+        "Hide on-screen map.").full().empty(),"value change without a value name is silent");
+    check(configSpeech(ConfigChange::Row,"ATB\nMode","Wait"," ").full()==L"ATB Mode: Wait","line breaks become spaces, blank help dropped");
+    check(configSpeech(ConfigChange::None,"a","b","c").full().empty(),"no change is silent");
     std::uint8_t prefix[16]{};prefix[2]=0xb7;prefix[3]=0x10;prefix[4]=2;prefix[6]=0xb8;prefix[7]=0x10;prefix[8]=0xb9;prefix[9]=0x10;prefix[12]=1;
     ConfigRecordSelection parsed;
     check(parseConfigRecord(6,prefix,sizeof prefix,parsed) && parsed.labelId==0x10b7 && parsed.valueId==0x10b9 && parsed.valueIndex==1,
@@ -199,6 +201,10 @@ void hookChecks() {
     auto& prologue=memory[address(ffx2Rva(Ffx2Only::ConfigInput))];
     prologue[5]=0x20;check(!installFfx2Config() && !enter,"prologue mismatch installs nothing");prologue[5]=0x1c;
     check(installFfx2Config() && enter && leave && receiver,"verified prologue installs hook and worker");
+    check(row(5,6)==L"Subtitles: ON","Autodetail Off keeps the Config label and selected value");
+    frame([]{choose(6,1);});drain();
+    check(spoken==L"OFF" && speechq::repeatLine==L"OFF. Hide subtitles.","short adjustment keeps the new value help for repeat");
+    choose(6,0);setSetting(Setting::AutoDetail,1);
     check(row(5,6)==L"Subtitles: ON. Display subtitles.","row move speaks label, value and value help");
     check(nativeOutputs==0,"hook does not decode or emit speech");
     check(interrupted,"menu navigation interrupts the previous line");

@@ -1,6 +1,6 @@
 #include "ffx2_config.hpp"
-#include "ffx2_text.hpp"
 #include "events.hpp"
+#include <utility>
 
 namespace ffx::ffx2menu {
 namespace {
@@ -45,12 +45,12 @@ ConfigChange configTransition(bool readyBefore,unsigned phaseBefore,
     return phaseBefore==ConfigEntryPhase?ConfigChange::Row:ConfigChange::None;
 }
 
-std::wstring configSpeech(ConfigChange change,const std::string& labelUtf8,const std::string& valueUtf8,const std::string& helpUtf8) {
+ffx2text::MenuSpeech configSpeech(ConfigChange change,const std::string& labelUtf8,const std::string& valueUtf8,const std::string& helpUtf8) {
     const auto value=ffx2text::menuLine(valueUtf8);
     std::wstring heading;
     if(change==ConfigChange::Row) heading=join({ffx2text::menuLine(labelUtf8),value},L": ");
     else if(change==ConfigChange::Value) heading=value;
     if(heading.empty()) return {};
-    return join({heading,ffx2text::menuLine(helpUtf8)},L". ");
+    return {std::move(heading),ffx2text::menuLine(helpUtf8)};
 }
 }

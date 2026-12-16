@@ -27,6 +27,8 @@ bool captureDomain(unsigned,const void* data,unsigned bytes,const wchar_t* text,
 // Preparation-owner-only: emit already-owned output at its logical event point,
 // preserving the originating native event's cancellation/modal/protection state.
 bool emitOwned(std::wstring,const Header&,const char* producer,bool voiced=false,bool interrupt=false);
+// Keep the complete game line in the same repeat slot when focus omits its description.
+bool emitOwned(std::wstring,const Header&,const char* producer,bool voiced,bool interrupt,const std::wstring& repeatText);
 template<class T> bool captureDomain(unsigned domain,const T& data,unsigned epoch,const std::wstring& text={}) {
     static_assert(std::is_trivially_copyable_v<T> && sizeof(T)%sizeof(wchar_t)==0);
     return captureDomain(domain,&data,sizeof(T),text.data(),static_cast<unsigned>(text.size()),epoch);

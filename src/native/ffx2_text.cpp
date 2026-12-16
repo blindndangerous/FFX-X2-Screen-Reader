@@ -3,6 +3,11 @@
 #include "game_text.hpp"
 
 namespace ffx::ffx2text {
+std::wstring MenuSpeech::full() const {
+    if(description.empty()) return headline;
+    return headline+L". "+description;
+}
+
 namespace {
 // Length of the well-formed UTF-8 sequence at data[0], or 0.
 std::size_t sequenceLength(const std::uint8_t* data, std::size_t left) {

@@ -4,6 +4,7 @@
 // evidence from FFX-2.exe, UNVERIFIED in game; see Docs/ffx2-addresses.md
 // (Battle command menu and targets).
 #include "ffx2_menu_snapshot.hpp"
+#include "ffx2_text.hpp"
 #include <array>
 #include <cstdint>
 #include <string>
@@ -26,7 +27,7 @@ struct Target {std::uint32_t hp=0,maxHp=0,ally=0,nameBytes=0;std::array<std::uin
 struct Snapshot {
     std::uint32_t kind=0,actorBytes=0,nameBytes=0,helpBytes=0,targetCount=0,charsetBytes=0;
     unsigned episode=0,unboundCommand=~0u,gridVisit=0,gridVersion=0,node=32;
-    bool locked=false;
+    bool locked=false,automatic=false;
     std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes> charset{};
     std::array<std::uint8_t,NameBytes> actor{};
     std::array<std::uint8_t,64> name{};
@@ -53,7 +54,7 @@ unsigned targetIndices(std::uint32_t mask,std::array<unsigned,MaxTargets>& indic
 // "Yuna. Attack. Attacks one enemy." The actor only when the menu just
 // opened (the turn cue); the help only when the game has one. The actor
 // alone when the command has no readable name; silent without either.
-std::wstring commandSpeech(const std::string& actor,const std::string& name,const std::string& help);
+ffx2text::MenuSpeech commandSpeech(const std::string& actor,const std::string& name,const std::string& help);
 
 // One target: "Yuna: HP 120/340" for an ally, the name alone for an enemy
 // (the battle screen draws no enemy HP without Scan). Several targets are

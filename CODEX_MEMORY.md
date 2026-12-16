@@ -1,5 +1,7 @@
 # FFX current memory — November17
 
+December 15. Both X-2 builds share FFX Autodetail (default Off) through F7 and F8, Miscellaneous. F11 repeats the last game line with available help. Experimental lists, Config and battle commands use the same setting. [Live checks pending](Docs/ffx2-ingame-checklist.md#autodetail-and-f11).
+
 December 15. Experimental X-2 Chapter 1 navigation now includes enabled rectangular Talk controls, exits and Mushroom Rock lifts. Rectangles give manual directions. Script-bound names cover story crossings, ten fallback actors, formatted speakers and confirmed chests. The existing field reader owns prompts, choices and both Besaid digit windows. Speech-only progression still needs live evidence, especially raised clues, stacked lifts and Kilika guard counts. See the [Chapter 1 gap tracker and save order](Docs/ffx2-chapter1-gaps.md).
 December 15. The experimental X-2 mission reader adds Floating Ruins urgency and Jump cues plus Duty Calls selection, score and result speech. T reads the active HUD. Mission cues is under F8, Navigation audio. Offline checks cover the installed scripts, synthetic captures and mixer. No assist or live verification. See the [story inventory and bindings](Docs/ffx2-minigames.md) and [pending checks](Docs/ffx2-ingame-checklist.md#mission-cues-and-duty-calls).
 

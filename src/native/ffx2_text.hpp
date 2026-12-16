@@ -11,6 +11,13 @@ namespace ffx::ffx2text {
 // Flatten line breaks and discard blank lines. Top-menu help retains its edge spaces.
 std::wstring menuLine(const std::string& text,bool trimEdges=true);
 
+// Keep the boundary supplied by the reader. Names, values and descriptions
+// can all contain punctuation, so the repeat line cannot be split afterwards.
+struct MenuSpeech {
+    std::wstring headline,description;
+    std::wstring full() const;
+};
+
 // ffx2sjistbl_us.bin is UTF-8 text; entry i is its i-th code point.
 struct Charset { std::vector<std::string> glyphs; };
 

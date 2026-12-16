@@ -52,15 +52,15 @@ int main() {
     expect(!cursorMoved(state(0,0),state(0,0)),"no list is silent");
 
     // Speech: "<name>. <help>"; line breaks become spaces; help is UTF-8.
-    expectSpeech(topMenuSpeech(0,"Use items."),L"Items. Use items.","name then help");
-    expectSpeech(topMenuSpeech(9,""),L"Config","name only when there is no help");
-    expectSpeech(topMenuSpeech(3,"First line\nsecond line."),L"Garment Grids. First line second line.",
+    expectSpeech(topMenuSpeech(0,"Use items.").full(),L"Items. Use items.","name then help");
+    expectSpeech(topMenuSpeech(9,"").full(),L"Config","name only when there is no help");
+    expectSpeech(topMenuSpeech(3,"First line\nsecond line.").full(),L"Garment Grids. First line second line.",
                  "line break becomes a space");
-    expectSpeech(topMenuSpeech(6,"Caf\xC3\xA9 \xE2\x80\xA6"),L"Dresspheres. Caf\x00e9 \x2026","UTF-8 help widened");
-    expectSpeech(topMenuSpeech(42,"Help."),L"Help.","unknown id speaks help only");
-    expectSpeech(topMenuSpeech(42,""),L"","unknown id without help is silent");
-    expectSpeech(topMenuSpeech(1,"  "),L"White Magic","blank help ignored");
-    expectSpeech(topMenuSpeech(42,"  A\r\nB "),L"  A  B ","nonblank top-menu help keeps edge spaces");
+    expectSpeech(topMenuSpeech(6,"Caf\xC3\xA9 \xE2\x80\xA6").full(),L"Dresspheres. Caf\x00e9 \x2026","UTF-8 help widened");
+    expectSpeech(topMenuSpeech(42,"Help.").full(),L"Help.","unknown id speaks help only");
+    expectSpeech(topMenuSpeech(42,"").full(),L"","unknown id without help is silent");
+    expectSpeech(topMenuSpeech(1,"  ").full(),L"White Magic","blank help ignored");
+    expectSpeech(topMenuSpeech(42,"  A\r\nB ").full(),L"  A  B ","nonblank top-menu help keeps edge spaces");
     expect(wideFromUtf8("\xF0\x9F\x98\x80")==std::wstring(L"\xD83D\xDE00"),"four-byte UTF-8 becomes a surrogate pair");
     expect(wideFromUtf8("A\xFF" "B")==L"AB","malformed byte dropped");
 

@@ -1,5 +1,4 @@
 #include "ffx2_battle.hpp"
-#include "ffx2_text.hpp"
 #include "events.hpp"
 #include "vitals_text.hpp"
 
@@ -11,10 +10,10 @@ unsigned targetIndices(std::uint32_t mask,std::array<unsigned,MaxTargets>& indic
     return count;
 }
 
-std::wstring commandSpeech(const std::string& actor,const std::string& name,const std::string& help) {
-    const auto who=ffx2text::menuLine(actor),command=ffx2text::menuLine(name),line=ffx2text::menuLine(help);
-    if(command.empty()) return who;
-    return join({who,command,line},L". ");
+ffx2text::MenuSpeech commandSpeech(const std::string& actor,const std::string& name,const std::string& help) {
+    const auto who=ffx2text::menuLine(actor),command=ffx2text::menuLine(name);
+    if(command.empty()) return {who,{}};
+    return {join({who,command},L". "),ffx2text::menuLine(help)};
 }
 
 std::wstring targetSpeech(const std::vector<TargetText>& targets) {

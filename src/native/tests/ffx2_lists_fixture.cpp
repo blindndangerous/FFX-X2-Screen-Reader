@@ -7,6 +7,7 @@
 #include "../ffx2_lists.hpp"
 #include "../ffx2_field_text.hpp"
 #include "../settings.hpp"
+#include "ffx2_focus_output.hpp"
 #include <chrono>
 #include <fstream>
 #include "../ffx2_config.hpp"
@@ -278,8 +279,8 @@ void pureChecks() {
     check(!panelRow(panel,PanelBytes-1,ids,2,row),"short panel refused");
     unsigned textId=0;
     check(dressphereTextId(4,0,nullptr,0,textId)==false,"missing remap refused");
-    check(listSpeech("Potion",true,12,"Restores HP.")==L"Potion, 12. Restores HP.","item line");
-    check(listSpeech("Gunner",false,0," ")==L"Gunner" && listSpeech("",true,2,"x").empty(),"empty parts left out");
+    check(listSpeech("Potion",true,12,"Restores HP.").full()==L"Potion, 12. Restores HP.","item line");
+    check(listSpeech("Gunner",false,0," ").full()==L"Gunner" && listSpeech("",true,2,"x").full().empty(),"empty parts left out");
 }
 
 #if FFX2_EXPERIMENTAL_LISTS
@@ -303,6 +304,11 @@ std::wstring itemMove(unsigned from,unsigned to) {
 
 void itemChecks() {
     setPhase(ItemsObject,2);
+    check(say(Ffx2Only::ItemsInput,ItemsObject,[]{setPhase(ItemsObject,4);})==L"Potion, 41" &&
+        speechq::repeatLine==L"Potion, 41. Restores HP.",
+        "Autodetail Off keeps item quantity without descriptive help");
+    setSetting(Setting::AutoDetail,1);
+    queuedAt+=150;setPhase(ItemsObject,2);
     check(say(Ffx2Only::ItemsInput,ItemsObject,[]{setPhase(ItemsObject,4);})==L"Potion, 41. Restores HP.","opening Items speaks Potion quantity 41 from byte +3");
     queuedAt+=33;setPhase(ItemsObject,2);
     check(say(Ffx2Only::ItemsInput,ItemsObject,[]{setPhase(ItemsObject,4);}).empty(),"second opening sample at 33 ms is quiet");

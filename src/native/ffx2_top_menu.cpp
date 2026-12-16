@@ -1,7 +1,6 @@
 // FFX-2 top-level menu helpers; see ffx2_top_menu.hpp.
 #include "ffx2_top_menu.hpp"
-#include "events.hpp"
-#include "ffx2_text.hpp"
+#include <utility>
 
 namespace ffx::ffx2menu {
 namespace {
@@ -29,9 +28,11 @@ bool cursorMoved(const TopMenuState& before, const TopMenuState& after) {
     return before.count==after.count && before.cursor!=after.cursor && focusedId(after,id);
 }
 
-std::wstring topMenuSpeech(unsigned id, const std::string& helpUtf8) {
+ffx2text::MenuSpeech topMenuSpeech(unsigned id, const std::string& helpUtf8) {
     const auto* name=topMenuItemName(id);
-    return join({name?name:L"",ffx2text::menuLine(helpUtf8,false)},L". ");
+    auto help=ffx2text::menuLine(helpUtf8,false);
+    if(!name) return {std::move(help),{}};
+    return {name,std::move(help)};
 }
 
 }

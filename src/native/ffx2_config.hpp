@@ -4,6 +4,7 @@
 // static evidence, UNVERIFIED in game; see Docs/ffx2-addresses.md (Config).
 #include "ffx2_submenus.hpp"
 #include "ffx2_menu_snapshot.hpp"
+#include "ffx2_text.hpp"
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -41,6 +42,7 @@ ConfigChange configTransition(bool readyBefore,unsigned phaseBefore,
 // Owned capture of one Config change: encoded label, value name and the value
 // help line the input phase sets through 0x3638a0 (0x3891c0 to 0x3891cc).
 struct ConfigSnapshot {
+    bool automatic=false;
     std::uint32_t change=0,labelBytes=0,valueBytes=0,helpBytes=0,charsetBytes=0;
     std::array<std::uint8_t,EnglishCharsetBytes> charset{};
     std::array<std::uint8_t,64> label{},value{};
@@ -49,7 +51,7 @@ struct ConfigSnapshot {
 
 // Row: "Subtitles: ON. Display subtitles." Value: "OFF. Hide subtitles."
 // Empty parts are left out; a value change without a value name is silent.
-std::wstring configSpeech(ConfigChange,const std::string& label,const std::string& value,const std::string& help);
+ffx2text::MenuSpeech configSpeech(ConfigChange,const std::string& label,const std::string& value,const std::string& help);
 }
 // ffx2_config_reader.cpp: false unless built with FFX2_EXPERIMENTAL_CONFIG=1
 // and the FFX-2 profile matched the verified input phase prologue.

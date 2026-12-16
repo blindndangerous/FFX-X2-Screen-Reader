@@ -8,6 +8,8 @@
 #include "../events.hpp"
 #include "../profile.hpp"
 #include "../speech_domains.hpp"
+#include "../settings.hpp"
+#include "ffx2_focus_output.hpp"
 #include "../battle_reward_snapshot.hpp"
 #include "../log_capture.hpp"
 #include <cstdio>
@@ -121,10 +123,10 @@ void pureChecks() {
     CommandFocus f;
     check(f.changed(0x3000) && !f.changed(0x3000) && f.changed(0x3001),"focus speaks on change only");
     f.reset();check(f.changed(0x3001),"reset re-speaks the same command");
-    check(commandSpeech("Yuna","Attack","Attacks one enemy.")==L"Yuna. Attack. Attacks one enemy.","turn line");
-    check(commandSpeech("","Attack"," ")==L"Attack","blank help left out");
-    check(commandSpeech("Rikku","","")==L"Rikku","actor alone without a command name");
-    check(commandSpeech("","","Help.").empty(),"no name and no actor is silent");
+    check(commandSpeech("Yuna","Attack","Attacks one enemy.").full()==L"Yuna. Attack. Attacks one enemy.","turn line");
+    check(commandSpeech("","Attack"," ").full()==L"Attack","blank help left out");
+    check(commandSpeech("Rikku","","").full()==L"Rikku","actor alone without a command name");
+    check(commandSpeech("","","Help.").full().empty(),"no name and no actor is silent");
     check(targetSpeech({{"Yuna",true,120,340}})==L"Yuna: HP 120/340","ally with HP");
     check(targetSpeech({{"Goon",false,999,999}})==L"Goon","enemy HP not spoken");
     check(targetSpeech({{"Goon",false},{"",false},{"Thug",false}})==L"Goon, Thug","group joined, nameless skipped");
@@ -240,6 +242,10 @@ std::wstring help(unsigned id) {call(Ffx2Only::BattleCommandHelp,id);return drai
 std::wstring target(std::uint32_t mask) {put(at(Ffx2Only::BattleTargetMask),mask);call(Ffx2Only::BattleTargetInput);return drain();}
 
 void commandChecks() {
+    call(Ffx2Only::BattleCommandOpen,0x11b6aec);
+    check(help(0x3000)==L"Rikku. Attack" && speechq::repeatLine==L"Rikku. Attack. Attacks one enemy.",
+        "Autodetail Off preserves turn owner and command and retains help for repeat");
+    setSetting(Setting::AutoDetail,1);
     call(Ffx2Only::BattleCommandOpen,0x11b6aec);
     check(help(0x3000)==L"Rikku. Attack. Attacks one enemy.","menu open speaks the actor, then the command");
     check(nativeOutputs==0 && interrupted,"hook emits nothing itself; commands interrupt");

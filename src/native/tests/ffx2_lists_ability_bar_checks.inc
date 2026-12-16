@@ -57,6 +57,10 @@ void abilityChecks() {
         "pane two reports Darkproof AP progress");
     check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setRow(DressphereObject,3);})==L"Trigger Happy Lv.2. 0/80 AP. Fires multiple shots.",
         "pane two decodes the 0x8018 level token and reports AP progress");
+    setSetting(Setting::AutoDetail,0);
+    check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setRow(DressphereObject,2);})==L"Darkproof. 0/30 AP",
+        "Autodetail Off keeps ability progress");
+    setSetting(Setting::AutoDetail,1);
     check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setRow(DressphereObject,4);})==L"Cheap Shot. Master. Hits a weak point.",
         "mastered pane-two ability speaks Master instead of AP progress");
     check(say(Ffx2Only::DressphereListInput,DressphereObject,[]{setRow(DressphereObject,3);})==L"Trigger Happy Lv.2. 0/80 AP. Fires multiple shots.",
@@ -221,6 +225,9 @@ void shopBarChecks() {
     };
     check(focus(mainBar,0)==L"Buy. Buy goods.","first active shop frame speaks Buy");
     check(focus(mainBar,0).empty(),"held Buy stays silent");
+    setSetting(Setting::AutoDetail,0);
+    check(focus(mainBar,1)==L"Sell","Autodetail Off omits shop command help");
+    setSetting(Setting::AutoDetail,1);
     check(focus(mainBar,2)==L"Done. Leave.","shop bar wraps to Done");
     check(focus(mainBar,1)==L"Sell. Sell goods.","shop bar speaks Sell");
     parent[0x28]=7;parent[0x48]=1;

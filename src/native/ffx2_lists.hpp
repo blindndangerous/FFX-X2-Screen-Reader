@@ -67,6 +67,7 @@ bool listShouldSpeak(ListPane,unsigned phaseBefore,unsigned phaseAfter,bool same
 
 // Owned capture of one focused entry.
 struct ListSnapshot {
+    bool automatic=false;
     std::uint32_t pane=0,quantity=0,hasQuantity=0,nameBytes=0,helpBytes=0,charsetBytes=0;
     std::uint32_t openingRow=0,visit=0,row=0,id=0;
     uintptr_t window=0;
@@ -85,7 +86,7 @@ struct ListSnapshot {
 
 // "Potion, 12. Restores 200 HP." Name only when the help is empty (the game
 // clears the help line for an entry it greys out). Silent without a name.
-std::wstring listSpeech(const std::string& name,bool hasQuantity,unsigned quantity,const std::string& help,bool mpCost=false,
+ffx2text::MenuSpeech listSpeech(const std::string& name,bool hasQuantity,unsigned quantity,const std::string& help,bool mpCost=false,
     bool hasProgress=false,unsigned currentAp=0,unsigned maxAp=0,bool mastered=false,
     const wchar_t* slot=nullptr,bool unavailable=false,bool learning=false);
 }

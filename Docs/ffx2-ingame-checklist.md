@@ -15,8 +15,13 @@ Expected speech below is the exact queued text. A screen reader may pronounce
 punctuation differently. Baseline: Speech On, Speak punctuation names Off,
 Menu indexing Off. Preserve existing preferences: if punctuation was already On,
 reverse the two toggle expectations and restore On afterward. If saved Menu
-indexing is On, the F8 rows additionally end with `, N of T`: main-page rows
-1–3 of 3; Speech-options rows 1–2 of 2. Game top-menu speech has no such suffix.
+indexing is On, the F8 rows additionally end with `, N of T`. The main page has
+four rows, or six with navigation. Speech options and Miscellaneous each have
+two rows. Game top-menu speech has no such suffix.
+
+Autodetail defaults to Off. The full descriptions in the checks below assume
+Autodetail On. [Check both settings](#autodetail-and-f11) before those checks
+and restore the original setting when finished.
 
 Record each item's result, action, actual words and approximate delay to the
 first usable word. Report missed/repeated/stale words and native input delays.
@@ -68,8 +73,8 @@ not proof of sound. Stop on an unspoken selection. Preserve saves and settings.
 
 3. Press and release F8. Expected speech:
    `Accessibility mod menu. Speech: On`. Native game selection must not move
-   while the mod menu owns its arrow/confirm/cancel keys. Each row also speaks
-   its position, for example `, 1 of 4`; the lines below omit it.
+   while the mod menu owns its arrow/confirm/cancel keys. With Menu indexing
+   on, each row also speaks its position. The lines below omit it.
 
 4. Press Down once. Expected speech: `Speech options, submenu`.
    Press Enter. Expected speech:
@@ -81,8 +86,8 @@ not proof of sound. Stop on an unspoken selection. Preserve saves and settings.
 
 6. Press Down once. Expected speech: `Back`. Press Enter. Expected speech:
    `Accessibility mod menu. Speech options, submenu`.
-   In the experimental build, press Down for `Navigation audio, submenu`,
-   then `Navigation, submenu` and `Miscellaneous, submenu`.
+   Press Down until you hear `Miscellaneous, submenu`. With navigation,
+   expect `Navigation audio, submenu` and `Navigation, submenu` first.
    Press End for `Close mod menu`.
    Press Enter. Expected speech: `Mod menu closed`.
 
@@ -153,6 +158,30 @@ experimental build is tested.
 25. Final handback. After the menu and battle checks, open and close F8 once.
     Expected speech: `Accessibility mod menu. Speech: On`, then
     `Mod menu closed`. Native game keys must continue working after release.
+
+## Autodetail and F11
+
+1. In the main story, open F8, move to Miscellaneous and press Enter.
+   Note the Autodetail value. Press I for its description and listen for F7
+   and F11. Set Autodetail to Off, then close F8. Use either X-2 build for
+   the top menu. The remaining readers require the experimental build.
+2. Press V in the field. Move to Items, then Config. Expect `Items` and
+   `Config` once each. Press F11. Expect `Config. Configure gameplay settings.`
+   Move quickly back to Items and press F11. Expect `Items. Use items.`
+3. Open Items. Expect the item name and quantity. F11 adds its description
+   if available. Move to a row without help and press F11. The previous
+   description must not return. Cancel without using an item.
+4. In Config, move to Subtitles. Expect the label and current value. Change
+   the value and listen for just the new value. F11 repeats it with matching
+   help, for example `OFF. Hide subtitles.` Restore the original value.
+5. Press F7 and expect `Autodetail: On`. Revisit the same rows. Expect each
+   full line once on movement and once per F11 press. Confirm F8 reflects On.
+   As progression permits, compare both settings on an ability, dressphere,
+   equipment picker, shop command and battle command. AP, quantities, prices,
+   turn owners, prompts and grid editing controls must remain audible.
+6. Restore the original preference after testing. Report the build, row,
+   setting, automatic words, F11 words and first-word delay for any silence,
+   old help, duplicate or lag. Actual speech and timing still need live checks.
 
 ## Battle events and results
 

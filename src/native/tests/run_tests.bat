@@ -185,11 +185,11 @@ cl /nologo /Gy /W4 /EHsc /std:c++17 /MT /Fe:ffx2_top_menu_fixture.exe "%TEST_SRC
 if not "%errorlevel%"=="0" goto failed
 ffx2_top_menu_fixture.exe
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_menu_reader_fixture.exe "%TEST_SRC%ffx2_menu_reader_fixture.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_config.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
+cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_menu_reader_fixture.exe "%TEST_SRC%ffx2_menu_reader_fixture.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\settings.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF user32.lib
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_menu_reader_fixture.exe
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /DFFX2_SUPPORT=1 /DFFX2_EXPERIMENTAL_LISTS=1 /Fe:ffx2_party_menu_fixture.exe "%TEST_SRC%ffx2_menu_reader_fixture.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_config.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
+cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /DFFX2_SUPPORT=1 /DFFX2_EXPERIMENTAL_LISTS=1 /Fe:ffx2_party_menu_fixture.exe "%TEST_SRC%ffx2_menu_reader_fixture.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\settings.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF user32.lib
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_party_menu_fixture.exe
 if not "%errorlevel%"=="0" goto failed
@@ -214,7 +214,7 @@ cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_config_off_fixture.exe "%TES
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_config_off_fixture.exe
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /DFFX2_EXPERIMENTAL_CONFIG=1 /Fe:ffx2_config_fixture.exe "%TEST_SRC%ffx2_config_fixture.cpp" "%TEST_SRC%..\ffx2_config_reader.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
+cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /DFFX2_EXPERIMENTAL_CONFIG=1 /Fe:ffx2_config_fixture.exe "%TEST_SRC%ffx2_config_fixture.cpp" "%TEST_SRC%..\ffx2_config_reader.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\settings.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF user32.lib
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_config_fixture.exe
 if not "%errorlevel%"=="0" goto failed
@@ -244,7 +244,7 @@ cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_battle_off_fixture.exe "%TES
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_battle_off_fixture.exe
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /DFFX2_EXPERIMENTAL_BATTLE=1 /Fe:ffx2_battle_fixture.exe "%TEST_SRC%ffx2_battle_fixture.cpp" "%TEST_SRC%..\ffx2_battle_reader.cpp" "%TEST_SRC%..\ffx2_battle_events.cpp" "%TEST_SRC%..\battle_announcements_owned.cpp" "%TEST_SRC%..\ffx2_battle.cpp" "%TEST_SRC%..\battle_review.cpp" "%TEST_SRC%..\ffx2_battle_party.cpp" "%TEST_SRC%..\ffx2_lists.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
+cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /DFFX2_EXPERIMENTAL_BATTLE=1 /Fe:ffx2_battle_fixture.exe "%TEST_SRC%ffx2_battle_fixture.cpp" "%TEST_SRC%..\ffx2_battle_reader.cpp" "%TEST_SRC%..\ffx2_battle_events.cpp" "%TEST_SRC%..\battle_announcements_owned.cpp" "%TEST_SRC%..\ffx2_battle.cpp" "%TEST_SRC%..\battle_review.cpp" "%TEST_SRC%..\ffx2_battle_party.cpp" "%TEST_SRC%..\ffx2_lists.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\settings.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF user32.lib
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_battle_fixture.exe
 if not "%errorlevel%"=="0" goto failed

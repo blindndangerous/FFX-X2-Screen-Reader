@@ -17,6 +17,7 @@
 #include <map>
 
 #if FFX2_EXPERIMENTAL_NAVIGATION
+#include "ffx2_focus_output.hpp"
 namespace {
 using namespace ffx;
 std::vector<uint8_t> memory(0x1960000);

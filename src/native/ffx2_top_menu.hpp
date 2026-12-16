@@ -3,6 +3,7 @@
 // for speaking the focused item. Evidence in Docs/ffx2-addresses.md
 // (FFX-2-only addresses).
 #include "game_text.hpp"
+#include "ffx2_text.hpp"
 #include <array>
 #include <cstdint>
 #include <string>
@@ -32,7 +33,7 @@ bool cursorMoved(const TopMenuState& before, const TopMenuState& after);
 // "<name>. <help>". The help line is UTF-8 from ffx2text::decode; line
 // breaks become spaces, blank help is dropped. An unknown id speaks only
 // the help line.
-std::wstring topMenuSpeech(unsigned id, const std::string& helpUtf8);
+ffx2text::MenuSpeech topMenuSpeech(unsigned id, const std::string& helpUtf8);
 
 // Retain the qualified name used by the navigation reader.
 using ffx::wideFromUtf8;

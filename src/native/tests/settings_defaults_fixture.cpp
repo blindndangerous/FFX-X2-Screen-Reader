@@ -22,11 +22,14 @@ int main() {
             Setting::ChocoboAssist,Setting::RemiemAssist,Setting::ButterflyAssist,Setting::BlitzAssist};
         constexpr Setting cues[]={Setting::GagazetCues};
         loadSettings();
+        check(!setting(Setting::AutoDetail) && settingInfo(Setting::AutoDetail).initial==0,
+            "fresh Autodetail defaults Off for both games");
         check(!setting(Setting::AutoExtraInfo) && settingInfo(Setting::AutoExtraInfo).initial==0,"fresh extra information defaults Off");
         check(setting(Setting::SphereNodeNumbers)==1 && settingInfo(Setting::SphereNodeNumbers).initial==1 &&
             static_cast<unsigned>(Setting::SphereNodeNumbers)>static_cast<unsigned>(Setting::AutoExtraInfo),"node numbers default On with a new appended ID");
-        check(static_cast<unsigned>(Setting::AutoDetail)==2 && static_cast<unsigned>(Setting::BlitzAssist)==36 &&
-            static_cast<unsigned>(Setting::AutoExtraInfo)==37 && static_cast<unsigned>(Setting::UnavailableCue)==38,"new extra setting preserves all previous setting IDs");
+        check(static_cast<unsigned>(Setting::AutoDetail)==2 && static_cast<unsigned>(Setting::BlitzAssist)==34 &&
+            static_cast<unsigned>(Setting::AutoExtraInfo)==35 && static_cast<unsigned>(Setting::UnavailableCue)==36,
+            "setting IDs remain stable after removal of the maximum HP and MP options");
         check(setting(Setting::UnavailableCue)==1 && settingInfo(Setting::UnavailableCue).initial==1,"fresh unavailable cue defaults On");
         for(const auto id:assists)check(settingInfo(id).initial==0 && setting(id)==0,"fresh auto-success must default Off");
         for(const auto id:cues)check(settingInfo(id).initial==1 && setting(id)==1,"fresh puzzle cues must default On");
@@ -37,6 +40,7 @@ int main() {
             WritePrivateProfileStringW(nullptr,nullptr,nullptr,path.c_str());
             loadSettings();
             for(const auto id:assists)check(setting(id)==0,"missing assistance key must default Off");
+            check(!setting(Setting::AutoDetail),"legacy INI with no auto_detail key inherits Off without rewriting");
             check(!setting(Setting::AutoExtraInfo),"legacy INI with no extra-info key inherits Off without rewriting");
             check(setting(Setting::UnavailableCue)==1,"legacy INI with no unavailable-cue key inherits On");
             check(contents(path)==ini,"missing-key loading must preserve exact file bytes");

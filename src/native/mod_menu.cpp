@@ -85,9 +85,7 @@ bool visible(unsigned item) {
 #if FFX2_EXPERIMENTAL_FIELD_TEXT
     if(item==option(Setting::MissionCues)) return ffx2() && ffx2NavigationReady;
 #endif
-#if FFX2_EXPERIMENTAL_BATTLE
     if(ffx2() && (item==MiscMenu || item==option(Setting::AutoDetail))) return true;
-#endif
     if(ffx2() && ffx2NavigationReady && (item==AudioMenu || item==BeaconPreview || item==WallPreview ||
         item==option(Setting::Beacon) || item==option(Setting::BeaconVolume) || item==option(Setting::Walls) ||
         item==option(Setting::WallVolume) || item==option(Setting::WallRange) ||
@@ -214,6 +212,10 @@ void description() {
     else {
         const auto item=(page==Page::Bindings || page==Page::Puzzle)?Back:selectedItem();
         if(item<SettingsCount) {
+            if(ffx2() && item==option(Setting::AutoDetail)) {
+                emitReady(L"Read descriptions on highlight. F7 toggles this setting. F11 repeats the last line with its description.");
+                return;
+            }
             const auto* description=settingInfo(static_cast<Setting>(item)).description;
             if(item==option(Setting::LightningWarning)) { TextPlan p;prepareTextPlan(p,"mod-menu");const auto name=planPrimaryDodgeName(p);const auto named=planSuffix(p,planPrefix(p,planLiteral(p,L"Dodge: "),name,L""),planLiteral(p,L". Press once when the beep begins."),L"");
                 const auto controls=planPair(p,TextPlanOp::Or,named,planLiteral(p,L"Press the game's configured dodge action once when the beep begins."));p.headline=planConcat(p,planConcat(p,planLiteral(p,description),planLiteral(p,L" ")),controls);commitTextPlan(p); }
@@ -225,9 +227,7 @@ void description() {
         else if(item==NavigationMenu && ffx2()) emitReady(L"Open Auto walk, path announcements, Partial steps and Clock directions.");
         else if(item==AudioMenu) emitReady(L"Open beacon, wall and arrival sounds, volumes, wall range, race pickup cues, lightning warnings and sound previews.");
         else if(item==NavigationMenu) emitReady(L"Open Auto walk, path announcements, the unreachable destination filter, Partial steps and Clock directions.");
-#if FFX2_EXPERIMENTAL_BATTLE
-        else if(item==MiscMenu && ffx2()) emitReady(L"Open Autodetail settings for battle rewards.");
-#endif
+        else if(item==MiscMenu && ffx2()) emitReady(L"Open Autodetail settings.");
         else if(item==MiscMenu) emitReady(L"Open speech detail, voiced dialogue, menu indexing, translation text, timing assistance, Chocobo and Remiem races, butterfly hunts and Blitzball when available, controller bindings, trial controls, Gagazet cave puzzles and Sin object collection when available.");
         else if(item==Back) emitReady(L"Return to the parent menu and its selected submenu entry. Settings remain open.");
         else if(nativeInputUsesController()) emitReady(L"D-pad up and down select. D-pad left and right change a value. D-pad right or South face opens a submenu. South face activates. West face reads the description. East face returns. Left and Right shoulder go to the first and last row.");
@@ -478,9 +478,7 @@ void installFfx2ModMenu() {
     // F8 opens the speech settings menu and F11 repeats the last speech.
     hotkey(VK_F8,ffx2MenuKey);
     if(ffx2NavigationReady) hotkey(VK_F6,beaconKey);
-#if FFX2_EXPERIMENTAL_BATTLE
     hotkey(VK_F7,detailKey);
-#endif
     hotkey(VK_F11,[](bool shift) { repeatSpeech(shift); });
 }
 void installModMenu() {

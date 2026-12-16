@@ -3,6 +3,8 @@
 #include "../events.hpp"
 #include "../profile.hpp"
 #include "../speech_domains.hpp"
+#include "../settings.hpp"
+#include "ffx2_focus_output.hpp"
 #include <cstdio>
 #include <cstring>
 #include <map>
@@ -119,8 +121,9 @@ int main() {
     memory[0x610000]={0x30,0};
     check(installFfx2TopMenu(),"verified prologue installs hook");
     check(receiver!=nullptr,"bootstrap registers preparation receiver");
-    move(0,0);drain();
-    check(spoken==L"Items. A","first observation already in input phase reads focus");
+    check(!setting(Setting::AutoDetail),"shared Autodetail defaults to Off");
+    move(0,0);setSetting(Setting::AutoDetail,1);drain();
+    check(spoken==L"Items" && speechq::repeatLine==L"Items. A","first focus keeps the captured preference and full repeat");
     spoken.clear();move(0,0);drain();check(spoken.empty(),"steady focus is not repeated");
     {
         Event e;e.epoch=epoch;e.args[0]=0x500000;
