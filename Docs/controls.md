@@ -8,9 +8,9 @@ The release installer includes the locked x86 PRISM 0.18.3 runtime, required lic
 
 Launcher choices are spoken with Up/Down or Left/Right navigation in all eight native launcher languages. Labels follow the artwork and current language, including after changing language in native settings. Enter/Space activates the selected item; native settings and credits dialogs retain their own controls and screen-reader support.
 
-Close the game and launcher, extract the release ZIP and run **InstallFFXScreenReader.exe**. Select the detected installation or use **Browse**. If setup reports a previous launch redirect, choose **Repair launch redirection**, review and confirm the listed changes, and save the backup. Then choose **Install** and wait for **Installation complete**.
+Close the game and launcher and run **InstallFFXScreenReader.exe**. Select the detected installation or use **Browse**. If setup reports a previous launch redirect, choose **Repair launch redirection**, review and confirm the listed changes, and save the backup. Choose **Install** to check the latest stable GitHub release. Setup downloads a payload for a fresh install or a newer version. Keep the same setup for future updates. Find `FFX_SR_README.txt` in the game folder.
 
-Setup verifies original game files, backs up/removes added DLL/ASI mods and old Frida files, and preserves settings, saves and unrelated launcher XML. File backups are in `FFX_SR_Install_Backups`. Normal installation makes no registry changes. Optional repair removes only the listed FFX `Debugger` launch values; **Restore launch backup** reverses it. **Check launch redirection** is read-only. Use the same installer to update. The [README](../README.md#installation) includes missing-file repair and Steam Launch Options instructions.
+Setup verifies original game files and preserves settings, saves and unrelated launcher XML. Press **Alt+L** for **Mod safe list** to protect selected DLL and ASI paths across installs and updates. Setup backs up and removes unlisted DLL and ASI mods and old Frida files. File backups are in `FFX_SR_Install_Backups`. Optional repair removes only the listed FFX `Debugger` launch values after confirmation. **Restore launch backup** reverses it. **Check launch redirection** is read-only. The [README](../README.md#installation) includes missing-file repair and Steam Launch Options instructions.
 ### Development builds
 
 In a local development build, **Shift+F1 in the field** opens the utility
@@ -72,11 +72,19 @@ mod on to restore those helpers. Menu, dialogue and battle state are read from
 their current native screen; old allocation receipts are never reused.
 
 **F8** opens the spoken accessibility menu. Speech is the first row, followed by
-Navigation audio, Navigation, Miscellaneous and Close.
+Speech options, Navigation audio, Navigation, Miscellaneous, Help and Close.
 Up/Down select, Left/Right change settings, Right or Enter opens a submenu,
 Enter/Space activates, and I describes. Escape or Back returns to the same
 parent row; Escape in the main menu closes it. Home/End select the first/last
 row of the current menu. Settings save automatically in `FFXAccessibility.ini`.
+
+Choose **F8 > Help** with Enter or controller A to hear the mod menu controls
+followed by shortcuts for the game screen underneath. **Shift+Slash** (the
+question-mark key on a US layout) reads shortcuts for the frontmost screen,
+including the open F8 menu, Sphere Grid planners and Wakka's reel picker.
+The shortcut is available when the layout uses that chord for a question mark
+and Slash is free in both native keyboard binding slots. It leaves text entry
+to the game. Use the Help row with any keyboard layout or a controller.
 
 Overdrive auto-success, Lightning auto-dodge and Jecht Shot auto-success default
 **Off** for fresh/unset preferences. Installer updates preserve your settings
@@ -97,8 +105,8 @@ characters say Unknown character. F7 toggles Autodetail.
 
 - **Navigation audio:** beacon, wall and arrival sounds, their volumes, wall
   range, race pickup cues, Jecht Shot cues, Lightning warning and sound previews.
-- **Navigation:** Auto walk, Speak auto walk path, Hide unreachable destinations, Partial steps and Clock directions.
-- **Miscellaneous:** Autodetail, Automatically read extra info, voiced dialogue output, combat detail, Menu indexing, Unavailable cue, Sphere Grid node numbers, Overdrive assistance, Overdrive cues, Jecht Shot auto-success, Lightning auto dodge, Chocobo training auto-success, Remiem race auto-success, Butterfly hunt auto-success and Blitzball auto-win. Extra info and the four minigame assists default Off. Controller bindings and supported Cloister of Trials controls are submenus here.
+- **Navigation:** Auto walk, Speak auto walk path, Hide unreachable destinations and Partial steps.
+- **Miscellaneous:** Autodetail, Automatically read extra info, voiced dialogue output, combat detail, Menu indexing, Overdrive assistance, Overdrive cues, Jecht Shot auto-success, Lightning auto dodge, Chocobo training auto-success, Remiem race auto-success, Butterfly hunt auto-success and Blitzball auto-win. Extra info and the four minigame assists default Off. Controller bindings and supported Cloister of Trials controls are submenus here.
 
 ### Optional minigame completion assistance
 
@@ -118,24 +126,20 @@ Movie suppression follows audible soundtrack playback, including background musi
 Braille only sends no synthesized speech, including when no display is available.
 Ordinary field F1–F5 and F9–F12 pass to the game; F6–F8 remain mod controls.
 
-**Shift+Slash** (Shift+/, the question-mark key on US layouts) speaks the mod
-keys for the current context in one short list: battle, Sphere Grid, menus
-(Escape and native menus), a supported Cloister, Via or Gagazet guide, or the
-field. Inside the F8 menu it lists the menu's own keys. The game does not
-receive the key. In the tested keyboard setup the game binds nothing to Slash.
-
 F11 reads puzzle guidance in supported Cloister, Via, and Gagazet guide contexts.
 In native menus, battle, or the Escape menu, it repeats the current speech.
-Ordinary field F11 is passed through to the game. **F9/F10** select the
+Ordinary field F11 is passed through to the game. Shift+F11 there says
+"No puzzle guide for this area." unless the game uses F11. **F9/F10** select the
 previous/next step only while a supported guide is active; Shift+F11 reads the
-step inferred from game state when identifiable. Outside supported field guides,
-Shift+F11 says "No puzzle guide for this area."
+step inferred from game state when identifiable.
 
-**L** repeats the last speech everywhere, including the ordinary field, and
-interrupts current speech. It replays the last game or navigation line, not
-F8 menu or setting announcements. If you bind L to an action in the game's
-keyboard settings, L goes to the game instead and F11 keeps its menu, battle
-and Escape menu repeat.
+Press plain **L** to repeat the most recent game or navigation announcement on
+the field, in battle, or in a game or mod menu. This interrupts current speech.
+Repeat history excludes F8 announcements and contextual Help. A replay can
+include dialogue whose usual mod speech was suppressed during game voice playback.
+The shortcut is available when both native binding slots leave L free. Modified
+presses and text entry keep their usual input handling. Localized Help lists L
+when it's available. **F11** still follows the context above.
 
 In Zanarkand, interact with a pattern display and let its animation finish.
 Autodetail reads the displayed glyphs. To review them, use **F8 > Miscellaneous >
@@ -159,17 +163,19 @@ the existing inferred-step guidance. Both puzzles and their controls are confirm
 **T** repeats the current dialogue page while its window or event is active.
 It uses dialogue text independently of other mod announcements and expires
 when dialogue closes. Native TK Al Bhed glyphs follow collected Primers.
-**Menu indexing** defaults Off in F8 > Miscellaneous. It reads positions in mod
-menus and native field Items, Key Items, Abilities, equipment, Customize and
-Overdrive lists when their counts are known. In battle it reads positions in
-Item, Use, Mix, Skill, Special, Black Magic, White Magic, Overdrive, Summon,
-Weapon, Armor and party Change lists. The main command bar and Gil amounts are
-not indexed.
+**Menu indexing** defaults Off in F8 > Miscellaneous. It also reads the
+position in field Items, Key Items, Abilities, equipment, Customize and
+Overdrive lists that expose a native count. In battle it also reads the position in Item, Use, Mix, Skill,
+Special, Black Magic, White Magic, Overdrive, Summon, Weapon, Armor and party
+Change lists. The main command bar and Gil amounts are not indexed. An empty cell beyond the final
+item says “Empty” without a position. Empty cells clear the previous item’s
+description on **I** and Autodetail.
 
-Field Items and Abilities rows the game shows greyed out end with "unavailable".
-Battle command, magic and item rows that the game greys out also end with
-"unavailable". **Unavailable cue** defaults On in F8 > Miscellaneous. It says
-"Unavailable" when the game plays its error buzzer in a menu or battle.
+Greyed-out rows in field Items and Abilities and supported battle command
+lists include “Unavailable” as you browse.
+**F8 > Miscellaneous > Unavailable cue** defaults Off. Turn it On to
+hear “Unavailable” when the Items or Abilities grid or a supported battle menu
+rejects an action. The row labels and the cue follow the game's UI language.
 
 The post-game audio drama also reads its localized timed captions. Choose its
 output mode in FFX's F8 menu before opening the audio drama; the saved setting
@@ -232,6 +238,12 @@ it says so. Manual selection stays independent of native completion. The F8
 Cloister submenu provides Read Path and the opt-in trial solver. Guide target
 names match the pathfinder, which marks temporarily disabled controls as inactive.
 
+In Besaid, Shift+F11 can return to the pedestal insertion or a known sphere
+pickup when you undo it. In the opening sequences of Kilika and Djose, it
+uses the held sphere and recess contents to recover a placement or pickup.
+When the script clears a door recess as part of opening a passage, the guide
+uses the next known checkpoint or reports that it cannot identify an exact step.
+
 Zanarkand selects separate solver and guide paths from the game's current visit.
 On the first visit, solving opens the normal trial gate and stops. Take the
 native exit to continue the boss sequence. On the later return, solving collects
@@ -255,8 +267,8 @@ Up/Down selects; Home/End selects the first/last item. Enter/Space applies,
 Escape cancels. Controller D-pad and LB/RB browse; A applies and B cancels.
 Native movement or Cancel stops assisted cursor motion. The picker provides no
 password list. User testing confirms the destination list reads and password
-entry works. The reported silent **Proceed?** options remain unresolved; offline
-selector checks did not prove that report fixed.
+entry works. Selecting a native destination reads **Proceed?** followed by its
+focused **Yes** or **No**, even while the destination list remains visible underneath.
 The October20 source repairs Free Search audio lifetime and toggle behavior,
 removes the blanket mute, and restores previews and independent events. Audible
 behavior through both actual menu routes remains unconfirmed.
@@ -301,15 +313,14 @@ HP bar or status-effect labels; the bar on each row is the Overdrive gauge.
 H reads the current HP and MP that the default battle panel draws, such as
 **Tidus HP 100 MP 17**, followed by status. No percentage is added.
 
-When you choose a party member as a battle target, the target reads the HP or
-MP the battle panel draws, for example **Kimahri: HP 340, poison, darkness**.
-The maximum is added only while the panel itself shows it (current/maximum HP
-or MP panel mode). Ailments are KO, zombie, petrify, poison, the four breaks,
-confuse, berserk, provoke, threaten, sleep, silence, darkness, slow, curse and
-doom with its turn count. Enemy targets read their ailments only while Sensor
-or Scan shows them; without it, only the doom count is read. Positive effects
-such as Protect, Haste or Auto-Life are not added to targets; H still reads the
-turn owner's full status.
+When selecting a party target in battle, a command such as Potion reads the
+target's HP, and a command such as Ether reads the target's MP. The preview
+follows the active target window's action on each turn.
+The target preview adds harmful statuses from the party status list or the
+highlighted enemy's visible Sensor or Scan pane. A visible overhead Doom
+countdown can also be heard without Sensor. **H** reads the turn owner's full
+status. **Shift+H** reads the party numbers shown in the HUD. The game displays
+party status labels on a separate HUD page.
 
 When the game reveals **Sensor** information for a highlighted enemy, its
 exact current and maximum HP are read directly. Without Sensor the game draws no
@@ -401,6 +412,7 @@ when the initial enemies appear. Native opening banners follow in the speech
 queue. Battle speech clears when the battle ends or its resource context changes.
 Confirmed misses and KOs are spoken alongside damage. AP/Sphere Levels are
 read in the first results phase; gil and rewards in the second.
+The battle Game Over display announces "Game Over" once when its native effect starts; it adds no prompt or choices.
 Buffs and debuffs follow their actual native application events. Cheer, Aim,
 Focus, Reflex, Luck and Jinx announce each changed count when that character's
 qualified visual effect starts. Capped counts stay silent. Unrecognized
@@ -485,10 +497,9 @@ NPCs keep their browsing order. Selection follows the same native worker.
 **` (backtick)** — rescan nearby entities and announce the count.
 
 **]** — cycle to the next entity in the current category and announce it with
-distance, direction and its position such as "6 of 10". Just after entering a
-room, or while Hide unreachable destinations is still checking, the position is
-left out until the list has settled; after that it is read on every press in
-that room.
+distance and direction. With Menu indexing enabled, it includes a position
+such as “6 of 10” once consecutive complete field observations agree on the
+list and any current Hide unreachable check has finished.
 
 **[** — cycle to the previous entity.
 
@@ -512,12 +523,11 @@ them, such as **7 north, bear left, 4 north**.
 Once in range,
 Backslash says which way to face, such as **Face west**.
 North means ahead relative to the camera. With Auto walk off, turn and confirm
-manually. The list leaves out what you could not see on screen: trigger
-zones with no visible object (Event rows) and hidden secrets such as a hidden
-sphere recess or hidden glyph, unless the puzzle guide's current step targets
-one. Controls the game has not enabled yet are listed and identified as
-inactive. Several inactive rows with the same name at the same
-spot are listed once.
+manually. The fork hides names beginning with “Hidden ” and generic Event
+rows without an actor. The current puzzle guide target remains available.
+The filter uses labels and actor presence, so a needed trigger may be missing.
+Inactive trial controls are identified as inactive. Repeated inactive
+rows for the same native object are listed once.
 During an active route, a camera cut of more than 45 degrees re-announces the
 next leg using the new camera direction. Slow camera pans do not repeat guidance.
 
@@ -531,27 +541,29 @@ Screen-reader commands do not cancel it: an arrow, Enter or Escape pressed while
 **Insert**, **Numpad Insert** or **Caps Lock** is held is left to the screen reader
 until that key is released, and does not steer the character. Dialogue, scripted
 scenes, menus, battle, lost focus and a map change stop it; press Backslash
-again to start a new walk. When a battle interrupts a walk, Auto walk resumes
-toward the same destination about a second after you have control of the field
-again. Walking yourself before or after the battle, any navigation command after
-it, or turning Auto walk off cancels the resume; it is dropped if the destination
-is gone, a minute passes after the battle, or you are back in a different room
-or more than two steps from where the battle started (for example after a
-cutscene moves you). On arrival, Auto walk walks in
-toward an interactible for up to one more step (stopping when its collision
-blocks the way; pedestals are never walked into), then stands still facing it;
-confirm the interaction yourself. If the walk ends without reaching the
-interaction range, it says **Auto walk stopped: not in interaction range**. A
-destination listed as currently inactive is not walked to: Backslash says
-**Auto walk unavailable: [destination] is currently inactive** and reads the
-route so you can walk it yourself.
+again to start a new walk. When a battle interrupts a walk, Auto walk requests
+its route to the same destination on the first native field update after the
+battle with player control and no dialogue or menu. Outside battle, movement,
+Escape, Backslash/right trigger, destination scans or browsing, guide paths,
+and pedestal or airship actions cancel the resume. Starting a new walk or
+turning Auto walk off also cancels it. Returning in a different room or more
+than two steps from the interruption drops it. A map change after battle end or a missing
+destination also drops it. Control taken by an exit or scripted event without
+a battle never resumes the walk.
+A route can include up to one additional step into an interaction zone when
+the floor connects and the approach is clear. Auto walk releases movement at
+arrival and faces the target on the next native update. Pedestals use their
+existing push position. Confirm the interaction yourself. If the final facing
+check fails for an ordinary target, Auto walk says **Auto walk stopped: not in
+interaction range**. Backslash reports an inactive destination and reads any
+available route for manual movement.
 Backslash with a message box open says **Auto walk unavailable while a message
 is open**; during a scene it says **Auto walk unavailable during a scene**; and
 while a scripted event still holds player control it says **Auto walk
 unavailable: the game is controlling the player**. No route is read first.
 Blocked routes get bounded recovery attempts and stop if progress stalls.
-Automatic stops and lost routes announce a short reason once. Explicit stop
-commands stay silent; map transitions use the map announcement instead.
+Unexpected stops and lost routes announce a short reason once. Explicit stops
+and scripted control changes stay silent. Map transitions use the map announcement.
 The nonblocking swimming controls overlay leaves Auto walk active; actual
 dialogue and cutscenes still cancel it.
 
@@ -758,23 +770,22 @@ are consumed only on the Sphere Grid.
 * Native node names are announced as you move, including activation for the
   focused character. Unactivated nodes announce the required sphere and quantity,
   including the matching key sphere for a locked node. **I** reads the native description; autodetail can be
-  enabled with F7 or in F8. Autodetail skips the description of empty nodes;
-  **I** still reads it. Activation feedback announces the actual character/node.
+  enabled with F7 or in F8. Activation feedback announces the actual character/node.
   Ability nodes resolve the ability's own description, including all text lines.
   Activation feedback includes actual before/after stat values when they change.
-* Movement reads the native confirmation prompt and Yes/No choices. The prompt
-  adds the move's Sphere Level cost and what remains, for example "Move to this
-  location? Costs 2 Sphere Levels, 6 left." Confirming
-  a move announces the character and destination node, plus changed Sphere Levels.
+  Autodetail skips empty-node descriptions. **I** still reads them.
+* In the **Use** list, a greyed-out sphere says “Unavailable” with its name and quantity.
+* Movement reads the native confirmation prompt with the Sphere Level cost and
+  balance after moving, followed by the selected Yes/No choice. Confirming a move
+  announces the character and destination node, plus changed Sphere Levels.
   Native preview start says "Preparing to move" before the delayed confirmation.
-* The Use list reads each sphere with its quantity. A sphere the game greys out
-  says "unavailable" in the same line, for example "Mana Sphere, 0, unavailable".
+
+**F8 > Miscellaneous > Sphere Grid node numbers** defaults On. Turn it Off to
+omit numbers from routine node announcements, movement results and directions.
+Directions that call for **F6** always give the number to enter.
 
 **F6** — at a stationary grid cursor in Browse, Move or Use, open **Node number**.
 Type the spoken node number and press Enter to select that cursor position;
-node-number entry works even when **F8 > Miscellaneous > Sphere Grid node numbers**
-is Off. That setting (default On) controls whether node names and route guidance
-end with ", node N".
 Escape cancels. Close any grid action menu before using it. Move and Use retain
 the game's available-node restrictions and normal confirmations; this changes
 the cursor only. Some crowded branches have no direct arrow combination, so
@@ -835,3 +846,9 @@ Battle speech additions: Mortiphasm targeting now reports its energizing element
 H and target totals use the game's committed HP/MP. Party target maximums use the effective battle maximum, including capacity effects;
 Shift+H keeps actual drawn HUD values. HP/MP speech follows what each screen
 draws; the former maximum HP/MP settings were removed. [Native source proof and remaining gameplay check](features/battle/hp_sources_20261021.md).
+
+## Fork controls
+
+- In a field number prompt, changing the selection or value speaks the focused digit, its position and the full value. Leading zeros are spoken individually.
+- A sharp camera change in the field can announce the new direction to the last spoken target, even without a route.
+- In Bevelle, use the guide to hear boarding and junction prompts. Follow the spoken Confirm timing when steering manually. With Auto walk on, follow the guide to the boarding position and listen for automatic turn cues.

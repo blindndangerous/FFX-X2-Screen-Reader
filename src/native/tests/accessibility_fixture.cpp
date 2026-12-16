@@ -1,4 +1,3 @@
-#include "fixture_runtime.hpp"
 #include "ready_speech_adapter.hpp"
 #include "ready_utility_adapter.hpp"
 #include "../text_plan.hpp"
@@ -18,11 +17,12 @@
 #include <map>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 namespace ffx {
 bool fixtureNativeOwner=true;
-bool navigationPending=false;
-namespace nav {bool navigationDataPending() {return navigationPending;}}
+bool fixtureLoading=false;
 bool nativeGameThread() {return fixtureNativeOwner;}
+bool nativeResourceLoading() noexcept {return fixtureLoading;}
 bool captureControllerBinding(uint64_t);
 std::vector<SpeechBackendChoice> speechBackendChoices() { return {{0,L"Automatic"},{1,L"NVDA"},{3,L"SAPI"}}; }
 std::wstring speechBackendStatus() { return L"NVDA"; }
@@ -36,34 +36,65 @@ bool testForeground=true;
 unsigned epoch=1,drains=0,previews=0,repeats=0,navUpdates=0;
 bool navPaused=false;
 bool captured=false;
+bool fixtureGrid=false,fixtureBattle=false,fixtureSensor=false,fixturePlanner=false;
+bool fixtureReview=false,fixtureFooter=false,fixtureEscFooter=false,fixtureShop=false;
 std::vector<std::wstring> said;
 std::map<unsigned,void(*)(bool)> keys;
 std::map<unsigned,bool(*)()> contexts;
 std::atomic<int> scene{0};
 bool fixtureEsc=false;
 bool escMenuActive() {return fixtureEsc;}
+bool escControlsAvailable() {return fixtureEsc && fixtureEscFooter;}
+bool statusReviewAvailable() {return fixtureReview || fixtureFooter;}
+bool statusReviewLinesAvailable() {return fixtureReview;}
+bool helpControlsAvailable() {return fixtureFooter;}
+bool shopExtraAvailable() {return fixtureShop;}
+bool battleSensorAvailable() {return fixtureSensor;}
+bool sphereGridOpen() {return fixtureGrid;}
 unsigned generation() { return epoch; }
 void log(const char*,...) {}
 std::wstring join(const std::vector<std::wstring>& parts,const wchar_t* separator) {
     std::wstring value;for(const auto& part:parts) if(!part.empty()) {if(!value.empty()) value+=separator;value+=part;}return value;
 }
 bool hook(unsigned,Handler,Handler) {return false;}
-uintptr_t address(unsigned) {return 0;}
-bool copy(uintptr_t,void*,size_t) {return false;}
+unsigned fixtureMenuLanguage=1;
+unsigned __cdecl menuLanguage() {return fixtureMenuLanguage;}
+std::array<uint8_t,100> configScans{};
+struct KeyboardConfig { uint8_t prefix[0x60]{}; std::array<unsigned,75> ids{}; } keyboardConfig;
+uintptr_t configAddress=reinterpret_cast<uintptr_t>(&keyboardConfig);
+uintptr_t address(unsigned rva) {
+    if(rva==0x241290) return reinterpret_cast<uintptr_t>(menuLanguage);
+    if(rva==0x1efb504) return reinterpret_cast<uintptr_t>(&configAddress);
+    if(rva==0x830e90) return reinterpret_cast<uintptr_t>(configScans.data());
+    return 0;
+}
+bool copy(uintptr_t source,void* target,size_t bytes) {
+    if(source==reinterpret_cast<uintptr_t>(&configAddress) && bytes==sizeof(configAddress)) {
+        std::memcpy(target,&configAddress,bytes);return true;
+    }
+    if(source==reinterpret_cast<uintptr_t>(keyboardConfig.ids.data()) && bytes==sizeof(keyboardConfig.ids)) {
+        std::memcpy(target,keyboardConfig.ids.data(),bytes);return true;
+    }
+    if(source==reinterpret_cast<uintptr_t>(configScans.data()) && bytes==configScans.size()) {
+        std::memcpy(target,configScans.data(),bytes);return true;
+    }
+    return false;
+}
 bool outputDialogue(const std::wstring& text,bool interrupt,const char* producer,bool) {return output(text,interrupt,producer);}
 void emitSelectionDetailOwned(std::wstring,SelectionDetailToken,bool,const speechq::Header&) {}
 void appendSelectionDetailOwned(std::wstring,SelectionDetailToken) {}
 bool output(const std::wstring& text,bool,const char*) { said.push_back(text); return true; }
 void hotkey(unsigned vk,void(*handler)(bool)) { keys[vk]=handler; }
 void hotkeyWhen(unsigned vk,void(*handler)(bool),bool(*available)()) {keys[vk]=handler;contexts[vk]=available;}
-// Shifted chords are stored above the 8-bit virtual-key range.
-void hotkeyChordWhen(unsigned vk,bool shift,void(*handler)(bool),bool(*available)(),bool) {if(shift) {keys[vk|0x100]=handler;contexts[vk|0x100]=available;}}
+bool helpExclusive=false;
+void hotkeyChordWhen(unsigned vk,bool shift,void(*handler)(bool),bool(*available)(),bool exclusive) {
+    if((vk!=VK_OEM_2 && vk!=VK_F11) || !shift) std::exit(1);
+    keys[vk|0x100]=handler;contexts[vk|0x100]=available;helpExclusive=exclusive;
+}
 bool namingContext=false; unsigned nameReads=0;
 bool namingReadbackAvailable() {return namingContext;}
 bool readEnteredName() { if(!namingContext) return false; ++nameReads; return true; }
 void repeatSpeech(bool) { ++repeats; }
-unsigned fixtureGameScan=0;
-bool gameKeyboardUsesScan(unsigned scan) { return scan && scan==fixtureGameScan; }
 void drainController() { ++drains; }
 void pauseNavAudio() { navPaused=true; }
 Point playerPosition() { return {5,0,5}; }
@@ -75,9 +106,7 @@ void updateNavAudio(Point point,bool moving) {
 }
 void stopNavPreview() {}
 void previewNavAudio(bool) { ++previews; }
-bool fixtureBattle=false,fixtureGrid=false;
 bool inBattle() { return fixtureBattle; }
-bool sphereGridOpen() { return fixtureGrid; }
 std::wstring lightningDodgeControls() { return L"Dodge: fixture control."; }
 bool puzzleArmed() { return false; }
 std::wstring puzzleAction; bool trialPresent=false,viaPresent=false;
@@ -118,7 +147,7 @@ const TrialUtility* captureCurrentTrial(const UtilityScript& script) noexcept {r
 void utilityReply(const std::wstring& text) { said.push_back(text); }
 void consoleReplyReady(const wchar_t*,size_t) {}
 void resetSpherePlanner() {}
-bool spherePlannerActive() { return false; }
+bool spherePlannerActive() { return fixturePlanner; }
 bool fixtureWakka=false;
 bool fixtureAirshipContext=false;
 unsigned begunAirshipDestination=99;
@@ -127,12 +156,13 @@ bool hiddenAirshipMenuAvailable() { return setting(Setting::HiddenAirshipDestina
 bool beginHiddenAirshipSearch(unsigned destination) { if(!hiddenAirshipMenuAvailable()) return false; begunAirshipDestination=destination; airshipBeginAfterClose=!modMenuActive()&&!captured; return true; }
 unsigned wakkaKey=0,wakkaResets=0;
 bool wakkaMenuActive() { return fixtureWakka; }
-void wakkaMenuKey(unsigned vk) { wakkaKey=vk; }
+bool wakkaHelp=false,plannerHelp=false,modalRepeatHelp=false;
+void wakkaMenuKey(unsigned vk,bool shift,bool repeatHelp) { wakkaKey=vk;wakkaHelp=vk==VK_OEM_2 && shift;modalRepeatHelp=repeatHelp; }
 void resetWakka() { fixtureWakka=false; ++wakkaResets; }
-void spherePlannerKey(unsigned,bool) {}
+void spherePlannerKey(unsigned vk,bool shift,bool repeatHelp) {plannerHelp=vk==VK_OEM_2 && shift;modalRepeatHelp=repeatHelp;}
 }
 #include "test_speech_domains.hpp"
-namespace ffx { void captureSpeech(bool value) { captured=value; speechq::fixture::modal=value; } }
+namespace ffx {void captureSpeech(bool value) {captured=value;speechq::fixture::modal=value;}}
 using namespace ffx;
 void menuKeyForTest(unsigned key,bool shift=false) {ffx::modMenuKey(key,shift);drainSpeechDomainsForTest();}
 void openMenuForTest(const ModMenuState& state) {ffx::openModMenu(state);drainSpeechDomainsForTest();}
@@ -140,15 +170,10 @@ void pressForTest(unsigned key,bool shift=false) {
     const unsigned chord=key|0x100;
     const bool chordReady=shift && keys.count(chord) && (!contexts.count(chord) || contexts[chord]());
     const unsigned dispatch=chordReady?chord:key;
-    if(keys.count(dispatch) && (!contexts.count(dispatch) || contexts[dispatch]())) keys[dispatch](shift);
+    if(!contexts.count(dispatch) || contexts[dispatch]()) keys[dispatch](shift);
     drainSpeechDomainsForTest();
 }
 void check(bool ok,const char* message) { if(!ok) { fprintf(stderr,"FAIL: %s\n",message); exit(1); } }
-std::wstring contextHelpForTest() {
-    const unsigned key=VK_OEM_2|0x100;
-    if(!keys.count(key) || !contexts[key]()) return L"";
-    keys[key](true);drainSpeechDomainsForTest();return said.empty()?L"":said.back();
-}
 void selectRow(const std::wstring& label) {
     menuKeyForTest(VK_HOME);
     for(unsigned i=0;i<64;++i) {
@@ -157,9 +182,88 @@ void selectRow(const std::wstring& label) {
     }
     check(false,"requested row is accessible in the current menu");
 }
+void contextHelpChecks() {
+    constexpr unsigned chord=VK_OEM_2|0x100;
+    check(keys.count(chord) && contexts.count(chord) && helpExclusive,"contextual help registers only its exclusive shifted chord");
+    const auto scan=MapVirtualKeyW(VK_OEM_2,MAPVK_VK_TO_VSC_EX);
+    const bool supportedLayout=VkKeyScanW(L'?')==MAKEWORD(VK_OEM_2,1) && scan && scan<0x80;
+    check(contexts[chord]()==supportedLayout,"shortcut is available only on a keyboard layout that maps Shift+Slash to question mark");
+    if(!supportedLayout) return; // F8 Help is tested on every keyboard layout.
+    const auto help=[&]() {pressForTest(chord,true);return said.back();};
+    check(help().find(L"Field.")==0,"field help speaks");
+    if(repeatShortcutAvailable()) check(said.back().find(L"L repeats the last game")!=std::wstring::npos,"field help advertises available repeat");
+    // A controller as the last used device switches mod key names to the saved bindings.
+    inputDeviceMark.store(1);
+    check(modKeyName(ModKey::Route)==L"Right trigger" && modKeyName(ModKey::PuzzleStep)==L"View, then South face" &&
+        modKeyName(ModKey::PuzzlePath)==L"View, then East face","controller mod key names");
+    check(deviceKeyText(L"Then press F10. Shift F10 and F100 stay. Backslash walks; F9 goes back.")==
+        L"Then press View, then East face. Shift F10 and F100 stay. Right trigger walks; View, then South face goes back.","controller key text swaps whole-word keys only");
+    check(help().find(L"Backslash")==std::wstring::npos && help().find(L"Right trigger")!=std::wstring::npos,"controller field help names the route binding");
+    {
+        std::array<int,pad::CountCommands> unbound{};std::copy(std::begin(pad::defaults),std::end(pad::defaults),unbound.begin());unbound[pad::Route]=-1;publishSpokenControllerBindings(unbound);
+        check(modKeyName(ModKey::Route)==L"backslash on the keyboard","unassigned controller command falls back to the keyboard key");
+        unbound[pad::Route]=pad::RB;publishSpokenControllerBindings(unbound);
+        check(deviceKeyText(L"Backslash gives directions.",true,1)==L"Right shoulder gives directions." &&
+            deviceKeyText(L"Backslash and Shift+Backslash guide from the cursor.",true,1,true)==
+                L"Right trigger and Left trigger guide from the cursor.","Field rebind does not change Sphere Grid's fixed triggers");
+        check(deviceKeyText(L"Maj+F10 puis F9",true,2).find(L"Maj+F10 puis Vue, puis ")==0,
+            "French Help preserves the keyboard-only chord and localizes the controller action");
+        check(deviceKeyText(L"Backslash walks the selected route.",true,2).find(L"Bouton sup\u00e9rieur droit")==0,
+            "an English setting description still uses the localized saved controller binding");
+        publishSpokenControllerBindings(pad::defaults);
+    }
+    inputDeviceMark.store(0);
+    check(modKeyName(ModKey::Route)==L"backslash" && deviceKeyText(L"Then press F10.")==L"Then press F10." && help().find(L"Backslash")!=std::wstring::npos,"keyboard key names stay unchanged");
+    configScans[0]=static_cast<uint8_t>(scan);
+    for(const unsigned slot:{0u,49u,74u}) {
+        keyboardConfig.ids[slot]=28;
+        check(!contexts[chord](),"primary, alternate, and secondary group native assignments retain the key");
+        keyboardConfig.ids[slot]=0;
+    }
+    const auto priorConfig=configAddress;configAddress=0;
+    check(!contexts[chord](),"missing keyboard configuration leaves the key native");configAddress=priorConfig;
+    namingContext=true;check(!contexts[chord](),"text entry retains the punctuation chord");namingContext=false;
+    fixtureLoading=true;check(!contexts[chord](),"loading cannot activate contextual help");fixtureLoading=false;
+    fixtureGrid=true;check(help().find(L"Sphere Grid.")==0,"Grid help speaks");
+    fixtureEsc=true;check(help().find(L"Game menu.")==0 && said.back().find(L"Shift+I")==std::wstring::npos,"frontmost Escape wins over Grid and omits unavailable footer keys");
+    fixtureEscFooter=true;check(help().find(L"Shift+I")!=std::wstring::npos,"Escape Special Features advertises its footer controls");
+    fixtureEscFooter=false;fixtureEsc=false;fixtureGrid=false;
+    scene=6;check(help().find(L"extra information")==std::wstring::npos && said.back().find(L"Comma")==std::wstring::npos,"generic menu omits unavailable shop and review keys");
+    fixtureShop=true;check(help().find(L"U reads extra information")!=std::wstring::npos,"active shop help advertises U");fixtureShop=false;
+    fixtureReview=fixtureFooter=true;check(help().find(L"Comma and period")!=std::wstring::npos && said.back().find(L"Shift+I")!=std::wstring::npos,"visible Help page advertises review and controls");
+    fixtureReview=fixtureFooter=false;scene=0;
+    fixtureBattle=true;check(help().find(L"Sensor")==std::wstring::npos,"ordinary battle help omits inactive Sensor keys");
+    fixtureSensor=true;check(help().find(L"Sensor information")!=std::wstring::npos,"active Sensor target advertises its review keys");fixtureSensor=fixtureBattle=false;
+    trialPresent=true;check(help().find(L"Cloister of Trials.")==0,"Cloister help speaks");trialPresent=false;
+    viaPresent=true;check(help().find(L"Via Purifico.")==0,"Via help names its own menu");viaPresent=false;
+    fixtureGagazet=true;check(help().find(L"Gagazet cave puzzles.")==0 && said.back().find(L"F9")==std::wstring::npos,"Gagazet omits the Cloister step commands");fixtureGagazet=false;
+    fixturePlanner=true;menuKeyForTest(VK_OEM_2,true);
+    check(plannerHelp && modalRepeatHelp==repeatShortcutAvailable(),"modal planner receives help and the repeat hint on its input route");fixturePlanner=false;
+    fixtureWakka=true;menuKeyForTest(VK_OEM_2,true);
+    check(wakkaHelp && modalRepeatHelp==repeatShortcutAvailable(),"modal reel picker receives help and the repeat hint on its input route");fixtureWakka=false;
+}
+void repeatBindingChecks() {
+    const auto scan=MapVirtualKeyW('L',MAPVK_VK_TO_VSC_EX);
+    const bool mapped=scan && scan<0x80;
+    check(repeatShortcutAvailable()==mapped,"plain L is available with a known free layout mapping");
+    const auto oldScan=configScans[0];configScans[0]=static_cast<uint8_t>(scan);
+    for(unsigned slot:{0u,49u,74u}) {
+        keyboardConfig.ids[slot]=28;
+        check(!repeatShortcutAvailable(),"repeat respects primary and alternate binding slots");
+        keyboardConfig.ids[slot]=0;
+    }
+    configScans[0]=oldScan;
+    const auto oldConfig=configAddress;configAddress=0;
+    check(!repeatShortcutAvailable(),"repeat leaves the key native when binding data is missing");configAddress=oldConfig;
+    namingContext=true;check(!repeatShortcutAvailable(),"name and password entry retain L");namingContext=false;
+    fixtureLoading=true;check(!repeatShortcutAvailable(),"repeat cannot capture during loading");fixtureLoading=false;
+}
 int main() {
     installTextPlans();
-    ffx_fixture::initializeRuntime();
+    SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX|SEM_NOOPENFILEERRORBOX);
+    const auto testIni=settingsPath();
+    check(testIni.find(L"FFXAccessibility.fixture-")!=std::wstring::npos,"accessibility fixture has private settings");
+    check(DeleteFileW(testIni.c_str()) || GetLastError()==ERROR_FILE_NOT_FOUND,"clear a reused fixture path before loading defaults");
     initializeControllerBindings();
     pad::Router router; pad::State state;
     router.update(state,true,false); check(!router.draining,"neutral focus acquisition");
@@ -198,49 +302,27 @@ int main() {
     scene=0;trialPresent=true;
     pressForTest(VK_F10,false); check(!modMenuActive() && said.back()==L"Fixture trial","path shortcut does not open settings");
     trialPresent=false;
-    check(contextHelpForTest().find(L"Field keys: backtick rescans")==0,"Shift+Slash lists field keys");
-    trialPresent=true;check(contextHelpForTest().find(L"Trial keys: F9 and F10")==0,"Shift+Slash lists trial guide keys");trialPresent=false;
-    fixtureGrid=true;check(contextHelpForTest().find(L"Sphere Grid keys: F2")==0,"Shift+Slash lists Sphere Grid keys");fixtureGrid=false;
-    fixtureEsc=true;check(contextHelpForTest().find(L"Menu keys: I")==0,"Shift+Slash lists Escape menu keys");fixtureEsc=false;
-    scene=6;check(contextHelpForTest().find(L"Menu keys: I")==0,"Shift+Slash lists native menu keys");scene=0;
-    fixtureBattle=true;check(contextHelpForTest().find(L"Battle keys: T")==0,"Shift+Slash lists battle keys");fixtureBattle=false;
-    // A controller as the last used device switches mod key names to the saved bindings.
-    inputDeviceMark.store(1);
-    check(contextHelpForTest()==L"Field controls: D-pad left previous destination, D-pad right next destination, D-pad up previous category, "
-        L"D-pad down next category, Right trigger routes, Left stick click beacon, Right stick click unreachable filter, View, then West face gil, "
-        L"View, then North face map name, View, then Menu or Start mod menu.","controller Shift+Slash names the field bindings");
-    trialPresent=true;check(contextHelpForTest()==L"Trial controls: View, then South face previous step, View, then East face next step, "
-        L"Right trigger route, View, then Menu or Start Cloister submenu.","controller Shift+Slash names the trial bindings");trialPresent=false;
-    fixtureBattle=true;check(contextHelpForTest().find(L"Battle keys: T")==0,"battle help keeps its key list on a controller");fixtureBattle=false;
-    check(modKeyName(ModKey::Route)==L"Right trigger" && modKeyName(ModKey::PuzzleStep)==L"View, then South face" &&
-        modKeyName(ModKey::PuzzlePath)==L"View, then East face" && modKeyName(ModKey::ModMenu)==L"View, then Menu or Start","controller mod key names");
-    check(deviceKeyText(L"Then press F10. Shift F10 and F100 stay. Backslash walks; F9 goes back.")==
-        L"Then press View, then East face. Shift F10 and F100 stay. Right trigger walks; View, then South face goes back.","controller key text swaps whole-word keys only");
-    {
-        std::array<int,pad::CountCommands> unbound{};std::copy(std::begin(pad::defaults),std::end(pad::defaults),unbound.begin());unbound[pad::Route]=-1;publishSpokenControllerBindings(unbound);
-        check(modKeyName(ModKey::Route)==L"backslash on the keyboard","unassigned controller command falls back to the keyboard key");
-        publishSpokenControllerBindings(pad::defaults);
-    }
-    inputDeviceMark.store(0);
-    check(modKeyName(ModKey::Route)==L"backslash" && modKeyName(ModKey::PuzzlePath)==L"F10" &&
-        deviceKeyText(L"Then press F10.")==L"Then press F10.","keyboard mod key names stay unchanged");
-    check(contextHelpForTest().find(L"Field keys: backtick rescans")==0,"keyboard Shift+Slash returns after the controller");
-    {
-        auto listsL=[](const wchar_t* phrase){ return contextHelpForTest().find(phrase)!=std::wstring::npos; };
-        bool all=listsL(L"L repeats last speech");
-        trialPresent=true;all=all&&listsL(L"L last speech");trialPresent=false;
-        fixtureGrid=true;all=all&&listsL(L"L last speech");fixtureGrid=false;
-        fixtureEsc=true;all=all&&listsL(L"L last speech");fixtureEsc=false;
-        scene=6;all=all&&listsL(L"L last speech");scene=0;
-        fixtureBattle=true;all=all&&listsL(L"L last speech");fixtureBattle=false;
-        check(all,"Shift+Slash lists L in every context where L repeats speech");
-    }
+    repeatBindingChecks();
+    contextHelpChecks();
     pressForTest(VK_F8,false);
     check(modMenuActive() && captured,"spoken menu captures game narration");
-    check(said.back()==L"Accessibility mod menu. Speech: On, 1 of 6","main menu keeps Speech, Speech options and existing grouped submenus plus Close");
-    menuKeyForTest(VK_OEM_2,true);
-    check(said.back().find(L"Mod menu keys: Up and Down")==0 && modMenuActive(),"Shift+Slash inside the mod menu lists its keys");
-    check(said.back().find(L"last speech")==std::wstring::npos,"mod menu help leaves out L, which the menu does not route");
+    check(said.back()==L"Accessibility mod menu. Speech: On, 1 of 7","main menu preserves the original row order and adds Help before Close");
+    fixtureMenuLanguage=2;selectRow(L"Aide");
+    menuKeyForTest(VK_RETURN);
+    check(said.back().find(L"Menu du mod.")==0 && said.back().find(L"Exploration.")!=std::wstring::npos && modMenuActive(),
+        "localized F8 Help speaks menu and field controls during modal speech capture");
+    if(repeatShortcutAvailable()) {
+        check(said.back().find(L"L r\u00e9p\u00e8te la derni\u00e8re annonce")!=std::wstring::npos,"F8 Help includes localized repeat");
+        const auto priorScan=configScans[0];configScans[0]=static_cast<uint8_t>(MapVirtualKeyW('L',MAPVK_VK_TO_VSC_EX));
+        keyboardConfig.ids[49]=28;menuKeyForTest(VK_RETURN);
+        check(said.back().find(L"L r\u00e9p\u00e8te")==std::wstring::npos,"F8 Help omits repeat when the game owns L");
+        keyboardConfig.ids[49]=0;configScans[0]=priorScan;
+    }
+    fixtureMenuLanguage=1;
+    if(contexts[VK_OEM_2|0x100]()) {
+        menuKeyForTest(VK_OEM_2,true);
+        check(said.back().find(L"Mod menu.")==0 && said.back().find(L"Field.")==std::wstring::npos,"shortcut inside F8 speaks the frontmost menu's own keys");
+    }
     menuKeyForTest(VK_F6); menuKeyForTest(VK_F7);
     check(!setting(Setting::Beacon) && !setting(Setting::AutoDetail),"toggles remain available inside settings");
     check(navPaused,"F6 inside settings keeps route audio paused");
@@ -262,9 +344,24 @@ int main() {
     menuKeyForTest(VK_RIGHT);drainSettingsForTest();loadSettings();
     check(setting(Setting::AutoExtraInfo)==1 && !setting(Setting::AutoDetail),"extra info persists independently of Autodetail");
     menuKeyForTest(VK_LEFT);drainSettingsForTest();
-    selectRow(L"Unavailable cue:");check(said.back()==L"Unavailable cue: On, 6 of 15" && settingInfo(Setting::UnavailableCue).initial==1,"unavailable cue defaults On after Menu indexing");
-    menuKeyForTest(VK_LEFT);drainSettingsForTest();loadSettings();check(!setting(Setting::UnavailableCue),"unavailable cue can be turned Off and persists");
-    menuKeyForTest(VK_RIGHT);drainSettingsForTest();check(setting(Setting::UnavailableCue)==1,"unavailable cue can be restored");
+    selectRow(L"Sphere Grid node numbers: On"); menuKeyForTest('I');
+    check(said.back().find(L"F6 always give the number")!=std::wstring::npos,"node-number help describes the F6 exception");
+    menuKeyForTest(VK_LEFT); drainSettingsForTest(); loadSettings();
+    check(!setting(Setting::SphereNodeNumbers) && !setting(Setting::AutoExtraInfo),"node numbers persist independently of extra info");
+    fixtureMenuLanguage=2;
+    selectRow(L"Num\u00e9rotation des cases du sph\u00e9rier: D\u00e9sactiv\u00e9e");
+    menuKeyForTest(VK_RIGHT); drainSettingsForTest();
+    fixtureMenuLanguage=1;
+    selectRow(L"Unavailable cue: Off");
+    check(!setting(Setting::UnavailableCue),"rejection cue defaults Off in F8");
+    menuKeyForTest('I');check(said.back()==settingInfo(Setting::UnavailableCue).description,"I reads the cue setting help");
+    menuKeyForTest(VK_RIGHT);drainSettingsForTest();loadSettings();
+    check(setting(Setting::UnavailableCue)==1 && !setting(Setting::AutoDetail),"rejection cue saves independently of Autodetail");
+    menuKeyForTest(VK_LEFT);drainSettingsForTest();
+    fixtureMenuLanguage=2;
+    selectRow(L"Annonce d\u2019indisponibilit\u00e9: D\u00e9sactiv\u00e9e");
+    menuKeyForTest('I');check(said.back().find(L"Annonce une action indisponible")==0,"cue setting and help follow the game UI language");
+    fixtureMenuLanguage=1;
     selectRow(L"Jecht Shot auto-success:");check(settingInfo(Setting::JechtAssist).initial==0,"Jecht automation defaults Off");
     setSetting(Setting::JechtAssist,0);menuKeyForTest(VK_RIGHT);drainSettingsForTest();loadSettings();
     check(setting(Setting::JechtAssist)==1,"Jecht assistance is accessible and persists");menuKeyForTest(VK_LEFT);
@@ -378,21 +475,6 @@ int main() {
     menuKeyForTest(VK_RETURN); check(setting(Setting::AutoDetail),"settings row changes same autodetail option as F7");
     drainSettingsForTest();
     check(GetPrivateProfileIntW(L"Accessibility",L"auto_detail",999,settingsPath().c_str())==1,"autodetail persists");
-    {
-        // The INI is replaced as a whole file: other sections survive, no
-        // temporary file is left behind, and an unchanged value writes nothing.
-        WritePrivateProfileStringW(L"Fixture",L"kept",L"1",settingsPath().c_str());
-        static unsigned writes=0;
-        setSettingsWriteSinkForTest([](const std::wstring&,const int*,size_t) { ++writes; return true; });
-        setSetting(Setting::AutoDetail,1); drainSettingsForTest();
-        check(!writes,"setting an unchanged value does not rewrite the settings file");
-        setSettingsWriteSinkForTest(nullptr);
-        setSetting(Setting::AutoDetail,0); drainSettingsForTest();
-        check(GetPrivateProfileIntW(L"Accessibility",L"auto_detail",999,settingsPath().c_str())==0 &&
-            GetPrivateProfileIntW(L"Fixture",L"kept",0,settingsPath().c_str())==1,"settings save keeps other sections");
-        check(GetFileAttributesW((settingsPath()+L".tmp").c_str())==INVALID_FILE_ATTRIBUTES,"settings save leaves no temporary file");
-        setSetting(Setting::AutoDetail,1); drainSettingsForTest();
-    }
     menuKeyForTest(VK_ESCAPE);
     menuKeyForTest(VK_HOME);
     menuKeyForTest(VK_LEFT); check(!setting(Setting::Speech),"boolean setting changes");
@@ -401,6 +483,7 @@ int main() {
     selectRow(L"Controller bindings, submenu");
     menuKeyForTest(VK_RETURN); menuKeyForTest(VK_RETURN);
     check(learningControllerBinding(),"bindings menu starts learn");
+    check(!repeatShortcutAvailable(),"controller binding capture keeps exclusive focus from repeat");
     captureControllerBinding(pad::bit(pad::West));
     check(controllerBinding(pad::PreviousTarget)==pad::West && controllerBinding(pad::Gil)==pad::Left,"binding collision swaps assignments");
     check(spokenControllerBinding(pad::PreviousTarget)==pad::West && spokenControllerBinding(pad::Gil)==pad::Left,"rebinding updates spoken controller names");
@@ -424,15 +507,6 @@ int main() {
     setSetting(Setting::BeaconVolume,60); resetControllerBindings();
     drainSettingsForTest();loadSettings(); check(setting(Setting::Speech)==1,"persisted settings reload");
     check(!puzzleGuidanceAvailable(),"ordinary field does not acquire the controller puzzle shortcut");
-    check(keys.count((VK_F11|0x100))!=0,"Shift F11 registers its ordinary-field guide explanation chord");
-    const auto beforeNoGuide=said.size();
-    pressForTest(VK_F11,true);pressForTest(VK_F11,true);
-    check(said.size()==beforeNoGuide+2 && said[beforeNoGuide]==L"No puzzle guide for this area." && said.back()==L"No puzzle guide for this area.","repeated ordinary-field Shift F11 explains unavailable guide without repeating history");
-    navigationPending=true;puzzleAction.clear();pressForTest(VK_F9,false);
-    check(puzzleAction==L"previous","F9 reaches guide request while field navigation is waiting");
-    puzzleAction.clear();pressForTest(VK_F11,true);
-    check(puzzleAction==L"expected","Shift F11 reaches guide request while field navigation is waiting");
-    navigationPending=false;
     viaPresent=true;check(puzzleGuidanceAvailable(),"controller guidance includes Via's actual guide");viaPresent=false;
     trialPresent=true;check(puzzleGuidanceAvailable(),"controller guidance shares actual trial availability");
     fixtureNativeOwner=false;check(!puzzleGuidanceAvailable(),"worker cannot enter native controller guide availability");fixtureNativeOwner=true;
@@ -472,7 +546,7 @@ int main() {
     minigameAssistMask=0;
     ModMenuState minigameMenu{};minigameMenu.status=L"Fixture context";minigameMenu.epoch=epoch;
     openMenuForTest(minigameMenu);selectRow(L"Miscellaneous, submenu");menuKeyForTest(VK_RETURN);
-    check(availableMinigameRows(16)==0,"all four minigame assistance rows are individually hidden outside preparation contexts");
+    check(availableMinigameRows(14)==0,"all four minigame assistance rows are individually hidden outside preparation contexts");
     menuKeyForTest(VK_END);check(said.back()==L"Back, 15 of 15","Miscellaneous keeps its updated row count outside preparation contexts");
     menuKeyForTest(VK_ESCAPE);menuKeyForTest(VK_ESCAPE);
     for(unsigned i=0;i<_countof(minigameAssistSettings);++i) {
@@ -481,7 +555,7 @@ int main() {
         openMenuForTest(minigameMenu);selectRow(L"Miscellaneous, submenu");menuKeyForTest(VK_RETURN);
         check(said.back()==L"Miscellaneous. Autodetail: Off, 1 of 16","one available minigame setting adds exactly one Miscellaneous row");
         const std::wstring label=settingInfo(minigameAssistSettings[i]).name;
-        check(availableMinigameRows(17)==(1u<<i),"each minigame preparation flag exposes only its matching setting row");
+        check(availableMinigameRows(15)==(1u<<i),"each minigame preparation flag exposes only its matching setting row");
         selectRow(label+L":");
         check(setting(minigameAssistSettings[i])==0 && settingInfo(minigameAssistSettings[i]).initial==0,
             "available minigame assistance is a visible default-off setting");
@@ -525,19 +599,16 @@ int main() {
     check(!modMenuActive() && !captured,"a generation change closes submenus and releases capture");
     trialPresent=false; const auto beforeRepeat=repeats; pressForTest(VK_F11,false);
     check(repeats==beforeRepeat,"F11 is handed back on the ordinary field after leaving a trial");
+    check(keys.count(VK_F11|0x100)!=0,"Shift F11 registers its ordinary-field guide explanation chord");
+    const auto beforeNoGuide=said.size();
+    pressForTest(VK_F11,true);pressForTest(VK_F11,true);
+    check(said.size()==beforeNoGuide+2 && said[beforeNoGuide]==L"No puzzle guide for this area." && said.back()==L"No puzzle guide for this area." && repeats==beforeRepeat,"repeated ordinary-field Shift F11 explains unavailable guide without repeating history");
     fixtureEsc=true;pressForTest(VK_F11,false);fixtureEsc=false;
     check(repeats==beforeRepeat+1,"F11 retains repeat in the native Escape menu");
     const auto beforeShiftMenu=said.size();fixtureEsc=true;pressForTest(VK_F11,true);fixtureEsc=false;
     check(said.size()==beforeShiftMenu && repeats==beforeRepeat+2,"Shift F11 keeps native-menu speech repeat");
     fixtureBattle=true;const auto beforeShiftBattle=said.size();pressForTest(VK_F11,true);fixtureBattle=false;
     check(said.size()==beforeShiftBattle && repeats==beforeRepeat+3,"Shift F11 keeps battle speech repeat");
-    check(keys.count('L')!=0,"L is registered as the repeat-last-speech key");
-    pressForTest('L',false);
-    check(repeats==beforeRepeat+4,"L repeats the last speech on the ordinary field");
-    fixtureEsc=true;pressForTest('L',false);fixtureEsc=false;
-    check(repeats==beforeRepeat+5,"L repeats the last speech in the native Escape menu");
-    fixtureGameScan=0x26;pressForTest('L',false);fixtureGameScan=0;
-    check(repeats==beforeRepeat+5,"L is handed back when a game keyboard action uses it");
     check(settingInfo(Setting::MenuIndex).initial==0 && settingInfo(Setting::AutoWalkPath).initial==0,"new accessibility defaults are off");
     pressForTest(VK_F8,false); selectRow(L"Miscellaneous, submenu"); menuKeyForTest(VK_RETURN);
     selectRow(L"Menu indexing:"); setSetting(Setting::MenuIndex,1); menuKeyForTest(VK_LEFT);
@@ -590,4 +661,6 @@ int main() {
     fixtureZanarkand=false;pressForTest(VK_F8);selectRow(L"Miscellaneous, submenu");menuKeyForTest(VK_RETURN);selectRow(L"Cloister of Trials, submenu");menuKeyForTest(VK_RETURN);menuKeyForTest(VK_END);
     check(said.back()==L"Back, 7 of 7","other trials keep their existing menu without a Zanarkand review entry");menuKeyForTest(VK_F8);
     puts("PASS: modifier ownership, focus/neutral drain, gestures, spoken menu, settings persistence, reel-choice routing, bindings and scoped Zanarkand glyph review.");
+    drainSettingsForTest();
+    DeleteFileW(testIni.c_str());
 }

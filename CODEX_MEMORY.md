@@ -1,4 +1,117 @@
-# FFX current memory — November17
+# FFX current memory — December15
+
+The fork uses upstream's [1.0.4 release numbering](Docs/release.md) and
+reviewed FFX behavior. Its additional navigation and field input behavior
+is documented in [Controls](Docs/controls.md). The fork keeps the target
+filter and field digit reader outside upstream's accepted scope. A label
+alone cannot establish reveal state. The active guide target stays listed.
+The full offline x86 suite passed with 304 PASS lines and zero failures or
+skips. Both reader profiles used the qualified 371-byte Steam battle HP replay.
+The 263-byte reference replay was unavailable. Gameplay verification of this
+combination is pending.
+
+## Upstream review and release history
+
+[PRs #34 through #47 and 1.0.4](Docs/plan.md#december15-hand-merges-and-version-104)
+record thirteen closed hand-merges, including the partial #43 adoption. PR #45
+remains open. PR #44 passed exact-route and timing comparisons on two retained
+large floors. The [verified local 1.0.4 package](Docs/release.md#release-104--december-15-2026)
+passed exact-package scans and synthetic installs. The game is uninstalled and
+the integrated build awaits gameplay confirmation.
+
+[Pull request review hold](Docs/plan.md#november24-pull-request-review-hold).
+Review each PR with the user, record the decision, and close it when work on
+it is complete. The game is uninstalled and deployment is on hold for this
+review session. The approved
+[clean-checkout build and Windows CI](Docs/release.md#developer-build-and-ci)
+is integrated. PR #3 closed after successful CI. The review hold still applies
+outside specific approvals.
+The approved [PR #4 hand-merge](Docs/plan.md#november24-pull-request-review-hold)
+uses native Items opening and cancellation events. Blank cells, popup focus
+and optional field indexing pass offline. PRs #1 through #4 are closed.
+[PR #5](Docs/plan.md#november24-pull-request-review-hold) is integrated across
+settings, Windows messages, Japanese punctuation, keyboard release ownership,
+stale controller frames, hooks, reset retry and guarded reads. Reset retry is
+event-driven and page checks preserve memory protections. The focused offline
+suites pass. The owner requires accepted PRs to finish their fixes before
+verified landing and closure.
+[PR #6](Docs/plan.md#november24-pull-request-review-hold) integrates only the
+setup keyboard shortcut and dialog text fixes. The owner retained the existing
+[installer cleanup policy](Docs/windows_installer_20261007.md#current-migration-behavior).
+The subsequent [mod safe list](Docs/windows_installer_20261007.md#mod-safe-list)
+lets players keep selected DLL and ASI paths across setup runs. Cleanup still
+applies by default.
+[GitHub-only setup](Docs/windows_installer_20261007.md#github-updates) uses
+the stable release payload ZIP and the selected folder's safe list. The
+reusable setup EXE carries stock inventories only. Fresh installs fetch the
+full payload and README. An installed version that matches GitHub checks
+metadata only. Synthetic install, upgrade and repeat checks passed.
+[Release 1.0.3](Docs/release.md#release-103--november-30-2026) published the
+reusable setup and first online ZIP. GitHub Windows checks, exact-file scans,
+public download verification and the production updater probe passed.
+[PR #7](Docs/plan.md#november24-pull-request-review-hold) hand-merges Auto walk
+feedback, destination browsing and field cues. Control and route updates use
+native events, a one-update facing handoff and complete observations. Future PR
+timing fixes follow the native-event requirement in AGENTS.md. Focused offline
+checks pass. Gameplay remains pending.
+[PR #8](Docs/plan.md#november24-pull-request-review-hold) adapts verified sphere
+undo cues for Besaid and the Kilika and Djose entrances. All six manual trial
+guides have offline regression coverage. Other sphere transfers still require
+exact script evidence before they can drive automatic guide rollback.
+[PR #9](Docs/plan.md#november24-pull-request-review-hold) uses the accepted
+native targeting command for party HP and MP previews, including across
+equipment, Change and new-turn transitions. Gameplay remains pending.
+[PR #10](Docs/plan.md#november24-pull-request-review-hold) scopes the temporary
+developer warp flag to the native action. Checked reads and active-controller
+ownership protect unrelated bits. Offline checks pass. Gameplay remains pending.
+[PR #11](Docs/plan.md#november24-pull-request-review-hold) adds localized
+greyed-out field labels and a saved, default-Off Unavailable cue for verified
+menu rejections. The follow-up reads greyed-out battle rows from the existing
+native draw result.
+[PR #12](Docs/plan.md#november24-pull-request-review-hold) retires the old
+Frida runtime and 0.5 setup scripts. The native build shortcut, retained
+offline tools and full debugging record remain available. The
+[contributor guide](CONTRIBUTING.md) links the current build and setup decisions.
+[PR #13](Docs/plan.md#november24-pull-request-review-hold) adds localized Sphere
+Grid movement costs and inline unavailable speech, skips empty-node Autodetail
+and adds an independent node-number setting. F6 guidance keeps the required
+number. Local gameplay remains pending.
+[PR #14](Docs/plan.md#november24-pull-request-review-hold) adds localized
+Shift+Slash help for the frontmost screen and an F8 Help row. The shortcut
+respects the keyboard layout and native bindings. Local gameplay remains pending.
+[PR #15](Docs/plan.md#november24-pull-request-review-hold) adds localized,
+visibility-qualified battle target ailments and the drawn Doom counter. The
+native party HUD uses a separate status page from its HP and MP numbers.
+[PR #16](Docs/plan.md#november24-pull-request-review-hold) adds a binding-safe
+plain L repeat shortcut, including in open mod menus. Localized Help advertises
+it when available.
+[PR #17](Docs/plan.md#november24-pull-request-review-hold) extends native-state
+Cloister progress and integrates the Djose approach, Bevelle and Zanarkand
+sphere target, and F8 guide fixes. The guide and navigation list share type-only
+chest labels and avoid announcing future socket uses in the destination list.
+[PR #19](Docs/plan.md#november24-pull-request-review-hold) rearms the Thunder
+Plains warning and Auto dodge at the next native tick-zero opening. A
+same-count miss replay passes in both retained maps.
+[PRs #21 through #30](Docs/plan.md#november30-approved-hand-merges) were
+approved for hand-merge with the existing native-event and visible-information
+rules. The review record links the landing commits and each acceptance decision.
+[PRs #31 through #33](Docs/plan.md#november30-additional-hand-merges) stage
+puzzle generator output, preserve Escape's Resume speech on native opening,
+and name the two verified Via Purifico exits. PR #21's separate Steam HP
+artifact remains an offline replay input only.
+
+[Airship Proceed? choices](Docs/plan.md#november24-airship-proceed-confirmation)
+are fixed in [PR #20](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/20).
+Merge `71caf7b` is verified on `master`. The former overlay case fails on the
+baseline and 487 focused offline checks pass with the fix. The contributor
+reported gameplay success. The game is absent locally. Free Search list reports
+are separate.
+
+The FFX workspace now lives under the shared C-drive development tree. The
+[path migration](Docs/plan.md#november24-workspace-path-migration) covers current
+checked-in paths, installer tests, offline extraction tools and the Frida
+launcher. See [path configuration](Docs/features/repository_content_20261020.md#configuration-and-guard-behavior)
+for overrides. Historical artifacts and their recorded paths remain as evidence.
 
 The [navigation catalog rebuild](Docs/gameArchitecture.md#rebuilding-the-navigation-catalog)
 uses `FFX_EVIDENCE_ROOT` and `FFX_DATA_PARSER`. Regenerate the 3,192 static
@@ -83,7 +196,6 @@ skips and no failures. No-deploy build exits 0; no new warning category. Source
 hashes are unchanged through both final gates. Full-suite/build receipt: `.local/zanarkand-r25-verification.json`. See the maintained
 [guide record](Docs/features/puzzles/index.md#cloisters) for rules, offline limits
 and the prioritized later nonvisual procedure. Live audio/timing remain unverified.
-
 
 November17 r25 Bevelle repair: direct W16:8 collection omitted its normal
 W54:6 caller's Common005D control restore. Only that utility contract now opts
@@ -215,7 +327,6 @@ are absent. Receipts use
 [runtime contract and prioritized test procedure](Docs/features/runtime/index.md#whole-mod-toggle--november16).
 The earlier fresh-area-load limitation below is superseded by this repair.
 
-
 November16 toggle speech follow-up is offline verified, uncommitted on
 `feat/mod-toggle` at `43bd042`. Claude's injected-key allowance in
 `src/native/mod_toggle.cpp:19` is preserved. The user's supplied 18:29 session
@@ -282,7 +393,6 @@ The Windows `small` macro collision was also repaired. Full receipts are in
 `.local/three-verification.json` and the linked record. No deployment, commit,
 game control, probe, packaging or Tester Logs access. See the [root causes, final verification,
 changed locations and prioritized nonvisual procedure](Docs/features/navigation/kilika_floor_guide_fixtures_20261116.md).
-
 
 November16 Kilika detour/speech follow-up on detached `b3d6d9d`, using the user's
 19:38–19:40 live log from `4245b9d`: the long step-16 route remains unexplained.
@@ -687,8 +797,8 @@ all32 known removed objects404. [Documentation audit and delegation review](Docs
 
 INI, named saves and0.5.7/0.5.8 ZIPs preserved. The preserved0.5.9 package remains verified; local0.6 gameplay testing is pending.
 No game launch/control/probe, Tester Logs or registry repair.
-Heartbeat PAUSED;2% remaining stop retained. Actual reported Proceed? prompt and
-Free Search Y investigation remain deferred. Full mod UI localization/HRTF and
+Heartbeat PAUSED;2% remaining stop retained. Free Search Y investigation remains
+deferred. Full mod UI localization/HRTF and
 other unimplemented scope stay explicit in the register. User-side prioritized
 checks: [verification](Docs/features/verification.md).
 

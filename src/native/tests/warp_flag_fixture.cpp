@@ -1,4 +1,3 @@
-#include "fixture_runtime.hpp"
 // Synthetic fixture for utilityWarp's forced-jump bit (0x80 of the field
 // controller's first byte). No game data is needed. The drain below follows
 // hooks.cpp drainActions: prepare, invoke under catch(...), then complete only
@@ -10,10 +9,10 @@
 #include "../events.hpp"
 #include "../native_action.hpp"
 #include <windows.h>
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
-#include <stdexcept>
 #include <string>
 #include <vector>
 
@@ -22,12 +21,12 @@ void check(bool ok,const char* why) { if(!ok) { std::fprintf(stderr,"FAIL: %s\n"
 unsigned checks=0;
 void expect(bool ok,const char* why) { check(ok,why); ++checks; }
 
-enum class Jump { Consume, FaultBeforeConsume, FaultAfterSwap, SwapAroundConsume };
+enum class Jump { Consume, FaultBeforeConsume, FaultAfterSwap, SwapAroundConsume, UpdateFlagsThenFault, UnreadableFlagsThenFault };
 std::vector<uint8_t> controllerA(0x300),controllerB(0x300),worker(0x10),chunk(0x1000);
 uint8_t* globals=nullptr;
 uintptr_t current=0;
 unsigned epoch=1,warps=0,setterCalls=0;
-bool loadingAfterInvoke=false,setterFaults=false,protectCave=false;
+bool loadingAfterInvoke=false,setterFaults=false,protectCave=false,failFlagRead=false;
 Jump jump=Jump::Consume;
 std::vector<std::wstring> replies;
 std::vector<ffx::NativeAction> queue;
@@ -43,7 +42,10 @@ void __cdecl storySetter(uintptr_t,int,int,int,int) {
 void __cdecl warp(int,int,int) {
     ++warps;++epoch;  // reader.cpp teardown: invalidate("map-request") on entry
     if(jump==Jump::FaultAfterSwap) current=ptr(controllerB);
-    if(jump==Jump::FaultBeforeConsume || jump==Jump::FaultAfterSwap) RaiseException(EXCEPTION_ACCESS_VIOLATION,0,0,nullptr);
+    if(jump==Jump::UpdateFlagsThenFault) controllerA[0]|=0x02;
+    if(jump==Jump::UnreadableFlagsThenFault) failFlagRead=true;
+    if(jump!=Jump::Consume && jump!=Jump::SwapAroundConsume)
+        RaiseException(EXCEPTION_ACCESS_VIOLATION,0,0,nullptr);
     const auto before=current;
     if(jump==Jump::SwapAroundConsume) current=ptr(controllerB);
     reinterpret_cast<uint8_t*>(current)[0]&=0x7f;  // 0x46ff84: and byte [controller],0x7f
@@ -53,7 +55,7 @@ void reset(uint8_t controllerFlags) {
     for(auto* v:{&controllerA,&controllerB,&worker,&chunk}) std::fill(v->begin(),v->end(),uint8_t{0});
     DWORD old=0;VirtualProtect(globals,0x2000,PAGE_READWRITE,&old);std::memset(globals,0,0x2000);
     current=ptr(controllerA);epoch=1;warps=setterCalls=0;
-    loadingAfterInvoke=setterFaults=protectCave=false;jump=Jump::Consume;replies.clear();queue.clear();
+    loadingAfterInvoke=setterFaults=protectCave=failFlagRead=false;jump=Jump::Consume;replies.clear();queue.clear();
     for(auto* c:{&controllerA,&controllerB}) {
         put<uint16_t>(c->data()+0xa,0);put<uint16_t>(c->data()+0xc,1);
         put(c->data()+0x2c,reinterpret_cast<uintptr_t>(globals));
@@ -94,6 +96,10 @@ uintptr_t address(unsigned rva) {
     check(false,"unexpected native address");return 0;
 }
 bool copy(uintptr_t p,void* out,size_t length) {
+    if(failFlagRead && p==ptr(controllerA) && length==1) {
+        *static_cast<uint8_t*>(out)=0xff;
+        return false;
+    }
     __try { std::memcpy(out,reinterpret_cast<void*>(p),length);return true; }
     __except(EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
@@ -113,7 +119,7 @@ bool readyAtelWorkerHeader(uintptr_t,unsigned,unsigned&) { return false; }
 }
 
 int main() {
-    ffx_fixture::initializeRuntime();
+    SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX);
     globals=static_cast<uint8_t*>(VirtualAlloc(nullptr,0x2000,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE));
     check(globals!=nullptr,"globals page");
 
@@ -129,6 +135,12 @@ int main() {
     reset(0x04);jump=Jump::SwapAroundConsume;run(10,1,false);
     expect(warps==1 && controllerA[0]==0x04 && controllerB[0]==0x04,"controller switch around the native clear still leaves the added bit clear");
 
+    reset(0x04);jump=Jump::UpdateFlagsThenFault;run(10,1,false);
+    expect(warps==1 && controllerA[0]==0x06,"cleanup preserves a flag changed during the jump");
+    reset(0x04);jump=Jump::UnreadableFlagsThenFault;run(10,1,false);
+    expect(warps==1 && controllerA[0]==0x84,"cleanup skips a write when the flag byte cannot be read");
+    reset(0x04);failFlagRead=true;run(10,1,false);
+    expect(warps==0 && controllerA[0]==0x04 && replies.size()==1,"prepare refuses the warp when the flag byte cannot be read");
     reset(0x84);jump=Jump::FaultBeforeConsume;run(10,1,false);
     expect(warps==1 && controllerA[0]==0x84,"a bit that was already set is not cleared by the mod");
 

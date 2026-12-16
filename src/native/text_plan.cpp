@@ -2,7 +2,7 @@
 #include "events.hpp"
 #include "settings.hpp"
 #include "owned_message_decoder.hpp"
-#include "battle_status_names.hpp"
+#include "menu_list_text.hpp"
 #include <cmath>
 #include <cstring>
 #include <algorithm>
@@ -49,7 +49,14 @@ std::wstring render(TextRef root) {
             continue;
         }
         if(n.op==TextPlanOp::Integer) {out=std::to_wstring(n.value);continue;}
-        if(n.op==TextPlanOp::MenuIndex) {out=menuIndex(static_cast<unsigned>(n.value),n.offset);continue;}
+        if(n.op==TextPlanOp::MenuListIndex) {
+            if(!left.empty()) {
+                const auto& labels=menuListText(n.length);
+                out=left+L", "+labels.positionPrefix+std::to_wstring(n.value+1)+
+                    labels.positionSeparator+std::to_wstring(n.offset)+labels.positionSuffix;
+            }
+            continue;
+        }
         if(n.op==TextPlanOp::OrderedRows) {
             // Sort copied presentation coordinates on preparation, never on
             // the native render/input owner. Repeated turns stay separate.
@@ -75,7 +82,9 @@ std::wstring render(TextRef root) {
         if(n.op==TextPlanOp::Or) {out=left.empty()?right:left;continue;}
         if(n.op==TextPlanOp::Hp || n.op==TextPlanOp::Mp) {
             // Speaks exactly the current/maximum numbers the native target renderer draws.
-            out=(n.op==TextPlanOp::Mp?L"MP ":L"HP ")+std::to_wstring(n.value)+L"/"+std::to_wstring(static_cast<int64_t>(n.offset));
+            out=(n.op==TextPlanOp::Mp?L"MP ":L"HP ")+std::to_wstring(n.value);
+            const auto maximum=static_cast<int>(n.offset);
+            if(maximum>=0) out+=L"/"+std::to_wstring(maximum);
             continue;
         }
         if(n.op==TextPlanOp::BattleTarget) {
@@ -85,15 +94,7 @@ std::wstring render(TextRef root) {
             out=left;const auto maximum=static_cast<int>(n.offset);
             if(n.length) out+=std::wstring(L": ")+(n.length%2?L"HP ":L"MP ")+std::to_wstring(n.value);
             if(n.length==1 || n.length==2) out+=L"/"+std::to_wstring(maximum);
-            continue;
-        }
-        if(n.op==TextPlanOp::BattleAilments) {
-            const auto bits=static_cast<uint64_t>(n.value);
-            const auto add=[&out](const std::wstring& name) {if(!out.empty()) out+=L", ";out+=name;};
-            for(unsigned bit=0;bit<_countof(battlePermanentStatus);++bit) if((bits&battleAilmentPermanent)&(1ull<<bit)) add(battlePermanentStatus[bit]);
-            for(unsigned bit=0;bit<_countof(battleTemporalStatus);++bit) if(((bits>>16)&battleAilmentTemporal)&(1ull<<bit)) add(battleTemporalStatus[bit]);
-            for(unsigned bit=0;bit<_countof(battleExtraStatus);++bit) if(((bits>>32)&battleAilmentExtra)&(1ull<<bit))
-                add(std::wstring(battleExtraStatus[bit])+(bit==14?L", "+std::to_wstring(n.offset)+L" turns":L""));
+            if(!right.empty()) out+=L", "+right;
             continue;
         }
         if(n.op==TextPlanOp::EquipmentName) {
@@ -102,6 +103,17 @@ std::wstring render(TextRef root) {
             continue;
         }
         if(n.offset>p.used || n.length>p.used-n.offset) return {};
+        if(n.op==TextPlanOp::JoinedRefs) {
+            if(n.length%sizeof(TextRef) || n.length>32*sizeof(TextRef)) return {};
+            for(unsigned at=0;at<n.length;at+=sizeof(TextRef)) {
+                TextRef ref=0;std::memcpy(&ref,p.bytes.data()+n.offset+at,sizeof(ref));
+                if(ref>i) return {};
+                if(!ref || values[ref-1].empty()) continue;
+                if(!out.empty()) out+=L", ";
+                out+=values[ref-1];
+            }
+            continue;
+        }
         if(n.op==TextPlanOp::Literal) {
             if(n.length%sizeof(wchar_t)) return {};
             out.resize(n.length/sizeof(wchar_t));std::memcpy(out.data(),p.bytes.data()+n.offset,n.length);continue;
@@ -175,18 +187,14 @@ TextRef planLiteral(TextPlan& p,const wchar_t* value) {
 TextRef planPrimaryDodgeName(TextPlan& p) {TextPlanNode n;n.op=TextPlanOp::PrimaryDodgeName;return node(p,n);}
 TextRef planNativeButtonMask(TextPlan& p,uint16_t value) {TextPlanNode n;n.op=TextPlanOp::NativeButtonMask;n.value=value;return node(p,n);}
 TextRef planInteger(TextPlan& p,int64_t value) {TextPlanNode n;n.op=TextPlanOp::Integer;n.value=value;return node(p,n);}
-TextRef planMenuIndex(TextPlan& p,unsigned selected,unsigned count) {
-    if(!count || selected>=count) return 0;
-    TextPlanNode n;n.op=TextPlanOp::MenuIndex;n.value=selected;n.offset=count;return node(p,n);
+TextRef planMenuListIndex(TextPlan& p,TextRef label,unsigned selected,unsigned count,unsigned locale) {
+    if(!label || selected>=count) return label;
+    TextPlanNode n;n.op=TextPlanOp::MenuListIndex;n.left=label;n.value=selected;n.offset=count;n.length=locale;
+    return node(p,n);
 }
 TextRef planSettingValue(TextPlan& p,int value,unsigned style) {TextPlanNode n;n.op=TextPlanOp::SettingValue;n.value=value;n.offset=style;return node(p,n);}
-TextRef planBattleTarget(TextPlan& p,TextRef name,int current,int maximum,unsigned kind) {
-    TextPlanNode n;n.op=TextPlanOp::BattleTarget;n.left=name;n.value=current;n.offset=static_cast<unsigned>(maximum);n.length=kind;return node(p,n);
-}
-TextRef planBattleAilments(TextPlan& p,uint16_t permanent,uint16_t temporal,uint16_t extra,unsigned doomTurns) {
-    if(!(permanent&battleAilmentPermanent) && !(temporal&battleAilmentTemporal) && !(extra&battleAilmentExtra)) return 0;
-    TextPlanNode n;n.op=TextPlanOp::BattleAilments;n.offset=doomTurns;
-    n.value=static_cast<int64_t>(permanent|static_cast<uint64_t>(temporal)<<16|static_cast<uint64_t>(extra)<<32);return node(p,n);
+TextRef planBattleTarget(TextPlan& p,TextRef name,int current,int maximum,unsigned kind,TextRef ailments) {
+    TextPlanNode n;n.op=TextPlanOp::BattleTarget;n.left=name;n.right=ailments;n.value=current;n.offset=static_cast<unsigned>(maximum);n.length=kind;return node(p,n);
 }
 TextRef planVitals(TextPlan& p,int64_t current,int64_t maximum,bool mp) {
     TextPlanNode n;n.op=mp?TextPlanOp::Mp:TextPlanOp::Hp;n.value=current;n.offset=static_cast<unsigned>(maximum);return node(p,n);
@@ -209,6 +217,14 @@ TextRef planPair(TextPlan& p,TextPlanOp op,TextRef left,TextRef right) {
 }
 TextRef planConcat(TextPlan& p,TextRef left,TextRef right) {return planPair(p,TextPlanOp::Concat,left,right);}
 TextRef planJoin(TextPlan& p,TextRef left,TextRef right) {return planPair(p,TextPlanOp::Join,left,right);}
+TextRef planJoinedRefs(TextPlan& p,const TextRef* refs,unsigned count) {
+    if(!count) return 0;
+    if(count==1) return refs[0];
+    if(count>32 || count*sizeof(TextRef)>p.bytes.size()-p.used) {p.valid=false;return 0;}
+    TextPlanNode n;n.op=TextPlanOp::JoinedRefs;n.offset=p.used;n.length=count*sizeof(TextRef);
+    std::memcpy(p.bytes.data()+p.used,refs,n.length);p.used+=n.length;
+    return node(p,n);
+}
 TextRef planOrderedRow(TextPlan& p,TextRef previous,TextRef text,int64_t order) {
     TextPlanNode n;n.op=TextPlanOp::OrderedRows;n.left=previous;n.right=text;n.value=order;return node(p,n);
 }

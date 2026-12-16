@@ -1,14 +1,16 @@
 #pragma once
 #include "navigation.hpp"
+#include "nav_resume.hpp"
 #include <algorithm>
 #include <cmath>
 #include <map>
 #include <set>
+#include <tuple>
 
 namespace ffx::nav {
 template<class Key> void orderEntities(std::vector<Entity>& found,const std::vector<Entity>& previous,Key key,bool held) {
     std::map<decltype(key(Entity{})),size_t> order;
-    if(held) for(size_t i=0;i<previous.size();++i) order[key(previous[i])]=i;
+    if(held) for(size_t i=0;i<previous.size();++i) order.insert_or_assign(key(previous[i]),i);
     std::stable_sort(found.begin(),found.end(),[&](const Entity& a,const Entity& b) {
         const auto x=order.find(key(a)),y=order.find(key(b));
         if(x!=order.end() && y!=order.end()) return x->second<y->second;
@@ -35,14 +37,13 @@ inline bool interactionRow(const Entity& e) {return e.pushControl || e.authoredT
 // The puzzle guide's current target is never hidden either: the guide sends the player there.
 inline bool hiddenAsUnreachable(const Entity& e,bool hideUnreachable,bool guideTarget=false) {return hideUnreachable && e.unreachable && !guideTarget && !interactionRow(e);}
 // The default list names only what a sighted player can see. It leaves out
-// trigger zones with no drawn body ("Event" rows without an actor) and
-// authored secrets ("Hidden sphere recess", "Hidden glyph"). Rows the game has
-// not enabled yet (exits, seals, pedestals, chests) stay listed as "currently
-// inactive", and named story events ("Tidus talks to Wakka") stay, because a
-// sighted player sees them or the story sends them there. The puzzle guide's
-// current target is listed even when hidden, so its step is found by name.
+// trigger zones with no drawn body ("Event" rows without an actor) and authored
+// secrets ("Hidden sphere recess", "Hidden glyph"). Rows the game has not
+// enabled yet stay listed as inactive, and named story events stay. The puzzle
+// guide's current target is listed even when hidden, so its step is found by name.
 inline bool secretRow(const Entity& e) {return e.name.rfind(L"Hidden ",0)==0;}
-inline bool hiddenUntilRevealed(const Entity& e,bool guideTarget) {return !guideTarget && (secretRow(e) || (e.category==L"Event" && e.actor<0 && e.name==L"Event"));}
+inline bool bareTriggerRow(const Entity& e) {return e.category==L"Event" && e.actor<0 && e.name==L"Event";}
+inline bool hiddenUntilRevealed(const Entity& e,bool guideTarget) {return !guideTarget && (secretRow(e) || bareTriggerRow(e));}
 // A row is the guide step's target when it comes from the step's worker in the guide's script
 // part, and is a push row exactly when the step pushes (the guide's own target lookup rule).
 inline bool guideStepRow(unsigned part,unsigned local,bool pushRow,unsigned stepPart,unsigned stepLocal,bool pushStep) {return part==stepPart && local==stepLocal && pushRow==pushStep;}
@@ -69,27 +70,14 @@ template<class Key,class Selection,class Visible> int visibleRowOf(const std::ve
 // While Hide unreachable waits for its first verdicts every row is still visible, so a spoken
 // "N of M" would give the unfiltered count and change on the next press. Omit it until settled.
 inline bool rowCountSettled(bool hideUnreachable,bool checking) {return !hideUnreachable || !checking;}
-// After a room change the destination set fills in over several scans, so early totals
-// ("2 of 11", "5 of 23") are wrong. A total is spoken once the scanned destination count has
-// held for ListSettleMs in the same map generation. Every ] or [ rescans, and a rescan can count
-// one destination more or less or restart the reachability check; once the room has settled, that
-// must not take the totals away again, so settling is latched per map generation and the current
-// count is spoken. Turning Hide unreachable on, by U or the mod menu, waits for its first check again.
-constexpr unsigned long long ListSettleMs=1500;
-// The Destruction Sphere area in Djose lists several "Sphere ... currently inactive" rows at one
-// spot: separate script workers for the same dormant object. An inactive row with the same name
-// and category as an earlier inactive row within half a unit (and two units of height) adds
-// nothing to walk to, so only the first is kept. Active rows and pedestals are never merged.
+// Only repeated observations of the same dormant native object are redundant.
+// Names or positions can coincide for distinct script workers.
 inline void collapseInactiveDuplicates(std::vector<Entity>& entities) {
-    std::vector<Entity> kept;kept.reserve(entities.size());
-    for(auto& e:entities) {
-        const bool duplicate=e.inactive && !e.pushControl && std::any_of(kept.begin(),kept.end(),[&](const Entity& k) {
-            return k.inactive && !k.pushControl && k.name==e.name && k.category==e.category &&
-                std::hypot(k.position.x-e.position.x,k.position.z-e.position.z)<=.5 && std::abs(k.position.y-e.position.y)<=2;
-        });
-        if(!duplicate) kept.push_back(std::move(e));
-    }
-    entities=std::move(kept);
+    std::set<std::tuple<int,int,unsigned,unsigned,std::wstring>> seen;
+    entities.erase(std::remove_if(entities.begin(),entities.end(),[&](const Entity& e) {
+        return e.inactive && !e.pushControl && (e.worker>=0 || e.actor>=0) &&
+            !seen.emplace(e.worker,e.actor,e.id,e.pushLocal,e.category).second;
+    }),entities.end());
 }
 // Whether losing the selected row (hidden as unreachable, or gone from a rescan) is handled and
 // spoken now. While a scene, window or scripted animation holds the field (a pedestal dropping,
@@ -101,18 +89,17 @@ inline bool selectionLossSpoken(bool fieldOpen,bool control) {return fieldOpen &
 // scripted freeze holds the field, the rows keep their last verdicts and no check starts.
 inline bool reachabilityRefreshAllowed(bool fieldOpen,bool control,bool message) {return fieldOpen && control && !message;}
 struct ListStability {
-    unsigned epoch=0;size_t count=0;unsigned long long since=0;bool counted=false,checked=false,hidden=false;
-    void observe(unsigned scanEpoch,size_t found,unsigned long long at) {
-        if(since && scanEpoch==epoch && settled(at)) counted=true;
-        if(!since || scanEpoch!=epoch) {epoch=scanEpoch;count=found;since=at;counted=checked=false;}
-        else if(found!=count) {count=found;since=at;}
+    unsigned epoch=0;bool observed=false,confirmed=false,followupRequested=false;
+    void observe(unsigned scanEpoch,bool sameRows) {
+        if(!observed || scanEpoch!=epoch) {epoch=scanEpoch;observed=true;confirmed=followupRequested=false;return;}
+        if(sameRows) confirmed=true;
     }
-    bool settled(unsigned long long at) const {return since && at>=since && at-since>=ListSettleMs;}
-    bool totals(unsigned long long at,bool hideUnreachable,bool checking) {
-        if(settled(at)) counted=true;
-        if(hideUnreachable!=hidden) {hidden=hideUnreachable;checked=false;}
-        if(rowCountSettled(hideUnreachable,checking)) checked=true;
-        return counted && (!hideUnreachable || checked);
+    bool requestConfirmation() {
+        if(confirmed || followupRequested) return false;
+        followupRequested=true;return true;
+    }
+    bool totals(bool hideUnreachable,bool checking) const {
+        return confirmed && rowCountSettled(hideUnreachable,checking);
     }
 };
 // Row to select when a reachability verdict hides the selected entity. The list keeps its order:
@@ -124,16 +111,22 @@ template<class Key,class Lost,class Visible> int rowAfterLoss(const std::vector<
     if(!count) return -1;
     return static_cast<int>(step<0?(before+count-1)%count:before%count);
 }
-// After a battle the destination list is rebuilt. Find the walked destination again by
-// its native id, push control and spoken label, nearest to where it was; a match farther
-// than five steps (55.65 units) is treated as a different object.
-template<class Label> int resumeRow(const std::vector<Entity>& rows,unsigned id,unsigned pushControl,const std::wstring& name,Point position,Label label) {
-    int best=-1;double nearest=55.65;
+// The native owner has already qualified the returned room. Within it, require
+// the same worker/actor and operation. Point-only rows require the original
+// coordinates. A duplicate match cannot choose where the player walks.
+template<class Label> int resumeRow(const std::vector<Entity>& rows,const ResumeRequest& target,Label label) {
+    int found=-1;
+    const double drift=target.worker>=0 || target.actor>=0?55.65:.1;
     for(size_t i=0;i<rows.size();++i) {
-        const auto& e=rows[i];if(e.id!=id || e.pushControl!=pushControl || label(e)!=name) continue;
-        const double distance=std::hypot(e.position.x-position.x,e.position.z-position.z);
-        if(distance<=nearest) {nearest=distance;best=static_cast<int>(i);}
+        const auto& e=rows[i];
+        if(e.id!=target.id || e.actor!=target.actor || e.worker!=target.worker ||
+            e.pushControl!=target.pushControl || e.pushLocal!=target.pushLocal ||
+            label(e)!=target.name.data()) continue;
+        const auto dx=e.position.x-target.position.x,dy=e.position.y-target.position.y,dz=e.position.z-target.position.z;
+        if(!(std::hypot(std::hypot(dx,dz),dy)<=drift)) continue;
+        if(found>=0) return -1;
+        found=static_cast<int>(i);
     }
-    return best;
+    return found;
 }
 }

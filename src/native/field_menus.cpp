@@ -6,15 +6,20 @@
 #include "esc_details.hpp"
 #include "ready_game_text.hpp"
 #include "naming.hpp"
-#include "text_plan.hpp"
-#include "log_capture.hpp"
-#include <initializer_list>
+#include "menu_list_text.hpp"
+#include "airship_destinations.hpp"
 #include <algorithm>
 
 namespace ffx {
 void announceIncreaseRequirements(int row);
 namespace {
 using Key = std::array<intptr_t, 32>;
+struct ItemOpening {
+    Key initialFocus{};
+    unsigned window=0,epoch=0;
+};
+ItemOpening itemOpening;
+
 Key windowKey(uintptr_t p) {
     Key k{};
     k[0] = read<int>(p + 0x28, -1); k[1] = read<int16_t>(p + 0x48, -1);
@@ -24,16 +29,16 @@ Key windowKey(uintptr_t p) {
 }
 Key itemKey(uintptr_t p) {
     auto k = windowKey(p);
-    if (k[0] != 2 || k[1] < 0 || k[1] >= k[2] || k[3] < 0) return {};
+    // Preserve the native phase even when the controller has no ready row.
+    if (k[0] != 2 || k[1] < 0 || k[1] >= k[2] || k[3] < 0) return k;
     k[3] = std::min(k[3], static_cast<intptr_t>(read<uint8_t>(p + 0x42)) - 1);
-    if (k[3] < 0 || k[3] > 1) return {};
+    if (k[3] < 0 || k[3] > 1) return k;
     auto col = read<int>(p + 0x58 + k[3] * 4, -1);
-    if (col < 0 || col > 1) return {};
+    if (col < 0 || col > 1) return k;
     k[5] = k[1] * 2 + col; k[6] = read<uint8_t>(p + 0x43);
     k[11] = read<int>(p + 0x94, -1);
-    if (k[5] < 0 || k[5] >= 512 || k[11] < 0) return {};
-    if (k[6] > 2) return {};
-    if (k[5] >= k[11]) { k[10] = k[9] = 1; return k; }
+    if (k[5] < 0 || k[5] >= 512 || k[6] > 2 || k[11] < 0 || k[11] > 512) return k;
+    if (k[5] >= k[11]) {k[10]=k[9]=1;return k;}
     if (k[6] == 1) {
         k[7] = read<uint16_t>(address(0x1196f30) + k[5] * 2); k[8] = -1;
         // Native 8C7C00 draws only a nonzero, currently owned key item.
@@ -41,38 +46,50 @@ Key itemKey(uintptr_t p) {
         using Owned=int(__cdecl*)(unsigned);
         k[10]=!k[7] || !reinterpret_cast<Owned>(address(0x390850))(static_cast<unsigned>(k[7]));
     }
-    else if (k[6] == 0 || k[6] == 2) {
+    else {
         auto entry = address(0x1197730) + k[5] * 4;
         auto count = read<uint8_t>(entry + 2);
-        k[10] = !count;
-        k[7] = read<uint16_t>(entry); k[8] = k[6] == 0 ? count : -1;
-        // Native builders 4C8E60 (Items) and 4C6800 (Abilities) store 1 at +3
-        // for a usable row and 0 for a greyed one.
-        k[12] = count && !read<uint8_t>(entry + 3);
-    } else return {};
+        k[10]=!count;
+        if(count) {
+            k[7]=read<uint16_t>(entry);k[8]=k[6]==0?count:-1;
+            // The native Items and Abilities confirmation callbacks read
+            // this byte. Zero marks an existing row as unusable.
+            k[12]=read<uint8_t>(entry+3,255)==0;
+        }
+    }
     k[9] = 1; return k;
 }
 void itemBefore(Event& e) { e.before = itemKey(e.args[0]);if(e.arrival) e.before.fill(-1); }
 void itemAfter(Event& e) {
     if (scene != 2 && scene != 3) return;
     const auto k = itemKey(e.args[0]);
+    // A confirmed child entry or cancel out of the grid retires its opening.
+    // Only the opaque window offset is retained, and it is never dereferenced.
+    const auto window=static_cast<unsigned>(e.args[0]-address(0));
+    if(itemOpening.window==window &&
+       ((e.before[0]==2 && k[0]==0x11) || (e.before[0]==0x13 && k[0]==0x14))) itemOpening={};
     if (!k[9] || k == e.before) return;
-    // The native hook runs twice on the opening frames, both from state 0; speak that row once.
-    static Key lastSpoken{};static ULONGLONG lastAt=0;const auto now=GetTickCount64();
-    if (!e.arrival && k == lastSpoken && now - lastAt < 250) return;
-    lastSpoken = k;lastAt = now;
+    const bool initializing=e.before[0]==0;
+    const auto epoch=generation();
+    // The same window can run phase zero twice for its initial selection.
+    // Ordinary focus changes and fresh native openings retain their speech.
+    if(initializing && itemOpening.epoch==epoch && itemOpening.window==window && itemOpening.initialFocus==k) return;
+    if(!initializing) itemOpening={};
     const auto getter = k[6] == 1 ? 0x3908f0 : k[6] == 2 ? 0x39a4c0 : 0x390a40;
+    const bool indexed=setting(Setting::MenuIndex)!=0 && k[5]<k[11];
+    const auto locale=k[10] || k[12] || indexed ? nativeMenuLanguage() : 1u;
     TextPlan p;prepareTextPlan(p,"items");
     if(k[10]) {
-        p.headline=planConcat(p,planLiteral(p,L"Empty"),planMenuIndex(p,static_cast<unsigned>(k[5]),static_cast<unsigned>(k[11])));
-        planSelectionDetail(p,0,false);commitTextPlan(p);return;
+        p.headline=planLiteral(p,menuListText(locale).empty);
+        planSelectionDetail(p,0,false);
+    } else {
+        auto name=planRecordName(p,getter,static_cast<unsigned>(k[7]));
+        p.headline=k[8]>=0?planCountedName(p,name,k[8]):name;
+        if(k[12]) p.headline=planSuffix(p,p.headline,planLiteral(p,menuAvailabilityText(locale).unavailable),L", ");
+        planSelectionDetail(p,planRecordDescription(p,getter,static_cast<unsigned>(k[7])),setting(Setting::AutoDetail)!=0);
     }
-    auto name=planRecordName(p,getter,static_cast<unsigned>(k[7]));
-    p.headline=k[8]>=0?planCountedName(p,name,k[8]):name;
-    if(k[12]) p.headline=planConcat(p,p.headline,planLiteral(p,L", unavailable"));
-    p.headline=planConcat(p,p.headline,planMenuIndex(p,static_cast<unsigned>(k[5]),static_cast<unsigned>(k[11])));
-    planSelectionDetail(p,planRecordDescription(p,getter,static_cast<unsigned>(k[7])),setting(Setting::AutoDetail)!=0);
-    commitTextPlan(p);
+    if(indexed) p.headline=planMenuListIndex(p,p.headline,static_cast<unsigned>(k[5]),static_cast<unsigned>(k[11]),locale);
+    if(commitTextPlan(p) && initializing) itemOpening={k,window,epoch};
 }
 Key listKey(uintptr_t p) {
     auto k = windowKey(p);
@@ -97,15 +114,23 @@ Key listKey(uintptr_t p) {
     if (k[4] == 0x4d16c0 && k[0] == 3) k[0] = 2;
     k[9] = 1; return k;
 }
+void itemRejected(Event& e) {
+    // 8C6DA0 plays this sound when the active grid's confirm callback refuses.
+    if(e.parentRva==0x4c6da0 && e.args[0]==0x80000003 && (scene==2 || scene==3))
+        queueMenuRejectionCue();
+}
 void listBefore(Event& e) { e.before = listKey(e.args[0]);if(e.arrival) e.before.fill(-1); }
 void listAfter(Event& e) {
     if (scene != 4 && scene != 7 && scene != 9 && scene != 0x15) return;
     auto k = listKey(e.args[0]);
     if (!k[9] || k[0] != 2 || k == e.before) return;
     const bool unequip=k[4]==0x4cf9c0 && k[5]==0;
+    const bool indexed=setting(Setting::MenuIndex)!=0;
+    const auto locale=k[7] || indexed ? nativeMenuLanguage() : 1u;
     TextPlan p;prepareTextPlan(p,"field-list");
     if(k[7]) {
-        p.headline=planConcat(p,planLiteral(p,L"Empty"),planMenuIndex(p,static_cast<unsigned>(k[1]),static_cast<unsigned>(k[2])));
+        p.headline=planLiteral(p,menuListText(locale).empty);
+        if(indexed) p.headline=planMenuListIndex(p,p.headline,static_cast<unsigned>(k[1]),static_cast<unsigned>(k[2]),locale);
         planSelectionDetail(p,0,false);commitTextPlan(p);return;
     }
     if(unequip) p.headline=planLiteral(p,L"Unequip armor");
@@ -113,7 +138,7 @@ void listAfter(Event& e) {
     else if (k[4] == 0x4d16c0 && k[6] == 2) p.headline=planNativeText(p,0x473af0,static_cast<unsigned>(k[5]));
     else if (k[4] == 0x4d16c0 && k[6] == 3) p.headline=planNativeText(p,0x4ddfa0,static_cast<unsigned>(k[5]) + 0x1033);
     else p.headline=planRecordName(p,0x39a4c0,static_cast<unsigned>(k[5]));
-    p.headline=planConcat(p,p.headline,planMenuIndex(p,static_cast<unsigned>(k[1]),static_cast<unsigned>(k[2])));
+    if(indexed) p.headline=planMenuListIndex(p,p.headline,static_cast<unsigned>(k[1]),static_cast<unsigned>(k[2]),locale);
     if(unequip) {
         planSelectionDetail(p,planLiteral(p,L"Remove the selected character's armor."),setting(Setting::AutoDetail)!=0);
     } else if(k[6]==-1 || k[4]==0x4cf9c0) {
@@ -217,24 +242,27 @@ void increaseAfter(Event& e) {
     commitTextPlan(p);
     announceIncreaseRequirements(static_cast<int>(k[1]));
 }
-void helpHotkey(bool) {
-    refreshBattleResultReview();
-    if((escMenuActive() || battleResultsReviewActive()) && readSelectionDetail()) return;
-    if(readBattleSummonDetail()) return;
-    if(statusReviewAvailable() && readSelectionDetail()) return;
-    if(readSphereDescription()) return;
-    if(readSelectionDetail()) return;
+void helpHotkey(uintptr_t rowHelp=0) {
+    if(!rowHelp) {
+        refreshBattleResultReview();
+        if((escMenuActive() || battleResultsReviewActive()) && readSelectionDetail()) return;
+        if(readBattleSummonDetail()) return;
+        if(statusReviewAvailable() && readSelectionDetail()) return;
+        if(readSphereDescription()) return;
+        if(readSelectionDetail()) return;
+    }
     TextPlan p;prepareTextPlan(p,"help-hotkey");
-    const auto native=inBattle()?planEncoded(p,address(0xf3f4f8),128,TextPlanOp::Lines):0;
+    const auto source=rowHelp?rowHelp:(inBattle()?address(0xf3f4f8):0);
+    const auto native=source?planEncoded(p,source,rowHelp?256:128,TextPlanOp::Lines):0;
     p.headline=planPair(p,TextPlanOp::Or,native,planLiteral(p,L"No native description is available for this selection."));
     commitTextPlan(p);
 }
 void namingHelpHotkey(bool shift) {
     if(!shift && readEnteredName()) return;
-    helpHotkey(shift);
+    helpHotkey(shift?0:airshipRowHelpSource());
 }
 void detailHotkey(bool shift) {
-    if(!shift) {helpHotkey(false);return;}
+    if(!shift) {helpHotkey();return;}
     if(readEscControls()) return;
     if(readHelpControls()) return;
     TextPlan p;prepareTextPlan(p,"control-help-hotkey");p.headline=planLiteral(p,L"No controls displayed.");commitTextPlan(p);
@@ -263,10 +291,18 @@ void installSaveLoadMenu();
 void installFieldDetails();
 void installAeonAttributes();
 void installFieldTargets();
+void resetFieldItemOpening() { itemOpening={}; }
+void queueMenuRejectionCue() {
+    if(!setting(Setting::UnavailableCue)) return;
+    TextPlan p;prepareTextPlan(p,"menu-rejection");
+    p.headline=planLiteral(p,menuAvailabilityText(nativeMenuLanguage()).unavailable);
+    commitTextPlan(p);
+}
 void installFieldMenus() {
     installTextPlans();
     hook(0x4e0340, mainBefore, mainAfter);
     hook(0x4c6da0, itemBefore, itemAfter);
+    hook(0x486de0,itemRejected,nullptr);
     hook(0x4b4460, listBefore, listAfter); hook(0x4d0e80, listBefore, listAfter);
     hook(0x4e3880, barBefore, barAfter);
     hook(0x4ccea0, aeonBefore, aeonAfter);
@@ -278,57 +314,5 @@ void installFieldMenus() {
     installFieldDetails();
     installAeonAttributes();
     installFieldTargets();
-}
-}
-namespace ffx {
-// The native error buzzer and greyed battle rows. Field Items and Abilities
-// rows read their usable byte above.
-void announceUnavailable() {
-    // Short and interrupting, so a row already read as unavailable is not
-    // repeated when the player confirms it.
-    if (!setting(Setting::UnavailableCue)) return;
-    TextPlan p;prepareTextPlan(p,"unavailable");p.headline=planLiteral(p,L"Unavailable");commitTextPlan(p);
-}
-namespace {
-// Battle canUse (installed 49ACA0) and buzzer (installed 486BA0) have no
-// verified profile entry. Read both from rel32 calls in the mapped confirm
-// handler 49C870, whose body is individually matched in both profiles.
-using CanUse=int(__cdecl*)(int,int);
-CanUse canUse=nullptr;
-uintptr_t handlerCall(unsigned at,std::initializer_list<uint8_t> prefix) {
-    const auto site=address(0x49c870)+at;
-    auto check=site-prefix.size();
-    for(const auto byte:prefix) if(read<uint8_t>(check++)!=byte) return 0;
-    if(read<uint8_t>(site)!=0xe8) return 0;
-    const auto target=site+5+static_cast<uintptr_t>(read<int32_t>(site+1));
-    // Both targets open with PUSH EBP; MOV EBP,ESP.
-    return read<uint8_t>(target)==0x55 && read<uint8_t>(target+1)==0x8b && read<uint8_t>(target+2)==0xec?target:0;
-}
-void fieldBuzzer(Event& e) {
-    // Field sound 486DE0: menus pass 0x80000003 for the error buzzer. Event
-    // scripts (parent 464180) play their own sounds through the same routine.
-    if (scene && e.args[0] == 0x80000003 && e.parentRva != 0x464180) announceUnavailable();
-}
-void battleBuzzer(Event& e) {
-    if(inBattle() && (e.args[0]&0x7fffffff)==3) announceUnavailable();
-}
-}
-int battleRowUsable(uintptr_t win,int id,int type) {
-    // Native list drawers (49F370, 4A49B0) grey rows where canUse is negative
-    // and skip -4 rows. Only command-record rows are asked: gear (7, 15),
-    // character (10), aeon (5, except command 0x30FF) and amount (0x15, 0x16)
-    // windows hold other ids. Game thread only: callers are native battle
-    // cursor hooks.
-    const bool record=type!=7 && type!=15 && type!=10 && (type!=5 || id==0x30ff) &&
-        type!=0x15 && type!=0x16;
-    return canUse && id!=0xff && record?canUse(read<int16_t>(win+8),id):0;
-}
-void installUnavailable() {
-    hook(0x486de0, fieldBuzzer, nullptr);
-    // Confirm handler 49C870: canUse call at +0x37E, PUSH 3 buzzer call at +0xED.
-    canUse=reinterpret_cast<CanUse>(handlerCall(0x37e,{0x0f,0xbf,0x46,0x08,0x50}));
-    if(const auto sound=handlerCall(0xed,{0x6a,0x03})) hookAddress(sound,0x486b00,battleBuzzer,nullptr);
-    else recordLog("battle buzzer call site not found");
-    if(!canUse) recordLog("battle canUse call site not found");
 }
 }

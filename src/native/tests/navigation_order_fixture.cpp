@@ -1,32 +1,11 @@
-#include "fixture_runtime.hpp"
 #include "../navigation_order.hpp"
 #include "../camera_direction.hpp"
 #include "../intent_cancel_text.hpp"
-#include "../field_controls.hpp"
-#include "../puzzle_guide_progress.hpp"
 #include "../route_text_cap.hpp"
 #include <array>
 #include <cstdio>
 #include <string>
 #include <cstdlib>
-#include <cstring>
-
-namespace {
-std::array<uintptr_t,8> messageWindows{};
-std::array<uint8_t,0x98> messageWindow{};
-std::array<uint8_t,4> messageText{{0x50,0,0,0}};
-}
-namespace ffx {
-uintptr_t address(unsigned rva) {return rva==0x14676b0?reinterpret_cast<uintptr_t>(messageWindows.data()):0;}
-bool copy(uintptr_t source,void* destination,size_t length) {
-    const auto in=[&](const auto& bytes) {
-        const auto begin=reinterpret_cast<uintptr_t>(bytes.data());
-        return source>=begin && source-begin<=sizeof(bytes) && length<=sizeof(bytes)-(source-begin);
-    };
-    if(!in(messageWindows) && !in(messageWindow) && !in(messageText)) return false;
-    std::memcpy(destination,reinterpret_cast<const void*>(source),length);return true;
-}
-}
 
 namespace {
 void check(bool value,const char* message) {
@@ -65,35 +44,6 @@ struct Replay {
 unsigned said(const Replay& r,int id) {unsigned n=0;for(const int s:r.spoken) n+=s==id;return n;}
 }
 int main() {
-    if(GetEnvironmentVariableW(L"FFX_TEST_NO_DIALOGS",nullptr,0))
-        check((GetErrorMode()&(SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX))==(SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX),
-            "fixture inherits crash-dialog suppression before main");
-    {
-        using ffx::nativeVisibleMessageText;
-        using ffx::nav::routeStartRefusal;
-        check(!nativeVisibleMessageText(),"no TK window has no visible message");
-        for(unsigned slot=0;slot<8;++slot) {
-            messageWindows={};messageWindows[slot]=reinterpret_cast<uintptr_t>(messageWindow.data());
-            for(uint16_t phase=0;phase<4;++phase) for(unsigned content=0;content<6;++content) {
-                const uintptr_t source=content==0?0:content==1?0x1234:reinterpret_cast<uintptr_t>(messageText.data());
-                messageText[0]=static_cast<uint8_t>(content==5?0x50:content-2);
-                std::memcpy(messageWindow.data()+0x2c,&phase,sizeof(phase));
-                std::memcpy(messageWindow.data()+0x94,&source,sizeof(source));
-                const bool visible=nativeVisibleMessageText(),expected=(phase==1 || phase==2) && content==5;
-                check(visible==expected,"only an open TK window with readable nonempty text is visible");
-                const std::wstring refusal=routeStartRefusal(true,true,false,true,true,visible);
-                check((refusal.find(L"while a message is open")!=std::wstring::npos)==expected,
-                    "raw message=1 control=0 names dialogue only with visible text");
-                const std::wstring hint=ffx::puzzleGuideWaitText(visible);
-                check((hint.find(L"Press Enter")!=std::wstring::npos)==expected,
-                    "close-message hint follows visible text, not stale message mode");
-            }
-        }
-        messageWindows={};
-        check(std::wstring(routeStartRefusal(true,true,true,true,true,false)).find(L"Wait for the current scene or push")!=std::wstring::npos,
-            "message mode without text still refuses movement even if control is enabled");
-        std::puts("PASS: 192 TK visibility cases, stale-message refusal/hint wording and inherited fixture error mode.");
-    }
     using namespace ffx;
     const auto identity=[](const Entity& e){return e.actor;};
     std::vector<Entity> previous{row(1,1),row(2,2),row(3,3)};
@@ -169,24 +119,22 @@ int main() {
         // no scene visible. Name what actually holds the field.
         const auto is=[](const wchar_t* text,const wchar_t* expected) {return text && std::wstring(text)==expected;};
         check(is(routeStartRefusal(true,true,false,false,true,true),L"Auto walk unavailable while a message is open.") && is(routeStartRefusal(true,false,false,true,true,true),L"Auto walk unavailable while a message is open."),"a route request with a message box open names the message");
-        check(is(routeStartRefusal(true,true,false,false,false,false),L"Auto walk unavailable. Wait for the current scene or push to finish, then ask again."),"field control held by the game without visible text asks the player to wait");
+        const wchar_t* controlling=L"Auto walk unavailable: the game is controlling the player. Try again when you can move.";
+        check(is(routeStartRefusal(true,true,false,false,false,false),controlling),"field control held by the game without a scene or message says so");
+        // A script hold leaves message mode set with no text window. Do not tell the player to
+        // close a message that is not on screen; message mode alone still refuses the walk.
+        check(is(routeStartRefusal(true,true,false,true,true,false),controlling) && is(routeStartRefusal(true,true,true,true,true,false),controlling),"message mode without visible text says the game holds the player");
         check(routeStartRefusal(true,true,true,false,false,false)==ffx::nav::intentRefusalText(false),"a field without the controlled character refuses before any route");
         check(!routeStartRefusal(true,true,true,true,false,false) && !routeStartRefusal(false,false,false,false,true,true),"an open field, or Auto walk off, reads the route as before");
         // Djose: Backslash on "Pedestal reset tile, currently inactive" said only "12 west" and never walked.
         check(ffx::nav::inactiveRouteText(L"Pedestal reset tile",L"12 west")==L"Auto walk unavailable: Pedestal reset tile is currently inactive. Route: 12 west","an inactive destination refuses Auto walk by name and still reads the route");
-        // S.S. Liki dock: a walking Villager read its route, then canceled on "destination geometry".
-        {struct P {float x,y,z;};const P stand{1,0,2},walked{1.5f,0,2};
-            check(ffx::nav::destinationMoving(7,stand,1000,7,walked,1016) && !ffx::nav::destinationMoving(7,stand,1000,7,stand,1016),"a destination actor at a new position between recent copies is moving");
-            check(!ffx::nav::destinationMoving(7,stand,1000,7,walked,2001) && !ffx::nav::destinationMoving(7,stand,1016,7,walked,1000),"old or reordered copies do not mark a destination as moving");
-            check(!ffx::nav::destinationMoving(7,stand,1000,8,walked,1016) && !ffx::nav::destinationMoving(0,stand,1000,0,walked,1016),"a replaced or empty actor slot is not a moving destination");
-            check(ffx::nav::movingRouteText(L"Villager",L"12 west")==L"Auto walk unavailable: Villager is moving. Route: 12 west","a moving destination refuses Auto walk before its route instead of canceling after it");}
         check(ffx::nav::inactiveRouteText(L"Pedestal",L"")==L"Auto walk unavailable: Pedestal is currently inactive.","an inactive destination inside its zone refuses without an empty route");
         // Turning Hide unreachable on starts a check; until verdicts arrive the visible count is the
         // unfiltered one, so "6 of 35" would later become "6 of 10". Speak the row without "N of M".
         check(!ffx::nav::rowCountSettled(true,true),"turning Hide unreachable on omits N of M while reachability is checked");
         check(ffx::nav::rowCountSettled(true,false) && ffx::nav::rowCountSettled(false,true) && ffx::nav::rowCountSettled(false,false),"a settled or unfiltered list keeps N of M");
         // Entering Macalania - Trials, ] said "2 of 11", "5 of 23", "4 of 13" while the room loaded.
-        // A total is spoken only after the destination count has held for ListSettleMs in this room.
+        // A total is spoken after complete observations agree on the native rows in this room.
         // Djose: while a pushed pedestal dropped and while the central lift rode, verdicts computed
         // mid-animation hid the selected row and the mod said "Pedestal is unreachable" and the next
         // row, unprompted. A loss is spoken only while the player holds the field; otherwise the
@@ -194,15 +142,14 @@ int main() {
         check(!ffx::nav::selectionLossSpoken(true,false),"a selection hidden while the game holds player control stays silent");
         check(!ffx::nav::selectionLossSpoken(false,true),"a selection hidden during a scene or window stays silent");
         check(ffx::nav::selectionLossSpoken(true,true),"a selection hidden while the player has the field is still spoken");
-        // Djose: after the Destruction Sphere insert, "Sphere, 11.7 steps west, currently inactive"
-        // was listed four times in a row (19 to 22 of 33). Inactive rows with the same name at the same
-        // spot are one destination; active rows and rows a step apart stay separate.
+        // Repeated copies of one worker collapse. Another worker that reports
+        // the same name and position can still be a separate interaction.
         {
             const auto sphere=[](int worker,double x,bool inactive) {ffx::Entity e;e.name=L"Sphere";e.category=L"Objects";e.worker=worker;e.position={x,0,0};e.inactive=inactive;return e;};
-            std::vector<ffx::Entity> spheres{sphere(1,0,true),sphere(2,.2,true),sphere(3,.1,true),sphere(4,0,false),sphere(5,11.13,true),sphere(6,0,true)};
-            spheres[5].name=L"Hidden glyph";
+            std::vector<ffx::Entity> spheres{sphere(1,0,true),sphere(1,.2,true),sphere(2,0,true),sphere(1,0,false),sphere(-1,0,true),sphere(-1,0,true)};
             ffx::nav::collapseInactiveDuplicates(spheres);
-            check(spheres.size()==4 && spheres[0].worker==1 && spheres[1].worker==4 && spheres[2].worker==5 && spheres[3].worker==6,"inactive rows with one name at one spot collapse to the first; active, distant and differently named rows stay");
+            check(spheres.size()==5 && spheres[0].worker==1 && spheres[1].worker==2 && !spheres[2].inactive &&
+                spheres[3].worker<0 && spheres[4].worker<0,"only repeated inactive rows with the same native identity collapse");
         }
         // Djose: a Take / Do nothing choice froze the player and the reachable list shrank from 19 to
         // 8 until the prompt closed. While a message, scene or scripted freeze holds the field, a
@@ -220,44 +167,19 @@ int main() {
             check(capRouteText(L"19 north, 2 northeast, 4 east")==L"19 north, 2 northeast, 4 east" && capRouteText(L"")==L"","a route of three legs or fewer is read in full");
         }
         ffx::nav::ListStability list;
-        list.observe(7,11,10000);check(!list.settled(10000),"the first scan in a new room omits N of M");
-        list.observe(7,23,10400);check(!list.settled(10400),"a destination count that changed omits N of M");
-        list.observe(7,23,11000);check(!list.settled(11000),"a count held for less than the settle time omits N of M");
-        list.observe(7,23,11900);check(list.settled(11900),"a count held for the settle time speaks N of M");
-        list.observe(8,23,12000);check(!list.settled(12000),"a new room starts unsettled even with the same count");
-        list.observe(8,23,13600);list.observe(8,22,13700);check(!list.settled(13700),"a destination that appears or leaves unsettles the total");
-        // Djose - Great Hall, 7 destinations, standing still: ] presses 0.5 to 1.3 seconds apart lost
-        // their totals long after the room settled; presses 3 seconds apart kept them. Every press
-        // rescans, so a scan whose count differs once, or a press that restarts the reachability check,
-        // must not take the totals away again once this room has settled.
+        list.observe(7,false);check(!list.totals(false,false),"the first scan in a new room omits N of M");
+        check(list.requestConfirmation() && !list.requestConfirmation(),"one follow-up request suffices while waiting for native events");
+        list.observe(7,false);check(!list.totals(false,false),"different rows with the same count do not confirm the list");
+        list.observe(7,true);check(list.totals(false,false),"the next matching observation confirms the list");
+        list.observe(7,false);check(list.totals(false,false),"a native insertion or removal keeps the confirmed list available");
+        list.observe(8,true);check(!list.totals(false,false) && list.requestConfirmation(),"a new room needs its own observations");
         {
-            ffx::nav::ListStability hall;bool all=true;
-            hall.observe(9,7,20000);check(!hall.totals(20000,true,true),"Great Hall entry omits N of M before the list settles");
-            hall.observe(9,7,21600);check(hall.totals(21600,true,false),"Great Hall speaks N of M once its seven destinations settle and are checked");
-            unsigned long long at=50000;
-            for(unsigned press=0;press<8;++press,at+=500) {
-                hall.observe(9,press%2?8:7,at);
-                all=hall.totals(at,true,press%3==0) && all;
-            }
-            check(all,"fast ] presses in a settled room keep N of M even when a rescan's count or reachability check changes");
-            for(unsigned press=0;press<4;++press,at+=1300) {hall.observe(9,7,at);all=hall.totals(at,true,true) && all;}
-            check(all,"presses 1.3 seconds apart in a settled room keep N of M");
-            check(hall.totals(at,false,true),"with Hide unreachable off a settled room keeps N of M");
-            check(!hall.totals(at,true,true),"turning Hide unreachable on in a settled room still omits N of M until it is checked");
-            check(hall.totals(at+100,true,false),"the count returns once the filter has checked the room");
-            hall.observe(10,7,at+200);check(!hall.totals(at+200,true,false),"a new room starts unsettled again");
+            ffx::nav::ListStability hall;
+            hall.observe(9,false);hall.observe(9,true);
+            check(hall.totals(false,true),"a confirmed unfiltered list has totals during checks");
+            check(!hall.totals(true,true),"filtered totals wait for the current results");
+            check(hall.totals(true,false),"the filtered total returns once checks complete");
         }
-    }
-    // Battle resume: the fresh scan finds the walked destination again by its facts.
-    {
-        const auto named=[](unsigned id,const wchar_t* name,double x,unsigned push=0) {Entity e;e.id=id;e.name=name;e.position={x,0,0};e.pushControl=push;return e;};
-        const std::vector<Entity> rows{named(7,L"Save Sphere",100),named(9,L"Chest",10),named(9,L"Chest",30),named(9,L"Chest",200)};
-        const auto label=[](const Entity& e){return e.name;};
-        check(nav::resumeRow(rows,9,0,L"Chest",{32,0,0},label)==2,"resume picks the nearest matching destination to where it was");
-        check(nav::resumeRow(rows,7,0,L"Save Sphere",{105,0,0},label)==0,"resume finds the same Save Sphere");
-        check(nav::resumeRow(rows,9,0,L"Chest",{120,0,0},label)==-1,"a destination that is no longer near its old position is not resumed");
-        check(nav::resumeRow(rows,9,0,L"Door",{10,0,0},label)==-1,"a destination with another name is not resumed");
-        check(nav::resumeRow(rows,9,3,L"Chest",{10,0,0},label)==-1,"a push target matches only the same push control");
     }
     {
         // Besaid (F18): with Hide unreachable on, the trial's recesses, glyphs, chest and pedestal
@@ -330,6 +252,33 @@ int main() {
         auto same=std::vector<ffx::Entity>{row(1,1),row(2,2)};ffx::nav::keepVerdicts(same,earlier,[](const ffx::Entity& e) {return e.actor;});
         auto changed=std::vector<ffx::Entity>{row(1,1),row(2,2)};ffx::nav::keepVerdicts(changed,earlier,[](const ffx::Entity& e) {return e.actor;},false);
         check(same[0].unreachable && !changed[0].unreachable,"a room state change drops carried verdicts until the next check");
+    }
+    // Battle resume: the fresh scan finds the walked destination again by its facts.
+    {
+        const auto named=[](unsigned id,const wchar_t* name,double x,unsigned push=0) {ffx::Entity e;e.id=id;e.name=name;e.position={x,0,0};e.pushControl=push;return e;};
+        std::vector<ffx::Entity> rows{named(7,L"Save Sphere",100),named(9,L"Chest",10),named(9,L"Chest",30),named(9,L"Chest",200)};
+        rows[0].worker=4;rows[1].worker=5;rows[2].worker=6;rows[3].worker=7;
+        const auto label=[](const ffx::Entity& e){return e.name;};
+        ffx::nav::ResumeRequest target;
+        target.id=9;target.worker=6;target.position={10,0,0};
+        wcscpy_s(target.name.data(),target.name.size(),L"Chest");
+        check(ffx::nav::resumeRow(rows,target,label)==2,"resume keeps the original destination even next to another chest");
+        target.position={120,0,0};
+        check(ffx::nav::resumeRow(rows,target,label)==-1,"a destination far from its old position is not resumed");
+        target.position={30,0,0};target.pushControl=3;
+        check(ffx::nav::resumeRow(rows,target,label)==-1,"a push target matches only the same push control");
+        target.pushControl=0;rows.push_back(rows[2]);
+        check(ffx::nav::resumeRow(rows,target,label)==-1,"ambiguous native identity does not resume a walk");
+    }
+    {
+        const ffx::Point before{1,2,3},after{1,2,4};
+        check(ffx::nav::destinationMoving(7,before,100,7,after,120),"same actor at two fresh distinct poses is moving");
+        check(!ffx::nav::destinationMoving(7,before,100,7,before,120),"snapshot age alone is not motion");
+        check(!ffx::nav::destinationMoving(7,before,100,8,after,120),"different actor identity is not a motion sample");
+        check(!ffx::nav::destinationMoving(7,before,100,7,after,1200),"stale pose is not current motion evidence");
+        check(!ffx::nav::destinationMoving(7,before,100,7,after,100),"one copied sample cannot prove motion");
+        check(ffx::nav::movingRouteText(L"Villager",L"north")==L"Auto walk unavailable: Villager is moving. Route: north",
+            "moving target refusal retains manual directions");
     }
     std::puts("PASS: synthetic navigation order, insertion/removal, explicit refresh, unreachable selection skip and normalized camera-cut threshold.");
 }

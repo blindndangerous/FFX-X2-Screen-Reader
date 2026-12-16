@@ -108,12 +108,17 @@ void queryImpl(Event& event) {
     if(!copy(get(worker,script->bolts,0),&bolts,sizeof(bolts)) ||
        !copy(get(worker,script->count,0),&count,sizeof(count)) ||
        !copy(get(worker,script->elapsed,0),&elapsed,sizeof(elapsed))) return;
-    // The native window restarting at 0 is a new strike even when bolts is unchanged after a miss.
-    const bool restarted=elapsed<strike.lastElapsed;strike.lastElapsed=elapsed;
-    if(elapsed>=12) {cancelLightningWarning();return;}
     const bool same=strike.epoch==generation() && strike.worker==worker && strike.chunk==chunk &&
-        strike.signal==signal && strike.bolts==bolts && !restarted && strike.serial==binding.span.serial;
-    if(!same) {navAudioCancelLightningWarning();strike={worker,chunk,signal,generation(),bolts,elapsed};strike.serial=binding.span.serial;}
+        strike.signal==signal && strike.bolts==bolts && strike.serial==binding.span.serial;
+    if(elapsed>=12) {
+        if(same) strike.lastElapsed=elapsed;
+        cancelLightningWarning();return;
+    }
+    // The qualified native query at zero follows the opening flash. A newly
+    // opened window can reuse the previous signal and bolt count after a miss.
+    const bool restarted=elapsed==0 && strike.lastElapsed!=0;
+    if(!same || restarted) {navAudioCancelLightningWarning();strike={worker,chunk,signal,generation(),bolts};strike.serial=binding.span.serial;}
+    strike.lastElapsed=elapsed;
     if(!allowed()) { cancelLightningWarning(); return; }
     if(strike.cancelled) return;
     // CALL4003 starts the native flash immediately before the first query.

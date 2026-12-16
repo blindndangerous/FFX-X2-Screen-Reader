@@ -6,9 +6,9 @@
 #include "nav_audio.hpp"
 #include "utilities.hpp"
 #include "controller.hpp"
-#include "input_device.hpp"
 #include "native_image.hpp"
 #include "ready_game_text.hpp"
+#include "context_help_text.hpp"
 #include <atomic>
 
 
@@ -318,10 +318,17 @@ void effectCreated(Event& e) {
 }
 }
 bool wakkaMenuActive() { return active; }
-void wakkaMenuKey(unsigned vk) {
+void wakkaMenuKey(unsigned vk,bool shift,bool repeatHelp) {
 
     if(!nativeGameThread()) return;
     if(!validMenu()) { releaseMenu(true); return; }
+    if(vk==VK_OEM_2 && shift) {
+        const auto& text=contextHelpText(nativeMenuLanguage());
+        TextPlan p;prepareTextPlan(p,WakkaChoiceProducer);p.headline=planLiteral(p,text.reels);
+        if(repeatHelp) p.headline=planConcat(p,p.headline,planConcat(p,planLiteral(p,L" "),planLiteral(p,text.repeat)));
+        commitTextPlan(p);
+        return;
+    }
     if(vk==VK_ESCAPE || vk==VK_BACK || vk==VK_F8) {
         dismissed=true; releaseMenu(true); output(L"Manual reels",true,WakkaChoiceProducer); return;
     }
@@ -334,8 +341,7 @@ void wakkaMenuKey(unsigned vk) {
         if(!applyMatch(selectedWindow,symbols[row])) { dismissed=true; releaseMenu(true); return; }
         releaseMenu(true);commitTextPlan(p);return;
     } else if(vk=='I' || vk=='N' || vk=='O') {
-        output(nativeInputUsesController()?L"D-pad up and down choose a match. South face applies it. East face returns to manual reels.":
-            L"Up and Down choose a match. Enter or Space applies it. On a controller, use A. Escape or B returns to manual reels.",true,WakkaChoiceProducer); return;
+        output(L"Up and Down choose a match. Enter or Space applies it. On a controller, use A. Escape or B returns to manual reels.",true,WakkaChoiceProducer); return;
     } else return;
     announce();
 }

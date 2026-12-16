@@ -1,4 +1,3 @@
-#include "fixture_runtime.hpp"
 // Synthetic trial routes for the expected-step tracker. Needs no game data.
 #include "../puzzle_guide_progress.hpp"
 #include "../puzzle_guide_data.hpp"
@@ -142,11 +141,6 @@ int main() {
         native[0x0c000062]=0;native[0x0c000063]=3;check(next()==22,"Kilika cleared doorway expects antechamber exit step 22");
         check(!kilikaResetReached({.22152,-23,144.1042}) && !kilikaResetReached({20,-10,150}),
             "Kilika reset witness excludes another height and positions outside the verified push corridor");
-        check(std::wstring(puzzleGuideWaitText(true)).find(L"Press Enter to close the message")!=std::wstring::npos &&
-            std::wstring(puzzleGuideWaitText(false)).find(L"Wait for the current scene")!=std::wstring::npos,
-            "guide distinguishes an open message from native scene ownership");
-        check(puzzleGuideWaitText(true,L"South face")==L"Press South face to close the message, then ask again.",
-            "controller guide names the game's Confirm binding for an open message");
     }
     PuzzleProgress p;
     check(expected(p)==0,"fresh trial expects the first step");

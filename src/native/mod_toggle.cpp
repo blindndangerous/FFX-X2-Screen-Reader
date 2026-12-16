@@ -3,13 +3,23 @@
 #include <cwchar>
 
 namespace ffx {
-void toggleMod() {
-    const bool enabled=!modEnabled.load();
+void toggleMod(unsigned languageIndex,bool changeState) {
+    static constexpr const wchar_t* messages[][2]={
+        {L"\u30b9\u30af\u30ea\u30fc\u30f3\u30ea\u30fc\u30c0\u30fc\u30e2\u30c3\u30c9\u30aa\u30d5",L"\u30b9\u30af\u30ea\u30fc\u30f3\u30ea\u30fc\u30c0\u30fc\u30e2\u30c3\u30c9\u30aa\u30f3"},
+        {L"Screen reader mod off",L"Screen reader mod on"},
+        {L"Mod de lecture d'\u00e9cran d\u00e9sactiv\u00e9",L"Mod de lecture d'\u00e9cran activ\u00e9"},
+        {L"Mod de lector de pantalla desactivado",L"Mod de lector de pantalla activado"},
+        {L"Screenreader-Mod aus",L"Screenreader-Mod an"},
+        {L"Mod di lettura dello schermo disattivata",L"Mod di lettura dello schermo attivata"},
+        {L"\u5c4f\u5e55\u9605\u8bfb\u6a21\u7ec4\u5df2\u5173\u95ed",L"\u5c4f\u5e55\u9605\u8bfb\u6a21\u7ec4\u5df2\u5f00\u542f"},
+        {L"\ud654\uba74 \ub0ad\ub3c5 \ubaa8\ub4dc \ub044\uae30",L"\ud654\uba74 \ub0ad\ub3c5 \ubaa8\ub4dc \ucf1c\uae30"}
+    };
+    const bool enabled=modEnabled.load()!=changeState;
     modEnabled.store(enabled);
     invalidate("mod-toggle");
     modLifetimeEpoch=generation();modToggleSerial.fetch_add(1);
     interruptSpeechForInput();
-    output(enabled?L"Screen reader mod on":L"Screen reader mod off",true,"mod-toggle");
+    output(messages[languageIndex<_countof(messages)?languageIndex:1][enabled],true,"mod-toggle");
 }
 namespace {
 bool held=false,wasDown=false;

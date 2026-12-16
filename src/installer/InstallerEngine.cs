@@ -3,8 +3,8 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Security.Cryptography;
-using System.Text;
 using System.Xml;
+using System.Text;
 using File = FfxScreenReader.Setup.InstallerFiles;
 using Directory = FfxScreenReader.Setup.InstallerDirectories;
 
@@ -12,15 +12,18 @@ namespace FfxScreenReader.Setup
 {
     internal sealed class InstallerEngine
     {
+        internal const string ReadmeName = "FFX_SR_README.txt";
         public static readonly string[] PayloadNames = {
             "dinput8.dll", "MinHook.x86.dll", "SDL3.dll", "FFXLauncherReader.dll",
             "FFXLauncherNative.dll", "FFX_SR_SDL3_LICENSE.txt",
-            "FFX_SR_Native_Dependencies.md"
+            "FFX_SR_Native_Dependencies.md", ReadmeName
         };
         private const string ConfigName = "FFX&X-2_LAUNCHER.exe.config";
         private const string AssemblyName = "FFXLauncherReader, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null";
         private const string ManagerType = "FfxLauncher.ReaderDomainManager";
-        // Payload files are written here first, then renamed into the game folder.
+        internal static readonly string[] LegacyNames = {
+            "frida-gadget.dll", "frida-gadget.config", "frida-gadget.config.dll", "ffx_sr.js", "Tolk.dll"
+        };
         internal const string StagePrefix = ".FFX_SR_Install.stage.";
         private const string RecordHeader = "Uninstall record (setup reads the lines below; do not edit):";
         private const string InstalledLine = "Setup result: installed";
@@ -30,6 +33,7 @@ namespace FfxScreenReader.Setup
         private readonly IDictionary<string, string> hashes;
         private readonly Func<string, Action<string>, MigrationPlan> planFactory;
         private readonly Action closedProcesses;
+
         // Other added DLL/ASI files that the last Install left untouched.
         public List<string> LeftInPlace { get; private set; }
         // True when the last Install replaced a dinput8.dll from another mod, usually an ASI loader.
@@ -55,13 +59,25 @@ namespace FfxScreenReader.Setup
             this.hashes = hashes;
             this.planFactory = planFactory;
             this.closedProcesses = closedProcesses;
-            LeftInPlace = new List<string>();
         }
 
         public static string Hash(byte[] bytes)
         {
+            using (var stream = new MemoryStream(bytes, false)) return Hash(stream);
+        }
+
+        internal static string Hash(Stream stream)
+        {
             using (SHA256 sha = SHA256.Create())
-                return BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", "").ToLowerInvariant();
+                return BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
+        }
+
+        internal static bool IsX86Image(byte[] bytes)
+        {
+            if (bytes.Length < 64 || bytes[0] != 0x4d || bytes[1] != 0x5a) return false;
+            int offset = BitConverter.ToInt32(bytes, 60);
+            return offset >= 0 && offset <= bytes.Length - 6 &&
+                BitConverter.ToUInt32(bytes, offset) == 0x4550 && BitConverter.ToUInt16(bytes, offset + 4) == 0x14c;
         }
 
         public static void RequireClosedProcesses()
@@ -75,7 +91,7 @@ namespace FfxScreenReader.Setup
             }
         }
 
-        private static XmlDocument PrepareConfiguration(string path)
+        private static XmlDocument PrepareConfiguration(string path, ICollection<string> removed)
         {
             var xml = new XmlDocument { PreserveWhitespace = true, XmlResolver = null };
             var settings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
@@ -88,6 +104,12 @@ namespace FfxScreenReader.Setup
                 throw new InvalidOperationException("Duplicate launcher runtime sections. No files were changed.");
             XmlNode runtime = xml.SelectSingleNode("/configuration/runtime");
             if (runtime == null) runtime = xml.DocumentElement.AppendChild(xml.CreateElement("runtime"));
+            XmlNode foreign = runtime.SelectSingleNode("appDomainManagerAssembly");
+            bool migrating = false;
+            if (foreign is XmlElement) {
+                string assembly = ((XmlElement)foreign).GetAttribute("value").Split(',')[0].Trim();
+                migrating = removed.Contains(assembly + ".dll");
+            }
             foreach (string[] entry in new[] {
                 new[] { "appDomainManagerAssembly", AssemblyName }, new[] { "appDomainManagerType", ManagerType }
             })
@@ -95,18 +117,14 @@ namespace FfxScreenReader.Setup
                 XmlNodeList nodes = runtime.SelectNodes(entry[0]);
                 if (nodes.Count > 1) throw new InvalidOperationException("Duplicate launcher manager entries. No files were changed.");
                 XmlElement node = nodes.Count == 0 ? null : nodes[0] as XmlElement;
-                // Setup no longer removes other mods, so their manager entry must stay too.
-                if (node != null && node.GetAttribute("value") != entry[1])
-                    throw new InvalidOperationException("Launcher already has another AppDomainManager: " + node.GetAttribute("value") +
-                        ". Remove it from " + ConfigName + ", or uninstall that mod. No files were changed.");
+                if (node != null && node.GetAttribute("value") != entry[1] && !migrating)
+                    throw new InvalidOperationException("Launcher already has another AppDomainManager. No files were changed.");
                 if (node == null) node = (XmlElement)runtime.AppendChild(xml.CreateElement(entry[0]));
                 node.SetAttribute("value", entry[1]);
             }
             return xml;
         }
 
-        // Returns the configuration without this mod's AppDomainManager entries, the
-        // same bytes when it has none, or null when it is not a launcher configuration.
         private static byte[] WithoutReader(byte[] bytes)
         {
             var xml = new XmlDocument { PreserveWhitespace = true, XmlResolver = null };
@@ -144,13 +162,13 @@ namespace FfxScreenReader.Setup
         public void ValidateDependencies()
         { new PrismInstall(readPayload, closedProcesses, delegate { }).ValidatePackage(); }
 
-        public string Install(string directory, Action<string> status)
+        internal void ValidateNativePayload()
         {
-            string game = InstallerPaths.Full(directory);
-            if (!Directory.Exists(game)) throw new InvalidOperationException("Select the installed Steam game folder. No files were changed.");
-            closedProcesses();
-            var prism = new PrismInstall(readPayload, closedProcesses, delegate { });
-            prism.ValidatePackage();
+            ReadNativePayload();
+        }
+
+        private Dictionary<string, byte[]> ReadNativePayload()
+        {
             var payload = new Dictionary<string, byte[]>(StringComparer.OrdinalIgnoreCase);
             foreach (string name in PayloadNames)
             {
@@ -158,21 +176,47 @@ namespace FfxScreenReader.Setup
                 if (!hashes.TryGetValue(name, out expected)) throw new InvalidOperationException("Incomplete installer checksum list: " + name);
                 byte[] bytes = readPayload(name);
                 if (bytes == null || !String.Equals(Hash(bytes), expected, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException("Installer checksum failed: " + name + ". Download a fresh installer.");
+                    throw new InvalidOperationException("Installer checksum failed: " + name + ". Check for a new release and try again.");
                 payload.Add(name, bytes);
             }
+            return payload;
+        }
+
+        public string Install(string directory, Action<string> status)
+        {
+            return InstallRelease(directory, status, null);
+        }
+
+        internal string InstallRelease(string directory, Action<string> status, GitHubRelease release)
+        {
+            string game = InstallerPaths.Full(directory);
+            if (!Directory.Exists(game)) throw new InvalidOperationException("Select the installed Steam game folder. No files were changed.");
+            closedProcesses();
+            using (ModSafeList.LockChanges(game))
+            {
+                if (release != null && !InstalledRelease.RequiresDownload(game, release.Version)) return null;
+                return InstallLocked(game, status, release);
+            }
+        }
+
+        private string InstallLocked(string game, Action<string> status, GitHubRelease release)
+        {
+            var prism = new PrismInstall(readPayload, closedProcesses, delegate { });
+            prism.ValidatePackage();
+            var payload = ReadNativePayload();
             MigrationPlan plan = planFactory(game, status);
             LeftInPlace = new List<string>(plan.LeftInPlace);
             ReplacedLoader = false;
             var removed = new HashSet<string>(plan.Remove, StringComparer.OrdinalIgnoreCase);
-            removed.UnionWith(MigrationPlan.LegacyNames);
+            removed.UnionWith(LegacyNames);
             var affected = new List<string>(PayloadNames);
             affected.AddRange(new[] { ConfigName, ConfigName + ".ffx_sr_original", ConfigName + ".ffx_sr_pending" });
+            if (release != null) affected.AddRange(new[] { InstalledRelease.FileName, InstalledRelease.PendingName });
             affected.AddRange(removed);
             affected = new List<string>(new HashSet<string>(affected, StringComparer.OrdinalIgnoreCase));
             foreach (string name in affected) InstallerPaths.CheckOrdinaryFile(game, name);
             string config = Path.Combine(game, ConfigName);
-            XmlDocument xml = PrepareConfiguration(config);
+            XmlDocument xml = PrepareConfiguration(config, removed);
             string backupRoot = Path.Combine(game, "FFX_SR_Install_Backups");
             if (File.Exists(backupRoot) || (Directory.Exists(backupRoot) &&
                 (File.GetAttributes(backupRoot) & FileAttributes.ReparsePoint) != 0))
@@ -180,11 +224,14 @@ namespace FfxScreenReader.Setup
             string backup = Path.Combine(backupRoot, DateTime.Now.ToString("yyyyMMdd-HHmmss-fffffff") + "-" + Guid.NewGuid().ToString("N"));
             // Complete every backup before changing any file, including PRISM and nested files.
             Directory.CreateDirectory(backup);
-            plan.WriteReport(game, backup);
+            string source = release == null ? null : "GitHub release " + release.Tag + ", ZIP SHA-256 " + release.Digest;
+            plan.WriteReport(game, backup, source);
             string report = Path.Combine(backup, "INSTALL_REPORT.txt");
             var before = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             try
             {
+                // Reusable setup has no bundled payload. Preserve the validated lock for offline uninstall.
+                File.WriteAllBytes(Path.Combine(backup, "prism.lock.json"), readPayload("prism.lock.json"));
                 foreach (string name in affected)
                 {
                     string target = Path.Combine(game, name);
@@ -247,14 +294,15 @@ namespace FfxScreenReader.Setup
                     bool planned = before.ContainsKey(name);
                     if (!planned && File.Exists(Path.Combine(game, name)))
                         throw new IOException(name + " appeared during setup. Close the program that created it and try again.");
-                    written.Add(name);
                     File.Move(Path.Combine(stage, name), Path.Combine(game, name), planned);
+                    // Rollback may remove a new file only after our rename succeeds.
+                    written.Add(name);
                 }
                 status("Configuring launcher speech");
                 string pending = config + ".ffx_sr_pending";
                 written.Add(ConfigName + ".ffx_sr_pending");
                 using (var stream = new FileStream(InstallerPaths.Native(pending), FileMode.Create, FileAccess.Write, FileShare.None)) xml.Save(stream);
-                PrepareConfiguration(pending); // Parse the staged merged XML before changing the live configuration.
+                PrepareConfiguration(pending, new string[0]); // Parse the staged merged XML before changing the live configuration.
                 string original = config + ".ffx_sr_original";
                 if (!File.Exists(original))
                 {
@@ -269,10 +317,18 @@ namespace FfxScreenReader.Setup
                     if (!String.Equals(Hash(File.ReadAllBytes(Path.Combine(game, name))), hashes[name], StringComparison.OrdinalIgnoreCase))
                         throw new IOException("Installed file checksum failed: " + name);
                 plan.Verify(game, status);
+                if (release != null)
+                {
+                    written.Add(InstalledRelease.PendingName);
+                    written.Add(InstalledRelease.FileName);
+                    InstalledRelease.Write(game, release.Version, hashes["dinput8.dll"]);
+                }
                 var record = new List<string> { RecordHeader };
                 foreach (string name in affected)
                 {
                     string target = Path.Combine(game, name);
+                    // Modules removed by the online migration policy stay in their original backup.
+                    if (removed.Contains(name) && Array.IndexOf(LegacyNames, name) < 0) continue;
                     string was;
                     record.Add("file\t" + name + "\t" + (before.TryGetValue(name, out was) ? was : "absent") + "\t" +
                         (File.Exists(target) ? Hash(File.ReadAllBytes(target)) : "absent"));
@@ -324,7 +380,15 @@ namespace FfxScreenReader.Setup
             string game = InstallerPaths.Full(directory);
             if (!Directory.Exists(game)) throw UninstallRefused("Select the installed Steam game folder.");
             closedProcesses();
+            InstallerPaths.CheckUnlinkedDirectoryPath(game);
+            using (ModSafeList.LockChanges(game)) return UninstallLocked(game, status);
+        }
+
+        private string UninstallLocked(string game, Action<string> status)
+        {
             string backup = NewestInstall(game);
+            InstallerPaths.CheckUnlinkedDirectoryPath(backup);
+            InstallerPaths.CheckOrdinaryFile(backup, "INSTALL_REPORT.txt");
             string report = Path.Combine(backup, "INSTALL_REPORT.txt");
             string prismState;
             List<string[]> files = ReadRecord(report, out prismState);
@@ -336,6 +400,8 @@ namespace FfxScreenReader.Setup
             List<string[]> firstFiles = files;
             foreach (string older in EarlierInstalls(game, backup))
             {
+                InstallerPaths.CheckUnlinkedDirectoryPath(older);
+                InstallerPaths.CheckOrdinaryFile(older, "INSTALL_REPORT.txt");
                 string olderPrism;
                 firstFiles = ReadRecord(Path.Combine(older, "INSTALL_REPORT.txt"), out olderPrism);
                 if (olderPrism == "installed") prismState = "installed";
@@ -381,10 +447,16 @@ namespace FfxScreenReader.Setup
                 stockConfig = WithoutReader(File.ReadAllBytes(originalPath));
                 if (stockConfig == null) throw UninstallRefused(original + " is not a launcher configuration." + next);
             }
-            var prism = new PrismInstall(readPayload, closedProcesses, delegate { });
+            PrismInstall prism = null;
             if (prismState == "installed")
             {
-                try { prism.Verify(game); }
+                try
+                {
+                    InstallerPaths.CheckOrdinaryFile(backup, "prism.lock.json");
+                    string savedLock = InstallerPaths.InGame(backup, "prism.lock.json");
+                    prism = new PrismInstall(name => File.Exists(savedLock) ? File.ReadAllBytes(savedLock) : readPayload(name), closedProcesses, delegate { });
+                    prism.Verify(game);
+                }
                 catch (Exception ex) { throw UninstallRefused("PrismRuntime changed after setup. " + ex.Message); }
             }
             closedProcesses();
@@ -424,7 +496,7 @@ namespace FfxScreenReader.Setup
         {
             string name = file[1];
             if (file[2] == "absent") return false;
-            if (Array.IndexOf(MigrationPlan.LegacyNames, name) >= 0) return false;
+            if (Array.IndexOf(LegacyNames, name) >= 0 || name == InstalledRelease.FileName || name == InstalledRelease.PendingName) return false;
             if (name.EndsWith(".ffx_sr_original", StringComparison.OrdinalIgnoreCase) ||
                 name.EndsWith(".ffx_sr_pending", StringComparison.OrdinalIgnoreCase)) return false;
             if (Array.IndexOf(PayloadNames, name) >= 0) return !previousOurs;
@@ -468,7 +540,8 @@ namespace FfxScreenReader.Setup
         private static List<string[]> ReadRecord(string report, out string prismState)
         {
             var owned = new HashSet<string>(PayloadNames, StringComparer.OrdinalIgnoreCase);
-            owned.UnionWith(MigrationPlan.LegacyNames);
+            owned.UnionWith(LegacyNames);
+            owned.UnionWith(new[] { InstalledRelease.FileName, InstalledRelease.PendingName });
             owned.UnionWith(new[] { ConfigName, ConfigName + ".ffx_sr_original", ConfigName + ".ffx_sr_pending" });
             var files = new List<string[]>();
             prismState = null;

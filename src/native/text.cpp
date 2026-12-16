@@ -3,6 +3,7 @@
 #include "settings.hpp"
 #include "text_encoding.hpp"
 #include "direction_glyph.hpp"
+#include <psapi.h>
 #include <atomic>
 #include <algorithm>
 
@@ -20,27 +21,52 @@ uintptr_t address(unsigned rva) {
 #endif
 
 namespace {
-// Touching a guard page clears its guard bit before the exception is raised.
-// When the page is another thread's stack guard, losing that bit means the
-// thread can no longer grow its stack and later crashes far from here.
-// Passing the exception on would not help: production builds use /EHa, so the
-// reader's catch(...) would still swallow it. Re-arm the guard and fail the
-// read instead, which leaves the page exactly as the copy found it.
-int copyFault(const EXCEPTION_RECORD* record) {
-    if (record->ExceptionCode == STATUS_GUARD_PAGE_VIOLATION && record->NumberParameters >= 2) {
-        const auto page = reinterpret_cast<void*>(record->ExceptionInformation[1]);
-        MEMORY_BASIC_INFORMATION info{}; DWORD previous;
-        if (VirtualQuery(page, &info, sizeof(info)) && info.State == MEM_COMMIT && !(info.Protect & PAGE_GUARD))
-            VirtualProtect(page, 1, info.Protect | PAGE_GUARD, &previous);
+bool readableProtection(DWORD protection) {
+    constexpr DWORD readable=PAGE_READONLY|PAGE_READWRITE|PAGE_WRITECOPY|
+        PAGE_EXECUTE_READ|PAGE_EXECUTE_READWRITE|PAGE_EXECUTE_WRITECOPY;
+    return !(protection&PAGE_GUARD) && (protection&readable);
+}
+bool readableRegions(uintptr_t source,size_t length) {
+    while(length) {
+        MEMORY_BASIC_INFORMATION info{};
+        if(!VirtualQuery(reinterpret_cast<const void*>(source),&info,sizeof(info)) || info.State!=MEM_COMMIT ||
+           !readableProtection(info.Protect)) return false;
+        const auto offset=source-reinterpret_cast<uintptr_t>(info.BaseAddress);
+        if(offset>=info.RegionSize) return false;
+        const auto available=info.RegionSize-offset;
+        if(length<=available) return true;
+        source+=available;length-=available;
     }
-    return EXCEPTION_EXECUTE_HANDLER;
+    return true;
+}
+bool readableSource(uintptr_t source,size_t length) {
+    // A speculative read consumes Windows' guard bit, even when SEH catches
+    // the fault. Ask for just the touched x86 pages (up to 17) instead of
+    // walking the whole region for every hot scalar read. Nonresident pages
+    // have no working-set protection result and require the region query.
+    constexpr uintptr_t pageSize=0x1000;
+    const auto start=source&~(pageSize-1),end=(source+(length-1))&~(pageSize-1);
+    const auto count=(end-start)/pageSize+1;
+    PSAPI_WORKING_SET_EX_INFORMATION pages[17]{};
+    for(unsigned i=0;i<count;++i) pages[i].VirtualAddress=reinterpret_cast<void*>(start+i*pageSize);
+    if(!K32QueryWorkingSetEx(GetCurrentProcess(),pages,static_cast<DWORD>(count*sizeof(pages[0]))))
+        return readableRegions(source,length);
+    for(unsigned i=0;i<count;++i) {
+        const auto attributes=pages[i].VirtualAttributes;
+        if(!attributes.Valid) return readableRegions(source,length);
+        if(attributes.Bad || !readableProtection(static_cast<DWORD>(attributes.Win32Protection))) return false;
+    }
+    return true;
 }
 }
 
 bool copy(uintptr_t source, void* destination, size_t length) {
-    if (source < 0x10000 || length > 0x10000) return false;
+    if(source<0x10000 || length>0x10000) return false;
+    if(!length) return true;
+    if(length-1>UINTPTR_MAX-source || !readableSource(source,length)) return false;
+    // Keep exception handling for a source that changes after the preflight.
     __try { memcpy(destination, reinterpret_cast<void*>(source), length); return true; }
-    __except(copyFault(GetExceptionInformation()->ExceptionRecord)) { return false; }
+    __except(EXCEPTION_EXECUTE_HANDLER) { return false; }
 }
 
 namespace {

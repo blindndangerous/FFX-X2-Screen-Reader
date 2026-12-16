@@ -1,14 +1,43 @@
 # Release procedure — GitHub Releases
 
 A request to **prepare release X.X** authorizes the complete release: update the
-player documents/version, build and verify, guarded-deploy, package the single
-installer, commit/push the reviewed source, tag, verify an uploaded draft ZIP and
+player documents/version, build and verify, guarded-deploy, prepare the online
+assets, commit/push the reviewed source, tag, verify the draft assets and
 publish the GitHub release. This follows FFPR Core's release convention. GitHub
 Releases replaces Dropbox delivery. Sending messages to other people remains a
 separate action. Repository renames and history rewrites require their own
 explicit authorization; they are not routine release steps.
 
 Repository/downloads: https://github.com/bladestorm360/FFX-X2-Screen-Reader
+
+## Developer build and CI
+
+A clean Windows checkout uses the build steps in the [README](../README.md#building-from-source).
+The repository's dependency lock covers the public MinHook and SDL3 archives.
+The fetch command verifies SHA-256 before extraction. Explicit toolchain and
+dependency paths still work in the shared development environment. The bundled
+Windows build runner uses the same two shared slots and hard 2 GB aggregate
+limit per build tree as the workspace runner. An ordinary build stages the
+payload. Run the guarded deploy step after verification and outside the slot.
+`--no-deploy` still stages only.
+
+The Windows workflow builds the x86 release profile and runs the public native
+and synthetic installer suites. The public suites report the private-fixture
+and locked PRISM cases they skip. Full local checks require the external
+evidence and locked runtime. The installer runner accepts an explicit
+`FFX_PRISM_TEST_PACKAGE` runtime directory, and the full suite fails when its
+dependencies are missing. Record the checks and exact revision before release.
+The batch files use Windows line endings. Git preserves both hash-pinned
+installer inventories byte for byte even when automatic conversion is enabled.
+
+Reusable setup checks the [published stable GitHub release](windows_installer_20261007.md#github-updates)
+on Install. Publish the verified, incremented
+`ffx-x2-screen-reader-<version>-payload.zip` under its matching `v<version>` tag.
+The first online release also publishes the standalone `InstallFFXScreenReader.exe`.
+Link to that EXE from later release notes until the setup itself needs replacement.
+After publication, confirm that the latest-release API exposes the asset's
+SHA-256 and byte count and that they match the independently verified ZIP.
+Players with updater-enabled setup can reuse it for compatible releases.
 
 ## Standard procedure
 
@@ -25,53 +54,51 @@ Repository/downloads: https://github.com/bladestorm360/FFX-X2-Screen-Reader
    credits and known issues. Use short paragraphs and semantic Markdown lists
    for separate issues/credits; single source newlines collapse on GitHub.
    Verify rendered HTML structure rather than relying on source wrapping.
-   Set the requested public version in
-   `src/native/build_version.hpp`, `src/installer/AssemblyInfo.cs` and the packaging
-   default. The native Windows resource reads the shared version header; the
-   startup log uses the public spelling. Preserve pinned runtime versions and the
-   launcher's independent stable AssemblyVersion/bootstrap identity.
+   Set the requested public version in `src/native/build_version.hpp` and pass
+   it to the packager. The native Windows resource and startup log use that
+   version. Setup and the launcher bootstrap have independent versions.
 3. Run applicable native/worker/startup/utility/profile checks. Reuse prior native
    fixture evidence only with matching source/input hashes and explicitly record
    metadata-only differences. Build with
    `src/proxy/build_dinput8.bat --release --no-deploy`. Check warnings, x86 PE and
    numeric/string file/product version. Release excludes the developer console.
-   Build/verification never launch or control a game.
+   Verify the clean-checkout build and public Windows workflow for the release
+   source alongside the full applicable local checks. Build and verification
+   run without launching the game.
 4. Confirm closed game/launcher processes and use `src/proxy/deploy.bat`. Verify
    actual compiled executable profiles/dependencies, all seven installed/staged
    hashes, launcher XML and locked PRISM receipt. Keep settings/saves unchanged.
    If deployment is blocked, report the blocker; do not compile/package an
    installer from an unverified payload. Never replace running modules.
 5. Run installer source tests, then package with
-   `src/installer/package_release.ps1 -Version '1.0' -SevenZip 'C:/Program Files/7-Zip/7z.exe'`,
-   substituting the requested version. The single x86 installer embeds26
-   resources: seven mod/native files,15 locked PRISM runtime/provenance/license
-   files, the source lock, checksum anchor and two pinned stock-game inventories.
-   Matching existing PRISM is checked read-only; missing runtime installs with
-   licenses. No separate dependency installer is shipped.
-   Packaging now requires the exact-artifact Defender gate described in
-   [distribution security](features/distribution/security_20261024.md), including
-   the final EXE/ZIP and every executable resource. Scanner errors/unavailability
-   block packaging. Sign with the established trusted identity where available;
-   record unavailable signing and unresolved reports explicitly. A reported
-   security block needs resolution or an informed, explicit release decision.
-6. Test the actual final EXE's resource/dependency and short/long fixture
-   install/reinstall paths. Registry fixtures use the in-memory backend only.
-   Independently check ZIP CRCs, one named root, exactly five files (installer,
-   README, changelog, controls and SHA256SUMS), source/document/embedded-byte
-   equality, every checksum, versions and pinned runtime/license hashes.
-   Preserve existing local packages under release-backups before regeneration.
+   `src/installer/package_release.ps1 -Version '<version>'`. Pass
+   `-RuntimeDirectory` when the locked PRISM source is outside its standard
+   location. The setup EXE carries two stock inventories. The separate ZIP
+   carries seven native payload files, the repository README as
+   `FFX_SR_README.txt`, 15 PRISM files, the source lock, file checksums and
+   the release tag marker. Existing matching PRISM is read-only.
+   Use the [exact-artifact Defender gate](features/distribution/security_20261024.md)
+   for the setup EXE, payload ZIP and every DLL in the ZIP. Scanner errors or
+   unavailability block packaging. Sign with the established trusted identity
+   where available and record signature gaps and unresolved reports.
+6. Verify the final installer and ZIP with `src/installer/verify_release.ps1`
+   and the short- and long-path fixture installs and upgrades. The verifier
+   checks the exact layout, release tag, staged bytes and PRISM hashes. Verify
+   the safe list and settings survive the upgrade, the README matches the
+   published source, and a current installation makes a metadata-only check.
+   Registry fixtures use the in-memory backend. The packager preserves prior
+   local online assets.
 7. Review the intended source/document diff and content audit. Commit/push the
    current branch to the existing user-owned remote. Build output, local receipts,
    packages, logs and commercial-game evidence remain uncommitted. Create/push an
    annotated `vX.X` tag at the verified source commit. Check local/remote tag and
    commit identity. A release asset is distributed through Releases, not Git blobs.
-8. Write concise release notes with installation, known issues, README link and
-   ZIP SHA256. Create a draft at the verified tag and upload the ZIP. Verify draft
-   title/tag/source/asset name/size; download the draft asset into ignored local
-   verification storage and compare its SHA256 with the local archive. Publish
-   only the verified draft, mark it Latest and verify the public URL, non-draft/
-   non-prerelease state, source/tag and asset digest/download. On failure preserve
-   the local artifact and report the exact unfinished operation.
+8. Write release notes with the setup download, known issues, README and ZIP
+   SHA-256. Upload the payload ZIP to a draft at the verified tag. Include the
+   standalone EXE when first publishing or replacing setup. Download draft
+   assets into ignored verification storage and compare their hashes with the
+   local assets. Publish the verified draft and mark it Latest. Verify the
+   public setup URL, stable release state, tag, ZIP digest and download.
 9. Record the final release URL, tag/source commit, hashes and evidence here and
    link them from concise memory. Commit/push the final publication record without
    altering tagged code or distributed bytes. Verify clean worktree and remote
@@ -81,6 +108,79 @@ Ordinary developer deploy verifies PRISM read-only; it does not upgrade/repair i
 The installer retains the explicit launch-repair preview/confirmation/backup
 workflow. No real registry repair or gameplay probe is part of a release.
 Implementation/offline verification and user gameplay confirmation remain distinct.
+
+## Release 1.0.4 — December 15, 2026
+
+The owner requested a local package after reviewing PRs #34 through #47.
+The payload is ready in `releases/1.0.4`. This build remains local. The online
+setup checks GitHub, where the latest release is 1.0.3. The game is
+uninstalled on the build machine. [Hand-merge and offline test record](plan.md#december15-hand-merges-and-version-104).
+
+Production source `017834dd1d1b54b638dacb425eb68a8830a99ed6` passed the clean
+Windows build. The guarded local x86 build produced the native proxy and
+launcher. The local C++/CLI linker lacked `MSCOREE.lib`, so the package reuses
+the hash-verified managed launcher from 1.0.3. Its source is unchanged from
+that release and builds in CI. [Windows run](https://github.com/bladestorm360/FFX-X2-Screen-Reader/actions/runs/49670127651).
+
+The installer passed 952 synthetic assertions and 134 hosted dependency
+assertions. The final setup and ZIP passed exact-file fresh installs and
+1.0.3 upgrades under short and long paths, including README, settings and
+safe-list preservation. The verifier matched the package inventory and PRISM
+lock. Microsoft Defender definitions `1.467.9.0` reported no detections on
+the exact setup, ZIP and six DLLs. The setup is unsigned.
+
+| Asset | Bytes | SHA-256 |
+| --- | ---: | --- |
+| `InstallFFXScreenReader.exe` | 332,800 | `f25994558e09d49b2379118038c6838e84e95a3efd48c6d5350dae0db1b0d91b` |
+| `ffx-x2-screen-reader-1.0.4-payload.zip` | 2,663,779 | `fc1ab6444cd007fda8789aa85025fb4c2107a4a317650d01128ebe6977be569b` |
+
+Local test, package and scan receipts are in
+`C:\Games\Dev\Custom\FFX\Analysis\FFX\PR34-47-20261215`.
+
+## Release 1.0.3 — November 30, 2026
+
+The first reusable online setup is published as the latest stable release.
+Choose Install to check GitHub. A fresh installation or an older version
+downloads the verified payload, including the README and locked PRISM runtime.
+A current version checks release metadata only. Upgrades preserve accessibility
+settings and the mod safe list. Players can keep this setup for compatible
+updates. [GitHub release](https://github.com/bladestorm360/FFX-X2-Screen-Reader/releases/tag/v1.0.3).
+
+The annotated `v1.0.3` tag object `0e7b2049f35641d3e363bdf5f98d95d1ff650966`
+points to `80099daffe5dfb2ae7e4bf6c9907f057b857b470`. The release-only x86 build
+completed without compiler or linker warnings. Native code differs from the
+previously verified `cb4c88eaa1c00667da26adcd9bfcba6e3b374f08` only in build
+version metadata. Both retained reader profiles covered 177 hook sites. All
+six trial guides passed in development and release fixtures. The exact tagged
+commit passed the clean Windows build and public native and installer suites.
+[Windows check](https://github.com/bladestorm360/FFX-X2-Screen-Reader/actions/runs/46480489152).
+
+The full installer suite passed 952 assertions and the final-artifact dependency
+suite passed 134. Short- and long-path tests used the exact release files for
+fresh installs and upgrades. The package verifier matched all seven payload
+files and all 15 locked PRISM files. The production updater downloaded the
+published ZIP from GitHub, verified it, recognized the installed-version metadata
+and refused a downgrade in a fixture. The game was uninstalled during this
+session. The owner requested publication with local deployment held, and this
+build awaits gameplay confirmation.
+
+Microsoft Defender definitions `1.463.542.0` reported no detections on the
+exact setup, ZIP and six DLLs. The signing module was loaded explicitly in the
+x86 PowerShell host during packaging. The setup is unsigned and the historical
+Windows Security download report remains unresolved.
+
+GitHub release `463760974` was published November 30 at `18:15:41 UTC`. Both
+authenticated draft and anonymous public downloads matched the scanned local
+artifacts byte for byte. The public latest-release API returned these sizes,
+SHA-256 digests and download URLs.
+
+| Asset | GitHub asset ID | Bytes | SHA-256 |
+| --- | --- | ---: | --- |
+| `InstallFFXScreenReader.exe` | 813860283 | 332,800 | `e3b58f47d4ccf3db57e0f7f13e1929311f7073825bb0d8c6872248c478482d0b` |
+| `ffx-x2-screen-reader-1.0.3-payload.zip` | 813860287 | 2,648,936 | `d846af3a3328f46164fbdef49c9a04a805fc8c43b0e0969a65e34669bce478bd` |
+
+Local build, package, Defender and publication receipts are in
+`C:\Games\Dev\Custom\FFX\Analysis\FFX\Release-1.0.3-20261130`.
 
 ## Release1.0.2 — November4
 

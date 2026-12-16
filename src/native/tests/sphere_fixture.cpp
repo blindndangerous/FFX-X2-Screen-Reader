@@ -1,4 +1,3 @@
-#include "fixture_runtime.hpp"
 #include "../events.hpp"
 #include "../sphere_grid.hpp"
 #include "../sphere_owned.hpp"
@@ -10,7 +9,7 @@
 namespace ffx {
 // Semantic algorithm host: actual Native capture/domain transport is tested separately.
 void startSphereWork() {}
-bool queueSphereWork(SphereWork,bool,unsigned,bool) {return false;}
+bool queueSphereWork(SphereWork,bool,unsigned,bool,bool) {return false;}
 void cancelSphereWork(bool) {}
 bool spherePreparationOwner() {return true;}
 bool sphereOpeningPending() {return false;}
@@ -77,10 +76,24 @@ int main() {
     check(sphereRouteText(grid,path,0).find(L"Sphere 8265")==std::wstring::npos,"already activated destination spends no ability sphere");
     grid.selected=3;
     check(sphereOrientation(grid).find(L"node 4")!=std::wstring::npos,"stable node orientation");
+    GridSnapshot crowded=grid; crowded.selected=0; crowded.links={{0,2,0}};
+    setSetting(Setting::SphereNodeNumbers,0);
+    check(sphereNodeLabel(crowded,0)==L"Stat" && sphereNextText(crowded,GridRoute{{0,1}})==L"right to Stat",
+        "ordinary route labels omit node numbers when Off");
+    check(sphereNextText(crowded,GridRoute{{0,2}}).find(L"Stat, node 3")!=std::wstring::npos &&
+        sphereNextText(crowded,GridRoute{{0,2}}).find(L"F6")!=std::wstring::npos,"next-step F6 fallback retains the exact number");
+    crowded.uiLanguage=2;
+    check(sphereOrientation(crowded).find(L"use F6: Stat, case 3")!=std::wstring::npos,
+        "orientation F6 fallback retains the exact number in the captured language");
+    setSetting(Setting::SphereNodeNumbers,1);
     grid.nodes[4].activated=0; grid.selected=0; grid.nodes[2].locked=false;
     grid.links.push_back({4,5,0}); fixture=grid;
     setSetting(Setting::AutoDetail,0); openSpherePlanner(false);
     check(spherePlannerActive() && captured && contains(L"Character 0: Ability") && contains(L"1 of 2"),"F3 opens active character's abilities directly with speech capture");
+    spherePlannerKey(VK_OEM_2,true);
+    check(spherePlannerActive() && captured && contains(L"Sphere Grid planner.") && !contains(L"L repeats"),"planner help keeps the modal menu open and omits unavailable repeat");
+    spherePlannerKey(VK_OEM_2,true,true);
+    check(contains(L"L repeats the last game"),"planner help includes available repeat");
     spherePlannerKey('I'); check(said.back()==L"Native ability effect","manual ability description");
     spherePlannerKey(VK_DOWN); spherePlannerKey('I'); check(said.back()==L"Native passive effect","passive ability included");
     spherePlannerKey(VK_RETURN); check(!spherePlannerActive() && !captured && contains(L"destination Passive"),"selection saves target, closes capture");

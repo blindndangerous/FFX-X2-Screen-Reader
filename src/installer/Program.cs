@@ -4,6 +4,7 @@ using System.ComponentModel;
 using System.Drawing;
 using System.IO;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
@@ -21,14 +22,11 @@ namespace FfxScreenReader.Setup
             for (int i = 0; i < args.Length; i++) {
                 if (args[i] == "--game" && i + 1 < args.Length) preferred = args[++i];
                 else if (args[i] == "--preview-repair") action = "repair";
-                else if (args[i] == "--preview-restore") action = "restore";
                 else if (args[i] == "--uninstall") action = "uninstall";
+                else if (args[i] == "--preview-restore") action = "restore";
             }
             Application.Run(new InstallerForm(preferred, action));
         }
-
-        internal static byte[] Resource(string name)
-        { return ReadResource("Payload." + name); }
 
         internal static byte[] ReadResource(string name)
         {
@@ -39,25 +37,83 @@ namespace FfxScreenReader.Setup
             }
         }
 
-        internal static InstallerEngine Engine()
+        // The release build and scanner use the production reader on locally
+        // staged bytes before any archive is published.
+        internal static Func<string, byte[]> VerifyReleaseArchive(byte[] bytes, string tag)
+        {
+            Func<string, byte[]> resources = GitHubUpdates.OpenPackage(bytes, tag);
+            CreateEngine(resources).ValidateNativePayload();
+            return resources;
+        }
+
+        internal static InstallerEngine CreateEngine(Func<string, byte[]> resources)
         {
             var hashes = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-            string manifest = System.Text.Encoding.UTF8.GetString(Resource("SHA256SUMS.txt"));
+            string manifest = System.Text.Encoding.UTF8.GetString(resources("SHA256SUMS.txt"));
             foreach (string line in manifest.Split('\n'))
             {
                 if (String.IsNullOrWhiteSpace(line)) continue;
                 Match match = Regex.Match(line.Trim(), "^([a-fA-F0-9]{64})\\s+install/(.+)$");
                 if (!match.Success || Array.IndexOf(InstallerEngine.PayloadNames, match.Groups[2].Value) < 0 ||
                     hashes.ContainsKey(match.Groups[2].Value))
-                    throw new InvalidOperationException("Invalid embedded installer checksum list.");
+                    throw new InvalidOperationException("Invalid release payload checksum list.");
                 hashes.Add(match.Groups[2].Value, match.Groups[1].Value);
             }
             if (hashes.Count != InstallerEngine.PayloadNames.Length)
-                throw new InvalidOperationException("Incomplete embedded installer checksum list.");
+                throw new InvalidOperationException("Incomplete release payload checksum list.");
             BaseGameCatalog.Load();
-            var engine = new InstallerEngine(Resource, hashes);
+            var engine = new InstallerEngine(resources, hashes);
             engine.ValidateDependencies();
             return engine;
+        }
+
+        internal static SetupResult InstallSelected(string game, Action<string> status)
+        {
+            return InstallSelected(game, status, GitHubUpdates.Check, release => CreateEngine(GitHubUpdates.FetchPayload(release)));
+        }
+
+        internal static SetupResult InstallSelected(string directory, Action<string> status,
+            Func<GitHubRelease> check, Func<GitHubRelease, InstallerEngine> download)
+        {
+            string game = InstallerPaths.Full(directory);
+            InstallerPaths.CheckUnlinkedDirectoryPath(game);
+            status("Checking GitHub for the latest stable release.");
+            GitHubRelease release = ReadGitHub(check);
+            if (!InstalledRelease.RequiresDownload(game, release.Version)) return new SetupResult(null, release.Version);
+            InstallerEngine.RequireClosedProcesses();
+            status("Downloading and verifying GitHub release " + release.Tag + ".");
+            InstallerEngine engine = ReadGitHub(() => download(release));
+            status("Installing screen reader " + release.Tag + ".");
+            return new SetupResult(engine.InstallRelease(game, status, release), release.Version);
+        }
+
+        private static T ReadGitHub<T>(Func<T> action)
+        {
+            try
+            {
+                return action();
+            }
+            catch (System.Net.WebException ex)
+            {
+                using (ex.Response)
+                    throw new IOException("Setup could not reach the release on GitHub (" + ex.Status +
+                        "). No game files were changed. Check your connection and try again.", ex);
+            }
+            catch (Exception ex)
+            {
+                throw new InvalidOperationException("The GitHub release could not be verified. No game files were changed. " + ex.Message, ex);
+            }
+        }
+    }
+
+    internal sealed class SetupResult
+    {
+        public readonly string Backup;
+        public readonly Version Version;
+        public SetupResult(string backup, Version version)
+        {
+            Backup = backup;
+            Version = version;
         }
     }
 
@@ -70,6 +126,9 @@ namespace FfxScreenReader.Setup
         private readonly Button install = new Button();
         private readonly Button cancel = new Button();
         private readonly Button diagnose = new Button();
+        private readonly Button uninstall = new Button();
+        private bool uninstalling;
+        private readonly Button safeList = new Button();
         private readonly BackgroundWorker worker = new BackgroundWorker { WorkerReportsProgress = true };
         private readonly List<string> known = new List<string>();
 
@@ -93,8 +152,8 @@ namespace FfxScreenReader.Setup
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             var intro = new Label { AutoSize = true, MaximumSize = new Size(700, 0), Text =
-                "Install the screen reader and original launcher speech, including PRISM, SDL3 and their licenses. Tolk is backed up and removed. Close the game, launcher, and mod manager first. " +
-                "Settings and saves are preserved. Old Frida files are backed up and removed; other added DLL/ASI mods stay in place. Original game files are checked first. Select a detected installation or browse to a Steam folder, library, or game folder. Repair launch redirection is optional and changes the registry only after confirmation and backup." };
+                "Install downloads the latest stable screen reader release from GitHub. An internet connection is required. Close the game, launcher, and mod manager first. " +
+                "Settings and saves are preserved. Use Mod safe list to keep selected DLL and ASI files. Unlisted added modules and legacy screen reader files are backed up and removed. Original game files are checked first. Repair launch redirection is optional and changes the registry only after confirmation and backup." };
             layout.Controls.Add(intro);
             layout.Controls.Add(new Label { Text = "Detected &game installation:", AutoSize = true });
             games.DropDownStyle = ComboBoxStyle.DropDownList;
@@ -103,7 +162,7 @@ namespace FfxScreenReader.Setup
             games.TabIndex = 0;
             games.SelectedIndexChanged += delegate {
                 selected.Text = games.SelectedItem == null ? "" : games.SelectedItem.ToString();
-                install.Enabled = repair.Enabled = uninstall.Enabled = !worker.IsBusy && selected.Text.Length != 0;
+                install.Enabled = repair.Enabled = safeList.Enabled = uninstall.Enabled = !worker.IsBusy && selected.Text.Length != 0;
             };
             layout.Controls.Add(games);
             layout.Controls.Add(new Label { Text = "Selected game &folder:", AutoSize = true });
@@ -131,11 +190,25 @@ namespace FfxScreenReader.Setup
             browse.TabIndex = 0; install.TabIndex = 1; cancel.TabIndex = 2;
             browse.AccessibleName = "Browse"; install.AccessibleName = "Install"; cancel.AccessibleName = "Cancel";
             AddRegistryButtons(buttons);
+            safeList.Text = "Mod safe &list";
+            safeList.AccessibleName = "Mod safe list";
+            safeList.AutoSize = true;
+            safeList.TabIndex = 6;
+            safeList.Enabled = false;
+            safeList.Click += EditModSafeList;
+            buttons.Controls.Add(safeList);
+            uninstall.Text = "&Uninstall";
+            uninstall.AccessibleName = "Uninstall";
+            uninstall.TabIndex = 7;
+            uninstall.AutoSize = true;
+            uninstall.Enabled = false;
+            uninstall.Click += StartInstall;
+            buttons.Controls.Add(uninstall);
             layout.Controls.Add(buttons);
             Controls.Add(layout);
             AcceptButton = install;
             CancelButton = cancel;
-            install.Enabled = uninstall.Enabled = false;
+            install.Enabled = false;
             diagnose.Click += delegate {
                 try { status.Text = LaunchRedirects.Describe(selected.Text); status.Focus(); status.SelectAll(); }
                 catch (Exception ex) { ShowMessage("Could not read launch redirection entries. " + ex.Message + ". No registry values were changed.", true); }
@@ -144,16 +217,16 @@ namespace FfxScreenReader.Setup
             install.Click += StartInstall;
             cancel.Click += delegate { Close(); };
             FormClosing += delegate(object sender, FormClosingEventArgs e) {
-                if (worker.IsBusy) { e.Cancel = true; ShowMessage("Please wait while setup finishes or restores previous files.", false); }
+                if (worker.IsBusy) { e.Cancel = true; ShowMessage("Please wait while installation finishes or restores previous files.", false); }
             };
             worker.DoWork += delegate(object sender, DoWorkEventArgs e) {
-                InstallerEngine engine = Program.Engine();
-                Action<string> report = delegate(string text) { worker.ReportProgress(0, text); };
-                if (uninstalling) { e.Result = engine.Uninstall((string)e.Argument, report); return; }
-                string backup = engine.Install((string)e.Argument, report);
-                e.Result = "Installation complete. Original game files verified. Start your screen reader, then launch normally through Steam. Previous files are backed up in: " + backup +
-                    (engine.LeftInPlace.Count == 0 ? "" : ". Left in place: " + String.Join(", ", engine.LeftInPlace.ToArray())) +
-                    (engine.ReplacedLoader ? ". " + InstallerEngine.ReplacedLoaderText : "");
+                if (uninstalling)
+                {
+                    var engine = new InstallerEngine(Program.ReadResource, null);
+                    e.Result = engine.Uninstall((string)e.Argument, text => worker.ReportProgress(0, text));
+                    return;
+                }
+                e.Result = Program.InstallSelected((string)e.Argument, text => worker.ReportProgress(0, text));
             };
             worker.ProgressChanged += delegate(object sender, ProgressChangedEventArgs e) { status.Text = e.UserState.ToString(); };
             worker.RunWorkerCompleted += Finished;
@@ -170,8 +243,8 @@ namespace FfxScreenReader.Setup
                 else if (known.Count != 0) status.Text = "Ready. Check the selected game folder, then choose Install.";
                 if (games.Items.Count == 0) browse.Focus(); else games.Focus();
                 if (action == "repair" && selected.Text.Length != 0) BeginInvoke(new Action(RepairRedirects));
+                else if (action == "uninstall" && selected.Text.Length != 0) BeginInvoke(new Action(uninstall.PerformClick));
                 else if (action == "restore") BeginInvoke(new Action(RestoreRedirects));
-                else if (action == "uninstall" && selected.Text.Length != 0) BeginInvoke(new Action(StartUninstall));
             };
         }
 
@@ -206,62 +279,18 @@ namespace FfxScreenReader.Setup
         private void StartInstall(object sender, EventArgs e)
         {
             if (worker.IsBusy || selected.Text.Length == 0) return;
-            uninstalling = false;
-            SetBusy(true);
-            status.Text = "Checking installer files, original game files, and other DLL/ASI mods.";
+            uninstalling = sender == uninstall;
+            if (uninstalling && !ConfirmUninstall(selected.Text)) return;
+            browse.Enabled = games.Enabled = install.Enabled = cancel.Enabled = diagnose.Enabled = repair.Enabled =
+                restore.Enabled = safeList.Enabled = uninstall.Enabled = false;
+            status.Text = "Preparing setup.";
             worker.RunWorkerAsync(selected.Text);
-        }
-
-        private void StartUninstall()
-        {
-            if (worker.IsBusy || selected.Text.Length == 0) return;
-            if (!ConfirmUninstall(selected.Text)) return;
-            uninstalling = true;
-            SetBusy(true);
-            status.Text = "Checking the newest setup backup.";
-            worker.RunWorkerAsync(selected.Text);
-        }
-
-        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential,
-            CharSet = System.Runtime.InteropServices.CharSet.Unicode, Pack = 1)]
-        private struct TaskDialogConfig
-        {
-            public int Size; public IntPtr Owner; public IntPtr Instance; public int Flags; public int CommonButtons;
-            public string Title; public IntPtr MainIcon; public string Instruction; public string Content;
-            public int ButtonCount; public IntPtr Buttons; public int DefaultButton;
-            public int RadioCount; public IntPtr Radios; public int DefaultRadio;
-            public string Verification; public string Expanded; public string ExpandedControl; public string CollapsedControl;
-            public IntPtr FooterIcon; public string Footer; public IntPtr Callback; public IntPtr CallbackData; public int Width;
-        }
-
-        [System.Runtime.InteropServices.DllImport("comctl32.dll", PreserveSig = false)]
-        private static extern void TaskDialogIndirect(ref TaskDialogConfig config, out int button, IntPtr radio, IntPtr verification);
-
-        // Same '&' problem as ShowMessage: the question names the game folder.
-        private bool ConfirmUninstall(string folder)
-        {
-            string text = "Uninstall the screen reader from " + folder + "? Setup removes the screen reader files, including those of older versions, and restores the original launcher configuration. Saves, settings and other mods stay.";
-            const string title = "Uninstall screen reader";
-            var config = new TaskDialogConfig {
-                Size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(TaskDialogConfig)), Owner = Handle,
-                Flags = 0x2 | 0x8, // TDF_USE_HICON_MAIN, TDF_ALLOW_DIALOG_CANCELLATION
-                CommonButtons = 0x2 | 0x4, // Yes, No
-                Title = title, MainIcon = SystemIcons.Question.Handle, Content = text,
-                DefaultButton = (int)DialogResult.No };
-            try { int button; TaskDialogIndirect(ref config, out button, IntPtr.Zero, IntPtr.Zero); return button == (int)DialogResult.Yes; }
-            catch (EntryPointNotFoundException) {
-                return MessageBox.Show(this, text, title, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
-            }
-        }
-
-        private void SetBusy(bool busy)
-        {
-            browse.Enabled = games.Enabled = install.Enabled = cancel.Enabled = diagnose.Enabled = repair.Enabled = restore.Enabled = uninstall.Enabled = !busy;
         }
 
         private void Finished(object sender, RunWorkerCompletedEventArgs e)
         {
-            SetBusy(false);
+            browse.Enabled = games.Enabled = install.Enabled = cancel.Enabled = diagnose.Enabled = repair.Enabled = restore.Enabled = true;
+            safeList.Enabled = uninstall.Enabled = selected.Text.Length != 0;
             if (e.Error != null)
             {
                 string message = e.Error.Message;
@@ -272,23 +301,103 @@ namespace FfxScreenReader.Setup
             }
             cancel.Text = "&Close";
             cancel.AccessibleName = "Close";
-            ShowMessage((string)e.Result, false);
+            if (uninstalling) { ShowMessage((string)e.Result, false); return; }
+            var result = (SetupResult)e.Result;
+            if (result.Backup == null)
+            {
+                ShowMessage("Screen reader version " + result.Version + " is already up to date.", false);
+                return;
+            }
+            ShowMessage("Installation complete for screen reader version " + result.Version +
+                ". The game folder contains " + InstallerEngine.ReadmeName +
+                ". Start your screen reader, then launch normally through Steam. Backups and the install report are in: " + result.Backup, false);
         }
 
-        [System.Runtime.InteropServices.DllImport("comctl32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode, PreserveSig = false)]
-        private static extern void TaskDialog(IntPtr owner, IntPtr instance, string title, string instruction, string content,
-            int buttons, IntPtr icon, out int button);
+        // Match the packed TASKDIALOGCONFIG in commctrl.h.
+        [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode, Pack = 1)]
+        private struct TaskDialogConfig
+        {
+            public int Size;
+            public IntPtr Owner;
+            public IntPtr Instance;
+            public int Flags;
+            public int CommonButtons;
+            public string Title;
+            public IntPtr MainIcon;
+            public string MainInstruction;
+            public string Content;
+            public int ButtonCount;
+            public IntPtr Buttons;
+            public int DefaultButton;
+            public int RadioButtonCount;
+            public IntPtr RadioButtons;
+            public int DefaultRadioButton;
+            public string VerificationText;
+            public string ExpandedInformation;
+            public string ExpandedControlText;
+            public string CollapsedControlText;
+            public IntPtr FooterIcon;
+            public string Footer;
+            public IntPtr Callback;
+            public IntPtr CallbackData;
+            public int Width;
+        }
+
+        [DllImport("comctl32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+        private static extern int TaskDialogIndirect(ref TaskDialogConfig config, IntPtr button, IntPtr radioButton, IntPtr verification);
+
+        [DllImport("comctl32.dll", ExactSpelling = true, CharSet = CharSet.Unicode)]
+        private static extern int TaskDialogIndirect(ref TaskDialogConfig config, out int button, IntPtr radioButton, IntPtr verification);
+
+        private bool ConfirmUninstall(string folder)
+        {
+            string text = "Uninstall the screen reader from " + folder + "? Setup removes the screen reader files, including those of older versions, and restores the original launcher configuration. Saves and settings stay. Other modules removed during setup remain in the backup.";
+            const string title = "Uninstall screen reader";
+            var config = new TaskDialogConfig {
+                Size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(TaskDialogConfig)), Owner = Handle,
+                Flags = 0x2 | 0x8, // TDF_USE_HICON_MAIN, TDF_ALLOW_DIALOG_CANCELLATION
+                CommonButtons = 0x2 | 0x4, // Yes, No
+                Title = title, MainIcon = SystemIcons.Question.Handle, Content = text,
+                DefaultButton = (int)DialogResult.No };
+            try { int button; return TaskDialogIndirect(ref config, out button, IntPtr.Zero, IntPtr.Zero) >= 0 && button == (int)DialogResult.Yes; }
+            catch (EntryPointNotFoundException) {
+                return MessageBox.Show(this, text, title, MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) == DialogResult.Yes;
+            }
+        }
+
+        private static bool TryShowTaskDialog(IWin32Window owner, string text, string title, bool error)
+        {
+            const int allowDialogCancellation = 0x0008;
+            const int okButton = 0x0001;
+            const int errorIcon = 0xfffe;
+            const int informationIcon = 0xfffd;
+            var config = new TaskDialogConfig {
+                Size = Marshal.SizeOf(typeof(TaskDialogConfig)),
+                Owner = owner.Handle,
+                Flags = allowDialogCancellation,
+                CommonButtons = okButton,
+                Title = title,
+                Content = text,
+                MainIcon = new IntPtr(error ? errorIcon : informationIcon)
+            };
+            // Task dialog content keeps literal ampersands in paths and executable names.
+            // The setup manifest enables Common Controls 6.
+            try { return TaskDialogIndirect(ref config, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero) >= 0; }
+            catch (EntryPointNotFoundException) { return false; }
+        }
+
+        internal static void ShowSetupDialog(IWin32Window owner, string title, string text, bool error)
+        {
+            if (!TryShowTaskDialog(owner, text, title, error))
+                MessageBox.Show(owner, text, title, MessageBoxButtons.OK,
+                    error ? MessageBoxIcon.Error : MessageBoxIcon.Information);
+        }
 
         private void ShowMessage(string text, bool error)
         {
             status.Text = text;
             string title = error ? "Setup could not finish" : "Screen reader setup";
-            // Screen readers hear MessageBox text without '&' ("FFX&FFX-2" reads as "FFXFFX-2").
-            // TaskDialog text keeps it. TaskDialog needs Common Controls 6 from setup.manifest.
-            try { int button; TaskDialog(Handle, IntPtr.Zero, title, null, text, 1, new IntPtr(error ? 0xFFFE : 0xFFFD), out button); }
-            catch (EntryPointNotFoundException) {
-                MessageBox.Show(this, text, title, MessageBoxButtons.OK, error ? MessageBoxIcon.Error : MessageBoxIcon.Information);
-            }
+            ShowSetupDialog(this, title, text, error);
             status.Focus();
             status.SelectionStart = 0;
             status.SelectionLength = 0;

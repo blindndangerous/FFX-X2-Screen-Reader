@@ -46,17 +46,17 @@ std::wstring describePedestalPlan(const PedestalPlan&,Point,const std::wstring&)
 std::wstring join(const std::vector<std::wstring>& parts,const wchar_t* separator) {std::wstring text;for(const auto& part:parts) {if(!text.empty()) text+=separator;text+=part;}return text;}
 std::wstring direction(Point) {unexpectedFixtureCall();}
 void resetNavAudio() {if(!inspectTarget) unexpectedFixtureCall();}
-void routeNavAudio(const std::vector<Point>&,const Entity&,bool) {unexpectedFixtureCall();}
+void routeNavAudio(const std::vector<Point>&,const Entity&) {unexpectedFixtureCall();}
 int setting(Setting) {unexpectedFixtureCall();}
 bool inInteractionZone(const InteractionZone&,Point) {if(railControlNames) return railInZone;unexpectedFixtureCall();}
 thread_local const char* panelRouteGap=nullptr;
-std::vector<Point> navigationRouteOwned(const Mesh&,Point,const Entity& target,const std::vector<Entity>&) {
+std::vector<Point> navigationRouteOwned(const Mesh&,Point,const Entity& target,const std::vector<Entity>&,const char**) {
     if(inspectTarget) throw TargetObserved{target};unexpectedFixtureCall();
 }
 namespace nav {
 bool scenePedestalPlan(const Scene&,const Entity&,PedestalPlan&) {unexpectedFixtureCall();}
 InteractionZone sceneInteractionZone(const WorkerFact&,unsigned,float) {if(railControlNames) return {};unexpectedFixtureCall();}
-bool submitNavigationIntent(const Scene&,const Entity&,Intent,unsigned,unsigned,bool) {unexpectedFixtureCall();}
+bool submitNavigationIntent(const Scene&,const Entity&,Intent,unsigned,unsigned,bool*) {unexpectedFixtureCall();}
 }
 }
 int main() {
@@ -64,11 +64,11 @@ int main() {
     using namespace ffx;
     static nav::Scene noTrial;
     for(const auto action:{OwnedGuideAction::Step,OwnedGuideAction::Expected,OwnedGuideAction::Path,OwnedGuideAction::Next,OwnedGuideAction::Previous})
-        check(puzzleGuideOwned(action,noTrial,Mesh{},std::vector<Entity>{},speechq::Header{},0,0)==L"No puzzle guide for this area.","manual no-context guide actions use the concise unavailable-guide response");
+        check(puzzleGuideOwned(action,noTrial,Mesh{},std::vector<Entity>{},speechq::Header{},0,0)==L"No supported trial is active","manual no-context guide actions use the concise unavailable-guide response");
     check(puzzleGuideOwned(OwnedGuideAction::Completed,noTrial,Mesh{},std::vector<Entity>{},speechq::Header{},0,0).empty(),"completed no-context event stays silent");
     check(puzzleGuideOwned(OwnedGuideAction::TileCompleted,noTrial,Mesh{},std::vector<Entity>{},speechq::Header{},0,0).empty(),"tile-completed no-context event stays silent");
     static nav::Scene observation;
-    observation.epoch=1;observation.primary=0x10000;observation.partCount=1;
+    observation.allowed=observation.controlled=true;observation.epoch=1;observation.primary=0x10000;observation.partCount=1;
     identity.span={observation.primary,observation.epoch,1,0x100};
     identity.length=trialUtilities[0].length;identity.checksum=trialUtilities[0].checksum;
     std::memcpy(identity.name,trialUtilities[0].script,8);
@@ -104,8 +104,8 @@ int main() {
     resetOwnedPuzzleGuide();check(expected().find(L"Step 21 of 22.")==0,"filled final door expects removal after treasure");
     set(0x0c000062,0);set(0x0c000063,3);set(0x0c00005b,3);
     const auto exit=expected();
-    check(exit.find(L"Step 22 of 22. Target: Exit 1 to Kilika - Antechamber.")==0,
-        "final guide names the selectable worker-37 exit row, not an invented destination");
+    check(exit.find(L"Step 22 of 22. Target: Exit to the antechamber.")==0,
+        "without a captured exit row the guide names the antechamber");
     set(0x0c000062,3);set(0x0c00005b,0);
     check(expected().find(L"Step 21 of 22.")==0,"reinserting the final sphere returns the active guide to removal");
     check(expected().find(L"Step 21 of 22.")==0,"repeated reads cannot latch the old door-clear milestone");
@@ -114,8 +114,10 @@ int main() {
     check(expected().find(L"Step 22 of 22.")==0,"removing the reinserted sphere restores the exit step");
     observation.count=2;observation.workers[0].part=observation.workers[1].part=0;
     observation.workers[0].local=39;observation.workers[1].local=37;
-    Entity other;other.worker=0;other.name=L"Exit 3 to Kilika - Antechamber";other.position={3,0,300};
-    Entity selected;selected.worker=1;selected.name=L"Exit 1 to Kilika - Antechamber";selected.position={1,0,300};
+    Entity other;other.category=L"Exit";other.worker=0;other.name=L"Exit 3 to Kilika - Antechamber";other.position={3,0,300};
+    Entity selected;selected.category=L"Exit";selected.worker=1;selected.name=L"Exit 1 to Kilika - Antechamber";selected.position={1,0,300};
+    const auto named=puzzleGuideOwned(OwnedGuideAction::Expected,observation,Mesh{},{other,selected},speechq::Header{},0,0);
+    check(named.find(L"Target: Exit 1 to Kilika - Antechamber.")!=std::wstring::npos,"guide names the selectable worker-37 exit");
     inspectTarget=true;bool resolved=false;
     Mesh mesh;mesh.openPlane=true;
     try {puzzleGuideOwned(OwnedGuideAction::Path,observation,mesh,{other,selected},speechq::Header{},0,0);}

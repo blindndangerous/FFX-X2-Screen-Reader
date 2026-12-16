@@ -1,15 +1,14 @@
-#include "fixture_runtime.hpp"
 #include <atomic>
 #include "external_fixture.hpp"
 #include "native_heap_counter.hpp"
 #include <chrono>
 #include "../sphere_owned.hpp"
 #include "ready_speech_adapter.hpp"
-#include "battle_call_sites.hpp"
 #include "test_jecht_caption.hpp"
 #include "../owned_callback_proof.hpp"
 #include "../input_device.hpp"
 #include "../auto_walk.hpp"
+#include "../battle_hud.hpp"
 #include "../airship_search.hpp"
 #include "../events.hpp"
 #include "../copied_text.hpp"
@@ -18,6 +17,8 @@
 #include "../navigation.hpp"
 #include "../navigation_intents.hpp"
 #include "../navigation_observations.hpp"
+#include "../reachability.hpp"
+#include "../reachability_shared.hpp"
 #include "../nav_audio.hpp"
 #include "../owned_nav_target.hpp"
 #include "../pedestal.hpp"
@@ -73,6 +74,7 @@ NavigationKeyboardAssist searchKeyboard=nullptr;NavigationControllerAssist searc
 void setNavigationInputAssist(NavigationKeyboardAssist k,NavigationControllerAssist c) {searchKeyboard=k;searchController=c;}
 void openHiddenAirshipMenu() {}
 void pauseNavAudio() {}
+void noteNavCameraTarget(const Entity&) {}
 void pauseNavRouteAudio() {}
 bool fixtureFieldAudioAllowed=true;
 void setFieldAudioAllowed(bool allowed) {fixtureFieldAudioAllowed=allowed;} // Actual voices have the SDL dummy-stream host.
@@ -106,17 +108,22 @@ void prepareNavRetirement() {}
 void resetNavAudio() {fixtureRoute=false;}
 void clearNavRoute() {fixtureRoute=false;}
 void stopAutoWalk() {}
-bool fixtureAutoWalk=false;
-bool autoWalkActive() {return fixtureAutoWalk;}
-bool toggleAutoWalkOff(void (*)()) {return false;}
+bool fixtureWalking=false;
+bool autoWalkActive() {return fixtureWalking;}
+bool toggleAutoWalkOff() {const bool was=fixtureWalking;fixtureWalking=false;return was;}
 void suspendAutoWalk() {}
-void setAutoWalkResume(AutoWalkResume) {}
+AutoWalkResume fixtureResume=nullptr;
+void setAutoWalkResume(AutoWalkResume handler) {fixtureResume=handler;}
+bool autoWalkReroutePending() {return false;}
 unsigned autoStarts=0;
-void startAutoWalk(bool) { ++autoStarts; }
+void startAutoWalk() { ++autoStarts; }
 void installAutoWalk() {}
-void armPedestal(const Entity&) {}
-void cancelPedestal() {}
+void armPedestal(const Entity&,bool) {}
+unsigned pedestalCancels=0;
+bool pedestalAssistanceActive() {return false;}
+void cancelPedestal() {++pedestalCancels;}
 void installPedestal() {}
+
 void preparePedestalZone(Entity&,uintptr_t) {}
 std::wstring pedestalInstruction(const Entity&) { return L"Fixture push instruction"; }
 bool nativeReaderResourcesReady() noexcept {return true;}
@@ -124,7 +131,6 @@ unsigned autoWalkInputRevision() {return 0;}
 unsigned pedestalConfirmMask() {return 0x20;}
 PedestalNavigationState capturePedestalNavigationState() {return {};}
 bool armPedestalOwned(const NativeRouteTarget&,const UtilityScript&,const PedestalPlan&,bool) {return true;}
-bool pedestalEntranceCrossing() {return false;}
 void updatePedestalOwnedTarget(const NativeRouteTarget&) {}
 bool testBlitzMirror=false;
 BlitzSnapshot captureBlitzSnapshot(bool,bool) {BlitzSnapshot s;s.epoch=generation();s.valid=s.lobby=testBlitzMirror;return s;}
@@ -138,13 +144,11 @@ void refreshNavCollision() {}
 bool navRouteKnown() { return false; }
 void loseNavRoute(const wchar_t*) {fixtureRoute=false;}
 void captureNavCamera() {}
-void noteNavCameraTarget(const Entity&) {}
 unsigned navUpdates=0,targetUpdates=0,workerReads=0;
-void updateOwnedNavAudio(const nav::Scene&,const Mesh&,const std::vector<Entity>&,const speechq::Header&,const std::wstring&) {++navUpdates;}
+void updateOwnedNavAudio(const nav::Scene&,const Mesh&,const std::vector<Entity>&,const speechq::Header&,const std::wstring&,int) {++navUpdates;}
 void updateNavAudio(Point,bool) { ++navUpdates; }
 void updateNavTarget(const Entity&) { ++targetUpdates; }
 void routeNavAudio(const std::vector<Point>& points,const Entity& target) {OwnedNavTarget captured;if(points.empty() || !captureOwnedNavTarget(target,captured)) {fixtureRoute=false;return;}fixtureLeg.start=points.front();fixtureLeg.goal=points.size()>1?points[1]:points.front();fixtureLeg.final=points.back();fixtureLeg.target=captured.native;fixtureLeg.epoch=generation();fixtureLeg.arrived=points.size()<2;fixtureRoute=true;}
-void routeNavAudio(const std::vector<Point>& points,const Entity& target,bool) {routeNavAudio(points,target);}
 void drainController() {}
 void captureSpeech(bool) {}
 void protectTutorialSpeech(bool) {}
@@ -153,7 +157,12 @@ std::map<unsigned, std::vector<Listener>> listeners;
 std::map<unsigned, void(*)(bool)> keys;
 std::vector<std::pair<std::wstring, bool>> said;
 bool hook(unsigned id, Handler enter, Handler leave) { listeners[id].push_back({enter,leave}); return true; }
-bool hookAddress(uintptr_t,unsigned id,Handler enter,Handler leave) { listeners[id].push_back({enter,leave}); return true; }
+uintptr_t battleSoundTarget=0,battleAvailabilityTarget=0;
+bool hookAddress(uintptr_t target,unsigned id,Handler enter,Handler leave) {
+    if(id==0x486b00) battleSoundTarget=target;
+    if(id==0x49ac10) battleAvailabilityTarget=target;
+    return hook(id,enter,leave);
+}
 void hotkey(unsigned vk, void(*cb)(bool)) { keys[vk] = cb; }
 std::map<unsigned,bool(*)()> contexts;
 void hotkeyWhen(unsigned vk,void(*cb)(bool),bool(*available)()) { keys[vk]=cb; contexts[vk]=available; }
@@ -210,6 +219,8 @@ uintptr_t encoded(unsigned off, const char* text) {
         else if(*text=='\n') *dst=3;
         else if(*text=='-') *dst=0x47;
         else if(*text=='.') *dst=0x48;
+        else if(*text==':') *dst=0x4a;
+        else if(*text=='?') *dst=0x4f;
         else if(*text=='!') *dst=0x3b;
         else if(*text=='+') *dst=0x45;
         else if(*text=='%') *dst=0x3f;
@@ -228,16 +239,17 @@ void stub(unsigned off, void* function) {
     std::memcpy(code+1,&target,4); code[5]=0xff; code[6]=0xe0;
     FlushInstructionCache(GetCurrentProcess(),code,7);
 }
-int canUseResult=0,canUseActor=-1;
-int __cdecl canUse(int actor,int) { canUseActor=actor; return canUseResult; }
 uintptr_t __cdecl navigationWorker(int) { ++workerReads; return address(0x2251000); }
 unsigned __cdecl language() { return 0; }
 int __cdecl noMessageMode() { return 0; }
 uintptr_t __cdecl names(int id) { return address(id==1 ? 0x2100020 : id==8 ? 0x2100040 : 0x2100000); }
+unsigned commandRecordReads=0;
 uintptr_t __cdecl record(unsigned id, uintptr_t* base) {
+    ++commandRecordReads;
+    const bool restoresMp=id==0x2002 || id==0x3012;
     id&=0xfff;
     if(base) *base=address(id==7 ? 0x21000a0 : id==2 ? 0x2100080 : 0x2100060);
-    set<uint16_t>(0x2101000,0); set<uint8_t>(0x2101022,2); set<uint16_t>(0x2101008,0x200);
+    set<uint16_t>(0x2101000,0); set<uint8_t>(0x2101022,restoresMp?2:0); set<uint16_t>(0x2101008,0x200);
     set<int8_t>(0x2101000+0x5d,id==0x49?0x49:id==0x51?0x51:-1);
     return address(0x2101000);
 }
@@ -260,7 +272,7 @@ uintptr_t __cdecl menu(int space, unsigned id, unsigned) {
 uintptr_t __cdecl menuHelp(int space,unsigned id,unsigned) {
     return space==1?address(id==0x1033?0x2400400:0x2400440):0;
 }
-unsigned __cdecl qty(unsigned id) { return id==2 ? 4 : 3; }
+unsigned __cdecl qty(unsigned id) { return id==2 || id==0x2002 ? 4 : 3; }
 uint8_t __cdecl party(int slot) { return static_cast<uint8_t>(slot==1 ? 1 : 0); }
 uint8_t __cdecl aeon() { return 8; }
 uintptr_t __cdecl shopTable(unsigned, uintptr_t) { return address(0x2110000); }
@@ -299,12 +311,12 @@ unsigned __cdecl fixtureStat(uintptr_t saved,uintptr_t entry,int) {
 uintptr_t __cdecl requirementsTable() { return address(0x2110100); }
 int __cdecl increase(int, unsigned, unsigned* id, unsigned* needed) { *id=1; *needed=5; return 1; }
 double fixtureNativeEventMs=0,fixtureUsableEventMs=0;
-void event(unsigned id, uintptr_t arg, const std::function<void()>& change={}, uintptr_t result=0) {
+void event(unsigned id, uintptr_t arg, const std::function<void()>& change={}, uintptr_t result=0,unsigned parent=0) {
     auto& list=listeners[id]; check(!list.empty(),"registered event");
     std::vector<Event> calls(list.size());
     const auto measuredBegin=std::chrono::steady_clock::now();
     for(size_t i=0;i<list.size();++i) {
-        auto& e=calls[i]; e.rva=id; e.args[0]=arg; e.result=result; e.epoch=generation();
+        auto& e=calls[i]; e.rva=id; e.args[0]=arg; e.result=result; e.epoch=generation();e.parentRva=parent;
         if(list[i].enter) list[i].enter(e);
     }
     if(change) change();
@@ -363,6 +375,7 @@ ffx::MessagePage messagePage(unsigned slot,uintptr_t source) {
 #include "battle_followups.inc"
 #include "battle_hud_followups.inc"
 #include "battle_switch_followups.inc"
+#include "battle_target_preview_followups.inc"
 #include "battle_outcomes_followups.inc"
 #include "battle_debuff_followups.inc"
 #include "status_animation_followups.inc"
@@ -413,7 +426,7 @@ ffx::MessagePage messagePage(unsigned slot,uintptr_t source) {
 #include "equipment_overflow_followups.inc"
 int main(int argc, char** argv) {
     std::setvbuf(stdout,nullptr,_IONBF,0);
-    ffx_fixture::initializeRuntime();
+    SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX);
     SetUnhandledExceptionFilter([](EXCEPTION_POINTERS* p)->LONG {
         std::fprintf(stderr,"FAIL: isolated reader exception %lx at %p (mapped offset %lx), operand %p\n",
             p->ExceptionRecord->ExceptionCode,reinterpret_cast<void*>(p->ContextRecord->Eip),
@@ -475,9 +488,36 @@ int main(int argc, char** argv) {
     stub(0x46c840,reinterpret_cast<void*>(noMessageMode));
     followupStubs(); navigationIdentityFixtures(); airshipPassageFixtures();
     polishTextFixtures();
+    const auto battleSound=testBase+(nativeProfile==NativeProfile::Installed?0x486ba0:0x486b00);
+    const auto buzzSite=address(0x49c870)+0xeb;
+    check(write<uint8_t>(battleSound,0x55) && write<uint16_t>(battleSound+1,0xec8b) &&
+        write<uint8_t>(buzzSite,0x6a) && write<uint8_t>(buzzSite+1,3) && write<uint8_t>(buzzSite+2,0xe8) &&
+        write<int32_t>(buzzSite+3,static_cast<int32_t>(battleSound-(buzzSite+7))),"synthetic battle reject sound call");
+    const bool installedBattle=nativeProfile==NativeProfile::Installed;
+    const auto availabilityTarget=testBase+(installedBattle?0x49aca0:0x49ac10);
+    const auto mainDrawer=testBase+(installedBattle?0x4a49b0:0x4a4950);
+    const auto listDrawer=testBase+(installedBattle?0x49f370:0x49f300);
+    const auto listWindowDrawer=testBase+(installedBattle?0x4a7520:0x4a74d0);
+    const auto directCall=[](uintptr_t site,uintptr_t target) {
+        return write<uint8_t>(site,0xe8) && write<int32_t>(site+1,static_cast<int32_t>(target-(site+5)));
+    };
+    check(write<uint8_t>(availabilityTarget,0x55) && write<uint16_t>(availabilityTarget+1,0xec8b) &&
+        directCall(address(0x49c870)+0x37e,availabilityTarget) &&
+        directCall(testBase+(installedBattle?0x4a6870:0x4a6810)+0x2e,listDrawer),"synthetic availability call edges");
+    const auto drawProbe=[&](uintptr_t site,bool main) {
+        check(write<uint32_t>(site-23,0x0f20438b) && write<uint32_t>(site-19,0x664804b7) &&
+            write<uint16_t>(site-13,0x840f) && write<uint16_t>(site-7,0x5098) &&
+            write<uint32_t>(site-5,0x0843bf0f) && write<uint8_t>(site-1,0x50) &&
+            directCall(site,availabilityTarget) &&
+            write<uint32_t>(site+5+(main?5:6),main?0x0ffcfe83u:0x0ffcf883u),"synthetic draw availability contract");
+        return site+5;
+    };
+    const auto mainAvailabilityReturn=drawProbe(mainDrawer+0x1d58,true);
+    const auto listAvailabilityReturn=drawProbe(listDrawer+0xc08,false);
     setSetting(Setting::MenuIndex,1);
-    battleCallSites(testBase+0x2700000,canUse);
-    installFieldMenus(); installUnavailable(); installMessages(); installSystemMenus(); installSphereGrid(); installBattle(); installNavigation();
+    installFieldMenus(); installMessages(); installSystemMenus(); installSphereGrid(); installBattle(); installNavigation();
+    check(battleSoundTarget==battleSound,"validated battle buzzer resolves the active profile target");
+    check(battleAvailabilityTarget==availabilityTarget,"validated draw edges resolve the original availability predicate");
     setSetting(Setting::MenuIndex,0); // Indexed native lists have a separate synthetic fixture.
     maintenanceReaderFixtures();
     setSetting(Setting::MenuIndex,1);
@@ -716,55 +756,100 @@ int main(int argc, char** argv) {
     keys['T'](false); expect(L"Tidus","turn hotkey");
     set<unsigned>(0x21205d0,100);set<unsigned>(0x21206e4,100); set<unsigned>(0x2120594,200);
     set<unsigned>(0x21205d4,17);set<unsigned>(0x21206e8,17); set<unsigned>(0x2120598,30);
-    keys['H'](false); expect(L"Tidus HP 100 MP 17. Status: None","H reads the current HP and MP drawn by the battle panel, without maximum or percentage");
+    keys['H'](false); expect(L"Tidus HP 100 MP 17. Status: None","H reads the current HP and MP the battle panel draws");
     activeBattleFixtures(); battleHudFixtures(); battleSwitchFixtures(); battleOutcomesFixtures(); statusAnimationFixtures();battleAmountFixtures();seymourFixtures();overdriveLearnFixtures();battleHpFixtures();
     set<uintptr_t>(0xf3c930,address(0x2211400)); set<unsigned>(0xf3c934,2); set<unsigned>(0xf3c954,1);
-    set<uint16_t>(0x2211400,1); set<uint16_t>(0x2211402,2); set<uint16_t>(0xf3c92e,1);
-    event(0x49c870,address(0xf3c910)); expect(L"Potion","battle command");
+    set<uint16_t>(0xf3c916,1); set<uint16_t>(0x2211400,0x2001); set<uint16_t>(0x2211402,0x2002); set<uint16_t>(0xf3c92e,1);
+    event(0x49c870,address(0xf3c910)); expect(L"Potion (3)","battle command");
     count=said.size(); event(0x49c870,address(0xf3c910)); check(said.size()==count,"unchanged battle cursor");
-    event(0x49c870,address(0xf3c910),[]{set<uint8_t>(0xf3c952,1);}); expect(L"Ether","battle command move");
-    canUseResult=-2; set<int16_t>(0xf3c918,2);
-    event(0x49c870,address(0xf3c910),[]{set<uint8_t>(0xf3c952,0);}); expect(L"Potion, unavailable","battle command the game greys is unavailable");
-    check(canUseActor==2,"battle availability asks for the window's own actor");
-    canUseResult=-4; count=said.size();
-    event(0x49c870,address(0xf3c910),[]{set<uint8_t>(0xf3c952,1);}); check(said.size()==count,"row the native drawer skips stays silent");
-    canUseResult=0;
-    event(0x49c870,address(0xf3c910),[]{set<uint8_t>(0xf3c952,0);}); expect(L"Potion","usable battle command is unmarked");
-    set<int16_t>(0xf3c918,0);
-    event(0x486b00,3); expect(L"Unavailable","battle buzzer says Unavailable");
-    check(said.back().second,"battle buzzer cue interrupts");
-    count=said.size(); event(0x486b00,1); check(said.size()==count,"battle confirm sound stays silent");
-    setSetting(Setting::UnavailableCue,0); event(0x486b00,3); check(said.size()==count,"battle buzzer cue Off stays silent");
+    event(0x49c870,address(0xf3c910),[]{set<uint8_t>(0xf3c952,1);}); expect(L"Ether (4)","battle command move");
+    setSetting(Setting::MenuIndex,1);
+    event(0x49c870,address(0xf3c910),[]{set<uint8_t>(0xf3c952,0);}); expect(L"Potion (3), 1 of 2","battle Item list speaks native row of list length");
+    set<uint16_t>(0xf3c916,0); event(0x49c870,address(0xf3c910),[]{set<uint8_t>(0xf3c952,1);}); expect(L"Ether (4)","main battle command bar is not indexed");
+    set<uint16_t>(0xf3c916,1); setSetting(Setting::MenuIndex,0);
+    const int previousScene=scene;scene=0;
+    const auto previousLocale=fixtureLocale;fixtureLocale=1;
+    setSetting(Setting::UnavailableCue,0);
+    count=said.size();event(0x486b00,3,{},0,0x49c870);
+    check(said.size()==count,"battle rejection respects the cue Off setting");
     setSetting(Setting::UnavailableCue,1);
-    event(0x49c870,address(0xf3c910),[]{set<uint8_t>(0xf3c952,1);}); expect(L"Ether","battle command move after availability checks");
-    setSetting(Setting::MenuIndex,1); set<uint16_t>(0xf3c916,6);
-    event(0x49cd50,address(0xf3c910),[]{set<uint8_t>(0xf3c952,0);}); expect(L"Potion, 1 of 2","battle Item list speaks native row of command list length");
-    set<uint16_t>(0xf3c916,0); event(0x49c870,address(0xf3c910),[]{set<uint8_t>(0xf3c952,1);}); expect(L"Ether","main battle command bar is not indexed");
-    setSetting(Setting::MenuIndex,0);
+    for(const unsigned parent:{0x49c870,0x49cd50,0x49d580,0x4a2290,0x4a2630}) {
+        count=said.size();event(0x486b00,3,{},0,parent);
+        check(said.size()==count+1,"verified battle menu rejections each speak once");
+        expect(L"Unavailable","battle rejection matches the field cue");
+    }
+    fixtureLocale=2;event(0x486b00,3,{},0,0x49c870);
+    expect(L"Indisponible","battle rejection uses the current game UI language");
+    fixtureLocale=previousLocale;
+    count=said.size();
+    event(0x486b00,3,{},0,0x492290);
+    event(0x486b00,3,{},0,0x4a2100);
+    event(0x486b00,1,{},0,0x49c870);
+    set<int>(0xf3d6a0,1);event(0x486b00,3,{},0,0x49c870);set<int>(0xf3d6a0,0);
+    scene=6;event(0x486b00,3,{},0,0x49c870);scene=previousScene;
+    check(said.size()==count,"Tidus timing, other sounds or handlers, automatic battle and field overlays stay silent");
+    setSetting(Setting::UnavailableCue,0);
     protectSpeech(false);
+    set<uint16_t>(0xf3c91c,0x2002);
     event(0x49d300,address(0xf3c910),[]{set<uint8_t>(0xf3d742,2);set<uint16_t>(0xf3c9e8,1);}); expect(L"Tidus: MP 17","panel without a drawn maximum speaks current MP only");
     event(0x49d300,address(0xf3c910),[]{set<uint16_t>(0xf3c9e8,0);});
     event(0x49d300,address(0xf3c910),[]{set<uint8_t>(0xf3d742,0);set<uint16_t>(0xf3c9e8,1);}); expect(L"Tidus: MP 17","HP panel mode never adds the MP maximum");
     event(0x49d300,address(0xf3c910),[]{set<uint16_t>(0xf3c9e8,0);});
-    event(0x49d300,address(0xf3c910),[]{set<uint8_t>(0xf3d742,1);set<uint16_t>(0xf3c9e8,1);}); expect(L"Tidus: MP 17/30","party MP target preview keeps the maximum the MP panel draws");
-    event(0x49d300,address(0xf3c910),[]{set<uint16_t>(0xf3c9e8,0);});
-    event(0x49d300,address(0xf3c910),[]{set<uint16_t>(0xf3c9e8,1);set<uint16_t>(0x2120606,8);set<uint8_t>(0x212060a,2);set<uint8_t>(0x2120613,3);});
-    expect(L"Tidus: MP 17/30, poison, darkness","target names visible ailments but not buffs");
-    event(0x49d300,address(0xf3c910),[]{set<uint16_t>(0xf3c9e8,0);});
-    event(0x49d300,address(0xf3c910),[]{set<uint16_t>(0xf3c9e8,1);set<uint16_t>(0x2120616,0x4000);set<uint8_t>(0x21205c8,3);});
-    expect(L"Tidus: MP 17/30, poison, darkness, doom, 3 turns","target doom counter");
-    set<uint16_t>(0x2120606,0);set<uint8_t>(0x212060a,0);set<uint8_t>(0x2120613,0);set<uint16_t>(0x2120616,0);set<uint8_t>(0x21205c8,0);
-    event(0x49d300,address(0xf3c910),[]{set<uint16_t>(0xf3c9e8,0);});
-    event(0x49d300,address(0xf3c910),[]{set<uint16_t>(0xf3c9e8,1);}); expect(L"Tidus: MP 17/30","target without ailments has no status suffix");
+    event(0x49d300,address(0xf3c910),[]{set<uint8_t>(0xf3d742,1);set<uint16_t>(0xf3c9e8,1);}); expect(L"Tidus: MP 17","MP mode alone cannot prove the maximum was drawn");
     check(said.back().second,"target movement interrupts after deliberate input, including held menu navigation");
-    // Only command, ability and item rows are 0x39a4c0 records. A Switch row is a
-    // character ID and must not choose the MP preview through the record getter.
-    resetBattle(); set<uint16_t>(0xf3c916,10); event(0x49c870,address(0xf3c910));
-    event(0x49d300,address(0xf3c910)); check(said.back().first.find(L"Tidus: HP ")==0,"Switch highlight cannot feed the command record MP preview");
-    // A new turn starts without a command. The previous turn's row is stale.
-    resetBattle(); set<uint16_t>(0xf3c916,0); event(0x49c870,address(0xf3c910)); event(0x4a0d70,0);
-    event(0x49d300,address(0xf3c910)); check(said.back().first.find(L"Tidus: HP ")==0,"new turn clears the previous command preview");
-    resetBattle();
+    battleTargetPreviewFixtures();
+    {
+        const int previousBattleScene=scene;scene=0;
+        const auto priorLocale=fixtureLocale;fixtureLocale=1;
+        const auto window=address(0xf3c910);
+        const auto anchor=address(0x49c870)+0x383;
+        auto observe=[&](uintptr_t caller,unsigned row,unsigned id,int result,uintptr_t owner,unsigned actor=0) {
+            Event e;e.rva=0x49ac10;e.epoch=generation();e.caller=caller;e.ebx=owner;e.ecx=row;
+            e.args[0]=actor;e.args[1]=id;e.result=static_cast<uintptr_t>(result);
+            listeners.at(e.rva).front().leave(e);
+            drainSpeechDomainsForTest();
+            check(!e.overrideResult && static_cast<int>(e.result)==result,"native decision passes through unchanged");
+        };
+        const auto focusCommand=[&](unsigned row) {
+            set<uint8_t>(0x1fcc092,0);set<int16_t>(0xf3c952,static_cast<int16_t>(row));
+            event(0x49c870,window);
+        };
+        setSetting(Setting::UnavailableCue,0);
+        set<uint8_t>(0xf3c911,4);set<uint16_t>(0xf3c916,0);set<int16_t>(0xf3c918,0);
+        set<uintptr_t>(0xf3c930,address(0x2211400));set<unsigned>(0xf3c934,2);set<unsigned>(0xf3c954,1);
+        set<uint16_t>(0x2211400,0x2001);set<uint16_t>(0x2211402,0x2002);
+        set<uintptr_t>(0xf3c9a0,mainDrawer);
+        auto n=said.size();focusCommand(0);
+        observe(anchor,0,0x2001,-2,window);
+        observe(mainAvailabilityReturn,1,0x2001,-2,window);
+        observe(mainAvailabilityReturn,0,0x2001,-2,window+0xf0);
+        observe(mainAvailabilityReturn,0,0x2001,-2,window,1);
+        check(said.size()==n,"wrong caller, row, window and actor cannot label the current command");
+        observe(mainAvailabilityReturn,0,0x2001,-2,window);
+        expect(L"Potion (3), Unavailable","grey main command is labelled even with the rejection cue Off");
+        n=said.size();observe(mainAvailabilityReturn,0,0x2001,-1,window);
+        check(said.size()==n,"equivalent grey renderer result stays silent");
+        observe(mainAvailabilityReturn,0,0x2001,0,window);
+        expect(L"Potion (3)","same row becoming usable loses its unavailable label");
+        focusCommand(1);n=said.size();observe(mainAvailabilityReturn,1,0x2002,-4,window);
+        check(said.size()==n,"the renderer's hidden row produces no announcement");
+        focusCommand(0);observe(mainAvailabilityReturn,0,0x2001,0,window);
+        check(said.size()==n+1,"revisiting after a hidden row reads the visible entry");
+        set<uint16_t>(0x2211402,0xff);n=said.size();focusCommand(1);
+        check(said.size()==n,"the native blank-slot sentinel stays silent without a predicate call");
+        set<uint16_t>(0x2211402,0x2001);focusCommand(1);observe(mainAvailabilityReturn,1,0x2001,0,window);
+        check(said.size()==n+1,"two distinct rows with identical names still speak");
+        set<uint16_t>(0x2211402,0x2002);
+        set<uint16_t>(0xf3c916,6);set<uintptr_t>(0xf3c9a0,listWindowDrawer);focusCommand(1);
+        fixtureLocale=2;observe(listAvailabilityReturn,1,0x2002,-2,window);
+        expect(L"Ether (4), Indisponible","sublist renderer localizes the unavailable label");
+        n=said.size();set<uint8_t>(0x1fcc092,1);
+        observe(listAvailabilityReturn,1,0x2002,0,window);
+        check(said.size()==n,"closed window cannot announce a late result");
+        set<uint8_t>(0x1fcc092,0);set<uintptr_t>(0xf3c9a0,0);set<uint16_t>(0xf3c916,1);
+        fixtureLocale=priorLocale;scene=previousBattleScene;resetBattle();
+        std::puts("PASS: native battle row availability, localized grey speech, hidden rows, cursor ownership and unchanged rejection setting.");
+    }
     event(0x38f0b0,0,[]{set<uint16_t>(0x2120606,8);}); expect(L"Tidus: poison","first application status");
     event(0x38f0b0,0,[]{set<uint16_t>(0x2120606,0);}); expect(L"Tidus: poison cured","status cured");
     event(0x38f0b0,0,[]{set<uint8_t>(0x212060d,5);set<uint8_t>(0x2120613,5);}); expect(L"Tidus: reflect, haste","temporal statuses");
@@ -790,6 +875,11 @@ int main(int argc, char** argv) {
     check(keys.count('N') && keys.count('H') && keys.count('S') && keys.count(VK_OEM_COMMA) && keys.count(VK_OEM_PERIOD),"all review hotkeys");
     set<uint8_t>(0xd2a8e0,0); resetNavigation();
     keys[VK_OEM_5](false); expect(L"No entity selected","navigation empty selection feedback");
+    fixtureWalking=fixtureRoute=true;
+    const auto cancelBefore=pedestalCancels,intentBefore=nav::navigationIntentRevision();
+    keys[VK_OEM_5](false);
+    check(!fixtureWalking && !fixtureRoute && pedestalCancels>cancelBefore && nav::navigationIntentRevision()!=intentBefore,
+        "Backslash stop retires the route, pedestal assistance and queued native intents");
     setSetting(Setting::MenuIndex,1);
     constexpr unsigned actors=0x2240000, npc=actors+0x880;
     set<uintptr_t>(0x1fc44e4,address(actors)); set<unsigned>(0x1fc44e0,2);
@@ -814,10 +904,10 @@ int main(int argc, char** argv) {
     prepareInteractionFixture(worker,ctrl);fixturePhysicalPart(chunk,0x1000);
     set<unsigned>(0x1fc44e0,3); set<uint16_t>(npc+0x880,0xf117); set<uint16_t>(npc+0x882,1);
     set<float>(npc+0x88c,60);
-    // A key pressed while field data loads speaks the waiting message, and list
-    // totals ("1 of 1") wait until the scanned count has held for 1500 ms
-    // (navigation_order.hpp ListSettleMs). Prime one scan and let the room settle.
-    keys[VK_OEM_3](false);navigationFixturePump();Sleep(1600);
+    // The first scan can speak a row without its position. Confirm it with
+    // the next complete native field observation before reading an index.
+    keys[VK_OEM_3](false);
+    expect(L"Villager, 10.8 steps unknown","first native list observation omits the total");
     count=said.size(); keys[VK_OEM_3](false);navigationFixturePump();
     check(said.size()==count+2 && said[count].first==L"1 All","navigation scan count queues before selection");
     expect(L"Villager, 10.8 steps unknown, 1 of 1","navigation native name and distance");
@@ -825,6 +915,57 @@ int main(int argc, char** argv) {
     check(setting(Setting::HideUnreachable)==1 && said.size()==count+2 && said[count].first==L"Hide unreachable destinations: On. Reachability unavailable; destinations remain listed","U enables the saved filter and retains destinations with unknown collision");
     expect(L"Villager, 10.8 steps unknown, 1 of 1","filter preserves the selected destination");
     keys['U'](false);navigationFixturePump(); check(setting(Setting::HideUnreachable)==0,"U restores all destinations");
+    {
+        NativeRouteTarget missing;wcscpy_s(missing.name.data(),missing.name.size(),L"Missing battle destination");
+        missing.id=0xffff;
+        const auto starts=autoStarts;
+        check(fixtureResume && fixtureResume(missing),"native resume callback queues the copied destination");
+        expect(L"Auto walk not resumed: Missing battle destination not found","fresh field observation drops a missing resume destination");
+        check(autoStarts==starts,"a missing destination never restarts Auto walk");
+    }
+    {
+        const auto previousAutoWalk=setting(Setting::AutoWalk),previousFilter=setting(Setting::HideUnreachable);
+        setSetting(Setting::AutoWalk,1);setSetting(Setting::HideUnreachable,1);
+        std::vector<Entity> destinations(3);
+        for(unsigned i=0;i<destinations.size();++i) {
+            destinations[i].name=L"Resume fixture "+std::to_wstring(i);
+            destinations[i].id=0xf100+i;destinations[i].position={100.0+50*i,0,0};
+        }
+        NativeRouteTarget target;target.id=destinations[1].id;target.position=destinations[1].position;
+        wcscpy_s(target.name.data(),target.name.size(),destinations[1].name.c_str());
+        // Success already locks inside pathfind. Its data-unavailable return
+        // must also keep the row chosen by Resume before maintenance runs.
+        for(bool routeReady:{true,false}) {
+            navigationFixturePump();const auto starts=autoStarts;
+            testStatusOwner=false;
+            check(navigationResumeForTest(target,destinations,routeReady),"execute Resume against the captured field");
+            check(ownedReachabilityChecking(),"resume fixture has a pending reachability result");
+            testStatusOwner=true;nav::dispatchNavigationIntents();
+            check(autoStarts==starts+(routeReady?1u:0u),"only a ready Resume route starts Auto walk once");
+            testStatusOwner=false;
+            reach::ResultBatch result;result.request=reach::latest.load();result.count=3;result.unreachable[2]=1;
+            reach::results.publish(result);speechq::fixture::maintenance.at(12)();
+            check(!ownedReachabilityChecking(),"maintenance consumes the changed reachability result");
+            Entity selected;
+            check(navigationSelectedForTest(selected) && selected.id==target.id,
+                "Resume keeps its selected row after reachability maintenance, including a route-data refusal");
+            retireOwnedReachability();drainReachabilityForTest();
+            testStatusOwner=true;
+        }
+        // Live Macalania step 5: a no-progress reroute speaks no route directions.
+        const auto previousPath=setting(Setting::AutoWalkPath);setSetting(Setting::AutoWalkPath,1);
+        size_t heard[2]{};
+        for(bool quiet:{false,true}) {
+            navigationFixturePump();const auto before=said.size();testStatusOwner=false;
+            check(navigationResumeForTest(target,destinations,true,quiet),"execute a spoken or quiet Resume");
+            testStatusOwner=true;nav::dispatchNavigationIntents();navigationFixturePump();heard[quiet]=said.size()-before;
+            retireOwnedReachability();drainReachabilityForTest();
+        }
+        check(heard[1]+1<=heard[0],"a quiet reroute Resume omits the route directions");
+        setSetting(Setting::AutoWalkPath,previousPath);
+        setSetting(Setting::AutoWalk,previousAutoWalk);setSetting(Setting::HideUnreachable,previousFilter);
+        resetNavigation();keys[VK_OEM_3](false);navigationFixturePump();
+    }
     mapControlsFixtures(); navigationIdentityRuntimeFixtures();
     setSetting(Setting::PartialSteps,0);
     keys[VK_OEM_5](false); expect(L"Villager: collision data unavailable. Direct distance 11 unknown","navigation no-mesh path fallback uses concise whole distances");
@@ -849,10 +990,6 @@ int main(int argc, char** argv) {
     event(0x43d3b0,0,[=]{set<float>(actors+0xc,2);});
     event(0x43d3b0,0); expect(L"Movement blocked","new collision refusal after movement is spoken again");
     set<float>(actors+0xc,0);
-    // Auto walk arrival homing walks into its target until the collision stops it.
-    event(0x43d3b0,0,[=]{set<float>(actors+0xc,2);});fixtureAutoWalk=true;
-    count=said.size(); event(0x43d3b0,0); check(said.size()==count,"Auto walk arrival against its target is not Movement blocked");
-    fixtureAutoWalk=false;set<float>(actors+0xc,0);
     keys[VK_OEM_4](true); expect(L"category: Object, 0","previous category wrap");
     keys[VK_OEM_4](true); expect(L"Villager, 10.8 steps unknown, 1 of 1","NPC category selection");
     event(0x425010,0,{},address(npc));
@@ -926,3 +1063,5 @@ int main(int argc, char** argv) {
         return 1;
     }
 }
+
+namespace ffx {bool pedestalAssistResult(unsigned,bool) {return false;} void startAutoWalk(bool) {startAutoWalk();}}

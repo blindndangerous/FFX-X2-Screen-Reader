@@ -134,20 +134,24 @@ internal static class InstallerSafetyTests
         var others = new[] { "dxgi.dll", "foo.asi", "mods\\loader\\plugin.asi" };
         foreach (string name in others) File.WriteAllText(Path.Combine(game, name), "other mod " + name);
         foreach (string name in new[] { "Tolk.dll", "frida-gadget.dll", "ffx_sr.js" }) File.WriteAllText(Path.Combine(game, name), "legacy " + name);
+        ModSafeList.Save(game, ModSafeList.Read(game), others, new string[0]);
         var messages = new List<string>();
         InstallerEngine engine = Engine();
         string backup = engine.Install(game, delegate(string text) {
             messages.Add(text);
-            if (text == "Configuring launcher speech") File.WriteAllText(Path.Combine(game, "late.dll"), "unrelated module added during setup");
         });
         foreach (string name in others)
             assert(File.ReadAllText(Path.Combine(game, name)) == "other mod " + name && !File.Exists(Path.Combine(backup, name)), "Other mod left untouched: " + name);
-        assert(File.Exists(Path.Combine(game, "late.dll")), "Unrelated module added during setup is not an error");
+        Reject(delegate { Engine().Install(game, delegate(string text) {
+            if (text == "Configuring launcher speech") File.WriteAllText(Path.Combine(game, "late.dll"), "unrelated module added during setup");
+        }); }, "appeared during setup", "New unlisted module interrupts setup");
+        assert(File.Exists(Path.Combine(game, "late.dll")), "Rollback preserves a newly arrived module");
+        File.Delete(Path.Combine(game, "late.dll"));
         foreach (string name in new[] { "Tolk.dll", "frida-gadget.dll", "ffx_sr.js" })
             assert(!File.Exists(Path.Combine(game, name)) && File.ReadAllText(Path.Combine(backup, name)) == "legacy " + name, "Legacy file backed up and removed: " + name);
         string report = File.ReadAllText(Path.Combine(backup, "INSTALL_REPORT.txt"));
         foreach (string name in others) assert(report.Contains(name), "Report lists other mod: " + name);
-        assert(report.Contains("Left in place"), "Report names left-in-place mods");
+        assert(report.Contains("left in place"), "Report names left-in-place mods");
         assert(engine.LeftInPlace.Count == 3 && engine.LeftInPlace.Contains("dxgi.dll") && engine.LeftInPlace.Contains("foo.asi") &&
             engine.LeftInPlace.Contains("mods\\loader\\plugin.asi"), "Final status lists left-in-place mods");
         assert(messages.Exists(delegate(string text) { return text.StartsWith("Left in place: ") && text.Contains("dxgi.dll"); }), "Status reports left-in-place mods");
@@ -213,6 +217,7 @@ internal static class InstallerSafetyTests
         string game = Game("Uninstall");
         File.WriteAllText(Path.Combine(game, "Tolk.dll"), "legacy Tolk");
         File.WriteAllText(Path.Combine(game, "dxgi.dll"), "ReShade");
+        ModSafeList.Save(game, ModSafeList.Read(game), new[] { "dxgi.dll" }, new string[0]);
         var before = Snapshot(game);
         before.Remove("Tolk.dll"); // An old screen reader file; uninstall leaves it removed.
         var engine = Engine();

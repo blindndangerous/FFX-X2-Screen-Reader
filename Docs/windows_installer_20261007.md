@@ -1,6 +1,6 @@
 # Windows installer — 2026-10-07
 
-Self-contained x86 Windows Forms setup replaces distributed BAT/PowerShell setup.
+The x86 Windows Forms setup downloads verified release data from GitHub.
 Internal native build/deploy batches remain canonical. Setup never launches a game.
 
 ## Current migration behavior
@@ -14,13 +14,16 @@ updated installer. `SteamAppManifest` validates app359870, installation location
 sole depot359871 and manifest identity. Direct-folder fallback uses exact known
 FFX/launcher fingerprints. Discovery also recognizes damaged Steam installations.
 
-All added nonstock DLL/ASI files in the selected game tree are cleanup targets,
-except canonical root payload names and the exact top-level
-`FFX_SR_Install_Backups` tree. Legitimate stock nested DLLs are preserved. Known
+Added nonstock DLL/ASI files in the selected game tree are cleanup targets
+unless protected by the [mod safe list](#mod-safe-list). The scan also excludes
+canonical root payload paths and setup-managed backup and PRISM directories.
+Legitimate stock nested DLLs are preserved. Known
 legacy Frida Gadget/config/script names also participate. Backups preserve relative
 paths, include every affected preexisting file, and complete before any deletion.
-Settings, saves, assets and unrelated XML are preserved; other added DLL mods are
-intentionally removed, following the user's request. Rollback restores old files
+Settings, saves, assets and unrelated XML are preserved. Unlisted DLL and ASI
+mods are intentionally backed up and removed. The owner retained this default
+because the previous accessibility mod used registry-based launch redirection.
+Install or reinstall unlisted mods after this setup. Rollback restores old files
 and removes newly installed files; incomplete restoration names failures and backup.
 Linked descendants, linked backup roots, traversal and directory/file conflicts
 are refused. File targets are rechecked before mutation/restoration. Close the
@@ -84,6 +87,101 @@ The private modder's exact key is unconfirmed. Detecting a Debugger entry establ
 a supported redirect, not attribution. Unknown proprietary Steam path overrides
 cannot be guessed. README covers clearing this game's custom Steam Launch Options
 and reporting the exact missing path if no supported redirect is found.
+
+## Setup keyboard shortcuts and dialog text
+
+Alt+R runs Check launch redirection, Alt+P selects Repair launch redirection,
+and Alt+K selects Restore launch backup. Repair still uses the separate review
+and confirmation described above.
+
+Setup result and error messages use an owned Windows task dialog. Its content
+preserves literal ampersands in executable names and paths, such as
+`FFX&X-2_LAUNCHER.exe`. It offers OK and allows Escape to dismiss. The full
+message also remains in Setup status.
+
+The x86 public suite passed 145 assertions including distinct access keys. The
+full suite passed 835 assertions using the hash-verified PRISM fixture. It also
+passed short- and long-path embedded-installer checks and module cleanup.
+An isolated Windows UI Automation check on the actual form found the exact
+content, including single and consecutive ampersands and non-ASCII text, in
+both result and error dialogs. The old message box omitted a single ampersand
+from its accessible text. This check exercised dialog ownership and dismissal.
+Live screen-reader speech was outside this checkpoint.
+
+## Mod safe list
+
+Select a game folder, press Alt+L, choose Add files, and choose each loader and
+plugin DLL or ASI to preserve. Remove selected revokes protection when followed
+by Save. Escape discards edits. Entries apply to exact paths relative to the
+selected installation, including nested files. Matching is case-insensitive.
+The same path stays protected when a mod replaces or temporarily removes its
+file. Non-DLL and non-ASI mod files are outside the general cleanup scan.
+
+Setup stores the list in `FFX_SR_ModSafeList.txt` in the game folder. The list
+starts empty and is read during install. Save atomically publishes a changed
+list. Setup and safe-list saves serialize on the selected folder. A stale
+editor must be reopened before saving. If setup reports a malformed list,
+restore a known-good copy of the file. Moving it aside clears the list, so
+verify the entries in setup before installing again.
+
+The safe list excludes original game paths, setup's own payload and managed
+folders, and root legacy files required for migration. In particular, another
+loader cannot share the root `dinput8.dll` with the screen reader. Stock file
+validation, launch-redirection checks, and registry repair consent still apply.
+An ineligible entry in the saved list stops setup before cleanup. Remove it
+through Mod safe list to continue. The install report names protected files
+present during preflight. The installer uses the same path list for its final
+cleanup check, and protected files stay out of backup and rollback.
+
+The public installer suite passed 180 assertions. The full suite passed 909
+and exercised protected and unlisted files on install, repeat install,
+rollback, and revocation. Embedded-installer tests verified protection on short
+and long paths. The safe-list controls were checked through WinForms
+accessibility objects. Live screen-reader and game use remain unverified.
+
+## GitHub updates
+
+Install always checks GitHub for the latest published stable release and
+requires an internet connection. The reusable setup EXE contains the two
+stock-game inventory resources. GitHub hosts the mod files and dependencies
+in a separate versioned payload ZIP. A failed connection or verification
+leaves the selected installation alone. Setup refuses to replace a recognized
+newer screen-reader proxy with an older version.
+
+Setup checks the official release asset name, ZIP size and SHA-256, then
+checks its exact archive layout, matching tag, native x86 headers, native
+checksums and PRISM lock and file hashes. It passes verified data to the
+existing stock validation, launch redirection, safe-list, backup and rollback
+path. The install report records the release tag and ZIP digest.
+[GitHub latest release API](https://docs.github.com/en/rest/releases/releases#get-the-latest-release).
+
+On a new game installation, setup installs the latest release, its locked
+PRISM runtime and the README as `FFX_SR_README.txt`. After a successful
+install or upgrade, setup writes `FFX_SR_InstalledRelease.txt` with the release
+version and proxy checksum. Setup recognizes existing installations from the
+screen reader proxy's Windows version metadata or that checksum-backed
+receipt. It compares the installed version with GitHub's latest stable tag
+before fetching anything else. A matching version reports that it is up to
+date after the metadata request, even if the README was removed. The README
+and completion receipt are included in the install transaction and backups.
+Publish a higher version to deliver changed files to existing installations.
+
+One setup handles releases that use its payload and launcher contracts,
+supported Steam manifests and compatible PRISM policy. Release 1.0.3 published
+the reusable setup and the first online payload ZIP. Routine releases can
+publish a new ZIP and link to that setup. [Release record](release.md#release-103--november-30-2026).
+
+Packaged fixtures verify that setup carries zero mod resources and rejects
+malformed archives. On short and long paths they cover a fresh installation
+with no mod or PRISM present, an upgrade between two releases, exact README
+bytes and preservation of the safe list, settings and PRISM. A current
+installation checks release information once, makes zero ZIP requests and
+creates no extra backup. The public suite passed 200 assertions, the full
+suite 952, and dependency checks 134. The published 1.0.2 proxy fixture
+recognized its own version without a completion receipt. The production updater
+identified the stable 1.0.3 release, downloaded and verified the published ZIP,
+and recognized the current version in a fixture. Fresh and upgrade fixtures
+also passed with the exact published files.
 
 ## Missing executable investigation
 

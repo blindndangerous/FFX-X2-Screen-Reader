@@ -96,10 +96,7 @@ unsigned copiedWallCues() noexcept {
 }
 void captureWallCues() {
     if(!nativeGameThread() || !snapshots.ready()) return;
-    // Room23 (title/save-load, startmap0) and 15C/15D (its attract/intro route)
-    // load field geometry behind the title movie. They are not playable rooms.
-    const auto room=read<uint16_t>(address(0xd2ca90),0xffff);
-    if(!setting(Setting::Walls) || airshipNavigationUiActive() || room==23 || room==0x15c || room==0x15d) {cancelWallCues();return;}
+    if(!setting(Setting::Walls) || airshipNavigationUiActive()) {cancelWallCues();return;}
     if(!ownerReady.load(std::memory_order_acquire)) {
         cancelWallCues();if(!unavailableEpisode) {unavailableEpisode=true;output(L"Wall cues are unavailable.",false,"wall-cue-unavailable");}return;
     }
@@ -109,8 +106,8 @@ void captureWallCues() {
     const auto serial=latest.fetch_add(1,std::memory_order_acq_rel)+1;
     const auto slot=claim();
     if(slot==Slots) {
-        // Every slot is still held by the worker. It catches up within a few frames and the
-        // next capture succeeds, so this is logged, not spoken. claim() never waits.
+        // This capture could not get a slot. Leave recovery to the next owner
+        // event and log the pressure once for the current episode.
         ++pressure;if(!pressureEpisode) {pressureEpisode=true;recordLog("wall cues busy: all %u capture slots held, pressure=%u",Slots,pressure.load());}return;
     }
     pressureEpisode=false;auto& frame=snapshots.get()[slot];frame.context=context;frame.forward=forward;frame.right=right;

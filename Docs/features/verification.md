@@ -1,5 +1,83 @@
 # Verification and remaining gameplay checks
 
+## Repeat the last announcement
+
+On the field, select a destination and press **L** twice. Expect the last
+announcement word for word. Open **F8** and press **L** again, then repeat after
+using **Shift+Slash** in the Sphere Grid planner or Wakka's reel picker. Expect
+the previous game announcement and the same menu focus. Bind L to a game
+action and confirm it goes to the game. Help should omit the shortcut while
+it is bound. [Repeat controls](../controls.md#mod-controls).
+
+## Battle target ailments
+
+Highlight an affected party member with Potion and Ether. Expect the matching
+HP or MP preview followed by harmful status names. A positive effect should
+stay out of target speech. **H** still reads the turn owner's full status.
+On enemies, check the list with Sensor or Scan visible, then hidden. Group
+targeting should disclose ailments only for the target shown in that pane.
+An overhead Doom countdown adds its remaining turns while the number is visible.
+Cycle the party HUD to confirm that the status page and number pages are
+separate. [Battle target and HUD behavior](battle/index.md#commands-and-event-speech).
+
+## Contextual mod help
+
+Press **Shift+Slash** in the field, then on the Sphere Grid and with Escape
+over the Grid. Expect a different list for each screen. Try the shortcut in
+the ability planner and Wakka's reel picker, and confirm that each stays open.
+In the field menu and a shop, expect **U** only when the shop can read extra
+information. Assign Slash to a native action and confirm the key stays with
+the game. **F8 > Help** should still read the available shortcuts using Enter
+or controller A. [Help behavior](menus/index.md#contextual-mod-help).
+
+## Sphere Grid speech
+
+After deployment resumes, preview a legal move. Expect its cost and the
+remaining Sphere Levels before the Yes/No choice. Confirm it and compare the
+reported balance with the movement result. In Use, focus a greyed-out sphere
+and expect its name, quantity and “Unavailable” in one announcement.
+With Autodetail On, focus an empty node. Expect its name alone apart from the
+optional number. Press **I** for its description. Turn **F8 > Miscellaneous >
+Sphere Grid node numbers** Off. Browsing and movement should omit numbers.
+When guidance calls for **F6**, enter the number it gives and confirm
+that the cursor reaches the intended node. [Sphere Grid behavior](menus/index.md#sphere-grid).
+
+## Unavailable menus — November27
+
+After deployment resumes, browse a greyed-out item or ability in the field.
+Expect the unavailable label with the selected name. Try to use it with
+**F8 > Miscellaneous > Unavailable cue** Off, then On. Expect one short spoken
+cue after rejection with the option On. In battle, browse an unaffordable
+spell or a greyed-out command. Expect “Unavailable” while browsing even
+with the cue Off. Turn the cue On and confirm a rejected command.
+If testing Tidus's Overdrive, a missed timing input should keep its own audio
+without the spoken menu cue. [Menu behavior](menus/index.md#field-availability-and-menu-rejection-cues).
+
+## Battle target HP/MP — November27
+
+After deployment resumes, browse the weapon list and Change in a battle,
+then target the same party member with Potion and with Ether. Expect HP for
+Potion and MP for Ether. Repeat on a later turn, using the same target. A
+readout that carries the previous action's statistic across a window or
+turn is a failure. [Native preview evidence](battle/hp_sources_20261021.md#battle-target-preview-command).
+
+## Trial guide sphere undo — November27
+
+After deployment resumes, press Shift+F11 in Besaid after inserting the
+Besaid Sphere into the pedestal. Expect the Destruction Sphere step. Remove
+the Besaid Sphere and press Shift+F11 again. Expect the pedestal insertion.
+Repeat after revealing or collecting the chest. Reinserting the Besaid Sphere
+should recover the correct later step. F9 and F10 should continue from the
+manually selected step.
+
+At the Kilika entrance, put the entry sphere back into its original recess
+and confirm the guide returns to its pickup. At the Djose entrance, remove
+the sphere from door recess 1 and expect that placement again. Place both
+spheres and wait for the native door sequence. The guide should use a later
+known checkpoint or report that the exact step is unavailable. A return to the
+empty door recesses after the door opens is a failure. Both sequences have
+offline script evidence. [Guide details](puzzles/index.md#manual-guide-sphere-transfers).
+
 ## Controller puzzle guidance — November4
 
 At the next supported Cloister, Via or Gagazet puzzle, press View/Select, release
@@ -230,10 +308,9 @@ The [status register](status.md) distinguishes offline and gameplay evidence.
    user-confirmed. Y necessity/control is documented for later investigation. N reads entered password
    text; F8 Speech options -> Speak punctuation names is Off by default. On
    names highlighted symbols; Off keeps raw output. Native TK owns prompts and
-   confirmation prompts. Latest user report suspects the Proceed? repair targeted
-   the wrong prompt; the original silent options remain unresolved. Work is
-   deferred at1% usage. On explicit resumption, establish the actual prompt and
-   producer before another fix; layer29's offline tests do not establish this.
+   confirmation prompts. With PR #20, choosing a native destination should speak
+   Proceed? followed by Yes. Move to No and back, cancel, and reopen. Expect the
+   newly highlighted choice, even when the destination list stays shown below.
    [Image option flow/offline evidence](puzzles/airship.md#proceed-confirmation-options).
    [Current repair/evidence](puzzles/airship_password_20261019.md).
 

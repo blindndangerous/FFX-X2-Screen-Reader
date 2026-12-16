@@ -1,26 +1,29 @@
 #include "navigation_scene.hpp"
 #include "dev_focus.hpp"
+#include "events.hpp"
+#include "log_capture.hpp"
 #include "floor_panel_watch.hpp"
-#include "field_controls.hpp"
 #include "airship_map.hpp"
 #include "navigation_targets.hpp"
 #include "interaction_region.hpp"
 #include "bevelle_boarding.hpp"
+#include "camera_direction.hpp"
 #include "exit_labels.hpp"
+#include "field_controls.hpp"
 #include "room_areas.hpp"
 #include "utility_memory.hpp"
 #include "swimming_navigation.hpp"
 #include "butterfly_processing.hpp"
 #include "mod_menu.hpp"
 #include "settings.hpp"
+#include "menu_list_text.hpp"
 #include "nav_audio.hpp"
 #include "utilities.hpp"
 #include "owned_mesh_decoder.hpp"
 #include "process_storage.hpp"
 #include "puzzle_guide_bindings.hpp"
 #include "navigation_order.hpp"
-#include "events.hpp"
-#include "log_capture.hpp"
+#include "pedestal_approach.hpp"
 #include <algorithm>
 #include <cstring>
 #include <cmath>
@@ -105,6 +108,7 @@ unsigned visibleRailPromptWorker(unsigned visibleSlots,const AtelSpan& span,unsi
     }
     return reason?0:railPromptText.source.worker;
 }
+
 struct CachedAreaNames {AreaNameDemand demand;uintptr_t table=0;unsigned available=0;bool ready=false;std::array<SceneAreaName,AreaNameLimit> rows;};
 ProcessStorage<CachedAreaNames> cachedAreaNames;
 template<class T,class Body> T field(const Body& body,unsigned offset) {
@@ -163,10 +167,26 @@ void captureBindings(PartFact& part,uintptr_t controller,uintptr_t workerZero) {
     if(!guide) return;
     for(unsigned i=0;i<guideCount;++i) {
         const auto& wanted=guide[i];bool have=false;for(unsigned row=0;row<part.bindings.count;++row) if(part.bindings.rows[row].binding==wanted.low && part.bindings.rows[row].high==wanted.high && part.bindings.rows[row].element==wanted.element) {have=true;break;}
-        if(have) continue;int value=0;if(part.bindings.count==part.bindings.rows.size() || !captureUtilityValue(script,wanted.low,wanted.high,wanted.element,value)) return;
+        if(have) continue;int value=0;if(part.bindings.count==part.bindings.rows.size()) return;
+        if(!captureUtilityValue(script,wanted.low,wanted.high,wanted.element,value)) {
+            // Keep upstream entry recovery available when a later tracker fact
+            // is absent. A later step requiring it still fails through value().
+            if((guide==guide_klyt1000 || guide==guide_djyt0600) && wanted.low!=0x01000a70) continue;
+            return;
+        }
         part.bindings.rows[part.bindings.count++]={wanted.low,value,wanted.high,wanted.element};
     }
     part.guideReady=true;
+    const unsigned* progress=nullptr;unsigned progressCount=0;
+    if(guide==guide_bsyt0100) {progress=besaidProgress;progressCount=_countof(besaidProgress);}
+    else if(guide==guide_klyt1000) {progress=kilikaProgress;progressCount=_countof(kilikaProgress);}
+    else if(guide==guide_djyt0600) {progress=djoseProgress;progressCount=_countof(djoseProgress);}
+    for(unsigned i=0;i<progressCount && part.bindings.count<part.bindings.rows.size();++i) {
+        bool have=false;for(unsigned row=0;row<part.bindings.count;++row) if(part.bindings.rows[row].binding==progress[i] && part.bindings.rows[row].high==1 && part.bindings.rows[row].element==0) {have=true;break;}
+        if(have) continue;
+        int value=0;
+        if(captureUtilityValue(script,progress[i],1,0,value)) part.bindings.rows[part.bindings.count++]={progress[i],value};
+    }
 }
 }
 void prepareNavigationSceneStorage() {
@@ -180,13 +200,30 @@ bool panelScriptInvalidatesCapture(uintptr_t chunk,bool knownOwner) {
     return panelFactsFresh(panelWatch.revision,panelWatch.capturedAt,GetTickCount64()) &&
         (!knownOwner || !panelWatch.matches(chunk));
 }
+void panelScriptFinished(bool knownOwner) {
+    // The Dome interpreter runs many times per frame. Comparing all panel
+    // workers after each call held the frame at 265 ms, so the comparison
+    // waits for the next movement check or scene capture.
+    if(!panelFactsFresh(panelWatch.revision,panelWatch.capturedAt,GetTickCount64())) return;
+    if(knownOwner) floorPanelScriptDirty.store(true,std::memory_order_release);
+    else floorPanelRevision.fetch_add(1,std::memory_order_acq_rel);
+}
+bool settlePanelScripts() {
+    if(!floorPanelScriptDirty.load(std::memory_order_acquire)) return true;
+    if(!nativeGameThread()) return false;
+    floorPanelScriptDirty.store(false,std::memory_order_release);
+    if(const auto chunk=floorPanelChunk.load(std::memory_order_acquire); chunk && panelScriptInvalidatesCapture(chunk,true))
+        floorPanelRevision.fetch_add(1,std::memory_order_acq_rel);
+    return true;
+}
 bool captureNavigationScene(Scene& s,unsigned revision,bool needGeometry) {
     if(!nativeGameThread()) return false;
-    // Counted for the panel log only. The panel revision alone guards routes:
-    // a capture lands almost every Dome frame, after the leg was published.
-    if(floorPanelChunk.load()) floorPanelSample.fetch_add(1);
-    s.panelRevision=floorPanelScriptActive.load()?0:floorPanelRevision.load();s.capturedAt=GetTickCount64();s.audioContext=navAudioContextSerial();s.collisionSerial=navCollisionSerial();
-    s.epoch=generation();s.revision=revision;s.count=s.actorCount=s.partCount=s.areaNameCount=0;s.playerIndex=-1;s.geometryValid=s.surfaceReady=false;
+    s.observationSerial=0;
+    // The panel revision alone guards routes: a capture lands almost every
+    // Dome frame, after the leg was published.
+    s.panelRevision=floorPanelScriptActive.load()?0:floorPanelRevision.load();
+    s.capturedAt=GetTickCount64();s.audioContext=navAudioContextSerial();s.collisionSerial=navCollisionSerial();
+    s.epoch=generation();s.revision=revision;s.count=s.actorCount=s.partCount=s.areaNameCount=0;s.playerIndex=-1;s.geometryValid=false;
     s.baajFactsReady=false;s.baajTreasureFlags=s.baajActivatedCount=-1;
     s.controller=read<uintptr_t>(address(0xf26ae8));const auto count=read<uint16_t>(s.controller+0xc);
     const auto actors=read<uintptr_t>(address(0x1fc44e4));const auto actorCount=read<unsigned>(address(0x1fc44e0));const auto player=playerActor();
@@ -194,25 +231,19 @@ bool captureNavigationScene(Scene& s,unsigned revision,bool needGeometry) {
        player<actors || (player-actors)%0x880 || (player-actors)/0x880>=actorCount || !nativeRegion(actors,actorCount*0x880)) return false;
     s.primary=read<uintptr_t>(s.controller+0x48);s.room=read<uint16_t>(address(0xd2ca90));s.area=read<uint16_t>(address(0xd2ca90)+0xe);
     s.player=playerPosition();if(!validNativePoint(s.player)) return false;
-    if(s.room==71 && s.area==20) {
-        AtelSpan physical;if(nativeAtelSpan(s.primary,physical) && physical.size>=12) {
-            const auto begin=read<unsigned>(s.primary+4),end=read<unsigned>(s.primary+8);
-            if(begin && begin<=physical.size && end<=physical.size && end>=begin && end-begin>=64) {
-                s.surface=read<float>(s.primary+begin+48,std::numeric_limits<float>::quiet_NaN());s.surfaceReady=std::isfinite(s.surface);
-            }
-        }
-    }
+    s.languageIndex=setting(Setting::ClockDirections)?menuLanguageIndex(nativeMenuLanguage()):1;
     s.controlled=player==read<uintptr_t>(address(0xf00740));
     using MessageMode=int(__cdecl*)();s.message=reinterpret_cast<MessageMode>(address(0x46c840))()!=0;s.window=scene.load(std::memory_order_acquire);
-    unsigned visibleSlots=0;
-    s.bevelleRailPromptWorker=0;
-    const bool matchRailPrompt=railPromptText.source.epoch==s.epoch && railPromptText.text;
-    s.visibleMessage=nativeVisibleMessageText(matchRailPrompt?&visibleSlots:nullptr);
-    s.allowed=!scene && !inBattle() && !airshipNavigationUiActive() && gameFocusedOrHeld() && !modMenuActive() && !utilityConsoleActive();s.control=(read<uint8_t>(s.controller)&2)!=0;
+    s.battle=inBattle();
+    s.allowed=!s.window && !s.battle && !airshipNavigationUiActive() && gameFocusedOrHeld() && !modMenuActive() && !utilityConsoleActive();s.control=(read<uint8_t>(s.controller)&2)!=0;
     s.playerIndex=static_cast<int>((player-actors)/0x880);s.actorCount=actorCount;s.count=count;
     s.swimming=read<uint8_t>(player+0x186)==2;s.dive=read<uint8_t>(address(swimming_rva::DiveEnabled))!=0;
     s.cameraValid=cameraBasis(s.forward,s.right);s.extraTalkRange=read<float>(s.controller+0x1f0);prepareCopiedControlSnapshot(s.controls);
     s.confirmMask=pedestalConfirmMask();
+    unsigned visibleSlots=0;
+    s.bevelleRailPromptWorker=0;
+    const bool matchRailPrompt=railPromptText.source.epoch==s.epoch && railPromptText.text;
+    s.visibleMessage=nativeVisibleMessageText(matchRailPrompt?&visibleSlots:nullptr);
     using Person=uintptr_t(__cdecl*)(unsigned);const auto person=reinterpret_cast<Person>(address(0x385070));
     for(unsigned i=0;i<s.people.size();++i) s.people[i].length=copyReadyGameText(person(i),s.people[i].bytes.data(),s.people[i].bytes.size());
     s.pedestal=capturePedestalNavigationState();
@@ -245,8 +276,8 @@ bool captureNavigationScene(Scene& s,unsigned revision,bool needGeometry) {
     for(unsigned part=0;part<s.partCount;++part) {
         auto& facts=s.parts[part];
         captureBindings(facts,s.controller,workerZeros[part]);facts.butterflyExiting=butterflyNavigationLeaving(facts.span);
-        if(facts.span.chunk==s.primary && facts.panelMap) panelPart=part;
         if(facts.span.chunk==s.primary) s.bevelleRailPromptWorker=visibleRailPromptWorker(visibleSlots,facts.span,s.epoch);
+        if(facts.span.chunk==s.primary && facts.panelMap) panelPart=part;
     }
     if(needGeometry && captureNativeGeometry(s.geometry,revision,false)) {
         const auto& g=s.geometry.geometry;
@@ -266,8 +297,11 @@ bool captureNavigationScene(Scene& s,unsigned revision,bool needGeometry) {
         if(!panelWatch.capture(s,panelPart,player)) {
             panelWatch.revision=0;s.panelRevision=0;floorPanelRevision.fetch_add(1);
         }
+        floorPanelScriptDirty.store(false,std::memory_order_release); // Compared above or retired.
     }
-    return s.epoch==generation();
+    if(s.epoch!=generation()) return false;
+    static unsigned observationSerial=0;s.observationSerial=++observationSerial;
+    return true;
 }
 void captureNavigationAreaNames(Scene& s,const AreaNameDemand& demand) {
     if(!nativeGameThread() || !cachedAreaNames.ready() || !demand.count || demand.epoch!=s.epoch || demand.revision!=s.revision || demand.count>AreaNameLimit) return;
@@ -305,8 +339,10 @@ InteractionZone sceneInteractionZone(const WorkerFact& w,unsigned channels,float
     z.worker=w.global;z.shape=w.type;z.center={field<float>(g,0),field<float>(g,4),field<float>(g,8)};
     z.end={field<float>(g,0x30),field<float>(g,0x34),field<float>(g,0x38)};z.angle=field<float>(g,0x34);
     z.width=std::abs(field<float>(g,0x30));z.depth=std::abs(field<float>(g,0x38));z.height=field<float>(g,w.type==1 && (channels&1)?0x2c:0x1c);
-    z.range=channels&1?field<float>(g,0x40)+extraTalkRange:(channels&8) || (w.type==2 && (channels&0x20))?field<float>(g,0x48):0;
-    z.talk=(channels&1)!=0;if(z.talk) z.viewAngle=field<float>(g,0x3c);z.crossing=!(channels&1) && (channels&16);
+    z.talk=(channels&1)!=0;
+    if(z.talk) {z.talkRangeBase=field<float>(g,0x40);z.extraTalkRange=extraTalkRange;}
+    z.range=z.talk?z.talkRangeBase+z.extraTalkRange:(channels&8) || (w.type==2 && (channels&0x20))?field<float>(g,0x48):0;
+    if(z.talk) z.viewAngle=field<float>(g,0x3c);z.crossing=!(channels&1) && (channels&16);
     z.valid=validNativePoint(z.center) && std::isfinite(z.range) && std::isfinite(z.height) && std::isfinite(z.angle) && std::isfinite(z.width) && std::isfinite(z.depth) && std::isfinite(z.viewAngle) && z.range>=0;return z;
 }
 Mesh decodeNavigationSceneMesh(const Scene& s) {
@@ -375,7 +411,7 @@ void pedestalZone(Entity& e,const Scene& s,const WorkerFact& w,const std::array<
     if(!e.pushControl) return;
     const auto& player=s.actors[s.playerIndex];const auto* actor=w.actor>=0?&s.actors[w.actor]:nullptr;
     if(e.pushControl<=2) {
-        e.inactive=(rows[w.global].channels&4)==0;auto& z=e.zone;z={};z.worker=e.worker;z.shape=1;z.center=e.position;z.height=-1;
+        e.inactive=(rows[w.global].channels&4)==0;auto& z=resetPedestalContactZone(e);z.height=-1;
         const double ar=actor?radius(*actor):0,pr=radius(player);z.contactRadius=ar+pr;
         if(actor) contactBounds(z,*actor,player);z.approach=e.pushControl==1?Point{0,0,1}:Point{};
         z.valid=actor && std::isfinite(ar) && ar>0 && std::isfinite(pr) && pr>0 && validNativePoint(z.center) &&
@@ -389,31 +425,34 @@ void pedestalZone(Entity& e,const Scene& s,const WorkerFact& w,const std::array<
         e.inactive=!e.zone.valid || entries(*edge,rows[edge->global].channels,EntryMask{1u<<6}).empty();return;
     }
     if(activePedestal(s,e) && s.pedestal.contact) {
-        const auto radius=e.zone.contactRadius,height=e.zone.height<0?1e30:e.zone.height;
-        const auto minY=e.zone.contactMinY,maxY=e.zone.contactMaxY;e.zone={};e.zone.shape=1;e.zone.center=e.position;
-        e.zone.contactMinY=minY;e.zone.contactMaxY=maxY;
+        const auto radius=e.zone.contactRadius,lo=e.zone.contactMinY,hi=e.zone.contactMaxY;
+        Point side;
         if(!s.pedestal.plan.moves.empty()) {
             const auto goal=s.pedestal.plan.moves.front().goal;const double x=goal.x-e.position.x,z=goal.z-e.position.z;
-            e.zone.approach=std::abs(x)>std::abs(z)?Point{x>0?-1.0:1.0,0,0}:Point{0,0,z>0?-1.0:1.0};
+            side=std::abs(x)>std::abs(z)?Point{x>0?-1.0:1.0,0,0}:Point{0,0,z>0?-1.0:1.0};
         }
-        e.zone.range=radius-.15;e.zone.height=height;e.zone.valid=std::isfinite(radius) && radius>.5;e.inactive=e.inactive || !e.zone.valid;return;
-    }
-    // In-game F27: walks keep outside a learned off-side touch.
-    if(e.pushControl<=2 && activePedestal(s,e) && s.pedestal.touch>e.zone.contactRadius && e.zone.contactRadius>0) {
-        e.zone.obstacle=e.zone.center;e.zone.obstacleRadius=s.pedestal.touch;
+        const bool contactReady=buildPedestalContactZone(e,radius,-1,lo,hi,side);
+        e.inactive=e.inactive || !contactReady;return;
     }
     try {
         const auto plan=copiedPedestalPlan(s,w,e,script);
         if(e.pushControl<=2) {
+            if(s.pedestal.epoch==s.epoch && s.pedestal.worker==e.worker && s.pedestal.control==e.pushControl &&
+                s.pedestal.local==e.pushLocal && s.pedestal.id==e.id && s.pedestal.touch>e.zone.contactRadius) {
+                e.zone.obstacle=e.zone.center;e.zone.obstacleRadius=s.pedestal.touch;
+            }
             if(!plan.moves.empty()) {const auto goal=plan.moves.front().goal;const double x=goal.x-e.position.x,z=goal.z-e.position.z;
                 const auto delta=std::abs(x)>std::abs(z)?Point{x>0?1.0:-1.0,0,0}:Point{0,0,z>0?1.0:-1.0};e.zone.approach={-delta.x,0,-delta.z};}
             return;
         }
         if(e.pushControl==5 || e.pushControl==6) return;
         if(plan.complete || !plan.blocked.empty() || plan.moves.empty()) {
-            // A guided sphere step still routes to this pedestal's socket
-            // face (guideTargets), so keep its body as a keep-out.
-            e.inactive=true;if(actor) {e.zone.obstacle=e.position;e.zone.obstacleRadius=radius(*actor)+radius(player);}return;
+            // Live Djose 2026-11-25 step 11: with no push left the pedestal had
+            // no keep-out, so the guide walk to its east socket face ran
+            // straight through it and touched the push face. Keep the body.
+            const double body=actor?radius(*actor)+radius(player):0;
+            if(std::isfinite(body) && body>0) {e.zone.obstacle=e.position;e.zone.obstacleRadius=body;}
+            e.inactive=true;return;
         }
         const auto p=e.position,goal=plan.moves.front().goal;const double x=goal.x-p.x,z=goal.z-p.z;
         const auto delta=std::abs(x)>std::abs(z)?Point{x>0?1.0:-1.0,0,0}:Point{0,0,z>0?1.0:-1.0};auto& zone=e.zone;
@@ -423,23 +462,18 @@ void pedestalZone(Entity& e,const Scene& s,const WorkerFact& w,const std::array<
             zone.center={(edgeZone.center.x+edgeZone.end.x)*.5,edgeZone.center.y,(edgeZone.center.z+edgeZone.end.z)*.5-std::max(4.0,r+2)};
             zone.valid=edgeZone.valid && std::isfinite(r) && r>0;e.inactive=!zone.valid || !edge || entries(*edge,rows[edge->global].channels,EntryMask{1u<<6}).empty();return;
         }
-        // In-game 2026-11-18: Macalania's first pedestal blocked the player
-        // 7.4 units south of its origin, past the 6.7 radius stand point.
-        // Its native push rectangle reaches 9.6, so stand near that edge.
-        const double r=actor?radius(*actor)+radius(player):0,approach=e.pushControl==4?8.8:std::max(5.0,r+.7);
-        // A digital stride overshoots a small box along the push axis. The
-        // lateral half-width stays 1.0: a .4 box broke the first Macalania push
-        // in game 2026-11-20. Routes aim near the axis (interactionAnchors).
-        const double half=e.pushControl==4?.6:.4,side=e.pushControl==4?1.0:.4;
-        zone={};zone.shape=3;zone.height=9.5;zone.width=delta.x?half:side;zone.depth=delta.x?side:half;zone.center={p.x-delta.x*approach,p.y,p.z-delta.z*approach};
-        zone.obstacle=p;zone.obstacleRadius=r;zone.valid=std::isfinite(r) && r>0 && approach+half<9.6;
-        // A .4 box sits .3 past the pedestal's touch; a digital stride overshoots it.
-        if(e.pushControl==7) {zone.height=2;zone.width=zone.depth=1;zone.center={p.x,p.y,std::max(268.0,p.z+approach)};}e.inactive=!zone.valid;
+        const double r=actor?radius(*actor)+radius(player):0,approach=std::max(5.0,r+.7);
+        if(e.pushControl==3) {zone=djosePushStand(p,delta,r);e.inactive=!zone.valid;return;}
+        if(e.pushControl==4) {zone=macalaniaPushStand(p,delta,r);e.inactive=!zone.valid;return;}
+        zone={};zone.shape=3;zone.height=9.5;zone.width=zone.depth=.4;zone.center={p.x-delta.x*approach,p.y,p.z-delta.z*approach};
+        zone.obstacle=p;zone.obstacleRadius=r;zone.valid=std::isfinite(r) && r>0 && approach+.4<9.6;
+        if(e.pushControl==7) {zone.height=2;zone.center={p.x,p.y,std::max(268.0,p.z+approach)};}e.inactive=!zone.valid;
     } catch(...) {if(e.pushControl>2 && e.pushControl!=5 && e.pushControl!=6) e.inactive=true;}
 }
 struct BuildContext {
     const Scene& scene;const std::array<OwnedRow,SceneWorkers>& rows;unsigned part;
     std::vector<Entity>& entities;std::vector<Entity>& butterflies;const SceneNameLookup& areas;const SceneNameLookup& people;
+    int& activeHuntStarter;
 };
 int partBinding(const PartFact& part,unsigned low,int fallback=-1) {
     if(!part.bindingsReady) return fallback;
@@ -451,6 +485,25 @@ InteractionZone touchZone(const Scene& s,const WorkerFact& w) {
     const double ar=radius(actor),pr=radius(player);zone.range=ar+pr;contactBounds(zone,actor,player);
     zone.valid=std::isfinite(ar) && ar>0 && std::isfinite(pr) && pr>0 && std::isfinite(zone.range) && zone.range>0 && validNativePoint(zone.center);return zone;
 }
+// The jump rectangles extend into the gap. Route to the connected landing
+// used by the opposite player animation, then let normal movement start it.
+void djoseGapApproach(Entity& target,const Scene& observation,unsigned part,unsigned destination) {
+    if((destination!=61 && destination!=54) || observation.primary!=observation.parts[part].span.chunk ||
+        partBinding(observation.parts[part],0x0c0000d9)!=1 || std::abs(observation.player.y+18)>=10) return;
+    const bool northbound=destination==61;
+    // W68 is centred at Z 89.764, W69 at 154.480 (both have half-depth 5).
+    if(northbound?observation.player.z>94.764:observation.player.z<149.480) return;
+    target.viaForWorker=target.worker;target.worker=target.actor=-1;
+    target.position={0,-18,northbound?74.6:162.9};
+    target.distance=distanceXZ(observation.player,target.position);
+    target.zone={};target.inactive=false;
+    target.name+=L" via pedestal. ";
+    if(observation.cameraValid) {
+        const auto heading=cameraDirectionLabel({0,0,northbound?1.0:-1.0},observation.forward,true);
+        target.name+=std::wstring(L"Hold ")+heading+L" to cross";
+    } else target.name+=L"Move toward the pedestal to cross";
+    target.name+=L", then request the path again";
+}
 bool visibleButterfly(const ActorBody& actor) {
     const auto& b=actor.bytes;const auto alpha=field<float>(b,0x354),targetAlpha=field<float>(b,0x358);
     return field<uint16_t>(b,0)==0x5008 && field<uint16_t>(b,2) && !(field<unsigned>(b,0x194)&0x100) &&
@@ -460,7 +513,7 @@ const butterfly::Course* butterflyCourse(const AtelScript& script) {
     for(const auto& course:butterfly::courses) if(script.name==course.name && script.codeLength==course.length && script.checksum==course.hash && script.workers.size()==course.workers) return &course;return nullptr;
 }
 void butterflyStarter(Entity& e,const Scene& s,const WorkerFact& w,const OwnedRow& row,const butterfly::Course* course) {
-    if(!course || w.local!=(course==&butterfly::courses[0]?19u:9u)) return;
+    if(!course || w.local!=course->first-1) return;
     e.name=L"Butterfly hunt start";e.category=L"Object";e.butterfly=e.butterflyStart=true;e.hazardous=false;e.butterflyEpoch=s.epoch;e.usefulEntries=EntryMask(0x30u);
     e.inactive=true;e.zone.valid=false;
     if(w.actor<0 || !s.allowed || s.parts[w.part].butterflyExiting || partBinding(s.parts[w.part],0x0c000041)!=0 || !visibleButterfly(s.actors[w.actor])) return;
@@ -477,6 +530,8 @@ void butterflyTarget(const Scene& s,const WorkerFact& w,const OwnedRow& row,cons
     Entity e;e.name=blue?L"Blue butterfly":L"Red butterfly";e.category=L"Object";e.butterfly=true;e.hazardous=red;e.worker=w.global;e.actor=w.actor;e.id=0xb000u+w.local;
     e.zone=touchZone(s,w);if(!e.zone.valid && blue) return;e.position=e.zone.center;e.distance=distanceXZ(s.player,e.position);e.usefulEntries=EntryMask(1u<<4);out.push_back(std::move(e));
 }
+// bvyt1100 identity verified for the W38/W53 stop tables below.
+bool bevelleRailScript(const AtelScript& script) {return script.name=="bvyt1100" && script.codeLength==118582 && script.checksum==0x751a06ec;}
 // Publish the same stop identity and narrow arrival zone on every scene scan.
 // W38 has no actor. Its ordinary field-list row may be absent altogether.
 bool boardingTarget(const Scene& s,const WorkerFact& w,unsigned index,unsigned channels,std::vector<Entity>& entities) {
@@ -507,7 +562,7 @@ bool callPointTarget(const Scene& s,const WorkerFact& w,unsigned index,unsigned 
     if(!region.valid) return false;
     Entity target;target.name=L"Rail pedestal call point";target.category=L"Object";
     target.worker=index;target.id=BevelleCallPointId;target.position=region.center;target.distance=distanceXZ(s.player,region.center);
-    // Live 22:06: enabled W53 reports channel 5 (0x20) with entry 5.
+    // Enabled W53 reports channel 5 (0x20) with entry 5.
     target.zone=region;target.zone.worker=index;target.inactive=!(channels&0x28);
     entities.push_back(std::move(target));return true;
 }
@@ -517,10 +572,15 @@ void buildPart(const OwnedAtelGuardView& view,void* opaque) {
     for(unsigned i=0;i<s.count;++i) {
         const auto& w=s.workers[i];const auto& row=context.rows[i];if(!row.valid || w.part!=context.part) continue;
         const auto index=w.local;butterflyTarget(s,w,row,course,context.butterflies);
-        if(index==38 && script.name=="bvyt1100" && script.codeLength==118582 && script.checksum==0x751a06ec &&
-            boardingTarget(s,w,i,row.channels,context.entities)) continue;
-        if(index==53 && script.name=="bvyt1100" && script.codeLength==118582 && script.checksum==0x751a06ec &&
-            callPointTarget(s,w,i,row.channels,context.entities)) continue;
+        if(course && index==course->first-1 && !s.parts[w.part].butterflyExiting && partBinding(s.parts[w.part],0x0c000041)==1)
+            context.activeHuntStarter=static_cast<int>(i);
+        if(index==38 && bevelleRailScript(script) && boardingTarget(s,w,i,row.channels,context.entities)) continue;
+        if(index==53 && bevelleRailScript(script) && callPointTarget(s,w,i,row.channels,context.entities)) continue;
+        if(catalog && script.name=="djyt0600" && index==63) {
+            Entity lift;
+            if(djoseLiftTarget(s,w.part,lift)) context.entities.push_back(std::move(lift));
+            continue;
+        }
         if(w.type==4) {
             if(catalog && script.name=="cdsp0000" && index==30 && s.primary==s.parts[w.part].span.chunk && s.room==71 &&
                 (s.area==19 || s.area==20) && s.control && s.controlled && field<uint16_t>(s.actors[s.playerIndex].bytes,2)) {
@@ -531,6 +591,9 @@ void buildPart(const OwnedAtelGuardView& view,void* opaque) {
             }continue;
         }
         const auto target=navigationTarget(catalog,index);const bool bound=w.actor>=0;const auto model=bound?field<uint16_t>(s.actors[w.actor].bytes,0):0;
+        // W26:2 tests bit 0 of saved byte 0x80 before requesting the jump.
+        if(target && script.name=="nagi0000" && index==26 &&
+            (model!=0x5057 || !s.saved.valid || !(s.saved.bytes[0x80]&1))) continue;
         const bool presence=navigationActorPresence(catalog,model,bound);
         const bool saveSphere=bound && navigationSaveSphereModel(model),nativeObject=saveSphere || (bound && model==0x5002);
         const auto useful=saveSphere || presence?EntryMask{}:target?target->entries:EntryMask{};unsigned channels=0;
@@ -544,12 +607,13 @@ void buildPart(const OwnedAtelGuardView& view,void* opaque) {
         const bool region=target && target->identity==3 && w.type==6;
         // Bevelle W16 has no talk entry: W54 opens it when the player touches
         // it after the final ascent (g26==1). List it until collected.
-        const auto& part=s.parts[w.part];
-        const bool contactChest=model==0x5002 && index==16 && script.name=="bvyt1100" && part.guideReady &&
-            partBinding(part,0x0c000026)==1 && !(partBinding(part,0x01000a70,16)&16);
+        const auto& chestPart=s.parts[w.part];
+        const bool contactChest=model==0x5002 && index==16 && script.name=="bvyt1100" && chestPart.guideReady &&
+            partBinding(chestPart,0x0c000026)==1 && !(partBinding(chestPart,0x01000a70,16)&16);
         if(activeEntries.empty() && !trial && !region && !presence && !contactChest) continue;
         Entity e;e.worker=i;e.inactive=activeEntries.empty() && !contactChest;e.swimApproach=catalog && script.name=="stbv0000" && (index==16 || index==17 || index==25 || index==26);
         e.usefulEntries=useful;e.authoredTrialControl=trial;
+        e.resetTile=trial && script.name=="djyt0600" && index==67;
         if(bound && (!field<uint16_t>(s.actors[w.actor].bytes,2) || field<unsigned>(s.actors[w.actor].bytes,0x824)==0xcdcdcdcd)) continue;
         if(w.type==1 && !bound) continue;int room=-1;
         if(nativeObject) {
@@ -564,18 +628,14 @@ void buildPart(const OwnedAtelGuardView& view,void* opaque) {
         e.position=w.position;e.distance=distanceXZ(s.player,e.position);e.actor=w.actor;e.id=bound?model:e.category==L"Exit"?0xffff:0xfffe;
         configurePedestalTarget(e,catalog?catalog->name:nullptr,index);e.zone=sceneInteractionZone(w,channels?channels:trial || presence?(w.type==6?0x20u:1u):region?0x20u:0u,s.extraTalkRange);
         if(contactChest) {e.zone=touchZone(s,w);e.inactive=!e.zone.valid;}
-        // A chest's talk circle is 3D (height<0), so it can reach a ledge above the
-        // chest. Live in Macalania the game selected the chest from a ledge 7.8 units
-        // up but it did not open; from the chest's own floor it opened. Arrive on
-        // the chest's floor only.
-        if(model==0x5002 && !contactChest && e.zone.valid && e.zone.height<0) {
-            constexpr double ChestFloorBand=4;
-            e.zone.contactMinY=e.zone.center.y-ChestFloorBand;e.zone.contactMaxY=e.zone.center.y+ChestFloorBand;
-        }
+        e.zone.preciseTalk=trial && script.name=="djyt0600" && e.zone.talk &&
+            ((index>=48 && index<=55) || index==61 || index==62 || index==64);
         // Macalania's reset tiles reference worker 0 (the player's worker), not -1.
-        if(w.type==6 && !e.zone.valid) {
+        if(w.type==6 && !e.zone.valid && trial && script.name=="mcyt0500" && (index==46 || index==47)) {
             int16_t reference=0;std::memcpy(&reference,w.geometry.data()+0x28,sizeof(reference));
-            for(unsigned j=0;reference>=0 && j<s.count;++j) {const auto& other=s.workers[j];
+            // The recorded reset rectangles both reference W0 in this exact
+            // trial. Do not promote nearby workers in unrelated regions.
+            for(unsigned j=0;reference==0 && j<s.count;++j) {const auto& other=s.workers[j];
                 if(!other.valid || other.part!=w.part || other.local!=static_cast<unsigned>(reference)) continue;
                 // Live mcyt0500: worker 0 is type 1 with no bound actor; its
                 // current point (worker+0x558+0x10, read by native 867CE4)
@@ -586,35 +646,49 @@ void buildPart(const OwnedAtelGuardView& view,void* opaque) {
                 // tracking matters: allow 6 units, ignore control. On a ramp
                 // the trail also shows in height (live: 3.1 units).
                 const Point current{field<float>(other.geometry,0x10),field<float>(other.geometry,0x14),field<float>(other.geometry,0x18)};
-                const bool player=other.type>=1 && other.type<=3 && distanceXZ(current,s.player)<6 && std::abs(current.y-s.player.y)<6;
+                const bool player=other.type==1 && other.actor<0 && distanceXZ(current,s.player)<6 && std::abs(current.y-s.player.y)<6;
                 if(player) {e.zone=playerEntryRegion(w.geometry,0x20,true);e.zone.worker=w.global;}
                 break;
             }
         }
+        // A chest's talk circle is 3D (height<0), so it can reach a ledge above the
+        // chest. Live in Macalania the route ended on a ledge 7.8 units up, at the
+        // rim of that sphere, and the arrival check missed it; from the chest's
+        // own floor it opened. Arrive on the chest's floor only.
+        if(model==0x5002 && e.zone.valid && e.zone.height<0) {
+            constexpr double ChestFloorBand=4;
+            e.zone.contactMinY=e.zone.center.y-ChestFloorBand;e.zone.contactMaxY=e.zone.center.y+ChestFloorBand;
+        }
         if(w.type==6 && !e.zone.valid) e.inactive=true;
         if(!e.pushControl || e.pushControl>2) competitors(e,s,context.rows);pedestalZone(e,s,w,context.rows,script);butterflyStarter(e,s,w,row,course);
-        // Djose W6 upper pedestal socket: talk block 255b runs only while the
-        // player is south of z 72 (pedestal z 75). Live, Enter from the north
-        // west side did nothing and from 7.3,69.0 inserted the sphere. Approach
-        // the south face and route around the pedestal body.
-        if(!e.pushControl && index==6 && script.name=="djyt0600" && e.zone.valid && e.zone.talk) {
-            e.zone.approach={0,0,-1};
-            const double body=w.actor>=0?radius(s.actors[w.actor])+radius(s.actors[s.playerIndex]):0;
-            e.zone.obstacle=e.zone.center;e.zone.obstacleRadius=std::max(std::isfinite(body)?body:0.0,3.0);e.ownKeepOut=true;
-        }
         if(e.category==L"Exit" && room!=-2) {if(room<0) room=scanWorker(script,index,&activeEntries).room;e.name=navigationExitName(script,index,room,e.name,context.areas);}
         if(e.pushControl>=2 && e.pushControl<=4) {
-            Entity recess=e;recess.name=L"Pedestal sphere recess";recess.pushControl=recess.pushLocal=0;recess.usefulEntries=EntryMask{1u<<2};
+            Entity recess=e;recess.name=L"Pedestal sphere recess";recess.pushControl=recess.pushLocal=0;recess.pedestalRecess=true;recess.usefulEntries=EntryMask{1u<<2};
             recess.zone=sceneInteractionZone(w,1,s.extraTalkRange);competitors(recess,s,context.rows);recess.inactive=!(row.channels&1) || !recess.usefulEntries.contains(w.interactions.entries[0]);recess.unreachable=false;
+            if(e.pushControl==3 && recess.zone.valid && w.actor>=0) {
+                const auto& part=s.parts[w.part];
+                const int held=partBinding(part,0x0c000094),east=partBinding(part,0x0c00009d),west=partBinding(part,0x0c00009e);
+                if(held>=0 && east>=0 && west>=0) {
+                    recess.zone.approach=djoseSocketFace(held!=0,east,west);
+                    // W1's talk callback also requires W42 side 2 or 8.
+                    // Extra talk range cannot extend that actor-relative window.
+                    recess.zone.preciseTalk=true;
+                    recess.zone.pedestalSide=true;
+                    recess.zone.range=std::min(recess.zone.range,DjoseSideReach);
+                    recess.zone.obstacle=e.position;
+                    recess.zone.obstacleRadius=radius(s.actors[w.actor])+radius(s.actors[s.playerIndex]);
+                }
+            }
             if(recess.zone.valid) context.entities.push_back(std::move(recess));
         }
+        if(trial && script.name=="djyt0600") djoseGapApproach(e,s,w.part,index);
         context.entities.push_back(std::move(e));
     }
 }
 }
-bool scanNavigationScene(const Scene& s,std::vector<Entity>& entities,const SceneNameLookup& areas,const SceneNameLookup& people) {
+bool scanNavigationScene(const Scene& s,std::vector<Entity>& entities,const SceneNameLookup& areas,const SceneNameLookup& people,int* activeHuntStarter) {
     if(nativeGameThread() || s.epoch!=generation() || s.count>SceneWorkers || s.actorCount>SceneActors || s.partCount>SceneParts || s.playerIndex<0 || static_cast<unsigned>(s.playerIndex)>=s.actorCount) return false;
-    std::array<OwnedRow,SceneWorkers> rows{};bool ready=true;std::vector<Entity> butterflies;
+    std::array<OwnedRow,SceneWorkers> rows{};bool ready=true;std::vector<Entity> butterflies;int starter=-1;
     std::array<bool,SceneParts> prepared{};
     for(unsigned part=0;part<s.partCount;++part) {
         checkComputation();if(s.epoch!=generation()) return false;
@@ -628,7 +702,7 @@ bool scanNavigationScene(const Scene& s,std::vector<Entity>& entities,const Scen
     // primitive proof results cross visits; no borrowed script is retained.
     for(unsigned part=0;part<s.partCount;++part) {
         checkComputation();if(s.epoch!=generation()) {entities.clear();return false;}if(!prepared[part]) continue;
-        BuildContext context{s,rows,part,entities,butterflies,areas,people};if(!visitReadyAtelGuardedScript(s.parts[part].span,buildPart,&context)) {entities.clear();return false;}
+        BuildContext context{s,rows,part,entities,butterflies,areas,people,starter};if(!visitReadyAtelGuardedScript(s.parts[part].span,buildPart,&context)) {entities.clear();return false;}
     }
     if(s.epoch!=generation()) {entities.clear();return false;}
     std::stable_sort(entities.begin(),entities.end(),[](const Entity& a,const Entity& b) {return a.worker<b.worker;});
@@ -642,6 +716,7 @@ bool scanNavigationScene(const Scene& s,std::vector<Entity>& entities,const Scen
             return std::any_of(butterflies.begin(),butterflies.end(),[&](const Entity& b) {return e.actor==b.actor && e.worker==b.worker;});
         }),entities.end());entities.insert(entities.end(),butterflies.begin(),butterflies.end());
     }
+    if(activeHuntStarter) *activeHuntStarter=starter;
     return true;
 }
 bool scenePedestalPlan(const Scene& s,const Entity& target,PedestalPlan& plan) {

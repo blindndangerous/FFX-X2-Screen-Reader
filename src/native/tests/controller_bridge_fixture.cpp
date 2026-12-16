@@ -1,4 +1,3 @@
-#include "fixture_runtime.hpp"
 #include <atomic>
 #include "../input_device.hpp"
 #include "../events.hpp"
@@ -18,12 +17,13 @@ namespace ffx {
 bool captureControllerBinding(uint64_t);
 using RawPad=DWORD(WINAPI*)(DWORD,XINPUT_STATE*);
 RawPad swapControllerNativeStateForTest(RawPad);
+XINPUT_GAMEPAD rawControls{};
 unsigned rawReads=0;
-WORD rawButtons=XINPUT_GAMEPAD_Y|XINPUT_GAMEPAD_A;
-DWORD WINAPI rawPad(DWORD,XINPUT_STATE* state) {++rawReads;*state={};state->Gamepad.wButtons=rawButtons;return ERROR_SUCCESS;}
+DWORD WINAPI rawPad(DWORD,XINPUT_STATE* state) {++rawReads;*state={};state->Gamepad=rawControls;return ERROR_SUCCESS;}
 bool testForeground=true,fixtureMenu=false,fixtureGrid=false,fixtureGuidance=false;
 bool nativeGameThread() {return true;}
 bool nativeReaderResourcesReady() noexcept {return true;}
+bool nativeResourceLoading() noexcept {return false;}
 unsigned generation() {return 1;}
 unsigned actions=0,menuKeys=0,motors=0,lastVk=0,lastMenuVk=0; bool lastShift=false,lastControl=false,blitz=false;
 unsigned queuedControllerHotkeys=0,queuedVk=0; bool queuedShift=false,queuedControl=false;
@@ -119,25 +119,35 @@ int main() {
     check(lastPhysical.held&pad::bit(pad::North),"pedestal cancellation precedes consumed button filtering");
     check(actions==1 && lastVk=='M' && !readGame(),"mod Y reads native map and consumes game controls");
     pumpController(); check(actions==1 && !readGame(),"held action is drained");
-    // A stale filtered frame falls back to the original XInput import. That
-    // fallback must not hand the game a button the mod consumed.
-    const auto realPad=swapControllerNativeStateForTest(rawPad);
-    Sleep(20); readGame(); swapControllerNativeStateForTest(realPad);
-    check(rawReads && !(game.Gamepad.wButtons&XINPUT_GAMEPAD_Y),"stale filtered frame masks the consumed button in the raw fallback");
-    check(game.Gamepad.wButtons&XINPUT_GAMEPAD_A,"stale fallback keeps unconsumed raw buttons");
+    rawControls.wButtons=XINPUT_GAMEPAD_Y|XINPUT_GAMEPAD_A;
+    const auto nativePad=swapControllerNativeStateForTest(rawPad);
+    Sleep(20);readGame();
+    check(rawReads && game.Gamepad.wButtons==XINPUT_GAMEPAD_A,"stale input masks the used shortcut and preserves the unrelated native key");
+    swapControllerNativeStateForTest(nativePad);
     button(pad::North,false); button(pad::South,true); check(readGame()&XINPUT_GAMEPAD_A,"native controls resume after release");
     button(pad::South,false); button(pad::View,true); button(pad::View,false); button(pad::Menu,true);
     check(fixtureMenu && !readGame(),"settings chord captures native Start");
     button(pad::Menu,false); button(pad::Up,true); check(menuKeys==1 && !readGame(),"controller navigates mod menu exclusively");
-    button(pad::Up,false); button(pad::South,true); check(!readGame(),"mod menu owns South");
-    // The mod menu owns every control. A stale fallback must hide what it
-    // holds, not only the buttons a bound command consumed.
-    rawButtons=XINPUT_GAMEPAD_A; const auto heldPad=swapControllerNativeStateForTest(rawPad);
-    Sleep(20); readGame(); swapControllerNativeStateForTest(heldPad);
-    check(!(game.Gamepad.wButtons&XINPUT_GAMEPAD_A),"stale fallback masks a button the mod menu holds");
-    button(pad::South,false);fixtureGuidance=true;button(pad::LB,true);
+    swapControllerNativeStateForTest(rawPad);
+    rawControls.wButtons=XINPUT_GAMEPAD_B;rawControls.sThumbLX=20000;rawControls.bRightTrigger=230;
+    Sleep(20);readGame();
+    check(!game.Gamepad.wButtons && !game.Gamepad.sThumbLX && !game.Gamepad.bRightTrigger,"new digital and analog controls cannot reach the game during a stale menu frame");
+    std::array<uint8_t,0x400> rawDirect{};Event rawDecoded;rawDecoded.parentRva=0x22db80;
+    rawDecoded.ecx=reinterpret_cast<uintptr_t>(rawDirect.data());
+    rawDirect[0x39a]=1;write<int>(rawDecoded.ecx+0x370,160);rawDirect[0x39f]=1;
+    nativeListeners[0x22d700](rawDecoded);
+    check(!rawDirect[0x39a] && !read<int>(rawDecoded.ecx+0x370) && !rawDirect[0x39f],"stale DirectInput also neutralizes the menu's new press");
+    fixtureMenu=false;readGame();
+    check(!game.Gamepad.wButtons && !game.Gamepad.sThumbLX && !game.Gamepad.bRightTrigger,"captured controls stay neutral until they are released");
+    rawControls={};readGame();rawControls.wButtons=XINPUT_GAMEPAD_B;
+    check(readGame()==XINPUT_GAMEPAD_B,"the next native press after a release reaches the game");
+    fixtureMenu=true;swapControllerNativeStateForTest(nativePad);
+    button(pad::Up,false);fixtureGuidance=true;button(pad::LB,true);
     check(lastMenuVk==VK_HOME && !readGame(),"F8 retains L1 Home even when a guide is available underneath");
-    button(pad::LB,false);fixtureGuidance=false;fixtureMenu=false;pumpController();pumpController();
+    button(pad::LB,false);fixtureGuidance=false;
+    button(pad::Down,true);check(lastMenuVk==VK_DOWN && !readGame(),"controller Down can select the F8 Help row");
+    button(pad::Down,false);button(pad::South,true);check(lastMenuVk==VK_RETURN && !readGame(),"controller A activates F8 Help through the same route as Enter");
+    button(pad::South,false);fixtureMenu=false;pumpController();pumpController();
     auto modCommand=[&](int control,unsigned vk) {
         button(pad::View,true); button(pad::View,false); button(control,true);
         check(lastVk==vk && !readGame(),"contextual mod command consumes native game action");
@@ -361,19 +371,19 @@ int main() {
     pumpController(); pumpController(); check(controllerOwned(),"SDL reconnect restores ownership in input loop");
     SDL_SetJoystickVirtualButton(second,pad::South,true); pumpController();
     check(readGame()&XINPUT_GAMEPAD_A,"reconnected controller supplies native game input");
-    const auto offPad=swapControllerNativeStateForTest(rawPad);
-    rawButtons=XINPUT_GAMEPAD_A|XINPUT_GAMEPAD_Y;fixtureMenu=true;
-    modEnabled=false;readGame();
-    check(game.Gamepad.wButtons==rawButtons && !controllerOwned(),"off forwards original XInput without modal or consumed-control masks");
+    fixtureMenu=true;modEnabled=false;++modToggleSerial;
     const auto beforeReplay=lastVk;
     SDL_SetJoystickVirtualButton(second,pad::South,false);physical::manualOwnerStep();
     for(const auto control:{pad::View,pad::Menu}) {
         SDL_SetJoystickVirtualButton(second,control,true);physical::manualOwnerStep();
         SDL_SetJoystickVirtualButton(second,control,false);physical::manualOwnerStep();
     }
-    resetControllerInput();fixtureMenu=false;modEnabled=true;swapControllerNativeStateForTest(offPad);
+    SDL_SetJoystickVirtualButton(second,pad::View,true);physical::manualOwnerStep();
+    resetControllerInput(generation());fixtureMenu=false;modEnabled=true;++modToggleSerial;
     for(unsigned i=0;i<8;++i) pumpController();
     check(lastVk==beforeReplay,"reenable discards controller command edges collected while off");
+    SDL_SetJoystickVirtualButton(second,pad::View,false);pumpController();
+    check(lastVk==beforeReplay,"releasing a controller button held while off never dispatches a mod command");
     SDL_DetachVirtualJoystick(replacement); pumpController(); SDL_CloseJoystick(second);
     puts("PASS: real x86 SDL virtual gamepad, native XInput import bridge, mod/menu ownership, Select, rumble, focus and disconnect.");
 }

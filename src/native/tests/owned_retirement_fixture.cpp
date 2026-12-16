@@ -1,4 +1,3 @@
-#include "fixture_runtime.hpp"
 #include "../owned_retirement.hpp"
 #include "../resource_reset.hpp"
 #include <atomic>
@@ -7,7 +6,7 @@
 #include <cstdlib>
 #include <new>
 #include <set>
-#include <string>
+#include <cstring>
 namespace {
 std::atomic<bool> nativeCapture{false};
 std::atomic<unsigned> nativeAllocations{0},nativeDestructions{0},destroyed{0};
@@ -38,18 +37,19 @@ std::vector<Record> records;
 std::wstring description;
 unsigned resetCalls=0,arrivalCalls=0,arrivalRoom=0;
 bool failReset=false;
-unsigned resetFailureLogs=0,resetRecoveryLogs=0,droppedArrivalLogs=0;
+std::set<unsigned> pendingRetirement;
+unsigned failureLogs=0,recoveryLogs=0,droppedLogs=0;
 void captureLog(const ffx::LogCapture& packet) noexcept {
-    const std::string format=packet.format.data();
-    if(format.find("owner reset failed")!=std::string::npos) ++resetFailureLogs;
-    if(format.find("owner reset recovered")!=std::string::npos) ++resetRecoveryLogs;
-    if(format.find("field arrival dropped")!=std::string::npos) ++droppedArrivalLogs;
+    if(std::strstr(packet.format.data(),"owner reset failed")) ++failureLogs;
+    if(std::strstr(packet.format.data(),"owner reset recovered")) ++recoveryLogs;
+    if(std::strstr(packet.format.data(),"field arrival dropped")) ++droppedLogs;
 }
 void reset() {
     check(GetCurrentThreadId()==owner,"reset executes only on native owner");
     ++resetCalls;
     if(failReset) throw 1;
     ffx::retirement::retire(records);ffx::retirement::retire(description);
+    ffx::retirement::retire(pendingRetirement);
 }
 void arrival(unsigned room,unsigned eventEpoch) {
     check(GetCurrentThreadId()==owner && eventEpoch==epoch,"arrival getters stay on current native owner");
@@ -97,31 +97,6 @@ int main() {
     ffx::publishFieldArrival(209,epoch);ffx::publishFieldArrival(209,epoch);
     check(ffx::serviceOwnerReset() && arrivalCalls==3,"equal distinct arrival events are retained");
     nativeCapture=false;
-    {
-        // A reset that keeps failing backs off instead of rerunning on every
-        // hooked call, logs once, and still recovers in the same generation.
-        ffx::logCaptureHandler.store(&captureLog);
-        failReset=true;++epoch;
-        const auto before=resetCalls;
-        // Many hooked calls run each frame, so a burst far longer than one
-        // frame's worth must still make only a couple of attempts.
-        for(unsigned i=0;i<2000;++i) check(!ffx::serviceOwnerReset(),"failed owner reset withholds readiness");
-        check(resetCalls-before<=3,"failed owner reset backs off in time between retries");
-        check(resetFailureLogs==1,"failed owner reset is logged once");
-        failReset=false;
-        for(const auto waitStart=GetTickCount64();!ffx::serviceOwnerReset();Sleep(1))
-            check(GetTickCount64()-waitStart<3000,"owner reset retries again after backing off");
-        check(ffx::ownerResetReady() && resetRecoveryLogs==1,"owner reset recovery is logged");
-        failReset=true;++epoch;const auto next=resetCalls;
-        check(!ffx::serviceOwnerReset() && resetCalls==next+1,"a new generation retries at once");
-        failReset=false;++epoch;
-        check(ffx::serviceOwnerReset(),"a later generation resets without waiting");
-        // A full arrival queue drops the request; the first drop is logged.
-        for(unsigned i=0;i<34;++i) ffx::publishFieldArrival(209,epoch);
-        check(droppedArrivalLogs==1,"first dropped field arrival is logged once");
-        check(ffx::serviceOwnerReset(),"queued arrivals drain after a drop");
-        ffx::logCaptureHandler.store(nullptr);
-    }
     SetEvent(releaseDestructor);worker.join();drainForTest();
     check(destroyed==3,"all retired owned records destroyed on worker");
     std::array<std::set<unsigned>,65> sets;
@@ -129,9 +104,26 @@ int main() {
     nativeCapture=true;
     for(unsigned i=0;i<64;++i) check(retire(sets[i]) && sets[i].empty(),"exact prepared retirement capacity");
     check(!retire(sets[64]) && sets[64].count(64)==1,"pressure leaves ownership and source intact");
-    nativeCapture=false;drainForTest();nativeCapture=true;
+    nativeCapture=false;pendingRetirement.insert(100);++epoch;
+    ffx::logCaptureHandler.store(&captureLog);
+    const auto beforePressure=resetCalls;
+    check(!ffx::serviceOwnerReset() && resetCalls==beforePressure+1,"real pool pressure withholds owner readiness");
+    for(unsigned i=0;i<2000;++i) check(!ffx::serviceOwnerReset(),"unrelated hooks do not retry full retirement pools");
+    check(!ffx::serviceOwnerReset(true) && resetCalls==beforePressure+1,"PInput does not retry before reclamation");
+    drainForTest();nativeCapture=true;
+    check(ffx::serviceOwnerReset() && pendingRetirement.empty(),"reclaimed capacity retries on the next owner callback");
     check(retire(sets[64]) && sets[64].empty(),"retirement capacity recovers after worker cleanup");
     nativeCapture=false;drainForTest();
+    failReset=true;++epoch;
+    const auto beforeException=resetCalls;
+    check(!ffx::serviceOwnerReset() && resetCalls==beforeException+1,"a reset exception withholds readiness");
+    for(unsigned i=0;i<2000;++i) check(!ffx::serviceOwnerReset(),"ordinary callbacks do not repeat an exceptional reset");
+    failReset=false;
+    check(ffx::serviceOwnerReset(true) && resetCalls==beforeException+2,"the native input boundary retries an exceptional reset");
+    check(failureLogs==2 && recoveryLogs==2,"failed epochs each log the first failure and recovery");
+    for(unsigned i=0;i<34;++i) ffx::publishFieldArrival(209,epoch);
+    check(droppedLogs==1 && ffx::serviceOwnerReset(),"queue pressure reports one bounded arrival diagnostic");
+    ffx::logCaptureHandler.store(nullptr);
     check(!nativeAllocations && !nativeDestructions,"native retirement neither allocates nor destroys owned records");
     CloseHandle(destructorStarted);CloseHandle(releaseDestructor);
     std::puts("PASS: bounded owned retirement, equal records, held destructor independence, native-only reset/arrival, pressure ownership and zero producer allocation/destruction.");

@@ -2,15 +2,53 @@
 
 ## Unreleased
 
-- The mod no longer speaks things a sighted player cannot see. Enemy ailments on battle targets are read only while Sensor or Scan shows them; the doom count is still read. Party members as battle targets read the HP or MP the battle panel draws, such as **Kimahri: HP 340**, and add the maximum only when the panel shows it. Mortiphasm targeting no longer says that physical attacks turn the wheel left and magic turns it right. The navigation list leaves out controls the game has not enabled yet, trigger zones with no visible object, and hidden secrets such as the hidden sphere recess and hidden glyph. Turn on the puzzle guide to list them again. Gameplay confirmation is pending.
-- HP and MP speech now follows what each screen draws. H, Change and Summon read current HP and MP, such as **Tidus HP 100 MP 17**. Out-of-battle item and spell targets read current and maximum HP or MP, such as **HP 75/300**. Enemy targets without Sensor read the name only, because the game shows no enemy HP there. The Show maximum HP and Speak maximum MP settings were removed; old saved values are ignored. Gameplay confirmation is pending.
-- Kilika pedestal staging and contact approaches brake before correcting direction, accounting for native input acceleration and deceleration. Short approach pulses stop on camera changes and cancellation. Temporary bounded diagnostics record emitted controls and camera bearings. Push legs and speech remain unchanged; gameplay confirmation is pending.
-- Kilika pedestal approaches finish staging along the push axis and hand off to contact in the same native frame, releasing movement at arrival. Missed waypoints and stopped approaches replan instead of holding indefinitely. Progress diagnostics follow the actual steering target; native push legs, contact guards and speech remain unchanged. Gameplay confirmation is pending.
-- Pedestal approaches stop within 30 seconds across retries, or after 15 seconds without progress toward their steering target. Live collision and target centres stay paired, and delayed staging observations cannot overwrite a contact walk. Once-per-second diagnostics record timing, live positions, alignment and contact radius. Gameplay confirmation remains pending.
-- Kilika push approaches centre on the final push-side leg before walking into contact. Detour progress follows the current waypoint. Stalled approach retries stay silent until one final reason; diagnostics include player, pedestal and waypoint positions.
-- Added **Ctrl+Shift+F12** to toggle the whole screen reader mod. It starts on each launch; turning it on announces **Screen reader mod on** and re-reads current supported state without backlog, while turning it off says **Screen reader mod off**. When off, speech, cues and assistance stop and normal keys pass to the game. The listener works in FFX-2, but FFX-2 screen reading remains unsupported.
-- Kilika pedestal assistance keeps its push-side alignment and native slope contact bounds. Ordinary walks refresh the movable pedestal obstacle and turn without delayed detour steering or unchecked recovery sidesteps. Resumed walks and repeated approaches avoid duplicate announcements; lost routes retain their real stop reason.
-- The Kilika guide recognizes the reset tile and subsequent push state. Open message boxes prompt Enter instead of asking the player to wait for a scene. Gameplay confirmation remains pending.
+- The fork keeps Bevelle rail guidance, including the boarding position and turn cues. Kilika pedestal approaches account for movement after release, keep clear of the pedestal, and stop when an approach stalls.
+- Field number entry reads the focused digit, position and all digits, including leading zeros.
+- Navigation omits names beginning with “Hidden ” and generic Event rows without an actor, except for the current guide target. Other inactive controls stay listed.
+- A camera change can report the new direction to the last spoken destination without an active route.
+- Setup can uninstall a recorded installation and restore the original launcher configuration. It stages payload files and rolls back a newly installed PRISM runtime if setup fails.
+
+## 1.0.4 — 2026-12-15
+
+- The Zanarkand guide names the next permitted floor panel and routes around other active panels. Besaid revisits start with the room steps, and the Macalania guide can route to both reset tiles.
+- Direct Bevelle chest collection returns control after the reward and preserves the later rail sequence.
+- Free Search reads the axes, sign and three-decimal precision shown by the game. Airship destination help reads the visible prompt, declining travel rereads the current row, and password editing announces the remaining text.
+- Routes to Remiem Temple and the Mushroom Rock Plateau Statue explain the required jump or lift. The Butterfly Hunt owns its start announcement and still uses manual steering.
+- Battle lists use the optional Menu indexing setting. The Monster Arena capture list reads counts and page controls while keeping the title ahead of the first row.
+- Shift+F11 explains when the ordinary field has no puzzle guide. Contextual Help uses controller bindings after controller input and keeps the Sphere Grid trigger controls accurate.
+- Dialogue fixes preserve Al Bhed word boundaries and allow identical text to speak when a new native box or caption opens. Large floors use faster route preparation.
+
+## 1.0.3 — 2026-11-30
+
+- The new reusable Windows setup checks GitHub on Install. It downloads the verified payload and README for fresh installs and upgrades. Current installations check release information only. Your accessibility settings and mod safe list carry over.
+- **Ctrl+Shift+F12** toggles the screen reader mod during play. Turning it back on reads the current supported game state.
+- The Escape menu speaks Resume on opening, including when reopened on that row. Airship destination confirmation reads the **Proceed?** prompt and both choices.
+- Battle HP and MP speech follows what each screen draws. Sensor and Scan still speak visible enemy details. The native defeat screen announces **Game Over**.
+- Backslash or the controller route command stops an active Auto walk. A walk interrupted by battle can resume when native field control returns and the same destination is found. Supported screen-reader chords keep Auto walk active.
+- Route speech combines near-straight legs and names real bends. **F8 > Navigation > Clock directions** adds optional camera-relative clock bearings and elevation to destination announcements. The two Via Purifico passage exits have native area names.
+- Djose guidance reaches the intended recess and observes the native gap plunge after the push is released. Chocobo Catcher assistance uses the original finish sequence. Butterfly, Via Purifico and underwater announcements omit hidden counts or percentages and keep actionable cues.
+
+- Windows hotkeys recover after a skipped message callback. DirectInput punctuation shortcuts work when Windows reports a Japanese-106 keyboard.
+- Keyboard releases and controller input keep the right owner when a mod menu opens or closes. Resource tracking recovers when a crowded hook unwinds, and a failed reader reset retries when the game or worker is ready.
+
+- Thunder Plains lightning warnings and optional Auto dodge can resume after a missed strike.
+
+- Cloister guides in Kilika, Djose, Macalania, Bevelle and Zanarkand can pick up partway through a trial. Djose directions reach usable interaction points, and the F8 guide can read steps and start Auto walk.
+
+- **L** repeats the last game or navigation announcement, including in the field and open mod menus, when the game leaves the key free.
+
+- Battle target previews append harmful statuses available in the party status list or in the highlighted enemy's Sensor or Scan pane. A visible overhead Doom countdown supplies its remaining turns.
+
+- **Shift+Slash** reads controls for the current screen when the layout supports it and the game leaves the key free. **F8 > Help** reads the mod menu and current game controls on keyboard or controller.
+
+- Sphere Grid Move prompts read the Sphere Level cost and the balance after moving. The Use list reads “Unavailable” with the sphere name and quantity. Autodetail skips empty-node descriptions, and **I** still reads them. **F8 > Miscellaneous > Sphere Grid node numbers** defaults On and always gives the required number when guidance calls for **F6**.
+
+- Retired the Frida runtime and old 0.5 setup scripts. Added a contributor guide and architecture notes for the current native build and GitHub setup.
+
+- Shift+F11 updates Cloister guidance when you undo a verified sphere transfer. This covers Besaid's pedestal and supported source recesses, and the opening sphere sequences in Kilika and Djose.
+- Battle targeting follows the selected action for HP or MP readouts, including after browsing equipment, Change, or Summon, and when a new turn reuses the same target.
+- A failed developer warp clears its temporary forced-jump flag when the original controller is still active and the flag can be read.
+- Greyed-out field Items and Abilities and supported battle commands say “Unavailable.” The optional **Unavailable cue** in **F8 > Miscellaneous** also speaks when a supported menu rejects an action. It defaults Off.
 
 ## 1.0.2 — 2026-11-04
 

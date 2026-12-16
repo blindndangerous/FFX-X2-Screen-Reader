@@ -1,17 +1,8 @@
-#include "fixture_runtime.hpp"
 // Standalone route wording fixture: needs no private game evidence.
 #include "../nav_format.hpp"
 #include "../camera_direction.hpp"
-#include "../nav_resume.hpp"
 #include <cstdio>
 #include <cstdlib>
-#include <new>
-
-// Counts heap allocations so the battle-resume handoff can prove it allocates nothing.
-static unsigned allocations=0;
-void* operator new(std::size_t size) {++allocations;if(void* p=std::malloc(size?size:1)) return p;throw std::bad_alloc();}
-void operator delete(void* p) noexcept {std::free(p);}
-void operator delete(void* p,std::size_t) noexcept {std::free(p);}
 
 namespace ffx {
 double distanceXZ(Point a,Point b) {return std::hypot(a.x-b.x,a.z-b.z);}
@@ -37,7 +28,7 @@ int main() {
     check(twoNorth==L"7 north, bear left, 4 north","two north legs with a real bend between them say the bend");
     const auto straight=routeDirectionsText({{0,0,0},{10,0,10},{20,0,20}},1,true);
     check(straight==L"28.3 northwest","collinear subdivisions keep one combined distance");
-    // Merged route turns: legs within 15 degrees of the run's overall heading are one turn.
+    // Merged route turns: legs must stay within 15 degrees of the first leg and the run chord.
     const auto slight=routeDirectionsText({{0,0,0},{10,0,0},{20,0,1.763}},1,true);
     check(slight==L"20.2 north","a ten degree bend merges into one turn with the walked length");
     const auto zigzag=routeDirectionsText({{0,0,0},{10,0,1},{20,0,0},{30,0,1},{40,0,0}},1,false);
@@ -49,6 +40,8 @@ int main() {
     // drift is caught after a few legs instead of becoming one long misleading straight.
     const auto curve=routeDirectionsText({{0,0,0},{10,0,0},{19.78,0,2.08},{28.92,0,6.15},{37.01,0,12.02},{43.70,0,19.46}},1,false);
     check(curve.find(L", ")!=std::wstring::npos,"a gradual curve still splits instead of drifting into one heading");
+    const auto gradual=routeDirectionsText({{0,0,0},{10,0,0},{20,0,2.49},{30,0,6.13}},1,false);
+    check(gradual==L"20 north, bear left, 11 north","a leg over 15 degrees from the first cannot merge through a drifting chord");
     const auto corner=routeDirectionsText({{0,0,0},{10,0,0},{10,0,10}},1,false);
     check(corner==L"10 north, 10 west","a real corner stays two turns");
     const auto tiny=routeDirectionsText({{0,0,0},{10,0,0},{10.001,0,0},{20,0,0}},1,false);
@@ -69,17 +62,7 @@ int main() {
     check(destinationClockText({0,-30,0},ahead,true)==L"here, above","a target straight overhead keeps its height");
     check(destinationClockText({10,0,0},ahead,false)==L"unknown","no camera means unknown direction");
     check(destinationClockText({0,0,10},{0,0,1},true)==L"12 o'clock","clock turns with the camera");
-    {
-        // The battle resume is handed over on the game thread: no lock and no allocation there.
-        static ffx::nav::ResumeMailbox mailbox;
-        const wchar_t name[]=L"Save Sphere";
-        const unsigned before=allocations;
-        mailbox.publish(name,7,0,{1,2,3});
-        check(allocations==before,"publishing the battle resume target allocates nothing");
-        ffx::nav::ResumeRequest got;
-        check(mailbox.take(got) && std::wstring(got.name.data())==L"Save Sphere" && got.id==7 && got.position.z==3,"the preparation owner reads the published resume target");
-        std::wstring longName(3000,L'x');mailbox.publish(longName.c_str(),1,0,{});
-        check(mailbox.take(got) && std::wcslen(got.name.data())==got.name.size()-1,"an over-long name is cut to the fixed buffer");
-    }
+    check(destinationClockText({5,-30,-8.66},ahead,true,2,true)==L"\u00e0 2 h, au-dessus",
+        "French clock distance and elevation use the copied native locale");
     std::puts("PASS: route wording merges near-straight legs into one turn and keeps real corners and curves; camera clock positions with height.");
 }

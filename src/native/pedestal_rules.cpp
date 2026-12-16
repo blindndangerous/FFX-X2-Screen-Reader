@@ -1,7 +1,7 @@
 // Original trial script rules. This module neither changes state nor requests scripts.
 #include "pedestal.hpp"
 #include "nav_format.hpp"
-#include "hotkey_names.hpp"
+#include <algorithm>
 #include <cmath>
 namespace ffx {
 namespace {
@@ -9,12 +9,36 @@ void move(PedestalPlan& plan,Point goal,unsigned held,PushMode mode=PushMode::Sl
     plan.moves.push_back({goal,held,mode});
 }
 }
+InteractionZone djosePushStand(Point pedestal,Point direction,double bodyRadius) {
+    // Worker 42 accepts a strict side rectangle for 15 frames. Keep a
+    // quarter-unit margin at the actor body and each native boundary.
+    InteractionZone zone;
+    const double inner=std::max(2.0,bodyRadius)+.25,outer=DjoseSideReach-.25;
+    if(!std::isfinite(bodyRadius) || bodyRadius<=0 || inner>=outer) return zone;
+    const bool alongX=direction.x!=0;
+    const double mid=(inner+outer)*.5,half=(outer-inner)*.5;
+    zone.valid=true;zone.shape=3;zone.height=9.5;
+    zone.center={pedestal.x-direction.x*mid,pedestal.y,pedestal.z-direction.z*mid};
+    zone.width=alongX?half:1.6-.25;zone.depth=alongX?2.4-.25:half;
+    zone.obstacle=pedestal;zone.obstacleRadius=bodyRadius;
+    return zone;
+}
+InteractionZone macalaniaPushStand(Point pedestal,Point direction,double bodyRadius) {
+    // Native side reach is 9.6; observed body contact starts near 7.4.
+    // Leave room for a digital stride along the axis without widening the side.
+    InteractionZone zone;zone.shape=3;zone.height=9.5;
+    zone.width=direction.x?MacalaniaStandNarrow:MacalaniaStandWide;zone.depth=direction.x?MacalaniaStandWide:MacalaniaStandNarrow;
+    zone.center={pedestal.x-direction.x*8.8,pedestal.y,pedestal.z-direction.z*8.8};
+    zone.obstacle=pedestal;zone.obstacleRadius=bodyRadius;
+    zone.valid=std::isfinite(bodyRadius) && bodyRadius>0;
+    return zone;
+}
 PedestalPlan pedestalPlan(unsigned control,unsigned local,const PedestalSnapshot& s) {
     PedestalPlan plan;
     const auto p=s.position;
     switch(control) {
     case 1: // bsyt0100: four original edges around the final depression.
-        plan.producer=7; plan.entry=4; plan.walkConsent=true;
+        plan.producer=7; plan.entry=4;
         plan.complete=s.get(0x5c000100)==1;
         if(plan.complete) break;
         if(s.get(0x5c0000cc)!=1) { plan.blocked=L"Insert the Besaid Sphere into the pedestal sphere recess first."; break; }
@@ -22,20 +46,14 @@ PedestalPlan pedestalPlan(unsigned control,unsigned local,const PedestalSnapshot
         move(plan,{-14.4117183685,p.y,-147.6743469238},p.z> -147.6743469238?0x1000:0x4000);
         break;
     case 2: // klyt1000: reset position, then the actor-only depression edge.
-        plan.producer=6; plan.entry=4; plan.walkConsent=true;
+        plan.producer=6; plan.entry=4;
         plan.complete=s.get(0x0c000064)==1;
         if(plan.complete) break;
-        // w6 entry 4 (2CE3) accepts socket values 1-3, the Kilika Sphere;
-        // the guide's insert writes 2. 4 is the starting Glyph Sphere.
         if(s.get(0x0c00005a)<1 || s.get(0x0c00005a)>3) { plan.blocked=L"Insert a Kilika Sphere into the pedestal first."; break; }
         if(p.z<100) { plan.blocked=L"Step on the pedestal reset glyph before this push."; break; }
         if(std::abs(p.x-50.0109901428)>1) {
             double z=p.z;
-            if(p.z<169) {
-                // Clear the diagonal floor boundary (triangle 56, edge 1).
-                move(plan,{p.x,p.y,170},0x1000);
-                z=170;
-            }
+            if(p.z<169) {move(plan,{p.x,p.y,170},0x1000);z=170;}
             move(plan,{50.0109901428,p.y,z},p.x<50.0109901428?0x2000:0x8000);
         }
         // Crossing Z196.276 starts the native plunge to Z205.153. Keep the
@@ -98,8 +116,8 @@ PedestalPlan pedestalPlan(unsigned control,unsigned local,const PedestalSnapshot
         if(!plan.complete) move(plan,{p.x+(local<46?-1:1),p.y,p.z},0,PushMode::Single);
         break;
     case 7:
-        if(bevelleEntrance(control,p)) {
-            plan.producer=39; plan.entry=6; plan.walkConsent=true;
+        if(p.z<0) {
+            plan.producer=39; plan.entry=6;
             move(plan,{p.x,p.y,p.z+23},0x1000,PushMode::Crossing);
         } else {
             plan.phase=1; plan.producer=38; plan.entry=15;
@@ -125,7 +143,8 @@ std::wstring describePedestalPlan(const PedestalPlan& plan,Point position,const 
     for(const auto& m:plan.moves) {
         const Point delta{m.goal.x-position.x,0,m.goal.z-position.z};
         const auto bearing=distanceXZ(position,m.goal)>.1?direction(delta):L"toward the wall";
-        if(m.mode==PushMode::Single || m.mode==PushMode::Scripted || m.mode==PushMode::Crossing)
+        if(m.mode==PushMode::Single) parts.push_back(bearing);
+        else if(m.mode==PushMode::Scripted || m.mode==PushMode::Crossing)
             parts.push_back(bearing+L" once");
         else if(distanceXZ(position,m.goal)>.1)
             parts.push_back(bearing+L" "+routeDistanceText(distanceXZ(position,m.goal)/11.13,true)+L" steps");
@@ -133,20 +152,11 @@ std::wstring describePedestalPlan(const PedestalPlan& plan,Point position,const 
     }
     if(parts.empty()) return L"The pedestal is in position.";
     const bool single=plan.moves.front().mode==PushMode::Single;
-    const auto route=modKeyName(ModKey::Route);
-    // A single push is one Confirm press; the original script then plays a
-    // fixed animation. Name the button first, then where the pedestal goes.
-    if(plan.moves.front().mode==PushMode::Crossing)
-        return L"Push "+join(parts,L", then ")+L". With Auto walk on, select the Rail pedestal and press "+route+L" to launch the entrance push.";
-    if(plan.walkConsent) return L"Push "+join(parts,L", then ")+L". Walk into the pedestal from the push side and keep moving in the push direction. "
-        L"Do not press "+action+L" at the pedestal: that opens its sphere prompt. With Auto walk on, select the Pedestal and press "+route+L": "
-        L"the walk goes to the push side and pushes. Any movement key stops it.";
-    if(single) return L"Press "+action+L" once. The pedestal then moves "+join(parts,L", then ")+L".";
-    // In game (Macalania, 2026-11-19): after Auto walk reaches the push side,
-    // the mod adds the direction while the key is held, and a direction key
-    // cancels that assistance.
-    return L"Push "+join(parts,L", then ")+L". With Auto walk on, select the Pedestal, press "+route+L", then hold "+action+
-        L" only: the mod adds the direction. Without Auto walk, hold "+action+L" and the announced direction together.";
+    if(single) return L"Press "+action+L" once to push "+join(parts,L", then ")+L".";
+    if((plan.producer==7 || plan.producer==6) && plan.entry==4)
+        return L"Push "+join(parts,L", then ")+L". Walk into the pedestal from the announced side. With Auto walk on, request the path to push into position.";
+    return L"Push "+join(parts,L", then ")+L". Hold "+action+L" and move in the announced direction. "+
+        L"With Auto walk on, hold "+action+L" to push into position.";
 }
 std::wstring pedestalStepText(const PedestalPlan& plan,bool stepDone,bool gapStep) {
     if(stepDone) return {};

@@ -5,7 +5,8 @@
 
 namespace ffx {
 // Type6 is an entry/leave region, not a talk rectangle. Original867BB0 uses
-// geometry+28 to choose the moving reference; only -1 follows the player.
+// geometry+28 to choose the moving reference. The caller qualifies the
+// explicitly referenced player worker when the value is not -1.
 // Normalize the copied player-entry region into the existing rectangle route
 // representation. Route strictly inside it, rather than stopping in its near
 // envelope or offering a Confirm action. See the Baaj feature/native record.

@@ -1,4 +1,3 @@
-// Hand-maintained; original generator inputs are not retained.
 // Verified targets; paths use current native collision geometry.
 #pragma once
 namespace ffx {
@@ -6,7 +5,7 @@ inline const PuzzleRoute puzzleRoutes[] = {
     {"bsyt0100", {
         {L"Target: Entry glyph. Touch the entry wall glyph.", 37, {-26.20171356201172, -19.530553817749023, 143.2293243408203}, {0x5c0000ec, 0x1, 1, 0}, true, false, true, L"Entry glyph"},
         {L"Target: Door glyph. Touch the glyph on the opened wall to enter the sphere corridor.", 38, {-6.775454998016357, -19.530553817749023, 112.53302001953125}, {0x5c0000d4, 0x1, 1, 0}, true, false, true, L"Door glyph"},
-        {L"Target: Glyph Sphere recess. Take the Glyph Sphere from its recess.", 39, {76.27716827392578, 8.36007308959961, 134.29029846191406}, {0x5c0000ac, 0x1, 2, 0}, true, false, false, L"Glyph Sphere recess", {0x5c0000b0, 0x1, 0, 0}},
+        {L"Target: Glyph Sphere recess. Take the Glyph Sphere from its recess.", 39, {76.27716827392578, 8.36007308959961, 134.29029846191406}, {0x5c0000ac, 0x1, 2, 0}, true, false, false, L"Glyph Sphere recess"},
         {L"Target: Door sphere recess 1. Insert the Glyph Sphere into the sealed door.", 40, {-24.32514762878418, 38.24881362915039, 85.58792114257812}, {0x5c0000d8, 0x1, 1, 0}, true, false, true, L"Door sphere recess 1"},
         {L"Target: Door sphere recess 2. Retrieve the Glyph Sphere from the door recess.", 41, {-32.747344970703125, 38.246376037597656, 77.14740753173828}, {0x5c0000ac, 0x1, 2, 0}, true, false, false, L"Door sphere recess 2"},
         {L"Target: Hidden sphere recess. Insert the Glyph Sphere into the hidden wall recess to reveal the Destruction Sphere.", 42, {65.91871643066406, 38.24881362915039, 3.9837660789489746}, {0x5c0000dc, 0x1, 1, 0}, true, false, true, L"Hidden sphere recess"},
@@ -40,7 +39,7 @@ inline const PuzzleRoute puzzleRoutes[] = {
         {L"Target: Lower Kilika Sphere recess. Insert the Destruction Sphere into the now-empty lower Kilika Sphere recess to reveal the treasure.", 35, {59.96554946899414, 9.990234375, 209.56072998046875}, {0x0c000061, 0x1, 6, 0}, true, false, false, L"Lower Kilika Sphere recess"},
         {L"Target: Destruction Sphere treasure. Open the revealed Destruction Sphere chest.", 7, {66.0, 9.990234375, 210.0}, {0x1000a70, 0x1, 2, 0}, true, false, true, L"Destruction Sphere treasure", {0x0c000061, 0x1, 6, 0}},
         {L"Target: Antechamber door recess. Remove the Kilika Sphere from the antechamber door recess to extinguish the doorway.", 36, {11.262055397033691, -11.584564208984375, 282.2723693847656}, {0x0c000063, 0x1, 3, 0}, true, false, true, L"Antechamber door recess", {0x0c000062, 0x1, 0, 0}},
-        {L"Target: Exit 1 to Kilika - Antechamber. Enter the antechamber through the cleared doorway.", 37, {-2.0485000610351562, -11.995676040649414, 297.40159606933594}, {0x0, 0x1, 0, 0}, false, false, false, L"Exit 1 to Kilika - Antechamber"},
+        {L"Target: Exit to the antechamber. Enter the antechamber through the cleared doorway.", 37, {-2.0485000610351562, -11.995676040649414, 297.40159606933594}, {0x0, 0x1, 0, 0}, false, false, false, L"Exit to the antechamber"},
     }, 0},
     {"djyt0600", {
         {L"Target: Entry sphere recess 1. Take a Djose Sphere from entry sphere recess 1.", 48, {38.61740493774414, -10.0, -218.25636291503906}, {0x0c000094, 0x1, 1, 0}, true, false, false, L"Entry sphere recess 1"},
@@ -60,7 +59,7 @@ inline const PuzzleRoute puzzleRoutes[] = {
         {L"Target: Charging wall recess 2. Take the sphere from charging wall recess 2.", 53, {58.96531295776367, -18.0, 38.614891052246094}, {0x0c00009a, 0x1, 0, 0}, true, false, false, L"Charging wall recess 2"},
         {L"Target: Pedestal. Stand centred on the opposite face, east or west, and insert it into the other socket.", 1, {0.0, -18.0, 24.0}, {0x0c000094, 0x1, 0, 0}, true, false, false, L"Pedestal", {0x0c00009a, 0x1, 0, 0}},
         {L"Target: Pedestal. Push the loaded pedestal into the electrical gap.", 1, {0.0, -18.0, 24.0}, {0x0c0000d9, 0x1, 1, 0}, true, true, true, L"Pedestal"},
-        {L"Target: Gap switch. Interact with the gap switch across the pedestal to activate the upper circuit.", 61, {0.0, -19.5, 180.0}, {0x0c0000da, 0x1, 1, 0}, true, true, true, L"Gap switch"},
+        {L"Target: Gap switch. Interact with the gap switch across the pedestal to activate the upper circuit.", 61, {0.0, -19.5, 180.0}, {0x0c0000da, 0x1, 1, 0}, true, false, true, L"Gap switch"},
         {L"Target: Charged Sphere door recess. Return across the pedestal and take the charged sphere from the door recess.", 54, {23.878921508789062, -17.993513107299805, 46.04050827026367}, {0x0c000094, 0x1, 3, 0}, true, false, false, L"Charged Sphere door recess"},
         {L"Target: Left circuit recess. Insert it into the left circuit recess.", 55, {-23.878921508789062, -18.0, 46.04050827026367}, {0x0c00009c, 0x1, 3, 0}, true, false, false, L"Left circuit recess"},
         {L"Target: Pedestal reset tile. Step on the pedestal reset tile to bring the pedestal back from the gap.", 67, {-74.87329864501953, -9.99302, 24.7354}, {0x0c0000d9, 0x1, 0, 0}, true, true, false, L"Pedestal reset tile"},
@@ -78,7 +77,7 @@ inline const PuzzleRoute puzzleRoutes[] = {
         {L"Target: Upper pedestal 5. Push the fifth upper pedestal into its wall.", 60, {-30.0, -67.0, 117.0}, {0x0c0000e3, 0x1, 1, 0}, true, true, true, L"Upper pedestal 5"},
         {L"Target: Upper pedestal. Insert the carried Destruction Sphere into the newly revealed upper pedestal.", 6, {0.0, -65.0, 75.0}, {0x0c0000e3, 0x1, 2, 0}, true, false, true, L"Upper pedestal"},
         {L"Target: Destruction Sphere treasure. Open the Destruction Sphere chest.", 24, {30.5, -65.0, 49.5}, {0x1000a70, 0x1, 4, 0}, true, false, true, L"Destruction Sphere treasure", {0x0c0000e3, 0x1, 2, 0}},
-        {L"Target: Exit 2 to Djose - Antechamber. Take the route to the antechamber.", 66, {-48.803890228271484, -79.81478500366211, 53.26986885070801}, {0x0, 0x1, 0, 0}, false, false, false, L"Exit 2 to Djose - Antechamber"},
+        {L"Target: Exit to the antechamber. Take the route to the antechamber.", 66, {-48.803890228271484, -79.81478500366211, 53.26986885070801}, {0x0, 0x1, 0, 0}, false, false, false, L"Exit to the antechamber"},
     }, 0},
     {"mcyt0500", {
         {L"Target: Pedestal. Push the pedestal into the first ice mound.", 1, {34.0, 39.0, 12.0}, {0xc0000a3, 0x1, 1, 0}, true, true, false, L"Pedestal"},
@@ -102,7 +101,7 @@ inline const PuzzleRoute puzzleRoutes[] = {
         {L"Target: Ramp Macalania Sphere recess. Insert it into the ramp Macalania Sphere recess to restore the lower-floor ramp.", 38, {-88.0, 40.0, 62.0}, {0xc000096, 0x1, 4, 0}, true, false, false, L"Ramp Macalania Sphere recess"},
         {L"Target: Pedestal. Push the pedestal down the restored ramp.", 1, {34.0, 39.0, 12.0}, {0xc0000a3, 0x1, 3, 0}, true, true, false, L"Pedestal"},
         {L"Target: Pedestal. Stand centred on the south face and take the Destruction Sphere from the returned pedestal. The other faces do not reach the sphere.", 1, {34.0, 39.0, 12.0}, {0xc000094, 0x1, 10, 0}, true, false, false, L"Pedestal", {0x0c000097, 0x1, 0, 0}},
-        {L"Target: Lower treasure sphere recess. Insert the Destruction Sphere into the empty lower treasure recess beside the ramp.", 40, {-15.0, 68.0, -16.0}, {0xc000099, 0x1, 10, 0}, true, false, true, L"Lower treasure sphere recess"},
+        {L"Target: Lower treasure sphere recess. Insert the Destruction Sphere into the empty lower treasure recess beside the ramp.", 40, {-15.0, 68.0, -16.0}, {0xc0000cd, 0x1, 1, 0}, true, false, true, L"Lower treasure sphere recess"},
         {L"Target: Destruction Sphere treasure. Open the Destruction Sphere chest.", 19, {29.603675842285156, 76.0, -20.705947875976562}, {0x1000a70, 0x1, 8, 0}, true, false, true, L"Destruction Sphere treasure", {0x0c0000cd, 0x1, 1, 0}},
         {L"Target: Lower treasure sphere recess. Take the Destruction Sphere back from the treasure recess.", 40, {-15.0, 68.0, -16.0}, {0xc000094, 0x1, 10, 0}, true, false, false, L"Lower treasure sphere recess", {0x0c000099, 0x1, 0, 0}},
         {L"Target: Pedestal. Stand centred on the south face and put the Destruction Sphere back into the movable pedestal. The other faces do not reach the sphere.", 1, {34.0, 39.0, 12.0}, {0xc000097, 0x1, 10, 0}, true, false, false, L"Pedestal"},
@@ -118,7 +117,7 @@ inline const PuzzleRoute puzzleRoutes[] = {
         {L"Target: Pedestal. Push the pedestal back onto the lower bridge support.", 1, {34.0, 39.0, 12.0}, {0xc0000a3, 0x1, 4, 0}, true, true, false, L"Pedestal"},
         {L"Target: Ramp Macalania Sphere recess. Take the sphere from the ramp Macalania Sphere recess.", 38, {-88.0, 40.0, 62.0}, {0xc000094, 0x1, 4, 0}, true, false, false, L"Ramp Macalania Sphere recess", {0x0c000096, 0x1, 0, 0}},
         {L"Target: Central Glyph Sphere recess. Insert it into the central Glyph Sphere recess to restore the final bridge.", 39, {0.0, 40.0, 4.0}, {0xc000098, 0x1, 4, 0}, true, false, false, L"Central Glyph Sphere recess"},
-        {L"Target: Exit 2 to Macalania - Antechamber. Cross the restored bridge to the antechamber.", 45, {11.62649154663086, 0.0, -154.8310089111328}, {0x0, 0x1, 0, 0}, false, false, false, L"Exit 2 to Macalania - Antechamber"},
+        {L"Target: Exit to the antechamber. Cross the restored bridge to the antechamber.", 45, {11.62649154663086, 0.0, -154.8310089111328}, {0x0, 0x1, 0, 0}, false, false, false, L"Exit to the antechamber"},
     }, 0},
     {"bvyt1100", {
         {L"Target: Rail pedestal. Push the rail pedestal onto the entrance track. Confirm when prompted to start riding.", 13, {-20.260332107543945, -460.01617431640625, -36.25043869018555}, {0xc000008, 0x1, 1, 0}, true, true, false, L"Rail pedestal"},
@@ -133,9 +132,9 @@ inline const PuzzleRoute puzzleRoutes[] = {
         {L"Target: Lower rail power recess. Retrieve the Bevelle Sphere from the lower rail power recess before taking the final ascending rail.", 34, {359.70001220703125, 462.83843994140625, 543.5999755859375}, {0xd000032, 0xc0048, 1, 37}, true, false, false, L"Lower rail power recess", {0x0d000032, 0xc0048, 0, 44}},
         {L"Target: Destruction Sphere treasure. Open the required Destruction Sphere chest.", 16, {-18.29863166809082, -453.1286926269531, 302.8455810546875}, {0x1000a70, 0x1, 16, 0}, true, false, true, L"Destruction Sphere treasure", {0x0c000026, 0x1, 1, 0}},
         {L"Target: Upper platform sphere recess. For the separate optional chest, insert the remaining Bevelle Sphere into the upper platform sphere recess.", 37, {-50.20000076293945, -453.17724609375, 263.1000061035156}, {0xc000029, 0x1, 1, 0}, true, false, true, L"Upper platform sphere recess"},
-        {L"Target: Rail pedestal call point. Call the empty rail pedestal to the upper platform, then board it to reach the optional chest.", 13, {-20.260332107543945, -460.01617431640625, -36.25043869018555}, {0xc000009, 0x1, 16, 0}, true, false, false, L"Rail pedestal call point"},
+        {L"Target: Rail pedestal. Call the empty rail pedestal to the upper platform, then board it to reach the optional chest.", 13, {-20.260332107543945, -460.01617431640625, -36.25043869018555}, {0xc000009, 0x1, 16, 0}, true, true, false, L"Rail pedestal"},
         {L"Target: Second treasure chest. Stay on the pedestal. The ride opens the optional chest when it arrives.", 17, {-19.3751220703125, -454.6579895019531, 118.5524673461914}, {0xc00002a, 0x1, 1, 0}, true, false, true, L"Second treasure chest"},
-        {L"Target: Exit 2 to Bevelle - Antechamber. Leave for the antechamber.", 56, {-18.67501735687256, -453.1286926269531, 383.51300048828125}, {0x0, 0x1, 0, 0}, false, false, false, L"Exit 2 to Bevelle - Antechamber"},
+        {L"Target: Exit to the antechamber. Leave for the antechamber.", 56, {-18.67501735687256, -453.1286926269531, 383.51300048828125}, {0x0, 0x1, 0, 0}, false, false, false, L"Exit to the antechamber"},
     }, 0},
     {"dome0700", {
         {L"Target: Trial floor activation tile. Step onto the first floor control to activate the displayed pattern, then press F10 for the next step, which names each permitted floor panel.", 56, {105.0, 0.0, -57.0}, {0x0, 0x1, 0, 0}, false, false, false, L"Trial floor activation tile"},
@@ -148,7 +147,7 @@ inline const PuzzleRoute puzzleRoutes[] = {
         {L"Target: Kilika pedestal recess. Insert it into the Kilika pedestal recess in the first room.", 51, {69.5, 0.0, 0.0}, {0x5c000018, 0x1, 2, 0}, true, false, true, L"Kilika pedestal recess"},
         {L"Target: Besaid Sphere source and treasure recess. Take the Besaid Sphere from the other source beside the large-room monitor.", 49, {-67.4000015258789, 0.0, 127.30000305175781}, {0x5c000008, 0x1, 1, 0}, true, false, false, L"Besaid Sphere source and treasure recess", {0x5c00000c, 0x1, 0, 0}},
         {L"Target: Besaid pedestal recess. Insert it into the Besaid pedestal recess in the first room.", 52, {140.0, 0.0, 0.0}, {0x5c00001c, 0x1, 1, 0}, true, false, true, L"Besaid pedestal recess"},
-        {L"Target: Exit 3 to Dome - Cloister of Trials. After the normal trial gate opens, leave the trials, re-enter them, then use the exit labelled Cloister of Trials to continue to the trial encounter. The Destruction Sphere puzzle unlocks on a later return.", 42, {79.91357803344727, 0.0, 56.25969886779785}, {0x0, 0x1, 0, 0}, false, false, false, L"Exit 3 to Dome - Cloister of Trials"},
+        {L"Target: Exit to the trial encounter. After the normal trial gate opens, leave the trials, re-enter them, then use the exit labelled Cloister of Trials to continue to the trial encounter. The Destruction Sphere puzzle unlocks on a later return.", 42, {79.91357803344727, 0.0, 56.25969886779785}, {0x0, 0x1, 0, 0}, false, false, false, L"Exit to the trial encounter"},
         {L"Target: Trial floor activation tile. On the revisit, activate the alternate floor objective and complete the permitted tiles in both sections.", 56, {105.0, 0.0, -57.0}, {0x0c000029, 0x1, 8, 0}, true, false, false, L"Trial floor activation tile"},
         {L"Target: Destruction Sphere. Take the revealed Destruction Sphere.", 50, {105.0, 0.0, 55.0}, {0x5c000008, 0x1, 3, 0}, true, false, false, L"Destruction Sphere", {0x5c000014, 0x1, 0, 0}},
         {L"Target: Besaid Sphere source and treasure recess. Insert the Destruction Sphere into the recess that previously held the Besaid Sphere.", 49, {-67.4000015258789, 0.0, 127.30000305175781}, {0x5c00000c, 0x1, 3, 0}, true, false, true, L"Besaid Sphere source and treasure recess"},

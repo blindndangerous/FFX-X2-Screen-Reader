@@ -27,13 +27,16 @@ inline std::wstring routeDirectionsText(const std::vector<Point>& points,double 
         const Point vector{points[i].x-points[i-1].x,0,points[i].z-points[i-1].z};
         // Rounded compass labels do not prove a straight walk. Preserve real
         // bends instead of summing their lengths into one misleading instruction.
-        // Each leg is compared with the run's overall heading, not the previous
-        // leg, so a gradual curve cannot drift into one long straight.
+        // Require both the original heading and the whole run's chord so
+        // several small bends cannot accumulate into an unspoken turn.
         if(!runs.empty()) {
             auto& run=runs.back();
             const Point chord{run.end.x-run.start.x,0,run.end.z-run.start.z};
-            const double dot=vector.x*chord.x+vector.z*chord.z,size=std::hypot(vector.x,vector.z)*std::hypot(chord.x,chord.z);
-            if(size>0 && dot>=size*mergeCosine) {run.end=points[i];run.count+=count;continue;}
+            const double length=std::hypot(vector.x,vector.z);
+            const auto fits=[&](Point heading) {
+                return vector.x*heading.x+vector.z*heading.z>=length*std::hypot(heading.x,heading.z)*mergeCosine;
+            };
+            if(fits(run.first) && fits(chord)) {run.end=points[i];run.count+=count;continue;}
         }
         runs.push_back({points[i-1],points[i],vector,count});
     }

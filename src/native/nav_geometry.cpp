@@ -234,16 +234,24 @@ bool nearWalkable(const Mesh& mesh, Point p, double threshold) {
     return false;
 }
 bool floorPortal(const Triangle& a,const Triangle& b,Point& midpoint) {
+    // Every graph traversal tests neighbouring edges. Most vertex pairs are
+    // identical or differ by a whole floor unit. Reserve hypot for seams
+    // close on both axes, where the radial tolerance decides the result.
+    const auto sameXZ=[](const Point& p,const Point& q) {
+        const double dx=p.x-q.x,dz=p.z-q.z;
+        return std::abs(dx)<.000001 && std::abs(dz)<.000001 &&
+            (dx==0 || dz==0 || std::hypot(dx,dz)<.000001);
+    };
     std::array<unsigned,3> shared{}; unsigned count=0;
     for(unsigned j=0;j<3;++j) for(unsigned k=0;k<3;++k) {
         const auto x=a.points[j],y=b.points[k];
         // The native neighbour table links physical edges. Distinct vertex
         // indices may hold identical coordinates at an exported seam.
-        if(distanceXZ(x,y)<.000001 && std::abs(x.y-y.y)<.000001) {
+        if(sameXZ(x,y) && std::abs(x.y-y.y)<.000001) {
             bool duplicate=false;
             for(unsigned i=0;i<count;++i) {
                 const auto previous=a.points[shared[i]];
-                if(distanceXZ(previous,x)<.000001 && std::abs(previous.y-x.y)<.000001) duplicate=true;
+                if(sameXZ(previous,x) && std::abs(previous.y-x.y)<.000001) duplicate=true;
             }
             if(!duplicate) shared[count++]=j;
             break;
@@ -253,7 +261,7 @@ bool floorPortal(const Triangle& a,const Triangle& b,Point& midpoint) {
     // projected duplicate vertices still form one physical edge, not three.
     if(count!=2) return false;
     const auto x=a.points[shared[0]],y=a.points[shared[1]];
-    if(distanceXZ(x,y)<.000001) return false;
+    if(sameXZ(x,y)) return false;
     midpoint={(x.x+y.x)/2,(x.y+y.y)/2,(x.z+y.z)/2}; return true;
 }
 std::vector<int> path(const Mesh& mesh, int start, int end,bool requirePortal,const Point* origin) {
@@ -334,22 +342,19 @@ double panelLegCorridor(const FloorPanels& panels,unsigned exempt,Point a,Point 
     }
     return clearance;
 }
-thread_local const char* panelRouteGap=nullptr;
 std::vector<Point> panelSafeRoute(const Mesh& mesh,const Entity& target,const std::vector<Point>& base) {
     const auto& panels=mesh.panels;
-    const auto refuse=[](const char* why) {panelRouteGap=why;return std::vector<Point>{};};
-    if(!panels.required) return refuse("panel map not required");
-    if(const auto gap=panelFactsGap(panels,GetTickCount64())) return refuse(gap);
-    if(base.size()<2) return refuse("no floor route under the panels");
-    if(!mesh.events.ready) return refuse("route events not ready");
-    panelRouteGap=nullptr;
+    if(!panels.required) return {};
+    if(!panelFactsUsable(panels,GetTickCount64())) return {};
+    if(base.size()<2) return {};
+    if(!mesh.events.ready) return {};
     unsigned forbidden=panels.active;
     if(target.panelLocal) {
-        if(target.panelLocal<57 || target.panelLocal>83) return refuse("target panel out of range");
+        if(target.panelLocal<57 || target.panelLocal>83) return {};
         const unsigned i=target.panelLocal-57;
         const auto& targetPanel=panels.rows[i];
         if(!(forbidden&(1u<<i)) || target.worker!=targetPanel.worker ||
-            !touchesPanel(targetPanel,base.back(),base.back(),-.25)) return refuse("target panel inactive, moved or not at route end");
+            !touchesPanel(targetPanel,base.back(),base.back(),-.25)) return {};
         forbidden&=~(1u<<i);
     }
     const auto clear=[&](Point a,Point b) {
@@ -361,13 +366,13 @@ std::vector<Point> panelSafeRoute(const Mesh& mesh,const Entity& target,const st
     bool direct=true;
     for(size_t i=1;i<base.size();++i) if(!clear(base[i-1],base[i])) {direct=false;break;}
     if(direct) return base;
-    if(!clear(base.front(),base.front())) return refuse("player touches an active panel");
-    if(!clear(base.back(),base.back())) return refuse("destination touches an active panel");
+    if(!clear(base.front(),base.front())) return {};
+    if(!clear(base.back(),base.back())) return {};
 
     // Retain the base path's floor connectivity. New visibility edges must
     // pass both the panel test and the collision mesh's full segment test.
     // Do not replace a pedestal keep-out or scripted approach with a shortcut.
-    if(target.zone.obstacleRadius>0 || target.zone.contactRadius>0) return refuse("blocked route to a keep-out target");
+    if(target.zone.obstacleRadius>0 || target.zone.contactRadius>0) return {};
     const VisibilityIndex floor(mesh);std::vector<VisibilityIndex::Work> scratch;
     std::vector<Point> nodes=base;
     for(unsigned i=0;i<panels.rows.size();++i) if(forbidden&(1u<<i)) {
@@ -388,7 +393,7 @@ std::vector<Point> panelSafeRoute(const Mesh& mesh,const Entity& target,const st
         nav::checkComputation();
         size_t at=nodes.size();double best=std::numeric_limits<double>::infinity();
         for(size_t i=0;i<nodes.size();++i) if(!visited[i] && costs[i]<best) {best=costs[i];at=i;}
-        if(at==nodes.size()) return refuse("no detour around active panels");
+        if(at==nodes.size()) return {};
         if(at==goal) break;
         visited[at]=true;
         for(size_t i=1;i<nodes.size();++i) {

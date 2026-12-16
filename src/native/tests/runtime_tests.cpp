@@ -1,4 +1,3 @@
-#include "fixture_runtime.hpp"
 #include "../runtime.hpp"
 #include "../mod_state.hpp"
 #include "../settings.hpp"
@@ -81,13 +80,20 @@ int main() {
         parts = ffx::decode(reinterpret_cast<uintptr_t>(pages + 4094), 256);
         require(parts.size() == 1 && parts[0] == L"A", "terminator at unreadable page boundary");
         {
-            // A stale pointer into a guard page (for example another thread's
-            // stack guard) must fail the copy without consuming the guard.
-            auto guarded = static_cast<uint8_t*>(VirtualAlloc(nullptr, 4096, MEM_RESERVE | MEM_COMMIT, PAGE_READWRITE | PAGE_GUARD));
-            uint32_t value = 0; MEMORY_BASIC_INFORMATION info{};
-            require(guarded && !ffx::copy(reinterpret_cast<uintptr_t>(guarded), &value, sizeof(value)), "copy refuses a guard page");
-            require(VirtualQuery(guarded, &info, sizeof(info)) && (info.Protect & PAGE_GUARD), "copy leaves the guard page armed");
-            VirtualFree(guarded, 0, MEM_RELEASE);
+            SYSTEM_INFO system{};GetSystemInfo(&system);
+            const auto pageSize=system.dwPageSize;
+            auto* guarded=static_cast<uint8_t*>(VirtualAlloc(nullptr,2*pageSize,MEM_RESERVE|MEM_COMMIT,PAGE_READWRITE));
+            require(guarded!=nullptr,"guarded copy fixture allocation");
+            guarded[pageSize]=1;
+            DWORD old=0;
+            require(VirtualProtect(guarded+pageSize,pageSize,PAGE_READWRITE|PAGE_GUARD,&old),"a previously resident guard page");
+            uint32_t value=0x12345678;MEMORY_BASIC_INFORMATION info{};
+            require(!ffx::copy(reinterpret_cast<uintptr_t>(guarded+pageSize),&value,sizeof(value)),"copy refuses a guard page");
+            require(!ffx::copy(reinterpret_cast<uintptr_t>(guarded+pageSize-1),&value,sizeof(value)) &&
+                value==0x12345678,"copy checks both pages before modifying its destination");
+            require(VirtualQuery(guarded+pageSize,&info,sizeof(info)) && (info.Protect&PAGE_GUARD),"copy preserves the original guard");
+            require(ffx::copy(reinterpret_cast<uintptr_t>(guarded),&value,sizeof(value)) && !value,"an ordinary readable page still copies");
+            VirtualFree(guarded,0,MEM_RELEASE);
         }
         pages[4095] = 0x04;
         parts = ffx::decode(reinterpret_cast<uintptr_t>(pages + 4094), 256);
@@ -409,6 +415,17 @@ int main() {
             require(ffx::domainResetEpoch==resetEpoch,"owned domains retire despite rejected full-queue generation marker");
             puts("PASS: full capture pressure cannot retain old-generation audio domain state after reset.");
         }
+        const auto beforeModalRepeat=count();
+        require(ffx::output(L"Last navigation announcement",false,"navigation-path"),"capture repeat history before modal");
+        waitCount(beforeModalRepeat+1);
+        ffx::captureSpeech(true);
+        require(ffx::output(L"Localized help",true,"mod-context-help"),"Help speaks inside modal capture");
+        waitCount(beforeModalRepeat+2);
+        ffx::repeatSpeech(false);
+        waitCount(beforeModalRepeat+3);
+        record(beforeModalRepeat+2,text,256);
+        require(wcscmp(text,L"Last navigation announcement")==0,"repeat inside a modal stays verbatim and skips context help");
+        ffx::captureSpeech(false);
         const auto beforeToggle=count();
         ffx::toggleMod();
         require(!ffx::output(L"Must not speak",true,"mod-repeat"),"no mod speech while off");

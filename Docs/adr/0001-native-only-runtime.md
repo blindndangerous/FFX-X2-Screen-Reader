@@ -20,7 +20,7 @@ Which runtime should production use?
 
 - Hooks must run on the game thread with a known ABI and must not block it. See [ADR 0002](0002-non-blocking-hook-contract.md).
 - DLL entry must stay minimal, so initialization runs outside the loader lock.
-- Players install one set of files with no external runtime.
+- One setup program installs the native reader and its locked dependencies.
 - Only one producer may speak for each feature, so output is not duplicated.
 
 ## Considered Options
@@ -53,7 +53,7 @@ The current runtime:
 ### Confirmation
 
 - `src/proxy/build_dinput8.bat` compiles `src/proxy/dinput8_proxy.cpp`, `src/proxy/profile_preflight.cpp` and `src/native/*.cpp`. It calls `src/launcher/build_launcher.bat`, which builds `FFXLauncherNative.dll` and `FFXLauncherReader.dll` from C++ sources.
-- The JavaScript runtime was removed from the tree. It stays in Git history.
+- The retired JavaScript runtime and prototype build remain available in Git history.
 - Some JavaScript stays as offline tools that never ship: `src/navigation/atel.js` (used by `src/navigation/build_targets.mjs`), `src/minigames/spatial_model.js` and `src/puzzles/*.js`.
 
 ## More Information

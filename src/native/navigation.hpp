@@ -19,23 +19,25 @@ struct FloorPanels {
     std::array<FloorPanel,27> rows{};std::array<int,10> pattern{};
     uintptr_t chunk=0;unsigned serial=0,epoch=0,revision=0,active=0;
     ULONGLONG capturedAt=0;double radius=0;bool required=false,ready=false;
-    const char* gap="no panel map script"; // First unready fact, for the log only.
 };
 struct Mesh { std::vector<Triangle> triangles; bool openPlane=false,fixedHeight=false; double planeY=0;
     int playerTriangle=-1; Point player; bool swimmingFloor=false; std::vector<std::array<double,3>> floorY;
     const nav::CrossWaterBake* crossWater=nullptr;unsigned waterCrossings=0;std::vector<Triangle> terrain;RouteEvents events; FloorPanels panels; };
 bool swimmingPlane();
 struct InteractionShape { Point center,end; double angle=0,width=0,depth=0,range=0,height=-1,viewAngle=3.141592653589793;
-    unsigned shape=0; int worker=-1; bool valid=false,crossing=false,talk=false; };
+    unsigned shape=0; int worker=-1; bool valid=false,crossing=false,talk=false,preciseTalk=false; };
 struct InteractionZone : InteractionShape { std::vector<InteractionShape> competing;
+    double talkRangeBase=0,extraTalkRange=0;
     double contactRadius=0,contactMinY=-1e30,contactMaxY=1e30; Point approach;
-    Point obstacle; double obstacleRadius=0; };
+    Point obstacle; double obstacleRadius=0; bool pedestalSide=false,contactObstacle=false; };
 struct Entity { std::wstring name, category; unsigned id = 0; int actor = -1, worker = -1;
     Point position; double distance = 0; InteractionZone zone; bool unreachable=false, inactive=false; unsigned pushControl=0,pushLocal=0;
-    EntryMask usefulEntries; unsigned panelLocal=0;bool authoredTrialControl=false,butterfly=false,hazardous=false,butterflyStart=false;
+    int viaForWorker=-1; // Original guide destination when this row leads to a native crossing.
+    EntryMask usefulEntries; unsigned panelLocal=0;bool authoredTrialControl=false,butterfly=false,hazardous=false,butterflyStart=false,resetTile=false,pedestalRecess=false;
     unsigned butterflyEpoch=0; bool swimApproach=false,swimDepth=false,swimReady=true; double swimClearance=0; uintptr_t swimChunk=0;
-    // The scan set zone.obstacle to this control's own solid body.
-    bool ownKeepOut=false; };
+    // A staged field passage keeps the selected name and stable identity.
+    // The route uses the prerequisite's native geometry and action instead.
+    const wchar_t* onwardInstruction=nullptr; };
 // Native steering carries copied facts, never an allocating Entity/vector/string.
 // At most500 loaded workers supply competitors;512 includes authored recess facts.
 struct NativeInteractionRows {
@@ -47,24 +49,17 @@ struct NativeInteractionRows {
 };
 struct NativeInteractionZone : InteractionShape {
     NativeInteractionRows competing;
+    double talkRangeBase=0,extraTalkRange=0;
     double contactRadius=0,contactMinY=-1e30,contactMaxY=1e30;
-    Point approach,obstacle;double obstacleRadius=0;
+    Point approach,obstacle;double obstacleRadius=0;bool pedestalSide=false,contactObstacle=false;
 };
 struct NativeRouteTarget {
     std::array<wchar_t,2049> name{};
     unsigned id=0,pushControl=0,pushLocal=0;int actor=-1,worker=-1;
     Point position;NativeInteractionZone zone;
-    unsigned panelLocal=0;bool inactive=false,butterfly=false,swimDepth=false;uintptr_t swimChunk=0;
+    unsigned panelLocal=0;bool inactive=false,butterfly=false,swimDepth=false,resetTile=false,pedestalRecess=false;uintptr_t swimChunk=0;
 };
 static_assert(std::is_trivially_copyable_v<NativeRouteTarget> && std::is_trivially_destructible_v<NativeRouteTarget>);
-// A guided sphere step routes to a Kilika, Djose or Macalania pedestal with
-// its recess talk zone copied on (guideTargets). Push stand zones are never
-// talk zones. Arrival must home into the talk zone and confirm it, like the
-// recess itself: in-game 2026-11-20 the push-style stop left the player
-// outside the native take range at Macalania step 29.
-template<class Target> bool pedestalSocketTarget(const Target& target) {
-    return target.pushControl>=2 && target.pushControl<=4 && target.zone.valid && target.zone.talk;
-}
 std::vector<unsigned> interactionEntries(uintptr_t worker,EntryMask entryMask,unsigned* channels=nullptr);
 struct NativeInteractionFacts {unsigned channels=0;std::array<unsigned,7> entries{};bool entryReady=false;};
 // Native captures only the original fixed seven-channel getters/flags. Saved
@@ -81,19 +76,27 @@ double actorContactRadius(uintptr_t actor,uintptr_t player);
 std::wstring pedestalInstruction(const Entity&);
 bool inInteractionZone(const InteractionZone&,Point);
 bool inInteractionZone(const NativeInteractionZone&,Point);
-std::vector<Point> interactionRoute(const Mesh&,Point,const InteractionZone&,bool horizontalApproach=false);
-// Owned failure/detour evidence only; bounded rows, no native reads or speech.
-// A supplied route emits only above the distance thresholds.
+double signedZoneEdgeDistanceXZ(const InteractionShape&,Point);
+// Macalania push stand rectangle (macalaniaPushStand). interactionAnchors
+// recognises the stand by this size.
+constexpr double MacalaniaStandNarrow=.6,MacalaniaStandWide=1.0;
+// A guided sphere step routes to a Kilika, Djose or Macalania pedestal with
+// its recess talk zone copied on (guideTargets). Push stand zones are never
+// talk zones. Arrival must settle inside the talk zone and face it, like the
+// recess itself: a push-style stop leaves the player outside the take range.
+template<class Target> bool pedestalSocketTarget(const Target& target) {
+    return target.pushControl>=2 && target.pushControl<=4 && target.zone.valid && target.zone.talk;
+}
+// A small walk-in circle on a floor tile whose own entry region is unusable.
+InteractionZone guideTileZone(const Entity& tile);
 std::vector<std::string> interactionRouteDiagnostics(const Mesh&,Point,const Entity&,const std::vector<Entity>&,const std::vector<Point>& route={});
+bool routeLineClear(const Mesh&,Point,Point,double& coveredUntil);
+std::vector<Point> interactionRoute(const Mesh&,Point,const InteractionZone&,bool horizontalApproach=false,const char** failure=nullptr);
+void extendInteractionApproach(const Mesh&,const Entity&,std::vector<Point>&);
 double panelLegCorridor(const FloorPanels&,unsigned exempt,Point,Point);
 bool insidePanel(const FloorPanel&,Point);
 bool touchesPanel(const FloorPanel&,Point,Point,double margin);
 std::vector<Point> panelSafeRoute(const Mesh&,const Entity&,const std::vector<Point>&);
-// Why this thread's last panel route came back empty, for the log only.
-extern thread_local const char* panelRouteGap;
-bool routeLineClear(const Mesh&,Point,Point,double& coveredUntil);
-// Besaid and Kilika pedestals start their push script on body contact. Give
-// every other target's zone that pedestal as an obstacle to walk around.
 void avoidContactPedestals(std::vector<Entity>&);
 void avoidContactPedestals(Entity&,const std::vector<Entity>&);
 void refreshNavigation();
@@ -120,6 +123,8 @@ Point playerPosition();
 uintptr_t playerActor();
 bool faceNavigationTarget(const Entity&);
 bool faceNavigationTarget(const NativeRouteTarget&);
+// Null means facing was applied. Otherwise names the first failed native check.
+const char* faceNavigationTargetReason(const NativeRouteTarget&);
 double distanceXZ(Point a, Point b);
 int findTriangle(const Mesh& mesh, Point point);
 bool nearWalkable(const Mesh& mesh, Point point, double distanceSquared = 9);
@@ -139,5 +144,6 @@ void scanExits(Point player, std::vector<Entity>& entities);
 #ifdef FFX_READER_TEST
 bool navigationSelectedForTest(Entity&); // Preparation-owner fixture observation only.
 unsigned navigationPendingForTest();
+bool navigationResumeForTest(const NativeRouteTarget&,const std::vector<Entity>&,bool routeReady,bool quiet=false);
 #endif
 }

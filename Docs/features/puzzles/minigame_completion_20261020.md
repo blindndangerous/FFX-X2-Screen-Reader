@@ -116,6 +116,9 @@ DRET, as W109:2 does for courses1..3), then request Catcher's opponent finish
 W108:2, which sees bit2 and runs the native ending (W82:8 clock stop, W0:103,
 results). The "Finish!" banner and
 W89:33 sound of W109:2 do not play on Catcher.
+If an original request refuses the multi-step finish, the next native input
+return can continue the unaccepted requests once. The original race and
+worker identities must still match. Accepted requests and writes never replay.
 W72 owns records, native perfect eligibility, reward274 and already-owned guards.
 The first three training stages use their own normal results rather than a
 Catcher-only activation or a guessed displayed-time change.

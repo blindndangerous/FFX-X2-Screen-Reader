@@ -1,5 +1,79 @@
 # Menus, dialogue, Help and Sphere Grid
 
+## Contextual mod help
+
+**Shift+Slash** reads the frontmost screen's shortcuts, and **F8 > Help** reads
+the mod menu controls followed by the game screen's list. Escape takes priority
+over the underlying Grid or battle. The Sphere Grid planner and Wakka's reel
+picker speak through their existing modal owners. The planner uses the UI
+language captured with its grid snapshot. Other help uses the current game UI
+language. Shop, line review, displayed controls and Sensor tips use the same
+availability checks as their commands. Cloister, Via Purifico and Gagazet
+guides have separate instructions.
+
+## Field item focus and system popups
+
+Items, Key Items and Abilities keep the native two-column focus order. A
+zero-quantity or trailing blank cell in a valid row says “Empty” and retires
+the previous description from both **I** and Autodetail. Existing Key Items
+ownership checks and native Customize and Overdrive visibility stay in place.
+An invalid row produces no announcement. With Menu indexing on, the worker
+uses the copied cell index and item total for these grids, and the native row
+index and total for equipment, Customize and Overdrive. The three grids omit
+the position outside their item total. New field labels and positions follow
+the eight supported game UI languages.
+
+The Items controller's phase-zero callback can repeat for the same opening.
+The existing scene open/close hooks retire the initial-focus record when the
+Items or Abilities scene membership changes, including beneath an overlay.
+The Items controller also retires it on accepted item use or grid cancel. The
+record holds one focus key, a resource generation and an opaque window offset.
+The reader records the initial focus after a successful queue submission.
+Another opening, window, resource generation or ordinary focus change can
+speak the same words. The record stays on the native owner. The worker
+formats copied text, counts and language. No new hook is registered.
+
+Both system popup callbacks reset the remembered slot and answer so the same
+selection reads when the popup opens again. If Confirm replaces a question
+with a loading or status popup inside the native action handler, the question
+revision retires the returning cursor. Existing prompt and Autodetail ordering
+remain attached to the current popup. The public `--menu-speech` fixture uses
+production scene, menu and speech code with synthetic windows and exercises
+reopening, cancellation, detail retirement, localization and indexing.
+[PR #4 review and verification](../../plan.md#november24-pull-request-review-hold).
+
+### Field availability and menu rejection cues
+
+Field Items and Abilities announce that a populated row is unavailable when
+its native usability byte is zero. The field reader captures the byte with
+the current focus and preserves quantity, position and description behavior.
+The original field confirmation callbacks at VA `008c6a00` and `008c6a10`
+read that same byte. The field rejection cue listens for the buzzer from
+the active Items or Abilities grid handler (`008c6da0`).
+
+**F8 > Miscellaneous > Unavailable cue** is a separate saved option that
+defaults Off. It also listens for rejections from the native manual battle
+menus. The battle cue requires a confirmed sound call into the expected
+profile target and checks the native menu caller. The reference command
+handler at VA `0089c870` and the contributor's installed-profile call site
+identify this edge. Tidus's Overdrive at `00892290` and field scripts use
+the shared sound routines for their own feedback.
+The cue leaves those uses to the existing game and mod audio.
+The row labels, spoken cue and F8 option text follow the eight native UI
+languages.
+
+The battle row reader observes the already-computed result at the two
+command draw calls. In the retained reference image the returns are at RVAs
+`49FF0D` and `4A66AD`. At each edge the window is in EBX and the row
+is in ECX. The game skips `-4` and greys out other negative results. The
+reader matches the active cursor, window, actor, command record and generation
+before using the result. Its check waits for the corresponding native draw.
+Weapon, Armour, Change, numeric pay prompts and Summon character IDs retain
+their established readers. The normal availability function runs once on
+the game's own path, including calls that rebuild its lists. The mod uses a
+copy of the returned value. The startup guards require the matching draw
+instructions for each profile before using that route.
+
 November16: [Kilika evening-run repairs](../navigation/index.md#kilika-evening-run-repairs--november16)
 reject a stale Yes/No return after a loading popup replaces its question. This
 also prevents Autodetail from repeating the new loading status. Reopened
@@ -30,31 +104,6 @@ from a remembered row number. `selection_details.cpp` captures a context/detail
 token so late description assembly cannot replace the newly focused screen.
 `TextPlan` carries the ready data to worker formatting and the shared speech
 adapter. Autodetail and a manual I request use the same selected context.
-Items cells with zero quantity or beyond the item count announce `Empty` and
-retire the previous description. Cursor positions outside the native row count
-remain silent. The existing English fixed label is shared with Key Items.
-Menu indexing uses the copied cell/count (`+0x94`) or generic row/count (`+0x30`)
-and calls `menuIndex` on the text-plan worker. Trailing blank cells do not receive
-an invalid position. Battle cursor speech appends the same index through
-`planBattleListName` (`battle_lists.cpp`): row is BtlWindow `sel_idx` (`+0x42`)
-and the total is `command_list_len` (`+0x24`), the row and bound the cursor
-reader already uses. Only submenu list types are indexed (1-7, 0xA, 0xE, 0xF,
-0x11, 0x14); the main bar (0), Left/Right bars (0xC/0xD) and Gil amount windows
-(0x15/0x16) are not. Rows at or past the length, zero or implausible lengths
-(above 0x1000) and blank names get no index.
-Items and Abilities rows read the inventory table usable byte (`+3`, 0 means
-greyed) and append `unavailable`. Ability MP cost is not read: the record byte
-(`+0x25`) ignores One MP Cost and Half MP Cost. Gear and Overdrive lists use
-other row meanings and are left alone. In `field_menus.cpp`, battle
-command-record rows ask the native canUse routine on the game thread, mirroring
-the list drawers: negative is greyed and `-4` rows are not drawn. canUse and the
-battle buzzer are read from call sites inside the profile-matched confirm
-handler (`0x49c870`) and checked byte by byte, so they need no new signature.
-Only the installed build was checked; the reference build offsets are inferred
-from the `+0x90` delta of the surrounding functions. The field buzzer hook
-(`0x486de0`) speaks `Unavailable` for menu sound `0x80000003` outside event
-scripts (parent `0x464180`), and the battle buzzer hook for sound 3 in battle,
-while Unavailable cue is On.
 The field hook compares pre/post selection keys and captures a prepared text plan
 at the native return point; record names/descriptions are resolved through the
 screen's native getter family. Manual I dispatches in context priority order
@@ -107,16 +156,16 @@ saves or invent undisplayed items.
 
 `monster_arena.cpp` is a separate conditional-menu reader for scene11, native
 menu kinds8/11 and room307. Initializers arm an opening announcement; the input
-return arms changed focus. Only the outer native draw at RVA36F960 may accept
-expanded text from376A50. It matches native source identities for the selected
-entry, optional opening title and displayed instructions, then copies the ready
-bytes into `CopiedTextPacket`. This avoids speaking raw conditional script text
-or treating the prompt as a selectable monster. Closing/result2, context or epoch
-changes prevent a pending frame from committing. Native `drawDepth` and the frame
-are thread-local; the worker receives bytes, not native source permissions.
-The normal copied-text output/detail path remains authoritative. Monster Arena
-render/focus cases are in the reader fixture; they are not an automatic battle
-or capture solver.
+return arms changed focus. The outer draw at RVA36F960 qualifies text and digit
+submissions by their native SPS2 entry. The selected row, numeric capture count
+and displayed page controls are copied into `CopiedTextPacket`. A row still
+speaks when the renderer supplies its name alone. Page controls speak once on entering a
+capture page and are available again on I. A separately drawn title is tied to
+the open Arena window, while row and footer text are tied to the current page.
+Closing the Arena retires both. The frame and draw depth are thread-local. The
+copied-text worker decodes the ready bytes and controls speech order. The reader
+fixture covers the native focus and render cases, and the copied-text fixture
+covers a page change before the queued title reaches the worker.
 
 Native menu rows/settings and owned review pages are different contexts. Most
 screen readers do not have independent enable switches: Speech gates event
@@ -207,9 +256,21 @@ key press. Preserve native input and independent F8 accessibility settings.
 events and contextual keys. `sphere_data.cpp` captures the selected native node,
 layout links, positions, stock and text. `sphere_owned.cpp` transfers bounded
 snapshots through tickets to its preparation domain; no borrowed getter/pointer
-is used to compute routes on a worker. A maximum1024-node/1023-link fixture checks
+is used to compute routes on a worker. The snapshot carries the UI language ID
+captured on the native thread for localized node number suffixes. A maximum1024-node/1023-link fixture checks
 the transport, plus source reuse/getter denial, reset recovery and no native
 heap work. These component timings do not establish real audible/hardware latency.
+
+The Sphere Grid reader uses the movement callback's identity to distinguish
+Move and Quit, which share the choice window. On Move prompt entry, it reads
+the preview cost from the grid engine at `+0x1161C` and the selected character's
+saved levels at `+0x3B`. The native confirmation spends that cost and the native
+level display draws that same post-move balance. Valid values are appended to the
+prompt before the queued Yes/No choice. The Use list reads its native row
+availability byte and says the label with the name and quantity. Node type 1
+skips automatic description speech and keeps the native description on **I**.
+Added speech uses the current game UI language. These observations use existing
+native events and leave movement and inventory actions to the game.
 
 `sphere_paths.cpp`, `sphere_sections.cpp`, `sphere_expert.cpp`,
 `sphere_orientation.cpp` and `sphere_planner.cpp` own route/cost/branch behavior.
@@ -223,8 +284,6 @@ focused character's remaining Sphere Levels; an unknown or unaffordable value
 leaves the native prompt alone. Directions use the recovered native selection
 rules, distinguishing a required diagonal from alternative single-arrow choices.
 Do not replace these with a simple angle rounding or relabel working links.
-The saved `sphere_node_numbers` setting (default On) gates the ", node N"
-suffix in selection, movement and route labels; F6 entry ignores it.
 
 F2 chooses a character/stat path; F3 chooses an ability. F4/F5 guide forward/back
 from the character; Backslash/Shift+Backslash guide from the preview cursor.
@@ -237,6 +296,9 @@ These commands describe routes; they do not move the pawn or activate nodes.
 owner. It validates current Grid/context, range/native mode and defers the native
 cursor operation to its approved owner. UI root/child focus is excluded from
 game hotkey capture. Other F6 contexts remain independent.
+The saved `sphere_node_numbers` preference defaults On. Off omits the ordinal
+from routine labels. If the native arrow selector cannot directly reach the next
+node, orientation and route guidance still announce the number to enter with F6.
 
 See [Grid controls/directions/F6 evidence](../../tester_report_20261015.md),
 [owned capture and pipeline](../../threading_audit_20261012.md),

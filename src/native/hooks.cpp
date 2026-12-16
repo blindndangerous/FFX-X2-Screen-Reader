@@ -52,10 +52,16 @@ struct NativeErrorState {
     ~NativeErrorState() { SetLastError(value); }
 };
 bool failed = false;
+bool retainedPartialBatch=false;
+std::atomic<bool> dispatchEnabled{false};
+constexpr unsigned InputBoundary=0x225930;
 bool resourceCall(unsigned rva) { return rva==0x46fed0 || rva==0x5093b0 || rva==map_transition::Initialize; }
-// These four reviewed POD/copy observers track physical allocation lifetimes,
-// including loads/frees while Off. Ordinary readers and other snapshots stop.
-bool allocationLifetimeCall(unsigned rva) {return rva==0x48d230 || rva==0x2871c0 || rva==0x48d490 || rva==0x46ca90;}
+bool requiredHook(unsigned rva) {
+    // The update owner, native menu gates and ATEL allocation lifecycle are
+    // shared dependencies. Partial support must keep their observations intact.
+    return resourceCall(rva) || rva==InputBoundary || rva==0x4aa0b0 || rva==0x4aad20 || rva==0x4aaad0 ||
+        rva==0x48d230 || rva==0x2871c0 || rva==0x48d490 || rva==0x46ca90;
+}
 void latchCallOverflow(uintptr_t stack,uintptr_t returnAddress,unsigned rva) {
     if(overflowStack) return; // The outermost untracked call decides recovery.
     overflowStack=stack;overflowReturn=returnAddress;
@@ -76,12 +82,18 @@ void clearCallOverflow(uintptr_t stack,uintptr_t returnAddress,bool returning) {
     if(overflowLogs.fetch_add(1,std::memory_order_relaxed)<OverflowLogLimit)
         recordLog("native call overflow recovered owner=%lu",GetCurrentThreadId());
 }
+// Keep physical load/free observations and already-owned releases active while
+// Off. The ordinary readers and their deferred work stay disabled.
+bool allocationLifetimeCall(unsigned rva) {return rva==0x48d230 || rva==0x2871c0 || rva==0x48d490 || rva==0x46ca90;}
+bool windowInputCall(unsigned rva) {return rva>=0xffff0000 && rva<=0xffff0003;}
+bool retainedWhileOff(unsigned rva) {return allocationLifetimeCall(rva) || resourceCall(rva) || windowInputCall(rva);}
 
 void dispatch(Handler fn, Event& event) {
-    if(!modEnabled.load() && !allocationLifetimeCall(event.rva)) return;
-    if (!fn || (nativeResourceLoading() && !resourceCall(event.rva) && !event.captureOnly)) return;
+    if(!modEnabled.load() && !retainedWhileOff(event.rva)) return;
+    if (!fn || !dispatchEnabled.load(std::memory_order_acquire) ||
+        (nativeResourceLoading() && !resourceCall(event.rva) && !event.captureOnly)) return;
     if(!resourceCall(event.rva) && !event.captureOnly && !nativeGameThread()) return;
-    if(!resourceCall(event.rva) && !event.captureOnly && !ownerResetReady() && !serviceOwnerReset()) return;
+    if(modEnabled.load() && !resourceCall(event.rva) && !event.captureOnly && !ownerResetReady() && !serviceOwnerReset()) return;
     const DWORD started=GetTickCount();
     try { fn(event); }
     catch (...) { recordLog("reader exception rva=%x gen=%u", event.rva, generation()); }
@@ -138,19 +150,21 @@ extern "C" void __cdecl enterBridge(uintptr_t* r) {
     NativeErrorState errorState;
     Hook* h = reinterpret_cast<Hook*>(r[9]);
     r[9] = h->original;
-    if (inReader) return;
-    if(h->rva==0x225930) {
-        if(observeGameThread() && !nativeResourceLoading()) {
-            inReader=true;
-            try {serviceModToggle();} catch(...) {recordLog("mod toggle owner reset failed");}
-            inReader=false;
-        }
+    if (inReader || !dispatchEnabled.load(std::memory_order_acquire)) return;
+    const auto stack=reinterpret_cast<uintptr_t>(&r[10]);
+    // A foreign worker can prove its own overflow unwound even at a hook
+    // whose reader is restricted to the main game owner.
+    if(overflowStack) clearCallOverflow(stack,r[10],false);
+    if(h->rva==InputBoundary && observeGameThread() && !nativeResourceLoading()) {
+        inReader=true;
+        try {serviceModToggle();} catch(...) {recordLog("mod toggle owner reset failed");}
+        inReader=false;
     }
-    if(!modEnabled.load() && !allocationLifetimeCall(h->rva) && !resourceCall(h->rva)) return;
+    if(!modEnabled.load() && !retainedWhileOff(h->rva)) return;
     // User32/DirectInput methods are process-wide. SDL and other native
     // workers can enter them while the input owner waits inside a callback.
     // Reject foreign producers before acquiring the shared reader lock.
-    if(h->rva>=0xffff0000 && h->rva<=0xffff0003) {
+    if(windowInputCall(h->rva)) {
         const auto owner=gameOwner.load();
         if(owner && owner!=GetCurrentThreadId()) return;
     }
@@ -165,7 +179,6 @@ extern "C" void __cdecl enterBridge(uintptr_t* r) {
     bool openingResource=false;
     NativeCall* pending=nullptr;
     try {
-        const auto stack = reinterpret_cast<uintptr_t>(&r[10]);
         // If a game exception bypassed a return adapter, discard its copied
         // context when the stack has unwound. Normal nested calls grow down;
         // a native tail jump keeps the same stack and our pending return.
@@ -177,7 +190,6 @@ extern "C" void __cdecl enterBridge(uintptr_t* r) {
             }
             calls.pop();
         }
-        clearCallOverflow(stack,r[10],false);
         if(calls.full() || !(pending=claimNativeCall())) {
             if(resourceCall(h->rva)) {
                 latchCallOverflow(stack,r[10],h->rva);
@@ -193,12 +205,13 @@ extern "C" void __cdecl enterBridge(uintptr_t* r) {
             ++resourceDepth; openingResource=true;
             recordLog("native reader resource scope begin rva=%x depth=%u owner=%lu",h->rva,resourceDepth.load(),GetCurrentThreadId());
         }
-        const bool readerReady=call.loading || snapshot || (!nativeResourceLoading() && (ownerResetReady() || serviceOwnerReset()));
+        const bool readerReady=call.loading || snapshot || (!nativeResourceLoading() &&
+            (!modEnabled.load() || ownerResetReady() || serviceOwnerReset(h->rva==InputBoundary)));
         for (unsigned i=0;i<listenerCount;++i) {
             const auto listener=h->listeners[i];
             auto& event=call.events[call.count++];
             event.rva = h->rva; event.ecx = r[6]; event.epoch = generation(); event.caller=r[10];
-            event.edi=r[0];event.nativeStack=stack;
+            event.edi=r[0];event.ebx=r[4];event.nativeStack=stack;
             event.parentRva=calls.empty()?0:static_cast<Hook*>(calls.back().hook)->rva;
             event.captureOnly=snapshot;
             const auto resume=modResumeEpoch.load();
@@ -273,7 +286,7 @@ extern "C" void __cdecl leaveBridge(uintptr_t* r) {
         // no old resource-dependent snapshot is revived for ordinary readers.
         if(h->rva==map_transition::Initialize && !resourceDepth) e.epoch=generation();
         // Teardown invalidates resource-dependent snapshots from older calls.
-        if (e.epoch == generation() || allocationLifetimeCall(h->rva)) {
+        if (e.epoch == generation() || allocationLifetimeCall(h->rva) || (!modEnabled.load() && windowInputCall(h->rva))) {
             dispatch(h->listeners[i].leave, e);
             if(e.overrideResult) r[7]=e.result;
         }
@@ -313,8 +326,8 @@ bool deferNativeAction(NativeAction action) {
 // runs. A resource scope hook is the exception: readers rely on it to pause
 // during loads, so the batch must not run without it.
 bool skipTarget(unsigned id,const char* cause) {
-    if(resourceCall(id)) failed=true;
-    recordLog("hook target skipped id=%x resource=%d: %s",id,resourceCall(id),cause);
+    if(requiredHook(id)) failed=true;
+    recordLog("hook target skipped id=%x required=%d: %s",id,requiredHook(id),cause);
     return false;
 }
 bool hookAddressKind(uintptr_t target,unsigned id,Handler before,Handler after,bool snapshot) {
@@ -333,7 +346,7 @@ bool hookAddressKind(uintptr_t target,unsigned id,Handler before,Handler after,b
     }
     MEMORY_BASIC_INFORMATION info{};
     if (!VirtualQuery(reinterpret_cast<void*>(target), &info, sizeof(info)) ||
-        info.State != MEM_COMMIT || !(info.Protect & 0xf0)) {
+        info.State != MEM_COMMIT || (info.Protect&PAGE_GUARD) || !(info.Protect & 0xf0)) {
         return skipTarget(id,"target unavailable");
     }
     auto h = std::make_unique<Hook>(); h->target = target; h->rva = id;
@@ -344,11 +357,16 @@ bool hookAddressKind(uintptr_t target,unsigned id,Handler before,Handler after,b
     bytes[0] = 0x68; *reinterpret_cast<uintptr_t*>(bytes + 1) = reinterpret_cast<uintptr_t>(h.get());
     bytes[5] = 0xe9; *reinterpret_cast<int32_t*>(bytes + 6) =
         static_cast<int32_t>(reinterpret_cast<uintptr_t>(entry) - reinterpret_cast<uintptr_t>(bytes + 10));
-    DWORD protection; VirtualProtect(bytes, 16, PAGE_EXECUTE_READ, &protection);
-    FlushInstructionCache(GetCurrentProcess(), bytes, 16);
+    DWORD protection;
+    if(!VirtualProtect(bytes,16,PAGE_EXECUTE_READ,&protection) || !FlushInstructionCache(GetCurrentProcess(),bytes,16)) {
+        VirtualFree(h->stub,0,MEM_RELEASE);return skipTarget(id,"stub could not be made executable");
+    }
     auto result = MH_CreateHook(reinterpret_cast<void*>(target), h->stub, reinterpret_cast<void**>(&h->original));
-    if (result == MH_OK && (result = MH_QueueEnableHook(reinterpret_cast<void*>(target))) != MH_OK)
-        MH_RemoveHook(reinterpret_cast<void*>(target));
+    if(result==MH_OK && (result=MH_QueueEnableHook(reinterpret_cast<void*>(target)))!=MH_OK &&
+       MH_RemoveHook(reinterpret_cast<void*>(target))!=MH_OK) {
+        // Keep the record and stub until MinHook's unapplied batch is discarded.
+        failed=true;hooks.push_back(std::move(h));return skipTarget(id,"failed to retire an unqueued hook");
+    }
     if (result != MH_OK) {
         // Nothing is patched yet, so no thread can be running this stub.
         VirtualFree(h->stub, 0, MEM_RELEASE); return skipTarget(id,MH_StatusToString(result));
@@ -365,9 +383,12 @@ bool enableHooks() {
         // inside a bridge that will return through a trampoline. Disable
         // everything, but leave MinHook initialized and keep the stubs and
         // hook records: MH_Uninitialize would free those trampolines.
-        MH_DisableHook(MH_ALL_HOOKS);
-        recordLog("native hook batch apply failed: %s", MH_StatusToString(status)); return false;
+        retainedPartialBatch=true;
+        const auto disabled=MH_DisableHook(MH_ALL_HOOKS);
+        recordLog("native hook batch apply failed: %s; disable: %s",MH_StatusToString(status),MH_StatusToString(disabled));
+        return false;
     }
+    dispatchEnabled.store(true,std::memory_order_release);
     recordLog("native hook batch enabled targets=%u", static_cast<unsigned>(hooks.size())); return true;
 }
 bool applyAddedHooks() {
@@ -378,7 +399,10 @@ bool applyAddedHooks() {
     return status == MH_OK;
 }
 void discardHooks() {
-    MH_DisableHook(MH_ALL_HOOKS); MH_Uninitialize();
+    dispatchEnabled.store(false,std::memory_order_release);
+    const auto disabled=MH_DisableHook(MH_ALL_HOOKS);
+    if(retainedPartialBatch || (disabled!=MH_OK && disabled!=MH_ERROR_NOT_INITIALIZED)) return;
+    if(const auto status=MH_Uninitialize();status!=MH_OK && status!=MH_ERROR_NOT_INITIALIZED) return;
     for (auto& h : hooks) if (h->stub) VirtualFree(h->stub, 0, MEM_RELEASE);
     hooks.clear(); failed=false;
 }

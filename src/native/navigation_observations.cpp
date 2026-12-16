@@ -3,14 +3,14 @@
 #include "process_storage.hpp"
 #include "nonblocking_snapshots.hpp"
 #include "auto_walk.hpp"
-#include "navigation_intents.hpp"
 #include "mod_state.hpp"
+#include "navigation_intents.hpp"
 #include <atomic>
 #include <cstring>
 namespace ffx::nav {
 namespace {
 constexpr unsigned Domain=10,Slots=4,Writing=0x80000000u;
-struct Frame {Scene scene;unsigned requested=0,revision=0;ULONGLONG capturedAt=0;bool available=false;};
+struct Frame {Scene scene;unsigned requested=0,revision=0;ULONGLONG capturedAt=0;};
 ProcessStorage<std::array<Frame,Slots>> frames;
 async::AtomicSnapshot<AreaNameDemand> areaNames;
 std::array<std::atomic<unsigned>,Slots> tickets{};
@@ -19,8 +19,7 @@ std::atomic<QueryConsumer> queryConsumer{nullptr};std::atomic<SceneConsumer> sce
 std::atomic<bool> started{false},waiting{false};
 // This field belongs to the native capture owner, never the preparation owner.
 unsigned lastCaptured=0,lastRevision=0;
-unsigned pressureRevision=0;
-bool pressure=false;
+bool pressure=false,captureUnavailable=false;
 struct RailPrompt {uintptr_t chunk=0,window=0,text=0;unsigned epoch=0,revision=0,serial=0,worker=0;} railPrompt;
 unsigned railTextRevision=0;
 void railTextChanging(Event& e) {if(e.args[0]==0 && nativeGameThread()) {++railTextRevision;railPrompt={};}}
@@ -34,10 +33,11 @@ void rememberRailPrompt(const Scene& s) {
         railPrompt={s.primary,window,text,s.epoch,s.revision,s.parts[i].span.serial,s.bevelleRailPromptWorker};return;
     }
 }
+unsigned pressureRevision=0;
+bool sceneSlotsDrained() {for(const auto& ticket:tickets) if(ticket.load(std::memory_order_acquire)) return false;return true;}
 struct Packet {unsigned kind=0,slot=0,ticket=0;QueryObservation query;};
 unsigned nonzero(std::atomic<unsigned>& counter) {const auto next=counter.fetch_add(1,std::memory_order_acq_rel)+1;return next?next:counter.fetch_add(1,std::memory_order_acq_rel)+1;}
 void release(unsigned slot,unsigned ticket) {if(slot<Slots) tickets[slot].compare_exchange_strong(ticket,0,std::memory_order_release,std::memory_order_relaxed);}
-bool sceneSlotsDrained() {for(const auto& ticket:tickets) if(ticket.load(std::memory_order_acquire)) return false;return true;}
 void process(const speechq::Header& header,const std::wstring& owned) {
     if(owned.size()*sizeof(wchar_t)!=sizeof(Packet)) return;
     Packet p;std::memcpy(&p,owned.data(),sizeof(p));
@@ -51,7 +51,7 @@ void process(const speechq::Header& header,const std::wstring& owned) {
     struct Return {unsigned slot,ticket;~Return(){release(slot,ticket);}} returned{p.slot,p.ticket};
     const auto& frame=frames.get()[p.slot];
     if(frame.scene.epoch!=generation() || frame.revision!=revision.load(std::memory_order_acquire)) return;
-    if(const auto consume=sceneConsumer.load(std::memory_order_acquire)) consume(header,{frame.scene,frame.requested,frame.capturedAt,frame.available});
+    if(const auto consume=sceneConsumer.load(std::memory_order_acquire)) consume(header,{frame.scene,frame.requested,frame.capturedAt});
 }
 void retireCanceled() {
     for(unsigned slot=0;slot<Slots;++slot) {
@@ -99,27 +99,27 @@ bool captureRequestedNavigationScene(bool geometry,bool changed) {
     if(scene || inBattle() || read<uint16_t>(address(0xd2ca90))==23 || !nativeReaderResourcesReady()) {lastCaptured=want;lastRevision=currentRevision;return false;}
     unsigned slot=Slots,token=nonzero(nextTicket)&~Writing;if(!token) token=nonzero(nextTicket)&~Writing;
     for(unsigned i=0;i<Slots;++i) {unsigned empty=0;if(tickets[i].compare_exchange_strong(empty,token|Writing,std::memory_order_acquire,std::memory_order_relaxed)) {slot=i;break;}}
-    if(slot==Slots) {if(!pressure) {output(L"Navigation updates delayed.",false,"navigation-pressure");pressure=true;pressureRevision=currentRevision;}return false;}
+    if(slot==Slots) {if(!pressure) output(L"Navigation updates delayed.",false,"navigation-pressure");pressure=true;pressureRevision=currentRevision;return false;}
     auto& frame=frames.get()[slot];frame.requested=want;frame.revision=currentRevision;frame.capturedAt=GetTickCount64();
     const auto textRevision=railTextRevision;
-    frame.available=captureNavigationScene(frame.scene,currentRevision,geometry);
-    if(!frame.available && floorPanelChunk.load()) floorPanelRevision.fetch_add(1);
-    if(frame.scene.epoch!=generation() || currentRevision!=revision.load(std::memory_order_acquire)) {
+    const bool captured=captureNavigationScene(frame.scene,currentRevision,geometry);
+    if(captured && textRevision==railTextRevision) rememberRailPrompt(frame.scene);else railPrompt={};
+    // A refused Dome capture retires any route made from older panel facts.
+    if(!captured && floorPanelChunk.load()) floorPanelRevision.fetch_add(1);
+    if(!captured || frame.scene.epoch!=generation() || currentRevision!=revision.load(std::memory_order_acquire)) {
         release(slot,token|Writing);
         // A refused observation is retried only on a new request or a real
         // owner event/resource completion, never by scanning every frame.
         lastCaptured=want;lastRevision=currentRevision;
-        return false;
+        const bool pendingCommand=waiting.load(std::memory_order_acquire);
+        if(pendingCommand && !captureUnavailable) output(L"Navigation data is unavailable. Waiting for the field to become ready.",false,"navigation-data-unavailable");
+        captureUnavailable=pendingCommand;return false;
     }
-    if(frame.available && textRevision==railTextRevision) rememberRailPrompt(frame.scene);else railPrompt={};
-    // Deliver failure as bounded metadata too. The preparation owner gives
-    // each waiting command feedback; failed partial scene fields stay unread.
-    AreaNameDemand names;if(frame.available && areaNames.tryRead(names)) captureNavigationAreaNames(frame.scene,names);
-    const bool available=frame.available;
+    AreaNameDemand names;if(areaNames.tryRead(names)) captureNavigationAreaNames(frame.scene,names);
     tickets[slot].store(token,std::memory_order_release);
     Packet p;p.kind=1;p.slot=slot;p.ticket=token;
     if(!speechq::captureDomain(Domain,p,frame.scene.epoch)) {release(slot,token);return false;}
-    lastCaptured=want;lastRevision=currentRevision;return available;
+    lastCaptured=want;lastRevision=currentRevision;captureUnavailable=false;return true;
 }
 unsigned bevelleRailPromptOwner(uintptr_t chunk,unsigned serial) {
     if(!railPrompt.worker || railPrompt.epoch!=generation() || railPrompt.revision!=revision.load(std::memory_order_acquire) ||

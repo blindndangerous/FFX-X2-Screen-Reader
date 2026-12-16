@@ -8,23 +8,17 @@ namespace FfxScreenReader.Setup
 {
     internal sealed class MigrationPlan
     {
-        // Files from older releases of this mod. Setup backs them up and removes
-        // them from the game folder; every other added DLL or ASI stays in place.
-        // Tolk.dll: 1.0 speech library (src/proxy/release_launcher_setup.ps1 at
-        // 625af61; CHANGELOG 1.0.2 "Tolk.dll is backed up and removed").
-        // frida-gadget.*, ffx_sr.js: Frida builds before 1.0 (the $legacy list in
-        // release_launcher_setup.ps1; Docs/session51_current.md 0.1.3 payload).
-        public static readonly string[] LegacyNames = {
-            "Tolk.dll", "frida-gadget.dll", "frida-gadget.config", "frida-gadget.config.dll", "ffx_sr.js"
-        };
-        // The 1.0 Tolk helpers also shipped with this mod, but other speech
-        // tools use the same names, so setup neither removes nor reports them.
-        private static readonly string[] KeptNames = { "nvdaControllerClient32.dll", "SAAPI32.dll", "dolapi32.dll" };
         public readonly BaseGameCatalog Catalog;
         public readonly List<string> Remove;
-        public readonly List<string> LeftInPlace;
-        private MigrationPlan(BaseGameCatalog catalog, List<string> remove, List<string> leftInPlace) {
-            Catalog = catalog; Remove = remove; LeftInPlace = leftInPlace;
+        private readonly HashSet<string> safeList;
+        public IEnumerable<string> LeftInPlace { get { return preserved; } }
+        private readonly List<string> preserved = new List<string>();
+
+        private MigrationPlan(string game, BaseGameCatalog catalog, HashSet<string> safeList)
+        {
+            Catalog = catalog;
+            this.safeList = safeList;
+            Remove = AddedModules(game, preserved);
         }
         public static MigrationPlan Build(string game, Action<string> status) {
             LaunchRedirects.RequireNone(game);
@@ -47,15 +41,7 @@ namespace FfxScreenReader.Setup
         // Tests supply small synthetic catalogs; the production entry point always uses pinned inventories.
         public static MigrationPlan FromCatalog(string game, BaseGameCatalog catalog, Action<string> status) {
             ValidateStock(game, catalog, status);
-            return new MigrationPlan(catalog, PresentLegacy(game), AddedModules(game, catalog));
-        }
-        private static List<string> PresentLegacy(string game) {
-            var result = new List<string>();
-            foreach (string name in LegacyNames) {
-                InstallerPaths.CheckOrdinaryFile(game, name);
-                if (File.Exists(InstallerPaths.InGame(game, name))) result.Add(name);
-            }
-            return result;
+            return new MigrationPlan(game, catalog, ModSafeList.ForInstallation(game, catalog.Files.Keys));
         }
         private static void ValidateStock(string game, BaseGameCatalog catalog, Action<string> status) {
             int checkedFiles = 0;
@@ -65,11 +51,12 @@ namespace FfxScreenReader.Setup
                     ". In Steam, open game Properties, Installed Files, Verify integrity of game files. Then run setup again. No original game files were replaced by setup.");
             }
         }
-        private static List<string> AddedModules(string game, BaseGameCatalog catalog) {
+        private List<string> AddedModules(string game, List<string> kept) {
             var result = new List<string>();
             var ours = new HashSet<string>(InstallerEngine.PayloadNames, StringComparer.OrdinalIgnoreCase);
-            ours.UnionWith(LegacyNames);
-            ours.UnionWith(KeptNames);
+            // Tolk removal is explicitly requested for the PRISM migration.
+            // Its old helper libraries remain separately owned.
+            ours.UnionWith(new[] { "nvdaControllerClient32.dll", "SAAPI32.dll", "dolapi32.dll" });
             var folders = new Queue<string>();
             folders.Enqueue(InstallerPaths.Full(game));
             string root = InstallerPaths.Full(game).TrimEnd(Path.DirectorySeparatorChar) + Path.DirectorySeparatorChar;
@@ -77,35 +64,35 @@ namespace FfxScreenReader.Setup
             while (folders.Count != 0) {
                 foreach (string path in Directory.GetFileSystemEntries(folders.Dequeue())) {
                     string name = InstallerPaths.Relative(path.Substring(root.Length));
-                    if (name.Equals("FFX_SR_Install_Backups", StringComparison.OrdinalIgnoreCase) ||
-                        name.Equals("FFX_SR_LAA_Backups", StringComparison.OrdinalIgnoreCase) ||
-                        name.Equals("PrismRuntime", StringComparison.OrdinalIgnoreCase) ||
-                        name.StartsWith(".PrismRuntime.backup.", StringComparison.OrdinalIgnoreCase) ||
-                        name.StartsWith(".PrismRuntime.stage.", StringComparison.OrdinalIgnoreCase) ||
-                        name.StartsWith(InstallerEngine.StagePrefix, StringComparison.OrdinalIgnoreCase)) continue;
+                    if (ModSafeList.IsSetupTree(name)) continue;
                     if (++entries > 200000) throw new IOException("Too many files to inspect safely. No files were changed.");
                     FileAttributes attributes = File.GetAttributes(path);
                     if ((attributes & FileAttributes.ReparsePoint) != 0) throw new IOException("Setup cannot inspect a linked file or subfolder: " + name + ". No files were changed.");
                     if ((attributes & FileAttributes.Directory) != 0) { folders.Enqueue(path); continue; }
-                    string extension = Path.GetExtension(name);
-                    if ((extension.Equals(".dll", StringComparison.OrdinalIgnoreCase) || extension.Equals(".asi", StringComparison.OrdinalIgnoreCase)) &&
-                        !ours.Contains(name) && !catalog.Files.ContainsKey(name)) result.Add(name);
+                    if (!ModSafeList.IsModule(name) || ours.Contains(name) || Catalog.Files.ContainsKey(name)) continue;
+                    if (!safeList.Contains(name)) result.Add(name);
+                    else if (kept != null) kept.Add(name);
                 }
             }
             result.Sort(StringComparer.OrdinalIgnoreCase);
             return result;
         }
-        // Only a file setup removes can make the result wrong; other mods may change freely.
         public void Verify(string game, Action<string> status) {
             ValidateStock(game, Catalog, status);
-            var remaining = PresentLegacy(game);
-            if (remaining.Count != 0) throw new IOException("An old screen reader file appeared during setup: " + remaining[0] + ". Close the mod manager and try again.");
+            var remaining = AddedModules(game, null);
+            if (remaining.Count != 0) throw new IOException("Another added DLL or ASI appeared during setup: " + remaining[0] + ". Close the mod manager and try again.");
         }
-        public void WriteReport(string game, string backup) {
-            var lines = new List<string> { "Steam depot: 359871", "Verified manifest: " + Catalog.Manifest, "Old screen reader files removed (backups preserve their relative paths):" };
+        public void WriteReport(string game, string backup, string source) {
+            var lines = new List<string> { "Steam depot: 359871", "Verified manifest: " + Catalog.Manifest };
+            if (source != null) lines.Add("Install source: " + source);
+            lines.Add("Added DLL/ASI files removed (backups preserve their relative paths):");
             foreach (string name in Remove) lines.Add(name + "  SHA256 " + InstallerEngine.Hash(File.ReadAllBytes(InstallerPaths.InGame(game, name))));
-            lines.Add("Left in place: other added DLL/ASI files, not changed by setup:");
-            foreach (string name in LeftInPlace) lines.Add(name);
+            if (preserved.Count > 0)
+            {
+                preserved.Sort(StringComparer.OrdinalIgnoreCase);
+                lines.Add("Mod safe list files left in place:");
+                lines.AddRange(preserved);
+            }
             File.WriteAllLines(Path.Combine(backup, "INSTALL_REPORT.txt"), lines.ToArray());
         }
     }

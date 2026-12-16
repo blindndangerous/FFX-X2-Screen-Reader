@@ -29,7 +29,16 @@ void sphereMovementFixtures() {
     check(said.size()==before+2 && said[before].first==L"Move to this location? Costs 1 Sphere Level, 7 left.","same movement confirmation reopens audibly with current cost");
     event(0x6583e0,0,[=]{set<int16_t>(pool+0x2700,-1);}); before=said.size();
     event(0x6583e0,0,[=]{set<int16_t>(pool+0x2700,11);set<int32_t>(grid+0x1161c,9);});
-    check(said.size()==before+2 && said[before].first==L"Move to this location?","unaffordable or unknown cost keeps the native prompt only");
+    check(said.size()==before+2 && said[before].first==L"Move to this location?","unaffordable cost keeps the native prompt only");
+    event(0x6583e0,0,[=]{set<int16_t>(pool+0x2700,-1);}); before=said.size();
+    event(0x6583e0,0,[=]{set<int16_t>(pool+0x2700,11);set<int32_t>(grid+0x1161c,-1);});
+    check(said.size()==before+2 && said[before].first==L"Move to this location?","unknown cost keeps the native prompt only");
+    event(0x6583e0,0,[=]{set<int16_t>(pool+0x2700,-1);}); before=said.size();
+    fixtureLocale=2;
+    event(0x6583e0,0,[=]{set<int16_t>(pool+0x2700,11);set<int32_t>(grid+0x1161c,0);});
+    check(said.size()==before+2 && said[before].first==L"Move to this location? Co\u00fbt : 0 niveau de sph\u00e8re. Reste : 8.",
+        "zero movement cost is announced in the selected UI language");
+    fixtureLocale=1;
     event(0x6583e0,0,[=]{set<uintptr_t>(pool+0x2704,address(0x656060));});
     expect(L"Yes","exit after movement still announces initial focus");
     check(said[said.size()-2].first==L"Quit Sphere Grid","callback identity distinguishes shared slot 11 confirmations");
@@ -52,9 +61,10 @@ void sphereMovementFixtures() {
     }
     before=said.size(); move={}; move.args[3]=0; set<int16_t>(grid+0x110cc,1);
     listener.enter(move); listener.leave(move); check(said.size()==before,"cancel cannot announce moved");
-    set<uint8_t>(grid+0x115bc,1); set<int16_t>(grid+0x1111c,1);
+    setSetting(Setting::SphereNodeNumbers,0); set<uint8_t>(grid+0x115bc,1); set<int16_t>(grid+0x1111c,1);
     move={}; move.args[3]=1; listener.enter(move); listener.leave(move);
-    expect(L"Yuna moved to Strength Node, node 2","movement follows actual character position without inventing level cost");
+    expect(L"Yuna moved to Strength Node","movement follows actual character and omits the node number when Off");
+    setSetting(Setting::SphereNodeNumbers,1);
     extendedAddresses[0x656160]=originalCallback;
     set<uint8_t>(0x1685f70,0); resetSphereGrid(); resetSelectionDetail();
     // Native movement-preview start, before the possibly long route animation.

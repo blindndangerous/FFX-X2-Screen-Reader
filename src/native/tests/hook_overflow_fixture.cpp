@@ -1,4 +1,3 @@
-#include "fixture_runtime.hpp"
 #include "../events.hpp"
 #include "../hook_calls.hpp"
 #include "../resource_reset.hpp"
@@ -34,7 +33,7 @@ __declspec(noinline) int __cdecl ping(int value) { volatile int result=value; re
 }
 int main() {
     if(!ffx::observeGameThread()) return 1;
-    ffx_fixture::initializeRuntime();
+    SetErrorMode(SEM_FAILCRITICALERRORS|SEM_NOGPFAULTERRORBOX);
     check(MH_Initialize()==MH_OK,"initialize hooks");
     check(ffx::hookAddress(reinterpret_cast<uintptr_t>(load),ResourceRva,ignore,ignore),"resource hook");
     check(ffx::hookAddress(reinterpret_cast<uintptr_t>(ping),OrdinaryRva,ignore,ignore),"ordinary hook");
@@ -58,6 +57,14 @@ int main() {
     check(ping(1)==2,"ordinary call after the untracked resource call");
     check(!ffx::nativeResourceLoading(),"a later hooked call at or above the untracked frame clears the overflow");
     check(load(3)==6 && !ffx::nativeResourceLoading(),"tracked resource calls still open and close their scope");
+
+    for(auto& frame:frames) frame=ffx::claimNativeCall();
+    std::thread resumedWorker([] {
+        load(0);
+        check(ping(1)==2 && !ffx::nativeResourceLoading(),"a foreign worker releases its own latch before hook ownership filtering");
+    });
+    resumedWorker.join();
+    for(auto* frame:frames) ffx::retireNativeCall(frame);
 
     // A worker that overflows and then exits never returns through its
     // latched frame; its exit must still release the pause.

@@ -2,11 +2,12 @@
 #include "navigation_observations.hpp"
 // The configured push action supplies consent; original scripts own movement.
 #include "pedestal.hpp"
+#include "camera_direction.hpp"
+#include "pedestal_approach.hpp"
 #include "pedestal_rvas.hpp"
 #include "auto_walk.hpp"
 #include "nav_audio.hpp"
 #include "movement_keys.hpp"
-#include "camera_direction.hpp"
 #include "settings.hpp"
 #include "mod_menu.hpp"
 #include "utilities.hpp"
@@ -16,64 +17,56 @@
 namespace ffx {
 #ifdef FFX_READER_TEST
 uint64_t pedestalClock();
+#else
+static uint64_t pedestalClock() {return GetTickCount64();}
 #endif
 namespace {
-uint64_t nowMs() {
-#ifdef FFX_READER_TEST
-    return pedestalClock();
-#else
-    return GetTickCount64();
-#endif
-}
-constexpr uint64_t ApproachBudgetMs=30000,ContactProgressMs=15000;
 struct Session {
     NativeRouteTarget target;
     UtilityScript script;
     PedestalPlan plan;
     unsigned epoch=0,segment=0,consent=0;
     std::array<unsigned,3> directions{};
-    bool walk=false,held=false,owned=false,started=false,single=false,stopping=false,approaching=false,crossing=false,contact=false,committed=false,waitingShape=false;
-    bool ended=false,walked=false,stalled=false;
+    bool held=false,owned=false,started=false,single=false,stopping=false,approaching=false,crossing=false,contact=false,committed=false,waitingShape=false;
+    bool walk=false,ended=false,recovering=false,offSide=false,moving=false,routed=false,approachFaced=false;
+    unsigned walkInput=0,attempts=0,failures=0,strays=0,requests=0,announcedDirection=0;
+    double touch=0;
+    Point pushFrom;
     uintptr_t signal=0,pawn=0;
-    uint64_t previous=0,progress=0,requested=0;
-    uint64_t approachAt=0,contactProgress=0,diagnosticAt=0;
-    double contactBest=-1;
-    Point monitorGoal,monitorPlayer;
-    bool monitorGoalKnown=false;
-    unsigned requests=0,failures=0,announcedSegment=~0u;
-    unsigned walkInput=0,walkFailure=0; // Auto walk input revision after our own last stop.
-    double touch=0; // Farthest off-side touch (in-game F27), as a radius.
-    Point last,lastPlayer,pushFrom;
-    nav::CopiedCamera pushCamera; // Camera when the current leg direction was spoken.
+    uint64_t previous=0,progress=0;
+    Point last,lastPlayer;
+    PedestalApproachProgress approachProgress;
+    nav::CopiedCamera pushCamera;
+    uint64_t approachLog=0;
 
 } active;
+// Off-side touches made while the walk routes round to the push face, before
+// contact. Counted apart from contacts that should have pushed.
+constexpr unsigned StrayTouchLimit=8;
 std::atomic<bool> armed{false},manual{false};
-std::atomic<unsigned> crossingEpoch{0};
 unsigned drain=0,injected=0,published=0;
 std::atomic<unsigned> cancelRevision{1};
 unsigned observedCancel=1;
+struct {unsigned epoch=0;uintptr_t chunk=0;unsigned allocation=0;int worker=-1;double radius=0;unsigned control=0,local=0,id=0;} remembered;
+void haltWalk() {
+    if(autoWalkActive()) stopAutoWalk();
+    active.walkInput=autoWalkInputRevision();
+}
 thread_local uintptr_t interpreter=0;
 thread_local unsigned interpreterEpoch=0;
 // A touch by an ordinary auto walk (not a push) that the Kilika or Besaid
 // pedestal script turned into a push start.
-bool walkSeen=false,strayResume=false;
-unsigned strayResumes=0,strayFrames=0;
-constexpr unsigned StrayResumeFrames=20;
-uint64_t strayAt=0;
-// The learned touch outlives one assistance session, so pressing the walk
-// key again after a stop keeps it, until the map changes.
-struct {unsigned epoch=0;uintptr_t chunk=0;int worker=-1;double radius=0;} remembered;
-// Stop only a walk that is running. stopAutoWalk also advances the manual
-// input revision, which rejects the mod's own queued navigation actions
-// (in-game F26: "navigation action rejected: manual input revision").
-void haltAutoWalk() {if(autoWalkActive()) stopAutoWalk();active.walkInput=autoWalkInputRevision();active.walkFailure=autoWalkRouteFailureRevision();}
-// Route around a learned off-side touch as a wider keep-out radius. The
-// contact radius itself stays, so the final walk-in still reaches contact.
-void learnedTouch(NativeRouteTarget& target) {
-    if(active.touch>target.zone.contactRadius && target.zone.contactRadius>0) {
-        target.zone.obstacle=target.zone.center; target.zone.obstacleRadius=active.touch;
-    }
-}
+bool walkSeen=false,strayResume=false,strayWalk=false;
+// Resumes are counted per walk the player started, not per elapsed time or
+// route leg: every resume reroutes, so its next waypoint always differs.
+unsigned strayResumes=0,strayInput=0;
+constexpr unsigned StrayResumeLimit=2;
+// The touched pedestal worker, and whether its contact entry has returned.
+uintptr_t strayPedestal=0;
+bool strayEnded=false;
+// The route keeps its touched target only while this resume is pending.
+void setStrayResume(bool pending,int worker=-1) {strayResume=pending;navContactHoldWorker.store(pending?worker:-1,std::memory_order_release);}
+const wchar_t* const StrayStopped=L"Auto walk stopped: pedestal touched";
 bool fieldControl() {
     const auto controller=read<uintptr_t>(address(0xf26ae8));
     return controller && (read<uint8_t>(controller)&2) && read<uintptr_t>(address(0xf00740));
@@ -83,8 +76,6 @@ void suppress(unsigned mask) {
         write<uint16_t>(address(rva),static_cast<uint16_t>(read<uint16_t>(address(rva))&~mask));
 }
 void inject(unsigned bits) {
-    // Replace held directions, not OR them: a stale second direction turns
-    // the push diagonal, and the native push stops on 0.5 drift (klyt1000 2B07-2B2C).
     const auto held=read<uint16_t>(address(pedestal_rva::Held))&~(bits?pedestalInputMask(0xf000):0u);
     published|=bits&~held;
     write<uint16_t>(address(pedestal_rva::Held),static_cast<uint16_t>(held|bits));
@@ -98,8 +89,8 @@ const wchar_t* pushBearing(nav::CopiedCamera& camera) {
     return cameraDirectionLabel({goal.x-active.target.position.x,0,goal.z-active.target.position.z},camera.forward,camera.valid);
 }
 void announcePush() {
-    if(active.announcedSegment==active.segment) return;
-    active.announcedSegment=active.segment;
+    if(active.announcedDirection==active.plan.moves[active.segment].held) return;
+    active.announcedDirection=active.plan.moves[active.segment].held;
     const auto bearing=pushBearing(active.pushCamera);
     wchar_t text[64]{};swprintf_s(text,L"Pushing pedestal %s",bearing);
     output(text,false,"pedestal-push");
@@ -108,7 +99,7 @@ void announcePush() {
 // After a leg's direction was spoken, a camera cut (same rule as the field
 // cue) re-speaks it from the new camera. A slow pan never counts.
 void watchPushCamera() {
-    if(active.announcedSegment!=active.segment || active.segment>=active.plan.moves.size()) return;
+    if(active.segment>=active.plan.moves.size() || active.announcedDirection!=active.plan.moves[active.segment].held) return;
     nav::CopiedCamera camera;const auto bearing=pushBearing(camera);
     const bool cut=nav::cameraCut(active.pushCamera,camera);active.pushCamera=camera;
     if(!cut) return;
@@ -116,16 +107,24 @@ void watchPushCamera() {
     output(text,false,"pedestal-push");
 }
 void stop(const char* reason,bool announce=false) {
+    pedestalPushOwnsCamera.store(false,std::memory_order_release);
     if(published) suppress(published);
     if(armed || active.epoch) {
         if(active.held) drain|=active.consent;
-        haltAutoWalk(); recordLog("pedestal assistance stopped: %s",reason);
+        haltWalk(); recordLog("pedestal assistance stopped: %s",reason);
         if(announce) output(L"Pedestal assistance stopped",false,"pedestal-push");
     }
-    armed=false;crossingEpoch=0;manual=false;active={};injected=published=0;publishPedestalConsent(0);
-    pedestalPushOwnsCamera.store(false,std::memory_order_release);
+    armed=false;manual=false;active={};injected=published=0;publishPedestalConsent(0);
     // Only the fixed target/plan and qualified eight-character script carrier
     // remain. Resetting this Native-owned session needs no container retirement.
+}
+void finishPush(const char* reason) {
+    // Retire the route on the native completion event before a later copied
+    // inactive target can rebuild it or announce a failure.
+    NavLeg leg;
+    if(navLeg(leg) && leg.target.worker==active.target.worker) clearNavRoute();
+    output(active.target.pushControl==6?L"Pedestal activated":L"Pedestal push complete",false,"pedestal-push");
+    stop(reason);
 }
 bool context() {
     if(!setting(Setting::AutoWalk) || !gameFocused() || scene || inBattle() || modMenuActive() || utilityConsoleActive()) return false;
@@ -143,205 +142,64 @@ unsigned pc(uintptr_t worker,const UtilityScript& script) {
     return cursor>=code && cursor<code+script.length?static_cast<unsigned>(cursor-code):0xffffffff;
 }
 unsigned pc(uintptr_t worker) {return pc(worker,active.script);}
-// The disable sites where the original contact push takes control:
-// Besaid w7 entry 4 and Kilika w6 entry 4.
-bool contactPushSite(unsigned control,unsigned at) {
-    if(control==1) return at==0x12ab || at==0x139b || at==0x13c7 || at==0x13e1 || at==0x13ed;
-    return control==2 && at==0x274b;
+#include "pedestal_callbacks.inc"
+bool enterContact() {
+    auto& z=active.target.zone;
+    const auto radius=z.contactRadius,lo=z.contactMinY,hi=z.contactMaxY;const auto side=z.approach;
+    z={};z.shape=1;z.center=active.target.position;z.range=radius-.15;z.height=-1;
+    z.contactMinY=lo;z.contactMaxY=hi;z.approach=side;z.valid=std::isfinite(radius) && radius>.5;
+    if(!z.valid) {stop("contact target unavailable",true);return false;}
+    active.contact=true;
+    const auto player=playerPosition();
+    recordLog("pedestal contact latch: player offset %.2f %.2f, approach %.0f %.0f",
+        player.x-active.target.position.x,player.z-active.target.position.z,side.x,side.z);
+    announcePush();
+    nav::requestNavigationScene();return true;
 }
-bool producer(uintptr_t worker,unsigned local,unsigned entry) {
-    return worker && read<uintptr_t>(worker+4)==active.script.chunk && read<uint16_t>(worker+0x2e,0xffff)==local &&
-        read<uint16_t>(read<uintptr_t>(worker+0x90)+8,0xffff)==entry;
-}
-bool ownsDisable(Event& event,bool requireHeld=true) {
-    if(!armed || (requireHeld && !active.held) || active.epoch!=generation() || event.parentRva!=0x464180 || interpreterEpoch!=generation() ||
-        !producer(interpreter,active.plan.producer,active.plan.entry)) return false;
-    const auto at=pc(interpreter);
-    switch(active.target.pushControl) {
-    case 1: case 2: return contactPushSite(active.target.pushControl,at);
-    case 3: return at==0xd17c;
-    case 4: return at==0xe2ad || at==0xe44a;
-    case 5: {
-        const unsigned sites[]={0x14540,0x14700,0x148c0,0x14a80,0x14c40};
-        return active.plan.producer>=56 && active.plan.producer<=60 && at==sites[active.plan.producer-56];
-    }
-    case 6: {
-        const unsigned sites[]={0x747e,0x75f6,0x776e,0x78e6};
-        return active.plan.producer>=44 && active.plan.producer<=47 && at==sites[active.plan.producer-44];
-    }
-    case 7: return at==0x1c3d3 || at==0x1c407;
-    default: return false;
-    }
-}
-bool needsHeldInput() {
-    const auto worker=utilityWorker(active.script,active.plan.producer);
-    if(!producer(worker,active.plan.producer,active.plan.entry)) return false;
-    const auto at=pc(worker);
-    switch(active.target.pushControl) {
-    case 1: return at>=0x12ab && at<0x1b42;
-    case 2: return at>=0x274b && at<0x2c17;
-    case 3: return at>=0xd17c && at<0xd346;
-    case 4: return at>=0xe2ad && at<0xe2d5;
-    case 7: return active.plan.phase==1 && at>=0x1c3d3 && at<0x1c407;
-    default: return false;
-    }
-}
-void entered(Event& e) { e.before[0]=interpreter; e.before[1]=interpreterEpoch; interpreter=e.args[0]; interpreterEpoch=generation(); }
-void left(Event& e) { interpreter=static_cast<uintptr_t>(e.before[0]); interpreterEpoch=static_cast<unsigned>(e.before[1]); }
-// The original push pushes only after contact from an axis-aligned side:
-// more than 2 units out along the push axis and under 2 across for Kilika
-// (w6 entry 4, 27DF-28B9), 2.3 for Besaid (w7 entry 4, 11DD-121F). A
-// walk-consent push claims only a contact on the planned side.
-bool onPushSide() {
-    if(active.segment>=active.plan.moves.size()) return false;
-    PedestalSnapshot snapshot;if(!capturePedestalSnapshot(active.script,active.target,snapshot)) return false;
-    const auto goal=active.plan.moves[active.segment].goal,p=snapshot.position,player=playerPosition();
-    const double gx=goal.x-p.x,gz=goal.z-p.z,x=player.x-p.x,z=player.z-p.z;
-    const double edge=active.target.pushControl==1?2.3:2;
-    // Claim only a contact well inside the native limit across the axis. In
-    // game F26 a contact near the corner took control but never pushed, and
-    // the walk-in staging point is within 1 unit of the axis anyway.
-    const double across=edge-.5;
-    if(std::abs(gx)>=std::abs(gz)) return (gx>0?-x:x)>edge && std::abs(z)<across;
-    return (gz>0?-z:z)>edge && std::abs(x)<across;
-}
-// An ordinary auto walk (to a sphere recess or past the pedestal) touched a
-// Kilika or Besaid pedestal, and its script took control (in-game F25).
-// Give the script no direction so the pedestal stays put, and resume the
-// walk when control returns. A manual touch keeps the player's direction.
-void strayTouch(Event& e) {
-    if(!walkSeen || e.parentRva!=0x464180 || interpreterEpoch!=generation() || !interpreter) return;
-    for(unsigned control:{1u,2u}) {
-        UtilityScript script;if(!pedestalScript(control,script)) continue;
-        if(read<uintptr_t>(interpreter+4)!=script.chunk || read<uint16_t>(interpreter+0x2e,0xffff)!=(control==1?7u:6u) ||
-            read<uint16_t>(read<uintptr_t>(interpreter+0x90)+8,0xffff)!=4 || !contactPushSite(control,pc(interpreter,script))) continue;
-        suppress(pedestalInputMask(0xf000)); haltAutoWalk();
-        const auto now=nowMs();if(now-strayAt>10000) strayResumes=0;
-        strayAt=now; strayResume=strayResumes<2; ++strayResumes; strayFrames=0;
-        recordLog("pedestal touched by auto walk: %s",strayResume?"resuming the walk":"walk not resumed");
-        return;
-    }
-}
-void disabled(Event& e) {
-    if(!armed) {try {strayTouch(e);} catch(...) {} return;}
-    if(ownsDisable(e) && (!active.walk || active.owned || onPushSide())) {
-        active.signal=read<uintptr_t>(interpreter+0x90); active.owned=active.started=true; active.contact=false; haltAutoWalk();
-        active.pushFrom=active.target.position;
-        PedestalSnapshot contact;if(capturePedestalSnapshot(active.script,active.target,contact)) active.pushFrom=contact.position;
-        active.progress=nowMs();
-        {const auto player=playerPosition();
-         recordLog("pedestal push contact: player offset %.2f %.2f, segment %u",player.x-active.pushFrom.x,player.z-active.pushFrom.z,active.segment);}
-        // The same interpreter reads its direction immediately after disabling
-        // control. Replace approach input before that read, not next frame.
-        if(active.target.pushControl<=2) {
-            suppress(pedestalInputMask(0xf000)|active.consent);
-            inject(active.directions[active.segment]);
-        }
-        if(active.target.pushControl==7 && pc(interpreter)==0x1c407) {
-            active.committed=true; if(published) suppress(published); published=0;
-        }
-    }
-    else if((!active.held || active.walk) && !active.owned && ownsDisable(e,false)) {
-        // Auto walk touched the pedestal before the push key was held, and the
-        // original push script took control by itself. Give it no direction so
-        // the pedestal stays put, and stay armed for the real held push.
-        haltAutoWalk(); suppress(pedestalInputMask(0xf000));
-        if(active.walk) {
-            // In-game F27: on Kilika's reset tile every walk touched the
-            // pedestal well outside the modelled contact. Keep later walks
-            // outside this touch.
-            const auto player=playerPosition();const double out=distanceXZ(player,active.target.position);
-            if(out<15) {active.touch=std::max(active.touch,out+.3);remembered={active.epoch,active.script.chunk,active.target.worker,active.touch};}
-            if(active.contact) {active.target.zone.valid=false;active.waitingShape=true;nav::requestNavigationScene();}
-            else learnedTouch(active.target);
-            active.approaching=active.contact=active.walked=false;
-            recordLog("pedestal contact off the push side: walking to it, player offset %.2f %.2f",player.x-active.target.position.x,player.z-active.target.position.z);
-        }
-        else recordLog("pedestal contact before the push key: waiting for it");
-    }
-    else stop("unrelated player-control disable");
-}
-// A Kilika or Besaid push ends when control returns. If the pedestal is not
-// at the segment goal, the next frame walks back out and in again (in-game
-// F26: holding the direction against the pedestal for 18 s did nothing).
-void restored(Event&) {
-    if(!armed) return;
-    if(active.owned && active.walk && active.target.pushControl<=2) {
-        active.ended=true;
-        try {recordLog("pedestal push ended at pc %x",pc(utilityWorker(active.script,active.plan.producer)));} catch(...) {}
-    }
-    active.owned=false;
-}
-void text(Event&) { stop("dialogue"); }
-void collected(Event&) { published=0; }
-void requestStarted(Event& e) {
-    if(!armed || active.epoch!=generation() || read<uintptr_t>(e.args[0]+4)!=active.script.chunk) return;
-    const auto local=read<uint16_t>(e.args[0]+0x2e,0xffff),entry=read<uint16_t>(e.args[1]+8,0xffff);
-    if(active.target.pushControl==7 && active.plan.phase==0 && local==39 && entry==6) {
-        // The native ride has taken over. Its elevated path is not a walking
-        // route back to the entrance pedestal; retire that route at handoff.
-        // An approach walk can launch it before Crossing mode spoke its cue.
-        if(!active.crossing) output(L"Rail pedestal: crossing now.",true,"pedestal-push");
-        clearNavRoute();stop("entrance rail push launched");
-    }
-    else if(active.held && (active.target.pushControl==5 || active.target.pushControl==6) &&
-        local==active.plan.producer && entry==active.plan.entry) active.started=true;
-}
-void finishing(Event& e) {
-    e.before[0]=0;
-    if(!armed || active.epoch!=generation()) return;
-    using Worker=uintptr_t(__cdecl*)(int);
-    const auto worker=reinterpret_cast<Worker>(address(0x46a7c0))(static_cast<int>(e.args[0]));
-    e.before[0]=read<uintptr_t>(worker+4); e.before[1]=read<uint16_t>(worker+0x2e,0xffff);
-    e.before[2]=read<uint16_t>(read<uintptr_t>(worker+0x90)+8,0xffff);
-}
-void finished(Event& e) {
-    if(!armed || !active.started || active.epoch!=generation() || static_cast<uintptr_t>(e.before[0])!=active.script.chunk) return;
-    const unsigned local=static_cast<unsigned>(e.before[1]),entry=static_cast<unsigned>(e.before[2]);
-    if(active.target.pushControl==7 && active.plan.phase==1 && local==38 && entry==15 && !active.committed) {
-        active.started=active.owned=false; active.signal=0; return;
-    }
-    const bool motion=active.target.pushControl==4 && local==1 && (entry==10 || entry==12);
-    const bool once=(active.target.pushControl==5 || active.target.pushControl==6 || active.target.pushControl==7) &&
-        local==active.plan.producer && entry==active.plan.entry;
-    if(motion || once) {
-        output(active.target.pushControl==6?L"Pedestal activated":L"Pedestal push complete",false,"pedestal-push");
-        stop("native push completed");
-    }
+// The pose left the last one sampled by updatePedestalInput.
+bool poseMoved(Point player) {return distanceXZ(player,active.lastPlayer)>.1;}
+bool contactReady(Point player) {
+    const auto& target=active.target;
+    if(inInteractionZone(target.zone,player)) return true;
+    // A completed native push leaves Tidus inside the staging ring. The next
+    // push-side touch is already qualified; backing out creates a needless loop.
+    return target.pushControl<=2 && !active.contact && target.zone.contactRadius>0 &&
+        distanceXZ(player,target.position)<=target.zone.contactRadius+2 &&
+        pedestalPushSide(target.pushControl,target.position,active.plan.moves[active.segment].goal,target.zone,player);
 }
 bool approach() {
     const auto player=playerPosition();
-    if(!active.target.zone.crossing && inInteractionZone(active.target.zone,player)) {
-        haltAutoWalk(); active.approaching=active.walked=false; active.requests=0; faceNavigationTarget(active.target); return true;
+    if(!active.contact && !active.target.zone.crossing && contactReady(player)) {
+        // Release the approach until the native pose rests before going inward.
+        if(active.moving && !active.contact && active.target.pushControl<=2) return false;
+        haltWalk(); active.approaching=false;
+        if(!active.approachFaced) active.approachFaced=faceNavigationTarget(active.target);
+        return true;
     }
-    // Macalania stand sits 8.2-9.4 from the pedestal; native contact starts
-    // near 7.4. Pushing walks the player out of the stand's front edge, so
-    // keep pushing while between the stand and the pedestal. In game
-    // 2026-11-20 rerouting back to the stand looped and never pushed.
-    if(active.target.pushControl==4 && !active.target.zone.crossing && active.target.zone.valid) {
+    active.approachFaced=false;
+    if(active.target.pushControl==4 && active.target.zone.valid && !active.target.zone.crossing) {
         const auto& zone=active.target.zone;
         const double ax=active.target.position.x-zone.center.x,az=active.target.position.z-zone.center.z,axis=std::hypot(ax,az);
         const double x=player.x-zone.center.x,z=player.z-zone.center.z;
         const double along=axis>1e-8?(x*ax+z*az)/axis:-1,lateral=axis>1e-8?std::abs(x*az-z*ax)/axis:1e30;
         const double side=std::abs(ax)>std::abs(az)?zone.depth:zone.width;
-        if(along>0 && along<axis && lateral<=side) {haltAutoWalk(); active.approaching=active.walked=false; active.requests=0; return true;}
+        if(along>0 && along<axis && lateral<=side && std::abs(player.y-zone.center.y)<zone.height) {
+            haltWalk();active.approaching=false;active.requests=0;return true;
+        }
     }
-    if(autoWalkActive()) {active.approaching=active.walked=true; return false;}
-    // The player stopped the walk (Backslash again, or any movement or
-    // menu key). stopAutoWalk and physical input both advance the input
-    // revision; our own stops record it. Do not walk again on our own.
-    if(active.approaching && autoWalkRouteFailureRevision()!=active.walkFailure) {stop("approach route lost");return false;}
-    if(active.approaching && autoWalkInputRevision()!=active.walkInput) {stop("approach walk stopped by the player");return false;}
-    // Ask again when the walk ended short of the zone (another hook stopped
-    // it at a touch), or when a request never started a walk.
-    const auto now=nowMs();
-    if(active.approaching && !active.walked && now-active.requested<1500) return false;
-    if(active.requests>=8) {
-        output(active.stalled?L"Auto walk stopped: no progress":L"Pedestal push route unavailable. Walk to the push side by hand.",false,"pedestal-push");
-        stop("approach walk failed");return false;
+    if(active.approaching && autoWalkInputRevision()!=active.walkInput) {stop("approach canceled");return false;}
+    // Live Kilika step 15: the approach walk ended on its own ("route lost")
+    // outside the zone and nothing asked again. Once the pose rests, the
+    // request below runs again, inside its bound.
+    if(active.routed && !autoWalkActive() && !active.moving) active.approaching=active.routed=false;
+    if(!autoWalkActive() && !active.approaching) {
+        if(++active.requests>8) {stop("approach unavailable",true);return false;}
+        active.approaching=true;active.routed=false;active.walkInput=autoWalkInputRevision();
+        recordLog("pedestal approach request %u: player offset %.2f %.2f",active.requests,player.x-active.target.position.x,player.z-active.target.position.z);
+        if(!requestNavigationAssistRoute()) {stop("approach request unavailable",true);return false;}
     }
-    ++active.requests; active.walked=false; active.requested=now;
-    active.approaching=requestNavigationAssistRoute(); active.walked=autoWalkActive(); return false;
+    active.routed=active.routed || autoWalkActive();
+    active.approaching=active.approaching || autoWalkActive(); return false;
 }
 void freshTarget(Point position) {
     const auto previous=active.target.position;
@@ -350,7 +208,7 @@ void freshTarget(Point position) {
     // Known trial staging/contact shapes are rigid offsets from this actor.
     // Only horizontal movement is retained until the next owned observation;
     // vertical changes or a turn require a fresh qualified shape.
-    if(std::abs(position.y-previous.y)>.1) {active.target.zone.valid=false;active.waitingShape=true;}
+    if(std::abs(position.y-previous.y)>.1) {active.target.zone.valid=false;active.waitingShape=true;active.approachFaced=false;}
     else {
         const Point delta{position.x-previous.x,0,position.z-previous.z};
         for(auto* point:{&active.target.zone.center,&active.target.zone.end,&active.target.zone.obstacle}) {point->x+=delta.x;point->z+=delta.z;}
@@ -358,95 +216,57 @@ void freshTarget(Point position) {
     nav::requestNavigationScene();
 
 }
-void resetApproach() {
-    active.approachAt=active.contactProgress=active.diagnosticAt=0;active.contactBest=-1;
-    active.monitorGoalKnown=false;
 }
-bool monitorApproach(const PedestalSnapshot& snapshot,Point player,uint64_t now) {
-    if(active.target.pushControl>2 || active.owned || active.started) return true;
-    if(!active.approachAt) active.approachAt=active.contactProgress=now;
-    const auto goal=active.plan.moves[active.segment].goal,p=snapshot.position;
-    const double gx=goal.x-p.x,gz=goal.z-p.z;
-    const Point side=std::abs(gx)>=std::abs(gz)?Point{gx>0?-1.0:1.0,0,0}:Point{0,0,gz>0?-1.0:1.0};
-    const auto& zone=active.target.zone;
-    const double radius=active.contact?zone.range+.15:zone.contactRadius;
-    Point contact{p.x+side.x*std::max(0.0,active.contact?zone.range-.5:radius+.25),p.y,
-        p.z+side.z*std::max(0.0,active.contact?zone.range-.5:radius+.25)};
-    autoWalkSteeringGoal(contact);
-    if(!active.monitorGoalKnown || distanceXZ(contact,active.monitorGoal)>.1) {
-        const auto previousDistance=distanceXZ(player,active.monitorGoal);
-        if(active.monitorGoalKnown && distanceXZ(player,active.monitorPlayer)>.1 &&
-            (previousDistance<=1.5 || previousDistance<active.contactBest)) active.contactProgress=now;
-        active.monitorGoal=contact;active.monitorPlayer=player;active.monitorGoalKnown=true;active.contactBest=distanceXZ(player,contact);
-    }
-    const double distance=distanceXZ(player,contact);
-    // Progress follows the effective steering target through staging and contact.
-    if(active.contactBest<0 || distance<active.contactBest-1) {active.contactBest=distance;active.contactProgress=now;}
-    const bool deadline=now-active.approachAt>=ApproachBudgetMs,stalled=now-active.contactProgress>=ContactProgressMs;
-    if(!active.diagnosticAt || now-active.diagnosticAt>=1000 || deadline || stalled) {
-        active.diagnosticAt=now;NavLeg leg;const bool routed=navLeg(leg);
-        const auto waypoint=contact;
-        recordLog("pedestal approach: elapsed %llu ms, idle %llu ms, segment %u, phase %s, requests %u, distance %.3f, best %.3f, route %u",
-            now-active.approachAt,now-active.contactProgress,active.segment,active.waitingShape?"pending":active.contact?"contact":"staging",active.requests,distance,active.contactBest,routed?1u:0u);
-        recordLog("pedestal approach geometry: player %.3f %.3f %.3f, pedestal %.3f %.3f %.3f, waypoint %.3f %.3f %.3f, along %.3f, across %.3f, radius %.3f",
-            player.x,player.y,player.z,p.x,p.y,p.z,waypoint.x,waypoint.y,waypoint.z,
-            (player.x-p.x)*side.x+(player.z-p.z)*side.z,(player.x-p.x)*side.z-(player.z-p.z)*side.x,radius);
-    }
-    if(!deadline && !stalled) return true;
-    output(L"Auto walk stopped: no progress",false,"pedestal-push");
-    stop(deadline?"approach deadline":"no contact progress");return false;
-}
-bool enterContact() {
-    const auto radius=active.target.zone.contactRadius,height=active.target.zone.height<0?1e30:active.target.zone.height;
-    const auto side=active.target.zone.approach;
-    const auto minY=active.target.zone.contactMinY,maxY=active.target.zone.contactMaxY;
-    active.target.zone={};active.target.zone.shape=1;active.target.zone.center=active.target.position;
-    active.target.zone.range=radius-.15;active.target.zone.height=height;active.target.zone.valid=std::isfinite(radius) && radius>.5;
-    active.target.zone.approach=side;
-    active.target.zone.contactMinY=minY;active.target.zone.contactMaxY=maxY;
-    if(!active.target.zone.valid) {stop("contact target unavailable",true);return false;}
-    active.contact=true;active.contactBest=-1;active.contactProgress=nowMs();
-    announcePush();nav::requestNavigationScene();return true;
-}
+// Returns true when a rejected approach will be requested again. A route leg
+// published while a Kilika push cycle still settles can be refused once; in
+// game round 28 that single refusal ended the whole push. The request bound
+// in approach() still stops a refusal that repeats.
+bool pedestalAssistResult(unsigned inputRevision,bool okay) {
+    if(!nativeGameThread() || !armed || !active.approaching || active.walkInput!=inputRevision) return false;
+    // Live round 38: a walk can start here and end in the same input poll, before
+    // approach() sees it. Mark it routed so approach() asks again once the pose rests.
+    if(okay) {active.routed=true;if(!autoWalkActive()) active.approaching=false;return false;}
+    if(autoWalkInputRevision()==inputRevision && active.requests<8) {active.approaching=false;return true;}
+    stop("approach request rejected",true);return false;
 }
 bool pedestalWalkLeg(NavLeg& leg,Point player) {
     if(!nativeGameThread() || !armed || !active.held || active.owned || active.started || active.waitingShape ||
-        (!active.walk && !(read<uint16_t>(address(pedestal_rva::Held))&active.consent)) ||
-        active.epoch!=generation() || active.target.pushControl<1 || active.target.pushControl>2 ||
+        active.epoch!=generation() || active.target.pushControl>2 || autoWalkInputRevision()!=active.walkInput ||
         leg.target.worker!=active.target.worker || leg.target.id!=active.target.id ||
         leg.target.pushControl!=active.target.pushControl || leg.target.pushLocal!=active.target.pushLocal ||
         !active.target.zone.valid || active.target.inactive) return false;
-    // Arrival and phase ownership use this frame's pose, never the worker's arrived flag.
-    if(!active.contact && inInteractionZone(active.target.zone,player)) {
-        enterContact();return true;
-    }
-    leg.arrived=false;
+    // Input stays released until the pose rests inside the staging zone.
+    if(!active.contact && contactReady(player)) {if(!poseMoved(player)) enterContact();return true;}
     if(active.contact) {
-        leg.target=active.target;leg.start=player;
-        const auto side=active.target.zone.approach;
-        const auto radius=std::max(0.0,active.target.zone.range-.5);
-        leg.goal=leg.final={active.target.position.x+side.x*radius,active.target.position.y,active.target.position.z+side.z*radius};
+        // The native pose owns staging; an older worker arrival cannot end it.
+        leg.arrived=false;leg.target=active.target;leg.start=player;
+        leg.goal=leg.final=pedestalContactGoal(active.target,player);
     }
     return false;
 }
 PedestalNavigationState capturePedestalNavigationState() {
-    PedestalNavigationState s;if(!nativeGameThread() || !armed || active.epoch!=generation()) return s;
+    PedestalNavigationState s;if(!nativeGameThread()) return s;
+    // A stray walk is never armed, so copy the hold before the early return.
+    s.contactHoldWorker=navContactHoldWorker.load(std::memory_order_acquire);
+    if(!armed || active.epoch!=generation()) {
+        UtilityScript script;
+        if(remembered.epoch==generation() && remembered.radius>0 && pedestalScript(remembered.control,script) &&
+            script.chunk==remembered.chunk && script.allocationSerial==remembered.allocation) {
+            s.epoch=remembered.epoch;s.worker=remembered.worker;s.control=remembered.control;
+            s.local=remembered.local;s.id=remembered.id;s.touch=remembered.radius;
+        }
+        return s;
+    }
     s.armed=true;s.epoch=active.epoch;s.control=active.target.pushControl;s.local=active.target.pushLocal;
     s.id=active.target.id;s.worker=active.target.worker;s.held=active.held;s.contact=active.contact;s.crossing=active.crossing;s.touch=active.touch;
     if(active.segment>active.plan.moves.size()) return {};
     s.plan=active.plan;s.plan.moves.erase(s.plan.moves.begin(),s.plan.moves.begin()+active.segment);return s;
 }
-bool pedestalRetryNoProgress() {
-    if(!nativeGameThread() || !armed || active.epoch!=generation() || !active.held || !active.approaching || active.owned || active.started) return false;
-    active.stalled=true;return true;
-}
 void cancelPedestal() {cancelRevision.fetch_add(1,std::memory_order_acq_rel);if(nativeGameThread()) {observedCancel=cancelRevision.load(std::memory_order_acquire);stop("selection or context changed");}else {armed=false;manual=true;publishPedestalConsent(0);}}
+bool pedestalAssistanceActive() {return armed.load(std::memory_order_acquire);}
 bool pedestalActiveCrossing(const Entity& target) {
     return armed && active.epoch==generation() && active.crossing && target.pushControl==7 &&
         target.pushLocal==active.target.pushLocal && target.worker==active.target.worker && target.id==active.target.id;
-}
-bool pedestalEntranceCrossing() {
-    return armed && crossingEpoch.load(std::memory_order_acquire)==generation();
 }
 bool pedestalActiveContact(const Entity& target) {
     return armed && active.epoch==generation() && active.contact && target.pushControl==active.target.pushControl &&
@@ -465,11 +285,14 @@ bool armPedestalOwned(const NativeRouteTarget& target,const UtilityScript& scrip
     try {
         const auto consent=plan.moves.empty()?0:plan.moves.front().mode==PushMode::Single?pedestalConfirmMask():0x40;
         if(plan.complete || !plan.blocked.empty() || plan.moves.empty() || !target.zone.valid || target.inactive || !consent) return false;
-        active.target=target;active.script=script;active.plan=plan; active.epoch=generation(); active.consent=consent; active.walkInput=autoWalkInputRevision();
-        active.walkFailure=autoWalkRouteFailureRevision();
-        if(remembered.epoch==active.epoch && remembered.chunk==script.chunk && remembered.worker==target.worker) active.touch=remembered.radius;
-        learnedTouch(active.target);
-        active.walk=active.held=walk && plan.walkConsent;
+        active.target=target;active.script=script;active.plan=plan; active.epoch=generation(); active.consent=consent;
+        active.walk=walk && target.pushControl<=2;active.held=active.walk;
+        active.walkInput=autoWalkInputRevision();
+        if(remembered.epoch==active.epoch && remembered.chunk==script.chunk && remembered.allocation==script.allocationSerial && remembered.worker==target.worker)
+            active.touch=remembered.radius;
+        if(active.touch>active.target.zone.contactRadius && active.target.zone.contactRadius>0) {
+            active.target.zone.obstacle=active.target.zone.center;active.target.zone.obstacleRadius=active.touch;
+        }
         unsigned index=0;for(const auto& move:plan.moves) {
             const auto bits=pedestalInputMask(move.held);
             if(move.held && pedestalLogicalInput(bits)!=move.held) {stop("invalid inverse input mapping");return false;}
@@ -478,12 +301,7 @@ bool armPedestalOwned(const NativeRouteTarget& target,const UtilityScript& scrip
         active.pawn=read<uintptr_t>(address(0xf00740));
         if(!active.pawn || active.pawn!=playerActor() || !read<uint16_t>(active.pawn+2)) {stop("controlled actor unavailable");return false;}
         if(!publishPedestalConsent(consent)) {stop("consent bindings unavailable");recordLog("pedestal consent bindings unavailable");return false;}
-        active.last=target.position; active.lastPlayer=playerPosition(); active.progress=nowMs();
-        if(active.walk && plan.moves.front().mode==PushMode::Crossing && !inInteractionZone(target.zone,active.lastPlayer) &&
-            !output(L"Walking to the Rail pedestal.",false,"pedestal-push")) {
-            stop("approach cue unavailable");return false;
-        }
-        if(active.held) active.approachAt=active.contactProgress=active.progress;
+        active.last=target.position; active.lastPlayer=playerPosition();active.progress=pedestalClock();
         armed=true;return true;
     }catch(...) {stop("unavailable verified state");return false;}
 }
@@ -493,132 +311,180 @@ void armPedestal(const Entity& target,bool walk) {
 }
 void updatePedestalOwnedTarget(const NativeRouteTarget& target) {
     if(!nativeGameThread() || !armed || active.epoch!=generation() || target.worker!=active.target.worker || target.id!=active.target.id || target.pushControl!=active.target.pushControl || target.pushLocal!=active.target.pushLocal) return;
-    // A worker may return a shape captured before the Native owner changed phase.
-    if(target.zone.valid && ((target.pushControl<=2 && active.contact!=(target.zone.contactRadius==0)) ||
-        (target.pushControl==7 && active.crossing!=target.zone.crossing))) {
+    if(target.zone.valid && target.pushControl<=2 && active.contact!=(target.zone.contactRadius==0)) {
         nav::requestNavigationScene();return;
     }
-    active.target=target; learnedTouch(active.target);
+    if(target.pushControl<=2 && active.recovering) return;
+    if(target.pushControl<=2 && target.zone.contactRadius>0 && !active.plan.moves.empty()) {
+        const auto goal=active.plan.moves[active.segment].goal;
+        const auto x=goal.x-target.position.x,z=goal.z-target.position.z;
+        const Point side=std::abs(x)>std::abs(z)?Point{x>0?-1.0:1.0,0,0}:Point{0,0,z>0?-1.0:1.0};
+        if(distanceXZ(side,target.zone.approach)>.1) {nav::requestNavigationScene();return;}
+    }
+    active.target=target;
+    if(active.touch>target.zone.contactRadius && target.zone.contactRadius>0) {
+        active.target.zone.obstacle=target.zone.center;active.target.zone.obstacleRadius=active.touch;
+    }
     if(target.zone.valid && !target.inactive) active.waitingShape=false;
+}
+// The committed Djose plunge is native-owned. Keep only its completion
+// observation after release and retire when the game returns player control.
+bool observeDjoseGap() {
+    if(!atDjoseGap() || active.epoch!=generation() || !context() || manual.load()) return false;
+    try {
+        UtilityScript current;
+        if(!pedestalScript(3,current) || current.controller!=active.script.controller || current.chunk!=active.script.chunk ||
+            current.allocationSerial!=active.script.allocationSerial) return false;
+        int complete=0;
+        if(!captureUtilityValue(current,0x0c0000d9,1,0,complete)) return false;
+        if(complete==1) {
+            finishPush("destination reached"); return true;
+        }
+        if(fieldControl()) return false;
+        if(!active.committed) {
+            const auto worker=utilityWorker(current,active.plan.producer);
+            int motion=0;
+            if(!active.owned || read<uintptr_t>(worker+0x90)!=active.signal ||
+                !producer(worker,active.plan.producer,active.plan.entry) ||
+                !captureUtilityValue(current,0x0c0000d5,1,0,motion) || motion!=3) return false;
+            active.committed=true;
+        }
+        if(published) suppress(published);
+        published=injected=0;
+        if(active.held) suppress(active.consent);
+        return true;
+    }catch(...) {return false;}
 }
 void updatePedestalInput() {
     const auto revision=cancelRevision.load(std::memory_order_acquire);if(revision!=observedCancel) {observedCancel=revision;stop("selection or context changed");}
     const auto raw=read<uint16_t>(address(pedestal_rva::Held));
     const auto drained=drain; drain&=raw; if(drained) suppress(drained);
-    if(strayResume && (armed || autoWalkActive())) strayResume=false; // Another walk or a push took over.
-    // Control comes back at 2F70 (Kilika), but field interaction only after
-    // a further wait(5) (2F76-2F82). Until then the pedestal reads inactive
-    // and a new walk to it is refused (in-game round 9, step 8 and step 11).
-    if(strayResume && fieldControl() && ++strayFrames>=StrayResumeFrames) {
-        strayResume=false;
-        // Step 8 via the plain Pedestal row: the walk had arrived, but the
-        // touch moved the player out of reach, so facing fails. Route again.
-        NavLeg leg;if(navLeg(leg) && leg.arrived) {if(!faceNavigationTarget(leg.target)) nav::submitNavigationQuery(nav::Query::SilentPath);}
-        else startAutoWalk(false);
+    // Another walk, a push or player input took over.
+    if(strayResume && (armed || autoWalkActive() || autoWalkInputRevision()!=strayInput)) setStrayResume(false);
+    // Control comes back at 2F70 (Kilika), but the script enables field
+    // interaction again only at 2F7C-2F82, just before its contact entry
+    // returns at 2F85. Until then the pedestal reads inactive and a new walk
+    // to it is refused. So the resume waits for that return, not for frames.
+    if(strayResume && strayEnded && fieldControl()) {
+        setStrayResume(false);
+        const bool restored=!interactionEntries(strayPedestal,EntryMask{}).empty();
+        recordLog("pedestal touch ended: interaction %s",restored?"restored":"not restored");
+        NavLeg leg;
+        // The entry returned without enabling interaction: nothing to resume.
+        if(!restored) output(StrayStopped,false,"auto-walk");
+        // A walk that had arrived was pushed out of reach by the touch.
+        else if(navLeg(leg) && leg.arrived) {if(!faceNavigationTarget(leg.target)) output(StrayStopped,false,"auto-walk");}
+        else {startAutoWalk(false);strayWalk=autoWalkActive();if(!strayWalk) output(StrayStopped,false,"auto-walk");}
     }
-    walkSeen=!armed && autoWalkActive();
+    // A walk that starts other than by a resume is a new player walk.
+    const bool unarmedWalk=!armed && autoWalkActive();
+    if(unarmedWalk && !walkSeen) {if(!strayWalk) strayResumes=0;strayWalk=false;}
+    walkSeen=unarmedWalk;
     if(!armed) return;
+    if(active.epoch!=generation() || !context() || manual.exchange(false)) { suppress(active.consent);stop("context or manual input");return; }
+    if(active.walk && autoWalkInputRevision()!=active.walkInput) {stop("walk command canceled");return;}
+    watchPushCamera();
     const bool wasHeld=active.held;
     active.held=active.walk || (raw&active.consent)!=0;
-    if(!active.held) {
+    if(atDjoseGap() && (active.committed || !active.held)) {
+        if(observeDjoseGap()) return;
+        if(active.committed) {stop("native gap push ended");return;}
+    }
+    if(!active.held && !active.recovering && !(active.target.pushControl==4 && active.committed)) {
         if(wasHeld || active.owned || active.started || active.single || active.stopping) { stop("push action released"); return; }
         active.approaching=autoWalkActive(); return;
     }
     suppress(active.consent);
     const auto logical=pedestalLogicalInput(raw&~active.consent);
     if(logical&0x0fff) { stop("manual native action"); return; }
-    if(active.epoch!=generation() || !context() || manual.exchange(false)) { stop("context or manual input"); return; }
-    const bool awaitingCrossingCue=active.walk && !active.crossing && active.plan.moves[active.segment].mode==PushMode::Crossing;
-    const auto now=nowMs();
-    if(active.previous && now-active.previous>600) { stop("input interrupted",awaitingCrossingCue); return; }
+    const auto now=pedestalClock();
+    if(!wasHeld && active.held) active.progress=now;
+    if(active.previous && now-active.previous>600) { stop("input interrupted"); return; }
     active.previous=now;
-    watchPushCamera();
     try {
         UtilityScript current;
-        if(!pedestalScript(active.target.pushControl,current) || current.chunk!=active.script.chunk) { stop("map changed",awaitingCrossingCue); return; }
-        PedestalSnapshot snapshot;if(!capturePedestalSnapshot(active.script,active.target,snapshot)) {stop("unavailable native push facts",awaitingCrossingCue);return;}
+        if(!pedestalScript(active.target.pushControl,current) || current.chunk!=active.script.chunk || current.allocationSerial!=active.script.allocationSerial) { stop("map changed"); return; }
+        PedestalSnapshot snapshot;if(!capturePedestalSnapshot(active.script,active.target,snapshot)) {stop("unavailable native push facts");return;}
         const auto live=pedestalPlan(active.target.pushControl,active.target.pushLocal,snapshot);
         if(distanceXZ(snapshot.position,active.last)>.1) { active.last=snapshot.position; active.progress=now; }
         const auto player=playerPosition();
-        if(distanceXZ(player,active.lastPlayer)>.1) { active.lastPlayer=player;if(active.target.pushControl>2) active.progress=now; }
-        if(!monitorApproach(snapshot,player,now)) return;
-        if(now-active.progress>15000 && !(active.approaching && !active.owned && !active.started)) {
-            const auto waypoint=active.plan.moves[active.segment].goal;
-            recordLog("pedestal no progress: player %.3f %.3f %.3f, pedestal %.3f %.3f %.3f, waypoint %.3f %.3f %.3f",
-                player.x,player.y,player.z,snapshot.position.x,snapshot.position.y,snapshot.position.z,waypoint.x,waypoint.y,waypoint.z);
-            stop("no progress",true); return;
+        if(active.target.pushControl<=2 && (!active.approachLog || now-active.approachLog>=1000) && logCaptureHandler.load()) {
+            Point goal;
+            if(autoWalkSteeringGoal(goal)) {
+                active.approachLog=now;
+                recordLog("pedestal approach: segment %u, distance %.3f",active.segment,distanceXZ(player,goal));
+                recordLog("pedestal approach geometry: player %.3f %.3f %.3f, pedestal %.3f %.3f %.3f, waypoint %.3f %.3f %.3f",
+                    player.x,player.y,player.z,snapshot.position.x,snapshot.position.y,snapshot.position.z,goal.x,goal.y,goal.z);
+            }
+        }
+        active.moving=poseMoved(player);
+        if(active.moving) { active.lastPlayer=player; active.progress=now; }
+        if(active.target.pushControl<=2 && !active.started && !active.owned &&
+            !active.approachProgress.observe(player,snapshot.position,
+                std::max(active.target.zone.contactRadius,active.target.zone.obstacleRadius),active.moving)) {
+            stop("approach made no net progress",true);return;
+        }
+        if(now-active.progress>15000) { stop("no progress",true); return; }
+        if(active.target.pushControl==4 && active.committed) {
+            // The original motion owns movement until its completion callback.
+            // Key release keeps that observation, never another synthetic push.
+            if(published) suppress(published);
+            injected=published=0;return;
         }
         if(live.complete && active.target.pushControl<=3) {
-            output(L"Pedestal push complete",false,"pedestal-push"); stop("destination reached"); return;
+            finishPush("destination reached"); return;
         }
         if(!live.blocked.empty() && (!active.started || active.plan.moves[active.segment].mode==PushMode::Slide)) {
             output(live.blocked.data(),false,"pedestal-push");stop("state guard changed");return;
         }
         const bool walking=autoWalkActive();
         if((logical&0xf000) && !walking && !active.approaching) { stop("manual directional input"); return; }
+        if(active.target.pushControl<=2 && active.recovering) {
+            if(!active.ended || !fieldControl()) return;
+            const bool moved=distanceXZ(snapshot.position,active.pushFrom)>=.1;
+            if(moved) {active.failures=active.strays=0;active.approachProgress={};}
+            if(++active.attempts>128 || (!moved && (active.offSide?++active.strays>StrayTouchLimit:++active.failures>3))) {
+                stop("native contact made no progress",true);return;
+            }
+            if(live.moves.empty()) {stop("push plan unavailable",true);return;}
+            active.plan=live;active.segment=0;
+            unsigned i=0;for(const auto& next:live.moves) {
+                const auto bits=pedestalInputMask(next.held);
+                if(pedestalLogicalInput(bits)!=next.held) {stop("invalid push mapping");return;}
+                active.directions[i++]=bits;
+            }
+            active.started=active.ended=active.recovering=active.contact=active.approaching=active.stopping=active.offSide=active.approachFaced=false;active.requests=0;
+            freshTarget(snapshot.position);active.target.zone.valid=false;active.waitingShape=true;
+            // A new copied active interaction is required after producer completion.
+            nav::requestNavigationScene();return;
+        }
         auto& move=active.plan.moves[active.segment];
-        if(move.mode==PushMode::Slide && distanceXZ(snapshot.position,move.goal)<.8) {
+        if(move.mode==PushMode::Slide && distanceXZ(snapshot.position,move.goal)<.8 && !(active.walk && active.target.pushControl<=2)) {
             active.stopping=true;
             if(!fieldControl()) return; // Native ending animation owns control.
             if(active.segment+1==active.plan.moves.size()) {
-                output(L"Pedestal push complete",false,"pedestal-push"); stop("destination reached"); return;
+                finishPush("destination reached"); return;
             }
-            ++active.segment; active.started=active.stopping=active.contact=active.approaching=active.ended=false; injected=0;
-            active.requests=active.failures=0;
-            resetApproach();
+            ++active.segment; active.started=active.stopping=active.contact=active.approaching=active.approachFaced=false; injected=0;
             freshTarget(snapshot.position);
             active.target.zone.valid=false;
             active.waitingShape=true;
+            requestNavigationAssistInstruction();
         }
         if(active.owned) {
             const auto worker=utilityWorker(active.script,active.plan.producer);
             if(read<uintptr_t>(worker+0x90)!=active.signal || !producer(worker,active.plan.producer,active.plan.entry)) {
                 stop("native push signal changed"); return;
             }
+            if(active.walk && active.target.pushControl<=2 &&
+                (distanceXZ(snapshot.position,move.goal)<.8 || (active.target.pushControl==2 &&
+                distanceXZ(snapshot.position,active.pushFrom)>=std::min(8.0,distanceXZ(active.pushFrom,move.goal))))) active.stopping=true;
+            if(active.stopping) {suppress(pedestalInputMask(0xf000));injected=published=0;return;}
             if(!active.stopping && needsHeldInput()) inject(active.directions[active.segment]);
             return;
         }
-        if(!fieldControl()) { stop("player control unavailable",awaitingCrossingCue); return; }
-        if(active.ended) {
-            active.ended=false;
-            const double moved=distanceXZ(snapshot.position,active.pushFrom);
-            recordLog("pedestal push stopped short: moved %.2f (east %.2f, north %.2f), player offset %.2f %.2f",moved,
-                snapshot.position.x-active.pushFrom.x,snapshot.position.z-active.pushFrom.z,player.x-snapshot.position.x,player.z-snapshot.position.z);
-            // In-game round 9: fourteen pushes in a row moved it under 1
-            // unit each. A push that short counts toward the cap as well.
-            if(moved<1.5 && ++active.failures>=3) {
-                output(moved<.3?L"Pedestal push did not start. Walk into the pedestal from the push side by hand.":
-                    L"Pedestal push keeps stopping after a short move. Walk into the pedestal from the push side by hand.",false,"pedestal-push");
-                stop(moved<.3?"push did not start":"push keeps stopping short"); return;
-            }
-            if(moved>=1.5) {active.failures=0;resetApproach();}
-            // Plan the rest from where the pedestal is now. A push can end
-            // past its goal or off the axis, and the plan made at arm time
-            // then names the wrong side (in game: "Push south 1.5 steps").
-            if(!live.moves.empty() && live.moves.size()<=active.directions.size()) {
-                unsigned index=0;std::array<unsigned,3> directions{};bool valid=true;
-                for(const auto& next:live.moves) {
-                    const auto bits=pedestalInputMask(next.held);
-                    if(next.held && pedestalLogicalInput(bits)!=next.held) valid=false;
-                    directions[index++]=bits;
-                }
-                if(valid) {
-                    // Rebasing the unfinished plan renumbers the current leg;
-                    // it does not start a new spoken leg after a short push.
-                    const bool announced=active.announcedSegment==active.segment;
-                    active.plan=live;active.segment=0;active.directions=directions;
-                    active.announcedSegment=announced?0:~0u;
-                }
-            }
-            // Walk back to the push side and in again: the original script
-            // starts a push only on a fresh contact.
-            if(published) suppress(published);
-            injected=published=0;
-            active.started=active.contact=active.approaching=active.walked=false; active.requests=0;
-            freshTarget(snapshot.position);
-            active.target.zone.valid=false; active.waitingShape=true;
-            return;
-        }
+        if(active.target.pushControl<=2 && active.started) return;
+        if(!fieldControl()) { stop("player control unavailable"); return; }
         if(active.started && move.mode==PushMode::Scripted) return;
         freshTarget(snapshot.position);
         if(active.waitingShape) return; // Only synthetic assistance waits for copied facts; original processing continues.
@@ -634,9 +500,7 @@ void updatePedestalInput() {
         }
         if(next.mode==PushMode::Crossing) {
             if(!active.crossing) {
-                crossingEpoch=active.epoch;
-                if(!output(L"Rail pedestal: crossing now.",true,"pedestal-push")) recordLog("pedestal crossing cue unavailable; pushing on");
-                nav::requestNavigationScene();active.target.zone.valid=false;active.waitingShape=true;
+                nav::requestNavigationScene();active.target.zone.valid=false;active.waitingShape=true;active.approachFaced=false;
                 active.crossing=true; approach();
             }
             return;
@@ -676,5 +540,6 @@ void installPedestal() {
 }
 #ifdef FFX_READER_TEST
 bool pedestalTargetForTest(NativeRouteTarget& target) {if(!nativeGameThread() || !armed || active.epoch!=generation()) return false;target=active.target;return true;}
+bool pedestalApproachFacedForTest() {return nativeGameThread() && armed && active.approachFaced;}
 #endif
 }

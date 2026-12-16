@@ -10,9 +10,9 @@ namespace ffx {
 enum class PushMode { Slide, Scripted, Single, Crossing };
 struct PedestalBindings {
     struct Value {unsigned binding=0;int value=0;};
-    // The largest original rule reads seven bindings (Djose). Eight retains
-    // every supplied fact without an allocating map on the native owner.
-    std::array<Value,8> rows{};unsigned count=0;
+    // Djose reads eight bindings. Ten leaves room for more captured facts
+    // without an allocating map on the native owner.
+    std::array<Value,10> rows{};unsigned count=0;
     PedestalBindings()=default;
     PedestalBindings(std::initializer_list<Value> values) {for(const auto& row:values) (*this)[row.binding]=row.value;}
     int& operator[](unsigned binding) {
@@ -53,13 +53,18 @@ struct PedestalPlan {
     std::wstring_view blocked;
     unsigned phase=0,producer=0,entry=0;
     bool complete=false;
-    // A requested walk can continue into the push. Besaid and Kilika use
-    // physical contact (Confirm opens the sphere prompt). Bevelle uses W39's edge.
-    bool walkConsent=false;
     // Zanarkand pattern pedestals start a pattern; they never move.
     bool startsPattern=false;
 };
 static_assert(std::is_trivially_copyable_v<PedestalSnapshot> && std::is_trivially_destructible_v<PedestalPlan>);
+inline constexpr double DjoseSideReach=9.6;
+// W15 owns the east socket and W16 the west. Prefer east when either can serve.
+inline Point djoseSocketFace(bool insert,int east,int west) {
+    const bool useEast=insert?(east==0 || west!=0):(east!=0 || west==0);
+    return {useEast?1.0:-1.0,0,0};
+}
+InteractionZone djosePushStand(Point pedestal,Point direction,double bodyRadius);
+InteractionZone macalaniaPushStand(Point pedestal,Point direction,double bodyRadius);
 PedestalPlan pedestalPlan(unsigned control,unsigned local,const PedestalSnapshot&);
 std::wstring describePedestalPlan(const PedestalPlan&,Point,const std::wstring& action=L"push control");
 std::wstring pedestalConsentName(const PedestalPlan&);
@@ -75,8 +80,6 @@ PedestalPlan currentPedestalPlan(const Entity&);
 void preparePedestalZone(Entity&,uintptr_t worker);
 bool pedestalCrossingZone(Entity&);
 bool pedestalActiveCrossing(const Entity&);
-inline bool bevelleEntrance(unsigned control,Point position) {return control==7 && position.z<0;}
-bool pedestalEntranceCrossing();
 bool pedestalActiveContact(const Entity&);
 bool pedestalActivePlan(const Entity&,PedestalPlan&);
 bool pedestalContactZone(Entity&);
@@ -84,21 +87,21 @@ struct PedestalNavigationState {
     PedestalPlan plan;
     unsigned epoch=0,control=0,local=0,id=0;
     int worker=-1;
+    // Route target worker held by a pending stray-touch resume, read at capture.
+    int contactHoldWorker=-1;
+    double touch=0;
     bool armed=false,held=false,contact=false,crossing=false;
-    double touch=0; // Learned off-side touch radius (in-game F27), or 0.
 };
 PedestalNavigationState capturePedestalNavigationState(); // Native owner, fixed copied state only.
-// walk records the request to walk, including backslash from Bevelle staging.
 void armPedestal(const Entity&,bool walk=false);
+struct NavLeg;
+bool pedestalWalkLeg(NavLeg&,Point);
+bool pedestalAssistResult(unsigned manual,bool okay);
 bool armPedestalOwned(const NativeRouteTarget&,const UtilityScript&,const PedestalPlan&,bool walk=false);
 void updatePedestalOwnedTarget(const NativeRouteTarget&);
 void cancelPedestal();
+bool pedestalAssistanceActive(); // Atomic stop ownership, including pending approach work.
 void updatePedestalInput();
-struct NavLeg;
-// Native walker calls with its current pose. True releases movement this tick.
-bool pedestalWalkLeg(NavLeg&,Point);
-// Native owner: defer an approach stall to this session's bounded retry budget.
-bool pedestalRetryNoProgress();
 void installPedestal();
 unsigned pedestalConfirmMask();
 unsigned pedestalInputMask(unsigned logical);
@@ -113,5 +116,6 @@ void pedestalControllerInput(const pad::State&);
 void pedestalPlayerInput(unsigned vk);
 #ifdef FFX_READER_TEST
 bool pedestalTargetForTest(NativeRouteTarget&);
+bool pedestalApproachFacedForTest();
 #endif
 }

@@ -1,9 +1,71 @@
 #pragma once
+#include "puzzle_guide_bindings.hpp"
+#include <optional>
+
+namespace ffx::nav {
+// Indices are for the authored steps in puzzle_guide_data.hpp. A missing or
+// ambiguous observation falls back to the guide's existing checkpoint logic.
+template<class Read> std::optional<unsigned> besaidSphereStep(unsigned expected,Read read) {
+    const auto held=read(besaidHeld);
+    if(!held) return {};
+    const auto pedestal=read(besaidPedestal);
+    // A placed Besaid Sphere proves the preceding pickup even when both
+    // interactions happened between observations.
+    if(expected==7 && pedestal==1) return *held==3?10:9;
+    if(expected>=8 && *held==1) {
+        // The pedestal must hold the Besaid Sphere through the final push.
+        // Revealing or collecting the treasure does not consume this sphere.
+        if(pedestal==0) return 8;
+    }
+    if(*held!=0) return {};
+    if(expected>=8) {
+        if(pedestal==0 && read(besaidSphereSource)==1) return 7;
+    }
+    if(expected>=3 && expected<=5 && read(besaidHiddenOpened)==0) {
+        // Worker 41 is the intended pickup after the door opens. Only ask for
+        // that pickup again when its recess really holds the Glyph Sphere.
+        if(expected>=4 && read(besaidDoor)==2) return 4;
+        if(read(besaidGlyphSource)==2) return 2;
+    }
+    if(expected==10 && read(besaidDestructionSource)==3) return 9;
+    return {};
+}
+
+// The entry sphere has identity 1. The native fire-clearing action after
+// removing it from the door retires the opening sequence.
+template<class Read> std::optional<unsigned> kilikaEntryStep(Read read) {
+    if(read(kilikaDoorStage)!=0) return {};
+    const auto held=read(kilikaHeld),source=read(kilikaSource),door=read(kilikaDoor);
+    if(held==0 && source==1 && door==0) return 0;
+    if(held==1 && source==0 && door==0) return 1;
+    if(held==0 && source==0 && door==1) return 2;
+    return {};
+}
+
+// Both Djose Spheres have value 1. The separate source recesses identify
+// which pickup can advance the guide. The door script clears both slots.
+template<class Read> std::optional<unsigned> djoseEntryStep(Read read) {
+    if(read(djoseDoorOpen)!=0 || read(djoseDoorOpening)!=0 || read(djoseDoor2)!=0) return {};
+    const auto held=read(djoseHeld),source1=read(djoseSource1),source2=read(djoseSource2),door1=read(djoseDoor1);
+    if(door1==0 && source2==1) {
+        if(held==0 && source1==1) return 0;
+        if(held==1 && source1==0) return 1;
+    }
+    if(door1==1 && source1==0) {
+        if(held==0 && source2==1) return 2;
+        if(held==1 && source2==0) return 3;
+    }
+    return {};
+}
+}
+
 #include "puzzle_guide.hpp"
 #include <cstdint>
-#include <string>
 #include <cmath>
 namespace ffx {
+// confirm names the game's Confirm binding on a controller; the keyboard text
+// keeps Enter.
+inline std::wstring puzzleGuideWaitText(bool message,const std::wstring& confirm=L"Enter") {return message?L"Press "+confirm+L" to close the message, then ask again.":L"Wait for the current scene or push to finish, then ask again.";}
 // Reset PC 2FB2 and the verified three-leg corridor identify worker 6 after
 // reset, including a guide reopened between legs. No sphere flag records it.
 inline bool kilikaResetReached(Point pedestal) {
@@ -11,11 +73,6 @@ inline bool kilikaResetReached(Point pedestal) {
     return (std::abs(pedestal.x-.2215200067)<1 && pedestal.z>=143.1042022705 && pedestal.z<=171) ||
         (std::abs(pedestal.z-170)<1 && pedestal.x>=-.7784799933 && pedestal.x<=51.0109901428) ||
         (std::abs(pedestal.x-50.0109901428)<1 && pedestal.z>=169 && pedestal.z<=199.2762908936);
-}
-// confirm names the game's Confirm binding on a controller; the keyboard text
-// keeps Enter.
-inline std::wstring puzzleGuideWaitText(bool message,const std::wstring& confirm=L"Enter") {
-    return message?L"Press "+confirm+L" to close the message, then ask again.":L"Wait for the current scene or push to finish, then ask again.";
 }
 // A checked step whose done binding no other checked step shares records one
 // placement (a glyph touched, a sphere put in a recess or pedestal). Steps
@@ -35,7 +92,8 @@ struct PuzzleProgress {unsigned expected=0;std::uint64_t placed=0,removed=0;};
 // Done(step) reports whether a checked step currently reads as done.
 // Cleared(step) reports whether its done binding reads empty (0), as a recess
 // or pedestal does once its sphere is taken back out.
-template<class Done,class Cleared> void advancePuzzleProgress(const PuzzleRoute& route,unsigned begin,unsigned end,PuzzleProgress& progress,Done&& done,Cleared&& cleared) {
+// During native scenes, defer undo recovery but still advance completed steps.
+template<class Done,class Cleared> void advancePuzzleProgress(const PuzzleRoute& route,unsigned begin,unsigned end,PuzzleProgress& progress,Done&& done,Cleared&& cleared,bool recover=true) {
     const auto& steps=route.steps;
     const auto bit=[](unsigned i) {return std::uint64_t{1}<<i;};
     const auto passed=[&](unsigned i) {return (progress.removed&bit(i))!=0 || done(steps[i]);};
@@ -73,7 +131,7 @@ template<class Done,class Cleared> void advancePuzzleProgress(const PuzzleRoute&
     //   hand the recess may have been emptied by play the guide cannot see (a
     //   floor pattern resetting), so the placement stays passed.
     const auto checkpoint=latestCheckpoint();
-    if(progress.placed) {
+    if(recover && progress.placed) {
         const auto inHand=[&](unsigned i) {return i>begin && steps[i-1].check && !steps[i-1].checkpoint && steps[i-1].done.value!=0 &&
             !puzzleStepPlaced(route,i-1) && done(steps[i-1]);};
         unsigned back=progress.expected;
@@ -109,7 +167,7 @@ template<class Done,class Cleared> void advancePuzzleProgress(const PuzzleRoute&
     // pass. Without that source step an empty hand proves nothing: the sphere
     // may have gone anywhere, so the guide stays put. Not for an unchecked
     // expected step, whose own action may have used the sphere.
-    if(progress.expected>begin && progress.expected<end) {
+    if(recover && progress.expected>begin && progress.expected<end) {
         const auto before=progress.expected-1;
         const auto& pickup=steps[before];
         if(steps[progress.expected].check && pickup.check && !pickup.checkpoint && pickup.done.value!=0 &&

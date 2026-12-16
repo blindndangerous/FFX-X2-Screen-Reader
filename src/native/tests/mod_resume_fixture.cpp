@@ -1,4 +1,3 @@
-#include "fixture_runtime.hpp"
 // Exercise the actual native-owner resume path without bootstrapping a game.
 // Unrelated bootstrap endpoints fail immediately if the fixture reaches them.
 #include "../reader.cpp"
@@ -9,7 +8,6 @@
 
 namespace {
 unsigned epoch=1,checks=0,maps=0,messages=0,battles=0,grids=0,navigationCaptures=0;
-unsigned navigationPackets=0;
 uint16_t room=23;
 bool field=false,message=false,battle=false,grid=false,resetReady=true;
 int visibleScene=0;
@@ -40,8 +38,8 @@ UNUSED_READER_ENDPOINT(resetButterfly) UNUSED_READER_ENDPOINT(installAirshipSear
 UNUSED_READER_ENDPOINT(resetAirshipSearch) UNUSED_READER_ENDPOINT(installIntroCue)
 UNUSED_READER_ENDPOINT(resetMessageViews)
 #undef UNUSED_READER_ENDPOINT
-bool hook(unsigned rva,Handler before,Handler after) {
-    check((rva==0x4b8980 || rva==0x4b8510) && before && !after,"only rail prompt lifetime hooks may register");
+bool hook(unsigned rva,Handler enter,Handler leave) {
+    check((rva==0x4b8980 || rva==0x4b8510) && enter && !leave,"only navigation rail text observers register");
     return true;
 }
 bool enableHooks() {std::abort();}
@@ -65,13 +63,15 @@ void invalidate(const char*) {++epoch;}
 void interruptSpeechForInput() {}
 bool output(const wchar_t* text,bool,const char*) {said.emplace_back(text);return true;}
 void protectSpeech(bool) {}
-void cancelAutoWalk() {}
+void stopAutoWalk() {}
+void cancelAutoWalkResume() {}
 void stopNavPreview() {}
 void resetModInput() {}
 void resetDirectInput() {}
-void resetControllerInput() {}
+void resetControllerInput(unsigned) {}
 void invalidateUtilityContext() {}
-bool serviceOwnerReset() noexcept {return resetReady;}
+bool serviceOwnerReset(bool) noexcept {return resetReady;}
+namespace retirement {void reclaimed() noexcept {}}
 void refreshGameContext() {scene=visibleScene;}
 bool refreshMessageScreen() {++messages;return message;}
 bool inBattle() {return battle;}
@@ -82,6 +82,7 @@ void refreshSphereScreen() {++grids;}
 void announceCurrentMap() {++maps;}
 bool nativeGameThread() {return true;}
 bool nativeReaderResourcesReady() noexcept {return true;}
+bool nativeResourceLoading() noexcept {return false;}
 uintptr_t address(unsigned rva) {return rva==0xd2ca90?reinterpret_cast<uintptr_t>(&room):0;}
 bool copy(uintptr_t source,void* target,size_t bytes) {if(!source)return false;std::memcpy(target,reinterpret_cast<void*>(source),bytes);return true;}
 bool onAtelPrepared(AtelPreparedHandler) {return true;}
@@ -89,14 +90,14 @@ unsigned autoWalkInputRevision() {return 1;}
 namespace nav {
 unsigned navigationIntentRevision() {return 1;}
 void prepareNavigationSceneStorage() {}
-bool captureNavigationScene(Scene& observed,unsigned revision,bool) {++navigationCaptures;observed.epoch=epoch;observed.revision=revision;return false;}
+bool captureNavigationScene(Scene&,unsigned,bool) {++navigationCaptures;return false;}
 void captureNavigationAreaNames(Scene&,const AreaNameDemand&) {}
 }
 namespace speechq {
 void registerDomain(unsigned,DomainHandler,DomainReset) {}
 void registerDomainMaintenance(unsigned,DomainMaintenance) {}
 void notifyPreparation() noexcept {}
-bool captureDomain(unsigned,const void*,unsigned,const wchar_t*,unsigned,unsigned) {++navigationPackets;return true;}
+bool captureDomain(unsigned,const void*,unsigned,const wchar_t*,unsigned,unsigned) {return true;}
 }
 }
 extern "C" int __cdecl FfxNative_SpeechReady() {std::abort();}
@@ -122,12 +123,8 @@ int main() {
     nav::captureRequestedNavigationScene(true);
     check(navigationCaptures==0 && said.empty(),"title/load UI never produces a field navigation failure");
     nav::resetNavigationObservations();room=71;
-    navigationPackets=0;
     check(nav::submitNavigationQuery(nav::Query::Refresh),"field query accepted");
     nav::captureRequestedNavigationScene(true);
-    check(navigationCaptures==1 && navigationPackets==2 && said.empty(),"missing field data sends query and failure to worker without native speech");
-    check(nav::submitNavigationQuery(nav::Query::Next),"second field query accepted");
-    nav::captureRequestedNavigationScene(true);
-    check(navigationCaptures==2 && navigationPackets==4 && said.empty(),"second unavailable query and failure reach worker without a latch");
+    check(navigationCaptures==1 && said.size()==1,"genuine missing field data still reports an explicit query failure");
     std::printf("PASS: mod resume owner/context and title navigation gates, %u checks.\n",checks);
 }

@@ -5,7 +5,6 @@
 #include "owned_retirement.hpp"
 #include "nonblocking_snapshots.hpp"
 #include <atomic>
-#include <windows.h>
 namespace ffx {
 namespace {
 void(*resetOwner)()=nullptr;
@@ -15,18 +14,11 @@ struct Arrival {unsigned room,epoch;};
 async::TryCaptureQueue<Arrival,32> arrivals;
 std::atomic<unsigned> rejectedArrivals{0};
 std::atomic<bool> configured{false};
-// Native owner only. After a failed reset, wait 16, 32, ... up to 1024 ms
-// before the next attempt, so a reset that keeps failing (for example under
-// retirement pressure) does not rerun on every hooked call. The wait is in
-// time because many hooked calls run each frame. Readiness stays withheld
-// meanwhile, exactly as before. A new generation starts over.
-unsigned failedEpoch=0,failedAttempts=0;
-uint64_t retryAt=0;
-bool resetFailed(unsigned epoch) noexcept {
-    if(!failedAttempts++) recordLog("native owner reset failed generation=%u; retrying with backoff",epoch);
-    failedEpoch=epoch;retryAt=GetTickCount64()+(8ull<<(failedAttempts<7?failedAttempts:7));
-    return false;
-}
+// Only the native owner updates failed-attempt state. A full retirement pool
+// can recover as soon as the worker releases a slot. Other failures retry at
+// the next native PInput update, outside resource loading.
+struct FailedReset {unsigned epoch=0,reclaimRevision=0;bool pending=false,pressure=false;};
+FailedReset failedReset;
 }
 void configureOwnerReset(void(*reset)(),void(*arrival)(unsigned,unsigned)) {
     resetOwner=reset;arrivedOwner=arrival;completed=generation();configured.store(true,std::memory_order_release);
@@ -34,22 +26,26 @@ void configureOwnerReset(void(*reset)(),void(*arrival)(unsigned,unsigned)) {
 bool ownerResetReady() noexcept {
     return !configured.load(std::memory_order_acquire) || completed.load(std::memory_order_acquire)==generation();
 }
-bool serviceOwnerReset() noexcept {
+bool serviceOwnerReset(bool inputBoundary) noexcept {
     if(!configured.load(std::memory_order_acquire)) return true;
     if(!nativeGameThread() || nativeResourceLoading()) return false;
     const auto epoch=generation();
     if(completed.load(std::memory_order_acquire)!=epoch) {
-        if(failedAttempts && failedEpoch!=epoch) failedAttempts=0;
-        if(failedAttempts && GetTickCount64()<retryAt) return false;
+        const auto revision=retirement::reclaimRevision();
+        const bool retry=failedReset.pending && failedReset.epoch==epoch;
+        if(retry && (failedReset.pressure?failedReset.reclaimRevision==revision:!inputBoundary)) return false;
         const auto before=retirement::failures();
-        try {resetOwner();} catch(...) {return resetFailed(epoch);}
-        if(before!=retirement::failures()) return resetFailed(epoch);
+        bool threw=false;
+        try {resetOwner();} catch(...) {threw=true;}
         if(epoch!=generation() || nativeResourceLoading()) return false;
-        completed.store(epoch,std::memory_order_release);
-        if(failedAttempts) {
-            recordLog("native owner reset recovered generation=%u after %u failures",epoch,failedAttempts);
-            failedAttempts=0;
+        const bool pressure=before!=retirement::failures();
+        if(threw || pressure) {
+            if(!retry) recordLog("native owner reset failed generation=%u retirement-pressure=%d",epoch,pressure);
+            failedReset={epoch,revision,true,pressure};return false;
         }
+        if(retry) recordLog("native owner reset recovered generation=%u",epoch);
+        failedReset={};
+        completed.store(epoch,std::memory_order_release);
     }
     Arrival next;
     for(unsigned count=0;count<32 && arrivals.tryPop(next);++count)
@@ -58,8 +54,6 @@ bool serviceOwnerReset() noexcept {
     return ownerResetReady() && !nativeResourceLoading();
 }
 void publishFieldArrival(unsigned room,unsigned epoch) noexcept {
-    // A dropped arrival means that room's arrival handling never runs. Log the
-    // first one so the session log explains a silent room change.
     if(!arrivals.tryPush({room,epoch}) && !rejectedArrivals.fetch_add(1,std::memory_order_relaxed))
         recordLog("field arrival dropped room=%u generation=%u; arrival queue full",room,epoch);
 }

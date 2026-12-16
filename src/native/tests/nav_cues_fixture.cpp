@@ -1,9 +1,9 @@
-#include "fixture_runtime.hpp"
 #include "../nav_audio.hpp"
-#include "../floor_panels.hpp"
+#include "../pedestal_approach.hpp"
 #include "../navigation_scene.hpp"
 #include "../navigation_observations.hpp"
 #include "../settings.hpp"
+#include "../log_capture.hpp"
 #include "ready_speech_adapter.hpp"
 #include "test_speech_domains.hpp"
 #include <cstdio>
@@ -26,6 +26,8 @@ unsigned autoWalkStops=0;
 unsigned previewStops=0;
 void stopAutoWalk() {++autoWalkStops;}
 void releaseAutoWalk() {++autoWalkStops;}
+bool fixtureWalkEngaged=false;
+bool autoWalkActive() {return fixtureWalkEngaged;}
 bool resumePending=false;
 bool autoWalkResumePending() {return resumePending;}
 unsigned wallCaptures=0,fixtureWallMask=0;
@@ -69,8 +71,14 @@ bool output(const std::wstring& text,bool,const char*) { said.push_back(text); r
 bool outputDialogue(const std::wstring& text,bool interrupt,const char* producer,bool) { return output(text,interrupt,producer); }
 bool hook(unsigned,Handler,Handler) { return true; }
 bool nativeGameThread() { return nativeOwner; }
+bool nativeReaderResourcesReady() noexcept { return true; }
 Point playerPosition() { return player; }
 std::wstring pedestalInstruction(const Entity&) { return L"Fixture push action"; }
+std::wstring join(const std::vector<std::wstring>& parts,const wchar_t* separator) {
+    std::wstring text;for(const auto& part:parts) {if(!text.empty()) text+=separator;text+=part;}return text;
+}
+// Fixture world axes: +x east, +z north.
+std::wstring direction(Point d) { return std::abs(d.x)>=std::abs(d.z)?(d.x>0?L"east":L"west"):(d.z>0?L"north":L"south"); }
 Mesh readMesh() { ++floorReads; return fixtureFloor; }
 void installWallCues() { fixtureWallMask=0; }
 void captureWallCues() { ++wallCaptures; fixtureWallMask=nearbyWalls(fixtureFloor,player,{1,0,0},{0,0,-1},2*11.13); }
@@ -93,16 +101,20 @@ using namespace ffx;
 void check(bool ok,const char* message) { if(!ok) { fprintf(stderr,"FAIL: %s\n",message); exit(1); } }
 namespace {
 Entity fixtureTarget;
+bool fixtureDriveRoute=true;
+std::wstring fixturePedestal=L"Fixture push action";
 void pump() {
+    ++sceneFacts.observationSerial;
     sceneFacts.epoch=epoch;sceneFacts.audioContext=navAudioContextSerial();sceneFacts.collisionSerial=navCollisionSerial(); sceneFacts.player=player; sceneFacts.forward={1,0,0}; sceneFacts.right={0,0,-1};
-    sceneFacts.cameraValid=true; sceneFacts.allowed=focused&&!menu&&!battle;
+    sceneFacts.cameraValid=true; sceneFacts.allowed=focused&&!menu&&!battle;sceneFacts.control=sceneFacts.controlled=true;
     sceneHeader={}; sceneHeader.generation=epoch; sceneHeader.cancellation=0;
     captureWallCues();
     const auto live=fixtureTarget.butterfly?fixtureButterflies:std::vector<Entity>{fixtureTarget};
-    updateOwnedNavAudio(sceneFacts,fixtureFloor,live,sceneHeader,L"Fixture push action");
+    updateOwnedNavAudio(sceneFacts,fixtureFloor,live,sceneHeader,fixturePedestal);
 }
 void fixtureRouteNavAudio(const std::vector<Point>& points,const Entity& target) {
-    fixtureTarget=target; pump(); routeNavAudio(points,target,autoWalk);
+    fixtureTarget=target; pump(); routeNavAudio(points,target);
+    NavLeg leg;if(autoWalk && fixtureDriveRoute && navLeg(leg)) navDrivingArrivalTicket=leg.arrivalTicket;
 }
 void fixtureUpdateNavTarget(const Entity& target) {
     const bool same=target.actor==fixtureTarget.actor && target.worker==fixtureTarget.worker && target.id==fixtureTarget.id &&
@@ -121,13 +133,10 @@ void feedbackFixtures() {
         check(said.empty(),"dialogue, disabled control and silent cutscenes suppress camera cuts and resume without a hint");
     }
     cameraForward={1,0,0};
-    NavLeg beforeCut;nativeOwner=true;check(navLeg(beforeCut),"camera-cut fixture has a route leg");nativeOwner=false;
     nativeOwner=true;captureNavCamera();cameraForward={0,0,1};captureNavCamera();
     check(said.empty(),"camera owner captures no synchronous speech");nativeOwner=false;drainSpeechDomainsForTest();
-    check(said.size()==1 && said.back().find(L"east")!=std::wstring::npos,"camera cut emits one refreshed next-leg hint from copied camera");
-    NavLeg afterCut;nativeOwner=true;check(navLeg(afterCut),"camera cut retains the route leg");nativeOwner=false;
-    check(distanceXZ(beforeCut.goal,afterCut.goal)<.001 && distanceXZ(beforeCut.final,afterCut.final)<.001 &&
-        beforeCut.arrivalSerial==afterCut.arrivalSerial,"Route to camera speech does not replan or change the destination");
+    check(said.size()==1 && said.back().find(L"east")!=std::wstring::npos &&
+        said.back().find(target.name)==std::wstring::npos,"camera cut emits only the refreshed next leg");
     nativeOwner=true;captureNavCamera();nativeOwner=false;drainSpeechDomainsForTest();
     check(said.size()==1,"unchanged camera does not repeat cut hint");
     for(unsigned i=1;i<=12;++i) {
@@ -155,21 +164,25 @@ void feedbackFixtures() {
     cameraForward={1,0,0};fixtureRouteNavAudio({player,target.position},target);said.clear();
     const auto stops=autoWalkStops,previews=previewStops;
     nativeOwner=true;routeNavAudio({player,target.position},target);nativeOwner=false;
-    // The field list rebuilt after a battle or scene can lack the destination for
-    // a frame. A short gap keeps the route; only a sustained absence loses it.
-    sceneFacts.capturedAt=1000;updateOwnedNavAudio(sceneFacts,fixtureFloor,{},sceneHeader,L"");
-    sceneFacts.capturedAt=1016;updateOwnedNavAudio(sceneFacts,fixtureFloor,{target},sceneHeader,L"");
-    check(said.empty() && autoWalkStops==stops && navRouteKnown(),"a one-frame destination gap after a battle or scene keeps the route");
-    sceneFacts.capturedAt=2000;updateOwnedNavAudio(sceneFacts,fixtureFloor,{},sceneHeader,L"");
-    sceneFacts.capturedAt=2400;updateOwnedNavAudio(sceneFacts,fixtureFloor,{},sceneHeader,L"");
-    check(said.empty() && autoWalkStops==stops && navRouteKnown(),"a destination missing for less than half a second keeps the route");
-    sceneFacts.capturedAt=2500;updateOwnedNavAudio(sceneFacts,fixtureFloor,{},sceneHeader,L"");
-    sceneFacts.capturedAt=2516;updateOwnedNavAudio(sceneFacts,fixtureFloor,{},sceneHeader,L"");sceneFacts.capturedAt=0;
+    sceneFacts.allowed=false;
+    updateOwnedNavAudio(sceneFacts,fixtureFloor,{},sceneHeader,L"");
+    updateOwnedNavAudio(sceneFacts,fixtureFloor,{},sceneHeader,L"");
+    sceneFacts.allowed=true;
+    check(navRouteKnown() && said.empty(),"a closed field does not count as a missing destination");
+    updateOwnedNavAudio(sceneFacts,fixtureFloor,{},sceneHeader,L"");
+    NavLeg pending;
+    check(navRouteKnown() && navLeg(pending) && pending.pendingObservation &&
+        navRouteObservationPending,"one complete miss holds the route without steering");
+    updateOwnedNavAudio(sceneFacts,fixtureFloor,{target},sceneHeader,L"");
+    check(said.empty() && autoWalkStops==stops && navRouteKnown() && navLeg(pending) &&
+        !pending.pendingObservation && !navRouteObservationPending,"the returning native target resumes the route");
+    updateOwnedNavAudio(sceneFacts,fixtureFloor,{},sceneHeader,L"");
+    updateOwnedNavAudio(sceneFacts,fixtureFloor,{},sceneHeader,L"");
     check(said.size()==1 && said.back()==L"Route lost: destination gone" && autoWalkStops==stops+1,"missing destination speaks once and cancels Auto walk");
     // A destination still missing when a battle ends is lost, but a pending
     // battle resume reports its own outcome, so the loss stays silent.
     fixtureRouteNavAudio({player,target.position},target);said.clear();const auto pendingStops=autoWalkStops;resumePending=true;nativeOwner=true;routeNavAudio({player,target.position},target);nativeOwner=false;
-    sceneFacts.capturedAt=5000;updateOwnedNavAudio(sceneFacts,fixtureFloor,{},sceneHeader,L"");sceneFacts.capturedAt=5600;updateOwnedNavAudio(sceneFacts,fixtureFloor,{},sceneHeader,L"");sceneFacts.capturedAt=0;resumePending=false;
+    updateOwnedNavAudio(sceneFacts,fixtureFloor,{},sceneHeader,L"");updateOwnedNavAudio(sceneFacts,fixtureFloor,{},sceneHeader,L"");resumePending=false;
     check(said.empty() && autoWalkStops==pendingStops+1,"a pending battle resume keeps route loss silent but still retires the route");
     said={L"Route lost: destination gone"};
     drainSpeechDomainsForTest();NavLeg retired;
@@ -177,13 +190,95 @@ void feedbackFixtures() {
     fixtureRouteNavAudio({player,target.position},target);said.clear();
     check(claimNavRouteStopSpeech(),"native route timeout claims one failure announcement");
     updateOwnedNavAudio(sceneFacts,fixtureFloor,{},sceneHeader,L"");
+    updateOwnedNavAudio(sceneFacts,fixtureFloor,{},sceneHeader,L"");
     check(said.empty(),"later worker retirement cannot repeat the native route-timeout reason");
     clearNavRoute();said.clear();
     const auto noRoutePreviews=previewStops;loseNavRoute(L"destination gone");
     check(previewStops==noRoutePreviews+1 && said.empty(),"already retired route still performs cleanup without another announcement");
 }
+void socketCoastFixtures() {
+    autoWalk=true;
+    const Mesh previousFloor=fixtureFloor;
+    fixtureFloor={};fixtureFloor.openPlane=true;
+    for(const double face:{1.0,-1.0}) {
+        Entity socket;socket.worker=1;socket.name=L"Pedestal sphere recess";
+        auto& z=socket.zone;z.valid=z.talk=z.preciseTalk=true;z.shape=1;z.range=10;z.height=5;
+        z.approach={face,0,0};z.obstacleRadius=6;
+        player={20*face,0,0};
+        fixtureRouteNavAudio({player,{8.05*face,0,0}},socket);
+        const auto before=arrivals;NavLeg leg;
+        player={8.9*face,0,0};pump();
+        check(navLeg(leg) && !leg.arrived && arrivals==before,"passing through the socket face cannot announce arrival");
+        player.z=3;pump();
+        check(navLeg(leg) && !leg.arrived && inInteractionZone(z,leg.final),"coasting to a corner keeps a usable correction");
+        player=leg.final;pump();
+        const auto firstRestSerial=sceneFacts.observationSerial;
+        updateOwnedNavAudio(sceneFacts,fixtureFloor,{socket},sceneHeader,L"Fixture push action");
+        check(navLeg(leg) && !leg.arrived,"reprocessing the same captured pose cannot finish the socket handoff");
+        player.x-=face*.2;pump();
+        check(navLeg(leg) && !leg.arrived,"a moving pose restarts the socket handoff");
+        const auto movingSerial=sceneFacts.observationSerial;
+        updateOwnedNavAudio(sceneFacts,fixtureFloor,{socket},sceneHeader,L"Fixture push action");
+        check(sceneFacts.observationSerial==movingSerial && navLeg(leg) && !leg.arrived,
+            "duplicate processing of the moving pose does not count as another observation");
+        pump();
+        navDrivingArrivalTicket=leg.arrivalTicket;
+        check(navLeg(leg) && leg.arrived && arrivals==before,"stationary socket pose awaits native facing");
+        reportNavArrival(leg,true);pump();
+        check(sceneFacts.observationSerial!=firstRestSerial && navLeg(leg) && leg.arrived && arrivals==before+1,
+            "native confirmation announces each stationary socket face once");
+        clearNavRoute();
+    }
+    // A guide walk copies no list-row push text; the face still names its side.
+    fixturePedestal.clear();said.clear();
+    Entity socket;socket.worker=1;socket.name=L"Pedestal";
+    auto& z=socket.zone;z.valid=z.talk=z.preciseTalk=true;z.shape=1;z.range=10;z.height=5;
+    z.approach={-1,0,0};z.obstacle={4,0,0};z.obstacleRadius=6;z.pedestalSide=true;
+    player={-16,0,0};fixtureRouteNavAudio({player,{-4.05,0,0}},socket);
+    player={-4.05,0,0};pump();pump();NavLeg leg;
+    check(navLeg(leg) && leg.arrived,"guide socket arrives for native handoff");reportNavArrival(leg,true);pump();
+    check(navLeg(leg) && leg.arrived && !said.empty() &&
+        said.back()==L"Pedestal: route destination reached. You are on the west side of the pedestal.",
+        "a guide walk to a socket face names the pedestal side on arrival");
+    clearNavRoute();fixturePedestal=L"Fixture push action";
+    fixtureFloor=previousFloor;autoWalk=false;
+}
+void djoseStandBeforeTurn() {
+    Entity stand;stand.worker=1;stand.pushControl=3;stand.name=L"Pedestal";stand.position={40,0,5};
+    stand.zone.valid=true;stand.zone.shape=3;stand.zone.center={33,0,5};stand.zone.width=1;stand.zone.depth=2;stand.zone.height=9.5;
+    player={48,0,5};fixtureRouteNavAudio({player,{40,0,15},stand.zone.center},stand);
+    NavLeg leg;check(navLeg(leg) && !leg.arrived,"opposite push face does not finish a detour");
+    player={33,9,5};pump();check(navLeg(leg) && !leg.arrived,"different floor cannot finish the stand");
+    player=stand.zone.center;pump();
+    check(navLeg(leg) && leg.arrived && distanceXZ(leg.goal,stand.zone.center)<.01,
+        "list walk accepts the native push stand before an unvisited tangent waypoint");
+    check(!said.empty() && said.back()==L"Pedestal: route destination reached. Fixture push action",
+        "a list walk keeps the selected row's push text on arrival");
+    clearNavRoute();
+    fixturePedestal.clear();
+    player={48,0,5};fixtureRouteNavAudio({player,{40,0,15},stand.zone.center},stand);
+    player=stand.zone.center;pump();
+    check(navLeg(leg) && leg.arrived && !said.empty() &&
+        said.back()==L"Pedestal: route destination reached. You are on the west side of the pedestal.",
+        "a guide walk to a push stand names the pedestal side instead of an empty push text");
+    clearNavRoute();fixturePedestal=L"Fixture push action";
+}
+void talkZoneBeforeExtension() {
+    autoWalk=true;player={5,0,5};
+    Entity chest;chest.name=L"Chest";chest.worker=3;chest.actor=4;chest.id=0x5002;
+    chest.position={45,0,5};chest.zone.valid=chest.zone.talk=true;
+    chest.zone.shape=1;chest.zone.center=chest.position;chest.zone.range=20;chest.zone.height=5;
+    fixtureRouteNavAudio({player,{28,0,5},{40,0,5}},chest);
+    player={29,0,5};pump();NavLeg leg;
+    check(navLeg(leg) && !leg.arrived && leg.pendingObservation,
+        "entering the talk zone releases input before an optional inner waypoint");
+    pump();
+    check(navLeg(leg) && leg.arrived,"rest inside the native talk zone finishes without reaching its centre");
+    clearNavRoute();autoWalk=false;
+}
 // Field camera cuts without a route: a short cue, plus the last spoken target's
-// new camera-relative direction. Gated like the route hint.
+// new camera-relative direction. The bearing needs the target in the room's
+// current native entity list; there is no elapsed-time window.
 void cutWithoutRoute() {
     nativeOwner=true;cameraForward={0,0,1};captureNavCamera();cameraForward={1,0,0};captureNavCamera();nativeOwner=false;drainSpeechDomainsForTest();
 }
@@ -205,21 +300,25 @@ void cameraCueFixtures() {
     check(said==std::vector<std::wstring>{L"Camera changed. Chest now north."},"cut uses the target's current observed position");
     player=chest.position;said.clear();cutWithoutRoute();player={0,0,0};
     check(said==std::vector<std::wstring>{L"Camera changed."},"a target at the player position adds no direction");
+    Entity other;other.name=L"Other";other.worker=2;other.id=1;other.position={5,0,5};fixtureTarget=other;pump();said.clear();cutWithoutRoute();
+    check(said==std::vector<std::wstring>{L"Camera changed."},"a spoken target missing from the native entity list adds no direction");
+    fixtureTarget=chest;pump();said.clear();cutWithoutRoute();
+    check(said==std::vector<std::wstring>{L"Camera changed. Chest now north."},"the target returning to the native list names its bearing again");
     said.clear();
     for(unsigned gate=0;gate<5;++gate) {
         if(gate==0) battle=true;if(gate==1) menu=true;if(gate==2) dialogue=1;if(gate==3) focused=false;
-        if(gate==4) pedestalPushOwnsCamera=true;
+        if(gate==4) {auto& push=sceneFacts.pedestal;push.armed=push.held=true;push.epoch=epoch;push.control=3;push.worker=9;pump();}
         cutWithoutRoute();
-        battle=menu=false;dialogue=0;focused=true;pedestalPushOwnsCamera=false;
+        battle=menu=false;dialogue=0;focused=true;sceneFacts.pedestal=PedestalNavigationState{};pump();
         nativeOwner=true;captureNavCamera();nativeOwner=false;drainSpeechDomainsForTest();
     }
-    check(said.empty(),"battle, menus, dialogue, focus loss and a running pedestal push keep the field camera cue quiet");
+    check(said.empty(),"battle, menus, dialogue, focus loss and a held pedestal push keep the field camera cue quiet");
     Entity goal;goal.name=L"Camera goal";goal.worker=3;goal.id=21;goal.position={45,0,5};
     fixtureRouteNavAudio({player,goal.position},goal);said.clear();cutWithoutRoute();
-    check(said.size()==1 && said.back().find(L"Route to Camera goal: ")==0,"an active route keeps its own hint instead of the short cue");
+    check(said.size()==1 && said.back().find(L"Camera changed")==std::wstring::npos,"an active route keeps its own hint instead of the short cue");
     resetNavAudio();pump();said.clear();cutWithoutRoute();
-    check(said==std::vector<std::wstring>{L"Camera changed. Camera goal now north."},"a cleared route falls back to the cue with its last target");
-    ++epoch;pump();said.clear();cutWithoutRoute();
+    check(said==std::vector<std::wstring>{L"Camera changed."},"a cleared route falls back to the cue without a stale target");
+    noteNavCameraTarget(chest);fixtureTarget=chest;pump();++epoch;pump();said.clear();cutWithoutRoute();
     check(said==std::vector<std::wstring>{L"Camera changed."},"a room change forgets the spoken target");
     resetNavAudio();
 }
@@ -242,6 +341,16 @@ void dynamicGateFixtures() {
         for(unsigned j=0;j<3;++j) if(t.vertices[e]==other.vertices[(j+1)%3] && t.vertices[(e+1)%3]==other.vertices[j]) t.neighbours[e]=static_cast<int>(i);
     }
     fixtureFloor=grid;sceneFacts.geometry.collision={};player={4,0,4};Entity goal;goal.name=L"Fixed gate goal";goal.worker=3;goal.id=47;goal.position={26,0,4};
+    Entity interaction;interaction.zone.valid=true;interaction.zone.center={23,0,4};interaction.zone.range=16;interaction.zone.height=5;
+    const std::vector<Point> edge{{4,0,4},{9,0,4}};
+    auto approach=edge;extendInteractionApproach(grid,interaction,approach);
+    check(approach.size()==3 && distanceXZ(edge.back(),approach.back())<=11.13+.00001 &&
+        inInteractionZone(interaction.zone,approach.back()),"approach extends an interaction on connected floor by up to one step");
+    auto closed=grid;for(auto& triangle:closed.triangles) if(triangle.collisionGroup==48) triangle.collision=1;
+    approach=edge;extendInteractionApproach(closed,interaction,approach);
+    check(approach.size()==2,"arrival cannot advance into a closed gate");
+    interaction.pushControl=1;approach=edge;extendInteractionApproach(grid,interaction,approach);
+    check(approach.size()==2,"arrival does not advance into a pedestal");
     fixtureRouteNavAudio(routePoints(fixtureFloor,player,goal.position),goal);NavLeg leg;
     check(navLeg(leg) && !leg.pendingCollision && distanceXZ(leg.goal,goal.position)<.01,"open gate uses direct leg");
     static nav::Scene oldScene;oldScene=sceneFacts;navCollisionRevision.fetch_add(1);
@@ -270,45 +379,19 @@ void dynamicGateFixtures() {
     pump();check(said.size()==lossSpeech+1 && said.back()==L"Route lost: no connected route" && autoWalkStops==lossStops+1,"gate loss speaks once and retires Auto walk before its duplicate stop");
     clearNavRoute();sceneFacts.geometry.collision={};
 }
-// The leg snapshot is large, so a native read can overlap a worker publish.
-// That overlap must not look like a lost route to Auto walk.
-void concurrentLegFixture() {
-    Entity moving;moving.name=std::wstring(600,L'm');moving.actor=5;moving.worker=8;moving.id=0x77;moving.position={45,0,5};
-    player={5,0,5};fixtureRouteNavAudio({player,moving.position},moving);
-    NavLeg leg;nativeOwner=true;check(navLeg(leg),"moving target leg is published before the overlap run");
-    std::atomic<bool> done{false};
-    std::thread worker([&] {
-        // Most scenes leave the leg unchanged; the target moves now and then.
-        for(unsigned i=0;i<4000;++i) {if(i%400) pump();else {auto next=moving;next.position.x=40+(i/400%2)*.5;fixtureUpdateNavTarget(next);}}
-        done=true;
-    });
-    unsigned reads=0,lost=0;
-    // The game thread reads once per frame; 200 us is still far denser than that.
-    while(!done.load()) {const auto until=std::chrono::steady_clock::now()+std::chrono::microseconds(200);while(std::chrono::steady_clock::now()<until) {}++reads;if(!navLeg(leg) || leg.target.id!=0x77) ++lost;}
-    worker.join();
-    std::printf("METRIC native leg reads during worker publishes=%u lost=%u\n",reads,lost);
-    check(lost==0,"a native read that overlaps a worker publish keeps the last whole leg");
-    clearNavRoute();check(!navLeg(leg),"a cleared route is never served from the kept leg");nativeOwner=false;
 }
-}
+#include "nav_cues_djose_fixture.inc"
+#include "nav_r44_cases.inc"
+#include "nav_r44b_cases.inc"
+#include "nav_r45_cases.inc"
 int main(int argc,char**) {
     // Match installNavigation's bootstrap ownership setup. Retired containers
     // remain held by the fixture's prepared pools; no native-side destruction.
     prepareNavRetirement();
-    if(argc==1) {
-        fixtureFloor.openPlane=true;player={0,0,0};
-        auto& panels=fixtureFloor.panels;
-        panels.required=panels.ready=true;panels.chunk=1;panels.serial=1;panels.epoch=epoch;
-        panels.revision=floorPanelRevision.load();panels.capturedAt=GetTickCount64();panels.radius=2;
-        Entity destination;destination.name=L"Floor panel";destination.position={20,0,0};
-        fixtureRouteNavAudio({player,destination.position},destination);
-        NavLeg leg;check(navLeg(leg),"initial clear panel leg");
-        panels.rows[0]={{10,0,0},1,0,2,2,12};panels.active=1;
-        pump();
-        check(!navLeg(leg) && !said.empty() && said.back().find(L"panel")!=std::wstring::npos,
-            "activation retires steering and speaks before the newly forbidden crossing");
-        fixtureFloor={};fixtureTarget={};clearNavRoute();dynamicGateFixtures();
-    }
+    r45Cases();if(GetEnvironmentVariableA("R45_CASE",nullptr,0)) return 0;
+    animatedContactBoundsCase();manualTalkArrivalCase();cancelledTalkArrivalCase();movedTalkTargetAfterVerdictCase();arrivalBeforeNativeCase();rebuildDiagnosticCase();
+    arrivals=0;said.clear();
+    if(argc==1) dynamicGateFixtures();
     Triangle a; a.valid=true; a.points[0]={0,0,0}; a.points[1]={100,0,0}; a.points[2]={0,0,100};
     a.vertices[0]=0; a.vertices[1]=1; a.vertices[2]=2; for(auto& n:a.neighbours)n=-1;
     fixtureFloor.triangles={a}; player={5,0,5}; pump();
@@ -331,6 +414,9 @@ int main(int argc,char**) {
     player={22,0,5}; pump(); check(published.beacon && published.steps>2,"movement passing a waypoint advances without exact pixel contact");
     player={45,0,5}; pump(); pump();
     check(arrivals==1 && said.size()==1 && !published.beacon,"arrival sounds and speech happen once");
+    djoseStandBeforeTurn();
+    socketCoastFixtures();
+    talkZoneBeforeExtension();
     player={5,0,5}; fixtureRouteNavAudio({player,target.position},target);
     target.position={5,0,50}; fixtureUpdateNavTarget(target); pump();
     check(published.pan<-.9f,"moving destination recomputes connected route");
@@ -357,13 +443,52 @@ int main(int argc,char**) {
     check(published.beacon && arrivals==priorArrival,"moving NPC updates arrival zone as well as route");
     target.zone.range=10; fixtureUpdateNavTarget(target); player={52,0,5}; pump();
     check(arrivals==priorArrival+1 && !published.beacon,"geometry-only range change refreshes the strict arrival zone");
+    for(auto stand:{Point{55,0,5},Point{60,0,0}}) {
+        auto push=target;push.worker=1;push.pushControl=3;push.pushLocal=1;push.position={60,0,5};
+        push.zone={};push.zone.valid=true;push.zone.shape=3;push.zone.center=stand;
+        push.zone.width=push.zone.depth=1;push.zone.height=2;
+        auto& hold=sceneFacts.pedestal;hold={};hold.armed=hold.held=true;hold.control=3;
+        hold.epoch=epoch;hold.local=1;hold.worker=1;hold.id=push.id;
+        hold.plan.moves.push_back({push.position,stand.x<60?0x2000u:0x1000u});
+        player=stand;const auto priorSpeechCount=said.size();const auto sounds=arrivals;
+        fixtureRouteNavAudio({player,stand},push);
+        player.x+=3;push.position.x+=.25;push.zone.center.x+=.25;
+        fixtureRouteNavAudio({player,push.zone.center},push);NavLeg correction;
+        check(navLeg(correction) && !correction.arrived,"same held push can correct its stand");
+        player=stand;pump();fixtureRouteNavAudio({player,stand},push);
+        check(said.size()==priorSpeechCount+1 && arrivals==sounds+1,"one arrival and one sound through held stand retries");
+        hold.plan.moves.front().held^=0x3000;fixtureRouteNavAudio({player,stand},push);
+        check(said.size()==priorSpeechCount+2,"a new push direction announces its own stand");
+        clearNavRoute();fixtureRouteNavAudio({player,stand},push);
+        check(said.size()==priorSpeechCount+3 && arrivals==sounds+3,"new explicit stand walk has its own arrival");
+        hold={};fixtureRouteNavAudio({player,stand},push);
+        check(said.size()==priorSpeechCount+4,"separate unheld walk announces normally");
+        clearNavRoute();
+    }
+    const auto afterPushArrivals=arrivals;
     target.zone.range=5; player={36,0,5}; fixtureRouteNavAudio({player,{56,0,5}},target);
     player={56,0,5}; pump();
-    check(arrivals==priorArrival+2 && !published.beacon,"arrival occurs inside moved native interaction zone");
+    check(arrivals==afterPushArrivals+1 && !published.beacon,"arrival occurs inside moved native interaction zone");
     target.inactive=false; player={36,0,5}; fixtureRouteNavAudio({player,{56,0,5}},target);
-    target.inactive=true; fixtureUpdateNavTarget(target); NavLeg inactiveLeg;
+    NavLeg inactiveLeg; const auto heldStops=autoWalkStops; const auto heldSpeech=said.size();
+    sceneFacts.pedestal.contactHoldWorker=target.worker; target.inactive=true; fixtureUpdateNavTarget(target);
+    check(navLeg(inactiveLeg) && autoWalkStops==heldStops && said.size()==heldSpeech,
+        "a scene captured during a stray pedestal resume keeps its route while the touched pedestal reads inactive");
+    sceneFacts.pedestal.contactHoldWorker=-1; target.inactive=false; fixtureUpdateNavTarget(target);
+    navContactHoldWorker=target.worker; target.inactive=true; fixtureUpdateNavTarget(target);
+    check(!navLeg(inactiveLeg) && said.back().find(L"destination inactive")!=std::wstring::npos,
+        "the route hold is read from the captured scene, not from the live game-thread value");
+    navContactHoldWorker=-1; target.inactive=false; fixtureRouteNavAudio({player,{56,0,5}},target);
+    target.inactive=true; fixtureUpdateNavTarget(target);
     check(!navLeg(inactiveLeg) && said.back().find(L"destination inactive")!=std::wstring::npos,
         "availability-only changes invalidate the route instead of retaining stale push eligibility");
+    target.inactive=false; target.resetTile=true;
+    fixtureRouteNavAudio({player,{56,0,5}},target);
+    check(navLeg(inactiveLeg) && inactiveLeg.target.resetTile,"tile route retains its identity in the native steering snapshot");
+    clearNavRoute();
+    const auto beforeResetRefresh=said.size(); target.inactive=true; fixtureUpdateNavTarget(target);
+    check(!navLeg(inactiveLeg) && said.size()==beforeResetRefresh,"inactive tile refresh after scene takeover stays silent");
+    target.resetTile=false;
     target.inactive=false;
     target.zone={}; target.position={45,0,5}; player={5,0,5};
     const auto priorSilent=arrivals; const auto priorSpeech=said.size(); beacon=false;
@@ -437,27 +562,6 @@ int main(int argc,char**) {
     check(arrivals==depthArrivals && navLeg(leg) && !leg.arrived,"depth equality and matching X/Z cannot claim arrival");
     player.y=250.01; pump();
     check(arrivals==depthArrivals+1 && navLeg(leg) && leg.arrived,"depth crossing owns arrival speech/audio");
-    // Automatic pedestal approaches are internal push legs, not manual help
-    // requests. Their arrival and camera-cut producers must stay silent.
-    for(unsigned pushMode=0;pushMode<3;++pushMode) {
-        const bool pushing=pushMode==2;
-        resetNavAudio();autoWalk=pushMode!=0;player={5,0,5};
-        target={};target.name=L"Pedestal";target.pushControl=2;target.worker=6;
-        sceneFacts.pedestal={};sceneFacts.pedestal.armed=sceneFacts.pedestal.held=pushing;
-        sceneFacts.pedestal.epoch=epoch;sceneFacts.pedestal.worker=6;sceneFacts.pedestal.control=2;
-        target.position={45,0,5};fixtureRouteNavAudio({player,target.position},target);
-        const auto beforePushCut=said.size();
-        cameraForward={1,0,0};nativeOwner=true;captureNavCamera();
-        cameraForward={0,0,1};captureNavCamera();nativeOwner=false;drainSpeechDomainsForTest();
-        if(pushing) check(said.size()==beforePushCut,"auto push camera cut cannot interrupt its per-leg speech");
-        sceneFacts.pedestal.armed=sceneFacts.pedestal.held=false;
-        const auto beforeArrival=said.size();player=target.position;pump();pump();
-        check(pushing?said.size()==beforeArrival:
-            said.size()==beforeArrival+1 && said.back()==L"Pedestal: route destination reached. Fixture push action",
-            "auto push arrival is silent; manual route keeps full pedestal help exactly once");
-    }
-    autoWalk=false;sceneFacts.pedestal={};
-    concurrentLegFixture();
     // Actual production navLeg copy: long UTF16 label and complete competitors.
     Entity copiedTarget;copiedTarget.name=std::wstring(600,L'x');copiedTarget.actor=3;copiedTarget.worker=7;copiedTarget.id=0x5678;
     copiedTarget.position={45,0,5};copiedTarget.zone.valid=false;copiedTarget.zone.competing.resize(500);
@@ -469,52 +573,36 @@ int main(int argc,char**) {
     check(!legAllocations && !legFrees && std::wcslen(copiedLeg.target.name.data())==600 && copiedLeg.target.zone.competing.count==500 &&
         copiedLeg.target.zone.competing[499].worker==499 && copiedLeg.target.zone.competing[499].range==499.25,"long name/all500 competitor facts copied with Native heap0/0");
     std::printf("METRIC actual POD NavLeg1000 warm copies=%0.3fus, Native heap0/0; component fixture only.\n",copiedCost);
-    // A copied in-range pose is provisional while native input is still coasting.
-    fixtureFloor={};fixtureFloor.openPlane=true;autoWalk=true;player={0,0,0};
-    target={};target.name=L"Lower Kilika Sphere recess";target.position={0,0,20};
-    target.zone.valid=target.zone.talk=true;target.zone.shape=3;target.zone.center=target.position;
-    target.zone.width=target.zone.depth=3;target.zone.height=5;
-    fixtureTarget=target;pump();routeNavAudio({player,target.position},target);const auto manualArrival=said.size();
-    player={0,0,20};pump();check(said.size()==manualArrival+1,
-        "a manually followed selection beacon still announces arrival when the Auto walk setting is enabled");
-    player={0,0,0};
-    fixtureRouteNavAudio({player,target.position},target);const auto pendingArrival=said.size();
-    player={0,0,17.1};pump();
-    check(navLeg(leg) && leg.arrived && said.size()==pendingArrival,
-        "ordinary assisted arrival stops input provisionally without announcing an unsettled native pose");
-    const auto superseded=leg.arrivalSerial;
-    fixtureRouteNavAudio({player,target.position},target);check(navLeg(leg),"replacement arrival leg");
-    navArrivalConfirmation.store(superseded);pump();
-    check(said.size()==pendingArrival,"a superseded native arrival token cannot announce a new route");
-    navArrivalConfirmation.store(leg.arrivalSerial);pump();pump();
-    check(said.size()==pendingArrival+1,"settled native arrival confirms one ordinary route announcement");
-    clearNavRoute();pump();navArrivalConfirmation.store(superseded);pump();
-    check(said.size()==pendingArrival+1,"cancellation rejects a late native arrival confirmation");
-    target.worker=35;target.inactive=false;player={0,0,15};
-    fixtureRouteNavAudio({player,target.position},target);player={0,0,17.1};pump();
-    const auto beforeLost=said.size();target.inactive=true;fixtureUpdateNavTarget(target);pump();
-    check(said.size()==beforeLost+1 && said.back()==L"Route lost: destination inactive",
-        "a provisional ordinary arrival still reports one failure if its target becomes inactive before settling");
-    target.inactive=false;player={0,0,15};fixtureRouteNavAudio({player,target.position},target);
-    player={0,0,17.1};pump();check(navLeg(leg),"confirmed route before target motion");
-    const auto beforeMotion=said.size();navArrivalConfirmation.store(leg.arrivalSerial);
-    target.position.x=target.zone.center.x=.2;fixtureUpdateNavTarget(target);pump();
-    check(said.size()==beforeMotion+1 && said.back()==L"Lower Kilika Sphere recess: route destination reached",
-        "a settled native confirmation is consumed before same-target motion can replace its token");
-    player={0,0,15};fixtureRouteNavAudio({player,target.position},target);
-    player={0,0,17.1};pump();check(navLeg(leg),"confirmed route before destination disappears");
-    const auto beforeGone=said.size();navArrivalConfirmation.store(leg.arrivalSerial);
-    updateOwnedNavAudio(sceneFacts,fixtureFloor,{},sceneHeader,L"");
-    check(said.size()==beforeGone+1 && said.back()==L"Lower Kilika Sphere recess: route destination reached",
-        "a settled native arrival completes before a missing-target observation can strand its token");
-    player={0,0,15};fixtureRouteNavAudio({player,target.position},target);
-    player={0,0,17.1};pump();check(navLeg(leg),"unconfirmed route before destination disappears");
-    const auto beforeUnconfirmedGone=said.size();const auto goneSerial=leg.arrivalSerial;
-    sceneFacts.capturedAt=1000;updateOwnedNavAudio(sceneFacts,fixtureFloor,{},sceneHeader,L"");
-    sceneFacts.capturedAt=1600;updateOwnedNavAudio(sceneFacts,fixtureFloor,{},sceneHeader,L"");
-    navArrivalConfirmation.store(goneSerial);pump();
-    check(said.size()==beforeUnconfirmedGone+1 && said.back()==L"Route lost: destination gone",
-        "an unconfirmed disappearance reports one failure and rejects a later native confirmation");
+    // Rapid publication can withhold a leg; no read may steer with a torn goal.
+    {
+        // The game thread reads every frame, so it already holds a whole leg when a publish overlaps.
+        NavLeg raced;nativeOwner=true;check(navLeg(raced),"native leg before worker publishes");nativeOwner=false;
+        std::atomic<bool> running{true};std::atomic<unsigned> writes{0};
+        std::thread worker([&] {
+            for(unsigned i=0;running.load();++i) {
+                fixtureRouteNavAudio({{5,0,5},{25,0,(i&1)?4.f:6.f},{45,0,5}},copiedTarget);writes.fetch_add(1);
+            }
+        });
+        while(!writes.load()) std::this_thread::yield();
+        nativeOwner=true;unsigned reads=0,ready=0,invalid=0,lost=0;
+        const auto until=std::chrono::steady_clock::now()+std::chrono::milliseconds(300);
+        while(std::chrono::steady_clock::now()<until) {
+            ++reads;
+            if(!navLeg(raced)) ++lost;
+            else if(!raced.pendingObservation) {
+                ++ready;if(raced.goal.x!=25 || (raced.goal.z!=4 && raced.goal.z!=6)) ++invalid;
+            }
+        }
+        nativeOwner=false;running=false;worker.join();
+        std::printf("METRIC native leg reads=%u ready=%u invalid=%u lost=%u during %u worker publishes.\n",reads,ready,invalid,lost,writes.load());
+        check(writes.load()>10 && ready && !invalid,"overlapping publications only permit complete steering legs");
+        // Live round 38: two overlaps in a row reported "busy" and ended a walk.
+        check(!lost,"overlapping publications never lose the native leg");
+    }
+    gapSwitchCoastFixture();
+    chargingWallCoastFixture();
+    djoseRecessCoastFixtures();
+    djoseCarryFixtures();
     cameraCueFixtures();
     puts("PASS: event-driven route legs, strict endpoints, moving targets, butterfly hazard deltas, depth transitions, route loss, focus and teardown.");
 }

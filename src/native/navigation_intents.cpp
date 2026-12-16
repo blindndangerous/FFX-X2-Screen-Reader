@@ -4,7 +4,6 @@
 // facing/arming/starting; a worker never dereferences the stored native tokens.
 // See Docs/features/navigation/index.md#movement.
 #include "navigation_intents.hpp"
-#include "dev_focus.hpp"
 #include "floor_panels.hpp"
 #include "navigation_events.hpp"
 #include "owned_nav_target.hpp"
@@ -29,7 +28,7 @@ struct Frame {
     std::array<uint8_t,0x4c> geometry;
     uintptr_t controller=0,primary=0;unsigned panelRevision=0,epoch=0,revision=0,manual=0,global=0,local=0,header=0,type=0,model=0,actorCount=0,zeroGlobal=0,zeroHeader=0,collisionSerial=0;
     Intent kind=Intent::Face;ULONGLONG capturedAt=0;
-    bool pointOnly=false,announce=true;Point player,actorPose;
+    bool pointOnly=false;Point player,actorPose;
 };
 ProcessStorage<std::array<Frame,Slots>> frames;
 std::array<std::atomic<unsigned>,Slots> tickets{};
@@ -61,9 +60,9 @@ bool qualify(unsigned slot,unsigned token) {
     if(f.capturedAt>now || now-f.capturedAt>250) return rejected("observation age ms",static_cast<unsigned>(now-f.capturedAt),250u);
     if(!nativeReaderResourcesReady()) return rejected("reader resources");
     if(scene) {lastRejection=IntentRejection::Message;return rejected("message or scene open",static_cast<unsigned>(scene.load()));}
-    if(!gameFocusedOrHeld() || inBattle() || modMenuActive() || utilityConsoleActive()) {lastRejection=IntentRejection::Context;return rejected("focus, menu, console or battle");}
+    if(!gameFocused() || inBattle() || modMenuActive() || utilityConsoleActive()) {lastRejection=IntentRejection::Context;return rejected("focus, menu, console or battle");}
     const auto controller=read<uintptr_t>(address(0xf26ae8)),player=playerActor();
-    const auto primary=read<uintptr_t>(controller+0x48),controlled=read<uintptr_t>(address(0xf00740));
+    const auto primary=controller?read<uintptr_t>(controller+0x48):0,controlled=read<uintptr_t>(address(0xf00740));
     if(controller!=f.controller || primary!=f.primary || player!=controlled) {
         recordLog("navigation action rejected: field controller or player: controller %08x was %08x, primary %08x was %08x, player %08x controlled %08x, actors %08x count %u",
             static_cast<unsigned>(controller),static_cast<unsigned>(f.controller),static_cast<unsigned>(primary),static_cast<unsigned>(f.primary),
@@ -98,7 +97,7 @@ bool qualify(unsigned slot,unsigned token) {
         UtilityScript script;if(!scriptFor(f,script)) return rejected("pedestal script worker");
         for(unsigned i=0;i<f.bindings.count;++i) {int value=0;const auto& row=f.bindings.rows[i];if(!captureUtilityValue(script,row.binding,row.high,row.element,value) || value!=row.value) return rejected("pedestal binding value");}
     }
-    if(f.kind==Intent::AssistStart) {
+    if(f.kind==Intent::AssistStart || f.kind==Intent::AssistReached) {
         const auto active=capturePedestalNavigationState();
         if(!active.armed || !active.held || active.epoch!=f.epoch || active.worker!=f.target.worker || active.id!=f.target.id || active.control!=f.target.pushControl || active.local!=f.target.pushLocal) return rejected("pedestal assistance");
     }
@@ -107,7 +106,7 @@ bool qualify(unsigned slot,unsigned token) {
         // movement starts. Never start a route against obsolete ledge facts.
         if(f.collisionSerial!=navCollisionSerial() || !f.events.ready || !sameRouteEvents(f.events,captureRouteEvents(controller))) return rejected("collision serial or route events",f.collisionSerial,navCollisionSerial());
         if(f.panelRevision && !panelMovementFresh(f.panelRevision,f.capturedAt,now)) return rejected("floor panel state");
-        NavLeg leg;if(!navLeg(leg) || leg.pendingCollision || leg.panelRevision!=f.panelRevision || leg.target.panelLocal!=f.target.panelLocal || leg.target.worker!=f.target.worker || leg.target.id!=f.target.id || leg.target.pushControl!=f.target.pushControl || leg.target.pushLocal!=f.target.pushLocal) return rejected("route leg");
+        NavLeg leg;if(!navLeg(leg) || leg.pendingObservation || leg.pendingCollision || leg.panelRevision!=f.panelRevision || leg.target.panelLocal!=f.target.panelLocal || leg.target.worker!=f.target.worker || leg.target.id!=f.target.id || leg.target.pushControl!=f.target.pushControl || leg.target.pushLocal!=f.target.pushLocal) return rejected("route leg");
         if(f.pointOnly && distanceXZ(leg.final,f.target.position)>.1) return rejected("route end");
     }
     return true;
@@ -117,25 +116,25 @@ void invoke(unsigned slot) {
     if(f.kind==Intent::Face) faceNavigationTarget(f.target);
     else if(f.kind==Intent::UpdatePedestal) updatePedestalOwnedTarget(f.target);
     else if(f.kind==Intent::AssistFailed) cancelPedestal();
+    else if(f.kind==Intent::AssistReached) {
+        updatePedestalOwnedTarget(f.target);pedestalAssistResult(f.manual,true);
+    }
     else {
-        bool announce=f.announce;
         if(f.kind==Intent::ArmAndStart || f.kind==Intent::ArmAndFace) {
             UtilityScript script;if(!scriptFor(f,script)) return;
-            const bool entrance=bevelleEntrance(f.target.pushControl,f.target.position);
-            const bool armed=armPedestalOwned(f.target,script,f.plan,f.kind==Intent::ArmAndStart || entrance);
-            if(entrance && !armed) {
-                output(L"Rail pedestal assistance is unavailable.",true,"navigation-action-refused");return;
-            }
-            if(entrance) announce=false; // The pedestal owner cues the approach and crossing.
+            // Sphere steps and completed pushes have nothing to arm. Keep the
+            // existing Bevelle entrance refusal when its owner cannot arm.
+            if(!armPedestalOwned(f.target,script,f.plan,true) && f.target.pushControl==7 && f.plan.phase==0) return;
         }
-        if(f.kind==Intent::ArmAndFace) faceNavigationTarget(f.target);else startAutoWalk(announce);
+        if(f.kind==Intent::ArmAndFace) faceNavigationTarget(f.target);else if(f.kind==Intent::AssistStart) startAutoWalk(false);else startAutoWalk();
     }
 }
 }
 void startNavigationIntents() {frames.prepare();}
 unsigned navigationIntentRevision() {return revision.load(std::memory_order_acquire);}
 void invalidateNavigationIntents() {revision.fetch_add(1,std::memory_order_acq_rel);}
-bool submitNavigationIntent(const Scene& observation,const Entity& target,Intent kind,unsigned manual,unsigned wantedRevision,bool announce) {
+bool submitNavigationIntent(const Scene& observation,const Entity& target,Intent kind,unsigned manual,unsigned wantedRevision,bool* busy) {
+    if(busy) *busy=false;
     if(nativeGameThread() || !frames.ready() || (target.worker>=0 && static_cast<unsigned>(target.worker)>=observation.count) || wantedRevision!=navigationIntentRevision()) return false;
     // qualify() requires the controlled actor; never queue an action it must refuse.
     if(!observation.controlled) return false;
@@ -152,12 +151,12 @@ bool submitNavigationIntent(const Scene& observation,const Entity& target,Intent
     if(requiresPanels && !observation.panelRevision && startsWalk(kind)) return false;
     unsigned slot=Slots,token=(nextTicket.fetch_add(1)+1)&~(Writing|Held);if(!token) token=(nextTicket.fetch_add(1)+1)&~(Writing|Held);
     for(unsigned i=0;i<Slots;++i) {unsigned empty=0;if(tickets[i].compare_exchange_strong(empty,token|Writing,std::memory_order_acquire)) {slot=i;break;}}
-    if(slot==Slots) return false;auto& f=frames.get()[slot];OwnedNavTarget captured;
+    if(slot==Slots) {if(busy) *busy=true;return false;}
+    auto& f=frames.get()[slot];OwnedNavTarget captured;
     if(!captureOwnedNavTarget(target,captured)) {release(slot,token|Writing);return false;}f.target=captured.native;
     f.panelRevision=requiresPanels?observation.panelRevision:0;
     f.span=observation.parts[part].span;f.controller=observation.controller;f.primary=observation.primary;f.epoch=observation.epoch;f.revision=wantedRevision;f.manual=manual;f.pointOnly=pointOnly;f.player=observation.player;f.events=observation.geometry.events;f.collisionSerial=observation.collisionSerial;
     if(worker) {f.global=worker->global;f.local=worker->local;f.header=worker->header;f.type=worker->type;f.geometry=worker->geometry;}f.saved=observation.saved;f.kind=kind;f.capturedAt=observation.capturedAt;
-    f.announce=announce;
     f.model=0;f.actorPose={};if(target.actor>=0 && static_cast<unsigned>(target.actor)<observation.actorCount) {
         const auto& body=observation.actors[target.actor].bytes;std::memcpy(&f.model,body.data(),sizeof(uint16_t));
         float x=0,y=0,z=0;std::memcpy(&x,body.data()+0xc,4);std::memcpy(&y,body.data()+0x10,4);std::memcpy(&z,body.data()+0x14,4);f.actorPose={x,y,z};
@@ -168,7 +167,9 @@ bool submitNavigationIntent(const Scene& observation,const Entity& target,Intent
         bool zero=false;for(unsigned i=0;i<observation.count;++i) {const auto& row=observation.workers[i];if(row.valid && row.part==part && !row.local) {f.zeroGlobal=row.global;f.zeroHeader=row.header;zero=true;break;}}
         if(!zero) {release(slot,token|Writing);return false;}
     }
-    tickets[slot].store(token,std::memory_order_release);if(!pending.tryPush(slot)) {release(slot,token);return false;}return true;
+    tickets[slot].store(token,std::memory_order_release);
+    if(!pending.tryPush(slot)) {release(slot,token);if(busy) *busy=true;return false;}
+    return true;
 }
 void dispatchNavigationIntents() {
     if(!nativeGameThread()) return;unsigned slot=Slots;
@@ -180,12 +181,17 @@ void dispatchNavigationIntents() {
         action.retire=[slot,token] {release(slot,token|Held);};
         const auto kind=frames.get()[slot].kind;
         const bool guarded=frames.get()[slot].panelRevision!=0;
-        action.complete=[kind,guarded](bool okay) {
-            if(okay || kind==Intent::UpdatePedestal) return;
+        const auto manual=frames.get()[slot].manual,wantedRevision=frames.get()[slot].revision;
+        action.complete=[kind,guarded,manual,wantedRevision](bool okay) {
+            const bool retry=(kind==Intent::AssistStart || kind==Intent::AssistReached) && wantedRevision==navigationIntentRevision() && pedestalAssistResult(manual,okay);
+            if(okay || retry || kind==Intent::UpdatePedestal) return;
             if(guarded) {output(noSafePanelRoute,false,"navigation-action-canceled");return;}
             if(const auto text=intentCancelText(lastRejection)) output(text,false,"navigation-action-canceled");
         };
-        if(!deferNativeAction(action)) {release(slot,token|Held);output(L"Navigation busy. Press again.",false,"navigation-pressure");}
+        if(!deferNativeAction(action)) {
+            if((kind==Intent::AssistStart || kind==Intent::AssistReached) && wantedRevision==navigationIntentRevision()) pedestalAssistResult(manual,false);
+            release(slot,token|Held);output(L"Navigation busy. Press again.",false,"navigation-pressure");
+        }
     }
 }
 }

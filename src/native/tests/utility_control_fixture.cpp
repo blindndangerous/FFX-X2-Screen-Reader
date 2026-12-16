@@ -1,4 +1,3 @@
-#include "fixture_runtime.hpp"
 #include "../utility_scripts.hpp"
 #include "../utility_trials.hpp"
 #include "../utility_trials_data.hpp"
@@ -176,7 +175,7 @@ void puzzleTileCompleted(uintptr_t,unsigned) {}
 void puzzleGuideCompleted() {}
 }
 int main(int argc,char** argv) {
-    ffx_fixture::initializeRuntime();installUtilityScripts();
+    installUtilityScripts();
     const auto& bevelle=trialUtilities[4];
     if(argc==2 && std::strcmp(argv[1],"ownership")==0) {ownershipFixtures(bevelle);return 0;}
     if(argc==2 && std::strcmp(argv[1],"repeat")==0) {repeatFixtures(bevelle);return 0;}

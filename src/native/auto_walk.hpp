@@ -2,18 +2,17 @@
 #include "navigation.hpp"
 #include "controller_model.hpp"
 namespace ffx {
-void startAutoWalk(bool announce=true);
-unsigned autoWalkRouteFailureRevision();
+bool autoWalkSteeringGoal(Point&);
+void startAutoWalk();
+void startAutoWalk(bool announce);
 void stopAutoWalk();
-void cancelAutoWalk(); // Includes a walk suspended for battle; native owner only.
+void cancelAutoWalkResume();
 // Stops for a lost route. Unlike stopAutoWalk it is not a player command, so a
 // pending battle resume survives; a walk it ends is never resumed.
 void releaseAutoWalk();
 // Backslash toggle: stops an active walk and says so. False when no walk is active.
-// Backslash during a walk: runs cancelCommand (the navigation command's full cancel
-// sequence, which stops the walk) or, without one, stopAutoWalk, then says so.
-bool toggleAutoWalkOff(void (*cancelCommand)()=nullptr);
-// True while a walk stopped by a battle is waiting to resume.
+bool toggleAutoWalkOff();
+// True only while a battle-confirmed resume is pending, including field recovery.
 bool autoWalkResumePending();
 // Stops like stopAutoWalk but keeps a pending battle resume. For field resets only.
 void suspendAutoWalk();
@@ -22,18 +21,19 @@ void suspendAutoWalk();
 // when no request could be queued.
 using AutoWalkResume=bool(*)(const NativeRouteTarget&);
 void setAutoWalkResume(AutoWalkResume);
+// Native thread: a stalled walk is asking its handler for a fresh route.
+bool autoWalkReroutePending();
 bool autoWalkActive();
-// Native owner: current effective steering target, including pedestal alignment.
-bool autoWalkSteeringGoal(Point&);
 void updateAutoWalk();
 void autoWalkKeyboard(uint8_t* keys);
 void autoWalkController(pad::State& state);
 void autoWalkPlayerInput(unsigned vk);
-// Input owners publish whether Insert, Numpad Insert or Caps Lock is held before
-// reporting key presses; those screen-reader chords never cancel auto walk.
+// Each input path publishes Insert, Numpad Insert or Caps Lock state before
+// reporting key presses. autoWalkKeyboard uses its own local physical scan.
 void autoWalkReaderModifier(bool held);
-// Insert or Caps Lock held as seen by the low-level keyboard hook.
+// Low-level observation retains modifiers consumed before native input.
 void autoWalkReaderHook(bool held);
+bool autoWalkReaderChord(unsigned vk);
 unsigned autoWalkInputRevision(); // Copied manual-input cancellation token for delayed routes.
 void installAutoWalk();
 using NavigationKeyboardAssist=void(*)(uint8_t*);

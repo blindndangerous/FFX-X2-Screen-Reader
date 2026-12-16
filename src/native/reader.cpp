@@ -24,6 +24,7 @@
 #include "resource_reset.hpp"
 #include "atel_resources.hpp"
 #include "mod_state.hpp"
+#include "menu_list_text.hpp"
 #include "auto_walk.hpp"
 #include "sphere_grid.hpp"
 #include <MinHook.h>
@@ -66,7 +67,9 @@ void loadFinished(Event& e) {
     recordLog("native load return rva=%x owner=%lu total-ms=%lu",e.rva,GetCurrentThreadId(),GetTickCount()-static_cast<DWORD>(e.before[30]));
 }
 void fieldFinished(Event& e) {
-    loadFinished(e); publishFieldArrival(static_cast<unsigned>(e.args[0]),e.epoch);
+    loadFinished(e);
+    if(!modEnabled.load()) return;
+    publishFieldArrival(static_cast<unsigned>(e.args[0]),e.epoch);
     if(nativeGameThread()) {NativeReaderAccess access;}
 }
 void completedArrival(unsigned room,unsigned epoch) {
@@ -75,10 +78,11 @@ void completedArrival(unsigned room,unsigned epoch) {
 void toggleOnOwner(unsigned requests) {
     static unsigned pending=0;
     if(requests) {
-        toggleMod();
-        if(!(requests&1)) toggleMod(); // Rapid off/on must still cancel assistance.
-        cancelAutoWalk();stopNavPreview();
-        resetModInput();resetDirectInput();resetControllerInput();
+        const unsigned previousEpoch=generation();
+        // A rapid off/on still invalidates assistance. Speak the final state once.
+        toggleMod(menuLanguageIndex(nativeMenuLanguage()),(requests&1)!=0);
+        cancelAutoWalkResume();stopAutoWalk();stopNavPreview();
+        resetModInput();resetDirectInput();resetControllerInput(previousEpoch);
         invalidateUtilityContext();
         pending=modEnabled.load()?generation():0;
         if(!modEnabled.load()) {serviceOwnerReset();return;}
@@ -134,7 +138,7 @@ unsigned initializeReader(bool& initializedHooks) {
     hook(0x46fed0, teardown, loadFinished);
     hook(0x5093b0, teardown, loadFinished);
     hook(map_transition::Initialize, teardown, fieldFinished);
-    installFieldMenus(); installUnavailable(); installMessages(); installSystemMenus();
+    installFieldMenus(); installMessages(); installSystemMenus();
     installSphereGrid(); installBattle(); installNavigation(); installMinigames(); installMinigameCompletion(); installButterfly(); installInput(); installUtilities(); installLightning(); installJecht(); installGagazet(); installSinCollection(); installAirshipSearch();installIntroCue();
     retirement::prepare<std::wstring>();
     if(!retirement::start(module)) {recordLog("native retirement worker unavailable");return 0;}

@@ -1,4 +1,3 @@
-#include "fixture_runtime.hpp"
 #include "../events.hpp"
 #define DIRECTINPUT_VERSION 0x0800
 #include <dinput.h>
@@ -12,6 +11,7 @@ unsigned registrations=0;bool registered=false,padOwned=false,foreground=true;
 std::atomic<unsigned> capabilitiesCalls{0},stateCalls{0},dataCalls{0},releaseCalls{0};
 bool readerAccess=true;
 bool nativeGameThread() {return GetCurrentThreadId()==owner;}
+bool nativeResourceLoading() noexcept {return false;}
 bool tryNativeReaderAccess() noexcept {return nativeGameThread() && readerAccess;}
 void releaseNativeReaderAccess() noexcept {}
 bool hook(unsigned rva,Handler before,Handler) {if(rva==0x22d770)keyboardUpdate=before;else if(rva==0x22db80)padUpdate=before;else std::abort();++registrations;return true;}
@@ -20,10 +20,11 @@ bool inputDialogActive() {return false;}
 bool modMenuActive() {return false;}
 bool utilityConsoleActive() {return false;}
 bool controllerOwned() {return padOwned;}
-bool capturesKey(unsigned vk,bool,bool) {return vk=='N';}
-bool consumeKey(unsigned vk,bool,bool) {SetLastError(9876);return foreground && vk=='N';}
+bool capturesKey(unsigned vk,bool,bool,bool) {return vk=='N';}
+bool consumeKey(unsigned vk,bool,bool,bool) {SetLastError(9876);return foreground && vk=='N';}
 void autoWalkKeyboard(uint8_t*) {}
 void autoWalkReaderModifier(bool) {}
+bool autoWalkReaderChord(unsigned) {return false;}
 void directKeyboard(bool active) {registered=active;SetLastError(8765);}
 bool copy(uintptr_t source,void* target,size_t size) {__try{std::memcpy(target,reinterpret_cast<void*>(source),size);return true;}__except(1){return false;}}
 }

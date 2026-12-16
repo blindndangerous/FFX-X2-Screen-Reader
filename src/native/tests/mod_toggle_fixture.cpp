@@ -1,4 +1,3 @@
-#include "fixture_runtime.hpp"
 #include "../runtime.hpp"
 #include "../mod_state.hpp"
 #include <cstdio>

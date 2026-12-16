@@ -6,12 +6,12 @@ $ErrorActionPreference = 'Stop'
 $name = 'FINAL FANTASY FFX&FFX-2 HD Remaster'
 
 function Test-Game([string]$dir) {
-    return $dir -and (Test-Path -LiteralPath (Join-Path $dir 'FFX.exe'))
+    return $dir -and (Test-Path -LiteralPath (Join-Path $dir 'FFX.exe') -PathType Leaf)
 }
 
 if ($env:FFX_GAME_DIR) {
     if (Test-Game $env:FFX_GAME_DIR) {
-        Write-Output $env:FFX_GAME_DIR
+        Write-Output ([IO.Path]::GetFullPath($env:FFX_GAME_DIR))
         exit 0
     }
     [Console]::Error.WriteLine("ERROR: FFX_GAME_DIR has no FFX.exe: $($env:FFX_GAME_DIR)")

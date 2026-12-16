@@ -3,6 +3,7 @@ setlocal
 set "GAME_ROOT="
 for /f "usebackq delims=" %%G in (`powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0..\..\tools\find_game.ps1"`) do set "GAME_ROOT=%%G"
 :: find_game.ps1 has already printed the reason.
+if not defined GAME_ROOT exit /b 1
 if not exist "%GAME_ROOT%\FFX.exe" exit /b 1
 if not exist "%GAME_ROOT%\dinput8.dll.ffx_sr_before_native" (
     echo ERROR: No proxy backup from native deployment exists.

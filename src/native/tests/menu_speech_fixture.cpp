@@ -1,4 +1,3 @@
-#include "fixture_runtime.hpp"
 // Synthetic memory only: exercise production menu hooks, copied plans and workers.
 #include "../events.hpp"
 #include "../profile.hpp"
@@ -6,9 +5,8 @@
 #include "../text_plan.hpp"
 #include "../selection_details.hpp"
 #include "../copied_controls.hpp"
-#include "../battle_lists.hpp"
+#include "../navigation.hpp"
 #include "ready_speech_adapter.hpp"
-#include "battle_call_sites.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -19,14 +17,14 @@ namespace ffx {
 uintptr_t testBase=0;
 std::atomic<int> scene{0};
 bool testForeground=true,owner=true;
+unsigned testEpoch=1,activeWindows=0;
 struct Listener {Handler enter,leave;};
 std::map<unsigned,Listener> listeners;
 std::vector<std::pair<std::wstring,bool>> said;
-unsigned generation() {return 1;}
+unsigned generation() {return testEpoch;}
 bool nativeGameThread() {return owner;}
 bool nativeResourceLoading() noexcept {return false;}
 bool hook(unsigned id,Handler enter,Handler leave) {listeners[id]={enter,leave};return true;}
-bool hookAddress(uintptr_t,unsigned id,Handler enter,Handler leave) {return hook(id,enter,leave);}
 void hotkey(unsigned,void(*)(bool)) {}
 bool output(const std::wstring& text,bool interrupt,const char*) {
     if(owner) {std::fprintf(stderr,"FAIL: speech ran on native owner\n");std::exit(1);}
@@ -44,6 +42,11 @@ void installAeonAttributes() {}
 void installFieldTargets() {}
 void installStatusReview() {}
 void resetStatusReview() {}
+void helpSceneChanged() {}
+void pauseNavAudio() {}
+void updateNavAudio(Point,bool) {}
+Point playerPosition() {return {};}
+void refreshMinigameAudio() {}
 void installShops() {}
 void installConfirmations() {}
 void installEscSettings() {}
@@ -52,10 +55,10 @@ void resetEscDetails() {}
 void installNaming() {}
 void resetNaming() {}
 bool announceEscSetting(uintptr_t) {return false;}
-bool escHelpRepeatsReplay(uintptr_t) {return false;}
 bool escMenuActive() {return false;}
 bool readEscControls() {return false;}
 bool readHelpControls() {return false;}
+uintptr_t airshipRowHelpSource() {return 0;}
 bool readEnteredName() {return false;}
 bool readBattleSummonDetail() {return false;}
 bool readSphereDescription() {return false;}
@@ -78,8 +81,8 @@ void check(bool ok,const char* why) {++checks;if(!ok) {std::fprintf(stderr,"FAIL
 template<class T> void set(unsigned off,T value) {check(write<T>(address(off),value),"synthetic write");}
 void drain() {owner=false;drainSpeechDomainsForTest();owner=true;}
 void expect(const wchar_t* expected,const char* why) {check(!said.empty() && said.back().first==expected,why);}
-void event(unsigned id,uintptr_t arg,const std::function<void()>& change={},unsigned parent=0,bool arrival=false) {
-    auto listener=listeners.at(id);Event e;e.rva=id;e.args[0]=arg;e.epoch=generation();e.parentRva=parent;e.arrival=arrival;
+void event(unsigned id,uintptr_t arg,const std::function<void()>& change={},unsigned parent=0) {
+    auto listener=listeners.at(id);Event e;e.rva=id;e.args[0]=arg;e.epoch=generation();e.parentRva=parent;
     if(listener.enter) listener.enter(e);if(change) change();if(listener.leave) listener.leave(e);drain();
 }
 void encoded(unsigned off,const wchar_t* text) {
@@ -98,30 +101,51 @@ void stub(unsigned off,void* function) {
     FlushInstructionCache(GetCurrentProcess(),code,7);
 }
 unsigned __cdecl language() {return 0;}
-int canUseResult=0,canUseActor=-1;
-int __cdecl canUse(int actor,int) {canUseActor=actor;return canUseResult;}
+unsigned uiLanguage=1;
+unsigned __cdecl menuLanguage() {check(owner,"menu locale getter stays on native owner");return uiLanguage;}
+unsigned __cdecl activeWindowMask() {return activeWindows;}
 uintptr_t __cdecl record(unsigned,uintptr_t* base) {if(base)*base=address(0x2100000);return address(0x2101000);}
 uintptr_t __cdecl gear(unsigned) {return address(0x2100000);}
 uintptr_t __cdecl equipment(unsigned,uintptr_t*) {return 0;}
-void items(unsigned count=3,unsigned kind=0) {
-    std::memset(reinterpret_cast<void*>(address(win)),0,0x100);
-    scene=kind==2?2:3;set<int>(win+0x28,1);set<uint16_t>(win+0x30,static_cast<uint16_t>((count+1)/2));
-    set<int8_t>(win+0x45,0);set<uint8_t>(win+0x42,1);set<uint8_t>(win+0x43,static_cast<uint8_t>(kind));
-    set<int>(win+0x94,count);
-    for(unsigned i=0;i<4;++i) {set<uint16_t>(0x1197730+i*4,0x2001);set<uint8_t>(0x1197732+i*4,3);set<uint8_t>(0x1197733+i*4,1);}
-    event(0x4c6da0,address(win),[]{set<int>(win+0x28,2);});
+void itemFocus(unsigned slot=win,int phase=0) {
+    set<int>(slot+0x28,phase);
+    event(0x4c6da0,address(slot),[=]{set<int>(slot+0x28,2);});
+}
+void items(unsigned count=3,unsigned kind=0,unsigned slot=win,int phase=1) {
+    std::memset(reinterpret_cast<void*>(address(slot)),0,0x100);
+    scene=kind==2?2:3;set<uint16_t>(slot+0x30,static_cast<uint16_t>((count+1)/2));
+    set<int8_t>(slot+0x45,0);set<uint8_t>(slot+0x42,1);set<uint8_t>(slot+0x43,static_cast<uint8_t>(kind));
+    set<int>(slot+0x94,count);
+    for(unsigned i=0;i<4;++i) {
+        set<uint16_t>(0x1197730+i*4,0x2001);set<uint8_t>(0x1197732+i*4,3);set<uint8_t>(0x1197733+i*4,1);
+    }
+    itemFocus(slot,phase);
 }
 void openOnce() {
-    // The native Items hook runs twice on the opening frames, both times from state 0 (live 2026-11-23, 16 ms apart).
-    Sleep(300);setSetting(Setting::MenuIndex,0);setSetting(Setting::AutoDetail,0);
-    auto n=said.size();items();check(said.size()==n+1,"opening Items speaks the first row");
-    set<int>(win+0x28,0);event(0x4c6da0,address(win),[]{set<int>(win+0x28,2);});
-    check(said.size()==n+1,"second opening call on the same row stays silent");
-    event(0x4c6da0,address(win),[]{set<int>(win+0x58,1);});check(said.size()==n+2,"moving to another row speaks");
-    set<int>(win+0x58,0);event(0x4c6da0,address(win),[]{set<int>(win+0x58,0);});
-    Sleep(300);n=said.size();set<int>(win+0x28,0);event(0x4c6da0,address(win),[]{set<int>(win+0x28,2);});
-    check(said.size()==n+1,"reopening the same row after 250 ms speaks again");
-    Sleep(300);
+    setSetting(Setting::MenuIndex,0);setSetting(Setting::AutoDetail,0);
+    event(0x4aa0b0,3,[]{activeWindows=1u<<3;});
+    auto n=said.size();items(3,0,win,0);check(said.size()==n+1,"opening Items speaks the first row");
+    itemFocus();check(said.size()==n+1,"same opening callback stays silent");
+    event(0x4aa0b0,19,[]{activeWindows|=1u<<19;});
+    event(0x4aad20,19,[]{activeWindows&=~(1u<<19);});
+    itemFocus();check(said.size()==n+1,"an overlay leaves the Items opening intact");
+    event(0x4aad20,3,[]{activeWindows=1u<<1;});
+    event(0x4aa0b0,3,[]{activeWindows=1u<<3;});
+    itemFocus();check(said.size()==n+2,"immediate close and reopen on the same window and row speaks");
+    itemFocus();check(said.size()==n+2,"the second opening is read once too");
+    event(0x4c6da0,address(win),[]{set<int>(win+0x58,1);});
+    event(0x4c6da0,address(win),[]{set<int>(win+0x58,0);});
+    check(said.size()==n+4,"moving to and from an equally named row preserves both focus events");
+    itemFocus();n=said.size();
+    event(0x4c6da0,address(win),[]{set<int>(win+0x28,0x11);});
+    itemFocus();check(said.size()==n+1,"returning from accepted item use can read the same row");
+    set<int>(win+0x28,0x13);
+    event(0x4c6da0,address(win),[]{set<int8_t>(win+0x45,-1);set<int>(win+0x28,0x14);});
+    set<int8_t>(win+0x45,0);
+    itemFocus();check(said.size()==n+2,"accepted grid cancel allows refocus in the same parent");
+    items(3,0,win+0x100,0);check(said.size()==n+3,"replacement window can read an identical row");
+    ++testEpoch;
+    itemFocus(win+0x100);check(said.size()==n+4,"old resource generation cannot suppress a fresh event");
 }
 void emptyItems() {
     setSetting(Setting::MenuIndex,0);setSetting(Setting::AutoDetail,1);items();expect(L"Restores HP","populated item has automatic detail");
@@ -129,7 +153,6 @@ void emptyItems() {
     check(said.size()==n+1,"zero quantity speaks once without automatic stale detail");expect(L"Empty","zero quantity announces Empty");
     check(readSelectionDetail(),"empty item retains detail context");drain();expect(L"No native description is available for this selection.","zero quantity retires prior detail");
     n=said.size();event(0x4c6da0,address(win));check(said.size()==n,"idle empty item stays silent");
-    event(0x4c6da0,address(win),{},0,true);check(said.size()==n+1,"enable arrival re-reads unchanged visible selection");
     event(0x4c6da0,address(win),[]{set<int>(win+0x58,1);set<uint8_t>(0x1197736,0);});expect(L"Empty","adjacent empty cell speaks despite equal text");
     setSetting(Setting::AutoDetail,0);items();event(0x4c6da0,address(win),[]{set<int16_t>(win+0x48,1);set<int>(win+0x58,1);});
     expect(L"Empty","odd final row trailing cell announces Empty");
@@ -138,39 +161,6 @@ void emptyItems() {
     n=said.size();items(0);check(said.size()==n,"zero-row list stays silent");
     event(0x4c6da0,address(win),[]{set<uint16_t>(win+0x30,1);});expect(L"Empty","native blank row with zero items speaks");
     items(1,2);event(0x4c6da0,address(win),[]{set<uint8_t>(0x1197732,0);});expect(L"Empty","blank Abilities entry speaks");
-}
-void unavailable() {
-    setSetting(Setting::AutoDetail,0);setSetting(Setting::MenuIndex,1);items();
-    event(0x4c6da0,address(win),[]{set<uint8_t>(0x1197737,0);set<int>(win+0x58,1);});
-    expect(L"Potion, 3, unavailable, 2 of 3","greyed Items row is marked unavailable");
-    event(0x4c6da0,address(win),[]{set<int>(win+0x58,0);});expect(L"Potion, 3, 1 of 3","usable Items row is unmarked");
-    // Ability MP cost is not spoken: the raw record byte ignores One/Half MP Cost.
-    set<uint8_t>(0x2101025,4);items(2,2);expect(L"Potion, 1 of 2","usable ability row is unmarked and has no MP cost");
-    event(0x4c6da0,address(win),[]{set<uint16_t>(0x1197734,0x3001);set<uint8_t>(0x1197737,0);set<int>(win+0x58,1);});
-    expect(L"Potion, unavailable, 2 of 2","greyed ability row is marked unavailable");
-    set<uint8_t>(0x2101025,0);
-    scene=2;event(0x486de0,0x80000003);expect(L"Unavailable","field buzzer in a menu says Unavailable");
-    check(said.back().second,"buzzer cue interrupts");
-    auto n=said.size();event(0x486de0,0x80000001);check(said.size()==n,"confirm sound stays silent");
-    scene=0;event(0x486de0,0x80000003);check(said.size()==n,"buzzer outside menus stays silent");
-    scene=2;setSetting(Setting::UnavailableCue,0);event(0x486de0,0x80000003);check(said.size()==n,"buzzer cue Off stays silent");
-    setSetting(Setting::UnavailableCue,1);event(0x486de0,3);check(said.size()==n,"bare sound 3 without the menu flag stays silent");
-    event(0x486de0,0x80000003,{},0x464180);check(said.size()==n,"event-script buzzer stays silent");
-    // Battle buzzer: same cue, only while a battle is active (0xD2A8E0).
-    n=said.size();event(0x486b00,3);check(said.size()==n,"battle buzzer outside battle stays silent");
-    set<uint8_t>(0xd2a8e0,1);event(0x486b00,3);expect(L"Unavailable","battle buzzer says Unavailable");set<uint8_t>(0xd2a8e0,0);
-    // Battle rows mirror the native drawers through the resolved canUse.
-    set<int16_t>(win+8,2);canUseResult=-2;
-    check(battleRowUsable(address(win),0x3001,1)==-2 && canUseActor==2,"battle row asks canUse for the window owner");
-    canUseActor=-1;check(battleRowUsable(address(win),0x3001,10)==0 && canUseActor==-1,"character windows never ask canUse");
-    check(battleRowUsable(address(win),0x3001,7)==0 && battleRowUsable(address(win),0x3001,15)==0 && canUseActor==-1,"gear windows never ask canUse");
-    check(battleRowUsable(address(win),2,5)==0 && canUseActor==-1,"aeon windows never ask canUse for an aeon index");
-    check(battleRowUsable(address(win),0x30ff,5)==-2 && canUseActor==2,"aeon window command 0x30FF asks canUse");
-    canUseActor=-1;
-    check(battleRowUsable(address(win),0x3001,0x15)==0 && battleRowUsable(address(win),0x3001,0x16)==0,"amount windows never ask canUse");
-    check(battleRowUsable(address(win),0xff,1)==0 && canUseActor==-1,"blank row id 0xFF never asks canUse");
-    canUseResult=-4;check(battleRowUsable(address(win),0x3001,0)==-4,"drawer-skipped rows report -4");
-    canUseResult=0;set<int16_t>(win+8,0);
 }
 void slots() {
     setSetting(Setting::AutoDetail,0);
@@ -186,13 +176,6 @@ void yesNo() {
         set<int>(0x8e72f0,cursor);event(popup,0);event(0x2efd90,0);
         expect(cursor?L"Yes":L"No","initial answer speaks");
         auto n=said.size();event(0x2efd90,0);check(said.size()==n,"idle answer stays silent");
-        resetSystemMenus();n=said.size();event(0x2efd90,0,{},0,true);
-        check(said.size()==n+1,"toggle resume re-reads unchanged Yes/No focus");
-        expect(cursor?L"Yes":L"No","resume uses current native answer");
-        resetSystemMenus();set<int>(0x8e72f0,1-cursor);n=said.size();event(0x2efd90,0,{},0,true);
-        check(said.size()==n+1,"toggle resume reads a focus changed while off");
-        expect(cursor?L"No":L"Yes","resume never replays old Yes/No focus");
-        set<int>(0x8e72f0,cursor);
         event(popup,0);n=said.size();event(0x2efd90,0);
         check(said.size()==n+1,"same answer speaks for both reopened popup types");
         expect(cursor?L"Yes":L"No","reopened answer label");
@@ -224,52 +207,76 @@ void indexing() {
     event(0x4b4460,address(win),[]{set<uint16_t>(win+0x30,1);set<int16_t>(win+0x48,0);});expect(L"Potion, 1 of 1","generic single-row list index");
     set<uint16_t>(win+0x30,3);
     setSetting(Setting::MenuIndex,0);event(0x4b4460,address(win),[]{set<int16_t>(win+0x48,1);});expect(L"Potion","generic index Off preserves name");
-}
-// BtlWindow: +0x06 type, +0x24 command_list_len, +0x42 sel_idx.
-constexpr unsigned battleWin=0xf3c910;
-void battleWindow(uint16_t type,unsigned count,uint8_t row) {
-    std::memset(reinterpret_cast<void*>(address(battleWin)),0,0xf0);
-    set<uint16_t>(battleWin+6,type);set<unsigned>(battleWin+0x24,count);set<uint8_t>(battleWin+0x42,row);
-}
-void battleRow(const wchar_t* name) {
-    TextPlan p;prepareTextPlan(p,"battle-command");
-    p.headline=planBattleListName(p,planLiteral(p,name),address(battleWin));
-    commitTextPlan(p);drain();
-}
-void battleIndexing() {
-    setSetting(Setting::AutoDetail,0);setSetting(Setting::MenuIndex,1);
-    battleWindow(6,20,2);battleRow(L"Potion (12)");expect(L"Potion (12), 3 of 20","battle Item list uses native row and list length");
-    battleWindow(6,20,19);battleRow(L"Potion (12)");expect(L"Potion (12), 20 of 20","battle Item last row");
-    for(const unsigned type:{1u,2u,3u,4u,5u,7u,10u,14u,15u,17u,20u}) {
-        battleWindow(static_cast<uint16_t>(type),4,0);battleRow(L"Cure");expect(L"Cure, 1 of 4","battle submenu list indexes");
+    struct LanguageCase {unsigned id;const wchar_t* indexed;};
+    const LanguageCase locales[]={
+        {0,L"\u7a7a\u304d, 1\u756a\u76ee\uff08\u51681\u4ef6\uff09"}, {1,L"Empty, 1 of 1"},
+        {2,L"Vide, 1 sur 1"}, {3,L"Vac\u00edo, 1 de 1"}, {4,L"Leer, 1 von 1"}, {5,L"Vuoto, 1 di 1"},
+        {9,L"\u7a7a, \u7b2c1\u9879\uff0c\u51711\u9879"}, {10,L"\ube44\uc5b4 \uc788\uc74c, 1\ubc88\uc9f8 (\uc804\uccb4 1\uac1c)"},
+        {255,L"Empty, 1 of 1"}
+    };
+    setSetting(Setting::MenuIndex,1);
+    for(const auto& locale:locales) {
+        uiLanguage=locale.id;items(1);
+        event(0x4c6da0,address(win),[]{set<uint8_t>(0x1197732,0);});
+        expect(locale.indexed,"blank cell with a valid index uses the UI language");
     }
-    for(const unsigned type:{0u,12u,13u,21u,22u}) {
-        battleWindow(static_cast<uint16_t>(type),4,1);battleRow(L"Attack");expect(L"Attack","command bar and amount windows are not indexed");
+    uiLanguage=1;
+}
+void availability() {
+    setSetting(Setting::AutoDetail,0);setSetting(Setting::MenuIndex,0);setSetting(Setting::UnavailableCue,0);
+    items(1);auto n=said.size();
+    event(0x486de0,0x80000003,{},0x4c6da0);
+    check(said.size()==n,"field rejection cue defaults Off");
+    event(0x4c6da0,address(win),[]{set<uint8_t>(0x1197733,0);});
+    expect(L"Potion, 3, Unavailable","native field label works independently of cue setting");
+    n=said.size();event(0x4c6da0,address(win));
+    check(said.size()==n,"unchanged availability stays silent");
+    event(0x4c6da0,address(win),[]{set<uint8_t>(0x1197733,1);});
+    expect(L"Potion, 3","availability can change on the same row");
+    struct Locale {unsigned id;const wchar_t* label;};
+    const Locale locales[]={
+        {0,L"\u4f7f\u7528\u3067\u304d\u307e\u305b\u3093"},{1,L"Unavailable"},{2,L"Indisponible"},
+        {3,L"No disponible"},{4,L"Nicht verf\u00fcgbar"},{5,L"Non disponibile"},
+        {9,L"\u65e0\u6cd5\u4f7f\u7528"},{10,L"\uc0ac\uc6a9\ud560 \uc218 \uc5c6\uc74c"},{255,L"Unavailable"}
+    };
+    setSetting(Setting::UnavailableCue,1);
+    for(const auto locale:locales) {
+        uiLanguage=locale.id;items(1,2);
+        event(0x4c6da0,address(win),[]{set<uint8_t>(0x1197733,0);});
+        check(said.back().first==std::wstring(L"Potion, ")+locale.label,"grey Abilities use the game UI locale");
+        n=said.size();event(0x486de0,0x80000003,{},0x4c6da0);
+        check(said.size()==n+1 && said.back().first==locale.label && said.back().second,
+            "active grid rejection speaks a localized short cue");
     }
-    battleWindow(6,3,3);battleRow(L"Potion (12)");expect(L"Potion (12)","row outside native length never claims an index");
-    battleWindow(6,0,0);battleRow(L"Potion (12)");expect(L"Potion (12)","zero-length list never claims an index");
-    battleWindow(6,0x1001,0);battleRow(L"Potion (12)");expect(L"Potion (12)","implausible list length is ignored");
-    battleWindow(6,4,0);battleRow(L"");check(said.empty() || said.back().first!=L", 1 of 4","blank name never speaks a bare index");
-    setSetting(Setting::MenuIndex,0);battleWindow(6,20,2);battleRow(L"Potion (12)");expect(L"Potion (12)","battle index Off preserves speech");
+    uiLanguage=1;setSetting(Setting::MenuIndex,1);items(1);
+    event(0x4c6da0,address(win),[]{set<uint8_t>(0x1197733,0);});
+    expect(L"Potion, 3, Unavailable, 1 of 1","availability preserves quantity and index");
+    event(0x4c6da0,address(win),[]{set<uint8_t>(0x1197732,0);});expect(L"Empty, 1 of 1","blank rows keep their separate label");
+    n=said.size();
+    event(0x486de0,0x80000001,{},0x4c6da0);
+    event(0x486de0,0x80000003,{},0x464180);
+    event(0x486de0,0x80000003,{},0);
+    scene=0;event(0x486de0,0x80000003,{},0x4c6da0);
+    check(said.size()==n,"other sounds, script and unrelated buzzers, and inactive field menus stay silent");
+    setSetting(Setting::MenuIndex,0);setSetting(Setting::UnavailableCue,0);
 }
 }
 int main(int argc,char** argv) {
     testBase=reinterpret_cast<uintptr_t>(VirtualAlloc(nullptr,0x2400000,MEM_COMMIT|MEM_RESERVE,PAGE_EXECUTE_READWRITE));
     check(testBase!=0,"isolated memory allocated");
-    stub(0x3852b0,language);stub(0x390a40,record);stub(0x39a4c0,record);stub(0x3abe10,gear);stub(0x3abbf0,equipment);
+    stub(0x3852b0,language);stub(0x241290,menuLanguage);stub(0x4aa410,activeWindowMask);
+    stub(0x390a40,record);stub(0x39a4c0,record);stub(0x3abe10,gear);stub(0x3abbf0,equipment);
     encoded(0x2100000,L"Potion");encoded(0x2100040,L"Restores HP");set<uint16_t>(0x2101008,0x40);
     strcpy_s(reinterpret_cast<char*>(address(0x8eb690)),256,"Save");strcpy_s(reinterpret_cast<char*>(address(0x8eb250)),256,"Load");
     strcpy_s(reinterpret_cast<char*>(address(0x8eb890)),64,"Yes");strcpy_s(reinterpret_cast<char*>(address(0x8eba90)),64,"No");
-    battleCallSites(address(0x2300000),canUse);
-    installFieldMenus();installUnavailable();installSystemMenus();
+    installGameContext();installFieldMenus();installSystemMenus();
     const std::string mode=argc>1?argv[1]:"all";
     if(mode=="all" || mode=="open-once") openOnce();
     if(mode=="all" || mode=="empty") emptyItems();
     if(mode=="all" || mode=="slots") slots();
     if(mode=="all" || mode=="yes-no") yesNo();
     if(mode=="all" || mode=="index") indexing();
-    if(mode=="all" || mode=="unavailable") unavailable();
-    if(mode=="all" || mode=="battle-index") battleIndexing();
+    if(mode=="all" || mode=="availability") availability();
     std::printf("PASS: menu speech (%s), %u checks; synthetic fixtures only\n",mode.c_str(),checks);
     VirtualFree(reinterpret_cast<void*>(testBase),0,MEM_RELEASE);return 0;
 }

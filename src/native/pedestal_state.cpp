@@ -1,4 +1,5 @@
 #include "pedestal.hpp"
+#include "pedestal_approach.hpp"
 #include <cmath>
 #include <algorithm>
 #include <stdexcept>
@@ -89,16 +90,17 @@ void preparePedestalZone(Entity& entity,uintptr_t worker) {
         }
         const auto actor=read<uintptr_t>(worker+0x9c);
         const double radius=actorContactRadius(actor,playerActor());
-        const double approach=entity.pushControl==4?8.8:std::max(5.0,radius+.7);
+        if(entity.pushControl==3) {zone=djosePushStand(p,delta,radius);entity.inactive=!zone.valid;return;}
+        if(entity.pushControl==4) {zone=macalaniaPushStand(p,delta,radius);entity.inactive=!zone.valid;return;}
+        const double approach=std::max(5.0,radius+.7);
         zone={}; zone.shape=3; zone.height=9.5;
-        zone.width=zone.depth=.4;if(entity.pushControl==4) {zone.width=delta.x?.6:1.0;zone.depth=delta.x?1.0:.6;} // lateral 1.0: see navigation_scene.cpp
+        zone.width=zone.depth=.4;
         zone.center={p.x-delta.x*approach,p.y,p.z-delta.z*approach};
         zone.obstacle=p; zone.obstacleRadius=radius;
         // Native Djose/Macalania side rectangles exclude distances >=9.6.
-        zone.valid=std::isfinite(radius) && radius>0 && approach+(entity.pushControl==4?.6:.4)<9.6;
+        zone.valid=std::isfinite(radius) && radius>0 && approach+.4<9.6;
         if(entity.pushControl==7) {
-            // A .4 box sits .3 past the pedestal's touch; a digital stride overshoots it.
-            zone.height=2; zone.width=zone.depth=1;
+            zone.height=2;
             zone.center={p.x,p.y,std::max(268.0,p.z+approach)};
         }
         entity.inactive=!zone.valid;
@@ -119,20 +121,12 @@ bool pedestalCrossingZone(Entity& target) {
 bool pedestalContactZone(Entity& target) {
     if(target.pushControl<1 || target.pushControl>2) return false;
     const auto radius=target.zone.contactRadius;
-    const auto height=target.zone.height<0?1e30:target.zone.height;
-    auto approach=target.zone.approach;
-    PedestalPlan plan;if(pedestalActivePlan(target,plan) && !plan.moves.empty()) {
-        const auto delta=pushVector(plan.moves.front(),target.position);approach={-delta.x,0,-delta.z};
-    }
-    const auto minY=target.zone.contactMinY,maxY=target.zone.contactMaxY;
+    const auto height=target.zone.height<0?1e30:target.zone.height,lo=target.zone.contactMinY,hi=target.zone.contactMaxY;
+    PedestalPlan plan;Point side;
+    if(pedestalActivePlan(target,plan) && !plan.moves.empty()) {const auto delta=pushVector(plan.moves.front(),target.position);side={-delta.x,0,-delta.z};}
     // Ordinary DI/pad walking makes the native collision edge. Aggregate-only
     // script directions cannot move the player across the staging gap.
-    target.zone={}; target.zone.shape=1; target.zone.center=target.position;
-    target.zone.range=radius-.15; target.zone.height=height;
-    target.zone.approach=approach;
-    target.zone.contactMinY=minY;target.zone.contactMaxY=maxY;
-    target.zone.valid=std::isfinite(radius) && radius>.5;
-    return target.zone.valid;
+    return buildPedestalContactZone(target,radius,height,lo,hi,side);
 }
 std::wstring pedestalInstruction(const Entity& entity) {
     if(!entity.pushControl) return {};

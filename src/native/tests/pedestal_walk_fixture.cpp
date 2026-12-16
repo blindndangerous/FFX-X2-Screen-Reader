@@ -8,10 +8,12 @@
 #include "../field_controls.hpp"
 #include "../text_plan.hpp"
 namespace ffx {
-uint64_t autoWalkClock() {return pedestalTime;}
+uint64_t autoWalkClock() {return pedestalTestClock;}
 std::array<unsigned,4> movementKeys() {return {0xc8,0xcb,0xd0,0xcd};}
 bool swimmingGoalActive(const NativeRouteTarget&) {return false;}
 void resetNavAudio() {}
+namespace nav {bool settlePanelScripts() {return true;}}
+const char* faceNavigationTargetReason(const NativeRouteTarget& target) {return faceNavigationTarget(target)?nullptr:"unavailable";}
 FieldControlsSnapshot fieldControlsForSource(unsigned,uintptr_t) {return {};}
 FieldControlsClassification classifyFieldControls(const FieldControlsSnapshot&) {return FieldControlsClassification::Blocking;}
 // All starts below are silent. Fail if a test accidentally asks this host to
@@ -22,7 +24,7 @@ TextRef planConcat(TextPlan&,TextRef,TextRef) {return 0;}
 bool commitTextPlan(const TextPlan&) {return false;}
 }
 namespace {
-std::vector<std::string> inputDiagnostics;
+std::vector<std::string> inputDiagnostics,approachDiagnostics;
 Entity beginTrace(Point player) {
     stopAutoWalk();legValid=false;delayRoute=false;
     auto target=setup(2,6,{.222,-10.005,144.104});values[0x0c00005a]=2;
@@ -36,7 +38,7 @@ Entity beginTrace(Point player) {
     return target;
 }
 unsigned tick() {
-    pedestalTime+=17;updateAutoWalk();frame(0);
+    pedestalTestClock+=17;updateAutoWalk();frame(0);
     pad::State input;autoWalkController(input);
     return (input.ly>0?1:0)|(input.ly<0?4:0)|(input.lx>0?8:0)|(input.lx<0?2:0);
 }
@@ -52,7 +54,7 @@ void inputTraceChecks() {
         }
     });
     for(unsigned i=0;i<30;++i) {
-        pedestalTime+=33;updateAutoWalk();frame(0);
+        pedestalTestClock+=33;updateAutoWalk();frame(0);
         std::array<uint8_t,256> keys{};autoWalkKeyboard(keys.data());
         pad::State pad;autoWalkController(pad);
     }
@@ -69,7 +71,7 @@ void inputTraceChecks() {
         previous=time;
     }
     const auto count=inputDiagnostics.size();
-    integrationLeg.target.pushControl=0;pedestalTime+=100;updateAutoWalk();
+    integrationLeg.target.pushControl=0;pedestalTestClock+=100;updateAutoWalk();
     pad::State pad;autoWalkController(pad);
     check(inputDiagnostics.size()==count,"ordinary routes do not emit pedestal input traces");
     logCaptureHandler.store(nullptr);write<uintptr_t>(address(0x1f11430),0);
@@ -111,9 +113,9 @@ void rampApproach(double speed,unsigned frameMs,unsigned latency,bool keyboardDe
     const auto east=octants[(static_cast<int>(std::round(std::atan2(fixtureForward.z,fixtureForward.x)*4/3.14159265358979323846))+8)&7];
     if(warm) {pending.fill(east);for(unsigned i=0;i<ramps.size();++i) if(east&(1u<<i)) ramps[i]=256;}
     bool touched=false;
-    const auto began=pedestalTime;
+    const auto began=pedestalTestClock;
     for(unsigned frameIndex=0;frameIndex<30000/frameMs && !touched;++frameIndex) {
-        pedestalTime+=frameMs;updateAutoWalk();frame(0);
+        pedestalTestClock+=frameMs;updateAutoWalk();frame(0);
         check(autoWalkActive(),"native ramp approach stays active until contact");
         unsigned bits=0;
         if(keyboardDevice) {
@@ -146,7 +148,7 @@ void rampApproach(double speed,unsigned frameMs,unsigned latency,bool keyboardDe
         }
     }
     if(!touched) std::fprintf(stderr,"ramp case speed=%.1f ms=%u latency=%u keyboard=%d yaw=%.3f\n",speed,frameMs,latency,keyboardDevice,heading);
-    check(touched && pedestalTime-began<30000,"native directional ramps converge within the whole approach deadline");
+    check(touched && pedestalTestClock-began<30000,"native directional ramps converge within the whole approach deadline");
     check(pushes()==1 && spoken.size()==1,"ramped approach retains exactly one push announcement");
     cancelPedestal();frame(0);stopAutoWalk();delayRoute=false;fixtureForward={0,0,1};
 }
@@ -155,7 +157,7 @@ void replay(const Point* samples,unsigned count) {
     const auto requests=routeRequests;
     approachDiagnostics.clear();
     logCaptureHandler.store([](const LogCapture& packet) noexcept {
-        if(std::strstr(packet.format.data(),"pedestal approach") && packet.formatter) {
+        if((std::strstr(packet.format.data(),"pedestal approach:") || std::strstr(packet.format.data(),"pedestal approach geometry:")) && packet.formatter) {
             char text[1024]{};packet.formatter(packet,text,sizeof(text));approachDiagnostics.emplace_back(text);
         }
     });
@@ -195,7 +197,10 @@ void replay(const Point* samples,unsigned count) {
     const auto before=playerPosition();
     for(unsigned i=0;i<12 && !input.ly;++i) {tick();autoWalkController(input);}
     check(input.ly>0 && !input.lx,"owned north contact input follows bounded native momentum drain");
-    Point goal;check(autoWalkSteeringGoal(goal) && std::abs(goal.x-.222)<.001 && goal.z>before.z,
+    // An inward leg follows the native pose within the 0.9-unit centre
+    // band. Steering across it would reintroduce lateral oscillation.
+    Point goal;check(autoWalkSteeringGoal(goal) && std::abs(goal.x-before.x)<.001 &&
+        std::abs(goal.x-.222)<=.9 && goal.z>before.z,
         "progress exposes the same north contact target used by the walker");
     position(playerActor(),{.222,-10.005,137.2});disable(6,4,0x274b);
     check((read<uint16_t>(address(0xf27080))&0xf000)==0x1000 && pushes()==1,

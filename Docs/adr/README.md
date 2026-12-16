@@ -5,7 +5,7 @@ Each record explains one design decision: the problem, the options and why one w
 - [0001: Run the screen reader as native C++ only](0001-native-only-runtime.md)
 - [0002: Hooks copy ready data and never block the game thread](0002-non-blocking-hook-contract.md)
 - [0003: Use PRISM for speech and braille](0003-prism-speech-backend.md)
-- [0004: One Windows installer with a fixed scope](0004-installer-scope.md)
+- [0004: Reusable Windows setup and GitHub releases](0004-installer-scope.md)
 
 Records 0001 to 0004 were written after the decisions, from notes and code in this repository. Each one marks what the sources do not say.
 

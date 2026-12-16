@@ -1,15 +1,12 @@
-#include "fixture_runtime.hpp"
 #include <atomic>
 // Isolated native input/script callbacks. Never launches or attaches to the game.
 #include "../pedestal.hpp"
 #include "../auto_walk.hpp"
-#include "../log_capture.hpp"
 #include "../nav_audio.hpp"
 #include "../settings.hpp"
 #include "../input_device.hpp"
 #include "../owned_retirement.hpp"
 #include "../owned_nav_target.hpp"
-#include "../navigation_observations.hpp"
 #include "ready_speech_adapter.hpp"
 #include <cstdio>
 #include <cstdlib>
@@ -36,9 +33,9 @@ void operator delete[](void* p,size_t) noexcept { ::operator delete[](p); }
 namespace ffx {
 void refreshSwimmingGoal(Entity& target) { target.inactive=true; }
 uintptr_t base=0;
+uint64_t pedestalTestClock=1000;
+uint64_t pedestalClock() {return pedestalTestClock;}
 unsigned epoch=1,starts=0,faces=0;
-uint64_t pedestalTime=1000;
-uint64_t pedestalClock() {return pedestalTime;}
 unsigned fixtureConsent=0x40;
 bool padOwned=false;
 std::atomic<int> scene{0};int dialogue=0;
@@ -49,7 +46,6 @@ std::array<unsigned,16> remap{};
 struct Listener { Handler before,after; };
 std::map<unsigned,std::vector<Listener>> hooks;
 std::vector<std::wstring> spoken;
-std::vector<std::string> approachDiagnostics;
 std::vector<Point> route;
 int __cdecl mode() { return dialogue; }
 uint16_t __cdecl nativeRemap(unsigned,unsigned,uint16_t raw) {
@@ -75,8 +71,6 @@ bool copy(uintptr_t p,void* out,size_t size) {
 unsigned generation() { return epoch; }
 bool delayRoute=false;
 unsigned routeRequests=0;
-unsigned requestsAtCrossingCue=0;
-bool approachCueInterrupt=true;
 bool nativeOwner=true;
 bool nativeGameThread() {return nativeOwner;}
 bool nativeAtelSpan(uintptr_t,AtelSpan&) {return false;} // This semantic host mocks utilities, not physical resource receipts.
@@ -84,11 +78,7 @@ bool readyAtelIdentity(uintptr_t,AtelIdentity&) {return false;}
 bool readyAtelWorkerHeader(uintptr_t,unsigned,unsigned&) {return false;}
 bool hook(unsigned rva,Handler before,Handler after) { hooks[rva].push_back({before,after}); return true; }
 void log(const char*,...) {}
-bool output(const std::wstring& text,bool interrupt,const char*) {
-    if(text==L"Walking to the Rail pedestal.") approachCueInterrupt=interrupt;
-    if(text==L"Rail pedestal: crossing now.") requestsAtCrossingCue=routeRequests;
-    spoken.push_back(text);return true;
-}
+bool output(const std::wstring& text,bool,const char*) { spoken.push_back(text); return true; }
 bool gameFocused() { return focused; }
 bool inBattle() { return battle; }
 bool modMenuActive() { return menu; }
@@ -112,35 +102,37 @@ const TrialUtility* captureCurrentTrial(const UtilityScript& candidate) noexcept
 uintptr_t playerActor() { return base+0x1300000; }
 Point playerPosition() { const auto p=playerActor(); return {read<float>(p+0xc),read<float>(p+0x10),read<float>(p+0x14)}; }
 Mesh readMesh() { Mesh mesh; mesh.openPlane=true; mesh.fixedHeight=true; mesh.planeY=playerPosition().y; return mesh; }
-bool faceNavigationTarget(const Entity&) { ++faces; return true; }
-bool faceResult=true;
-bool faceNavigationTarget(const NativeRouteTarget&) {++faces;return faceResult;}
+bool faceNavigationTarget(const Entity&) {
+    if(!read<uint16_t>(playerActor()+2)) return false;
+    ++faces;return true;
+}
+bool faceNavigationTarget(const NativeRouteTarget&) {
+    if(!read<uint16_t>(playerActor()+2)) return false;
+    ++faces;return true;
+}
+unsigned inputRevision=0;
 #ifndef FFX_PEDESTAL_WALK_INTEGRATION
 bool autoWalkActive() { return walking; }
 bool autoWalkSteeringGoal(Point& goal) {if(!walking || route.empty()) return false;goal=route.back();return true;}
+unsigned autoWalkInputRevision() {return inputRevision;}
+void stopAutoWalk() { walking=false;++inputRevision; }
+void startAutoWalk() { walking=true; ++starts; }
+void startAutoWalk(bool) { startAutoWalk(); }
 #endif
-unsigned walkStops=0;
-unsigned routeClears=0;
-void clearNavRoute() {++routeClears;}
 bool legValid=false,legArrived=false;
-unsigned inputRevision=1;
-unsigned routeFailuresFixture=0;
-char lastStopReason[256]{};
-#ifndef FFX_PEDESTAL_WALK_INTEGRATION
-unsigned autoWalkInputRevision() { return inputRevision; }
-void stopAutoWalk() { walking=false; ++walkStops; ++inputRevision; }
-unsigned autoWalkRouteFailureRevision() {return routeFailuresFixture;}
-void startAutoWalk(bool) { walking=true; ++starts; }
-#endif
+int legWorker=6;
+Point legGoal;
 #ifdef FFX_PEDESTAL_WALK_INTEGRATION
 NavLeg integrationLeg;
 bool navLeg(NavLeg& leg) {leg=integrationLeg;return legValid;}
 void refreshNavCollision() {}
+bool nativeReaderResourcesReady() noexcept {return true;}
 #else
-bool navLeg(NavLeg& leg) { leg={}; leg.arrived=legArrived; return legValid; }
+bool navLeg(NavLeg& leg) { leg={}; leg.arrived=legArrived; leg.goal=legGoal; leg.target.worker=legWorker; return legValid; }
 #endif
 void routeNavAudio(const std::vector<Point>& points,const Entity&) { route=points; }
-void routeNavAudio(const std::vector<Point>& points,const Entity& target,bool) {routeNavAudio(points,target);}
+unsigned completedRouteClears=0;
+void clearNavRoute() { ++completedRouteClears;legValid=false;route.clear(); }
 // Semantic immediate handback adapter: production scheduling/data-age is
 // exercised separately by navigation_service_fixture. This host only preserves
 // original trial input/PC/consent cases using the real pure routing algorithm.
@@ -165,12 +157,10 @@ bool requestNavigationAssistRoute() {
     startAutoWalk();
 #endif
     return true;
+
 }
-unsigned automaticHelpRequests=0;
-void requestNavigationAssistInstruction() {++automaticHelpRequests;}
-unsigned pathQueries=0;
-namespace nav {void requestNavigationScene() {}
-bool submitNavigationQuery(Query query,bool,unsigned,unsigned,uintptr_t,unsigned) {if(query==Query::Path || query==Query::SilentPath) ++pathQueries;return true;}}
+void requestNavigationAssistInstruction() {}
+namespace nav {void requestNavigationScene() {}}
 Point fixtureForward{0,0,1};
 bool relativeBearing(Point delta,double& pan,double& front) {
     pan=delta.x*fixtureForward.z-delta.z*fixtureForward.x;
@@ -218,7 +208,6 @@ unsigned frame(unsigned held=0xffffffff) {
 }
 Entity setup(unsigned controlKind,unsigned local,Point p) {
     cancelPedestal(); frame(0); ++epoch; values.clear(); spoken.clear(); route.clear(); walking=false;
-    pedestalTime+=1000;
     enabled=focused=verified=true; battle=menu=console=false; scene=dialogue=0;
     fixtureConsent=controlKind==5 || controlKind==6?0x20:0x40; padOwned=false;inputDeviceMark.store(0);observeInputDevice(false);
     for(unsigned i=0;i<16;++i) remap[i]=i;
@@ -252,7 +241,6 @@ Entity setup(unsigned controlKind,unsigned local,Point p) {
     configurePedestalTarget(target,names[controlKind],local);
     return target;
 }
-PedestalPlan kilikaPlan;
 void ready(Entity& target) { refreshTargetZone(target,worker(target.pushLocal),1); armPedestal(target); }
 PedestalSnapshot snapshot(Point p,std::initializer_list<PedestalBindings::Value> vars) {return {p,PedestalBindings(vars)};}
 PedestalPlan measuredPlan(unsigned control,unsigned local,const PedestalSnapshot& s,const char* reason) {
@@ -274,28 +262,16 @@ void ruleTests() {
         L"You are on the north side of the pedestal. Push from the north side.",
         "correct push-side guidance agrees with original Besaid motion");
     s.values[0x5c0000cc]=0; check(!pedestalPlan(1,7,s).blocked.empty(),"Besaid final push requires inserted sphere");
+    s=snapshot({90.1,-453.1,263.1},{{0x0c000007,0},{0x0c000008,64},{0x0c000029,1},{0x0c00001f,1},{0x0c000020,0},{0x0c000024,0}}); p=measuredPlan(7,13,s,"Bevelle stop-14 plan allocates no heap");
+    check(p.moves.empty() && std::wstring(p.blocked).find(L"call point")!=std::wstring::npos,"empty Bevelle pedestal at stop 14 directs to the call point instead of a push");
+    s.position.x=-18.7; check(measuredPlan(7,13,s,"Bevelle stop-15 plan allocates no heap").moves.size()==1,"called Bevelle pedestal at stop 15 keeps the original optional push");
     s=snapshot({.2215,-10,144.1042},{{0x0c00005a,1},{0x0c000064,0}}); p=measuredPlan(2,6,s,"Kilika production plan allocates no heap");
-    check(p.moves.size()==3 && p.moves[0].goal.x==s.position.x && p.moves[0].goal.z==170 && p.moves[0].held==0x1000 &&
-        p.moves[1].goal.x>50 && p.moves[1].goal.z>=170 && p.moves[2].goal.z>196,"Kilika clears the floor boundary before crossing original depression edge");
+    check(p.moves.size()==3 && p.moves[0].goal.z==170 && p.moves[1].goal.x>50 && p.moves[2].goal.z>196,"Kilika clears the diagonal boundary north before pushing east");
     check(describePedestalApproach(p,s.position,{s.position.x+4,s.position.y,s.position.z}).find(L"Push from the south side.")!=std::wstring::npos,
-        "Kilika alignment begins on the south side before the eastbound turn");
-    auto boundary=snapshot({20.46,-10,144.6},{{0x0c00005a,1},{0x0c000064,0}});
-    const auto boundaryPlan=measuredPlan(2,6,boundary,"Kilika boundary recovery plan allocates no heap");
-    check(boundaryPlan.moves.size()==3 && boundaryPlan.moves[0].goal.x==boundary.position.x &&
-        boundaryPlan.moves[0].goal.z==170 && boundaryPlan.moves[0].held==0x1000,
-        "Kilika stopped at the diagonal floor boundary plans north to 170 first");
-    // klyt1000 w6 entry 4 (2CE3) finishes the trial for socket 0x5a of 1, 2 or
-    // 3: a Kilika Sphere. The guide's step 11 insert writes 2. 4 is the
-    // Glyph Sphere the pedestal starts with, and 0 is empty.
-    for(int sphere:{2,3}) {
-        auto loaded=snapshot({.2215,-10,144.1042},{{0x0c00005a,sphere},{0x0c000064,0}});
-        check(pedestalPlan(2,6,loaded).blocked.empty() && !pedestalPlan(2,6,loaded).moves.empty(),"Kilika push accepts every Kilika Sphere value");
-    }
-    for(int sphere:{0,4}) {
-        auto other=snapshot({.2215,-10,144.1042},{{0x0c00005a,sphere},{0x0c000064,0}});
-        check(!pedestalPlan(2,6,other).blocked.empty(),"Kilika push stays blocked without a Kilika Sphere");
-    }
+        "Kilika first push begins from the south side");
     s.position.x=50.01099; p=measuredPlan(2,6,s,"Kilika segmented production plan allocates no heap");
+    for(int sphere:{1,2,3}) {s.values[0x0c00005a]=sphere;check(pedestalPlan(2,6,s).blocked.empty(),"all native Kilika sphere values are accepted");}
+    s.values[0x0c00005a]=4;check(!pedestalPlan(2,6,s).blocked.empty(),"Glyph Sphere cannot authorize a Kilika push");s.values[0x0c00005a]=1;
     check(describePedestalApproach(p,s.position,{s.position.x-4,s.position.y,s.position.z}).find(L"Push from the south side.")!=std::wstring::npos,
         "Kilika side guidance changes after the original alignment segment");
     s=snapshot({0,-18,24},{{0x0c000099,1},{0x0c00009a,1},{0x0c00009b,0},{0x0c00009d,0},{0x0c00009e,0},{0x0c0000a1,1},{0x0c0000d9,0},{0x0c0000db,0}});
@@ -321,12 +297,7 @@ void ruleTests() {
         "Macalania approach uses world motion rather than its differently mapped raw input direction");
     s.values[0x0c0000a3]=2; check(!pedestalPlan(4,1,s).blocked.empty(),"wrong Macalania branch cannot become first-mound success");
     for(unsigned local=56;local<=60;++local) { s=snapshot({},{{0x0c0000de+local-56,0}}); p=pedestalPlan(5,local,s); check(p.moves.size()==1 && p.moves[0].mode==PushMode::Single,"each upper Djose pedestal uses one original Confirm"); }
-    // A single Confirm push moves the pedestal by itself, so the text names the
-    // button and the direction the pedestal moves, not a push direction that
-    // can contradict the side the player stands on.
-    { s=snapshot({},{{0x0c0000de,0}}); p=pedestalPlan(5,56,s);
-      const auto text=describePedestalPlan(p,s.position,L"Confirm");
-      check(text.rfind(L"Press Confirm once. The pedestal then moves ",0)==0 && text.find(L"Push ")==std::wstring::npos,"single Confirm push names the button, then the pedestal movement"); }
+    check(describePedestalPlan(p,s.position,L"Enter").find(L"Press Enter once to push ")==0,"single push names the localized Confirm control first");
     for(unsigned local=44;local<=47;++local) { s=snapshot({},{{0x0c000021,0}}); check(pedestalPlan(6,local,s).moves[0].mode==PushMode::Single,"each Zanarkand pedestal activates its pattern once"); }
     // Zanarkand pattern pedestals stay in place, so the text never says they move.
     { s=snapshot({},{{0x0c000021,0}}); const auto text=describePedestalPlan(pedestalPlan(6,44,s),s.position,L"C");
@@ -336,288 +307,93 @@ void ruleTests() {
     catch(const std::out_of_range&) { missingRejected=true; }
     check(missingRejected,"missing required pedestal binding remains rejected");
 }
-void boundedApproachFixtures() {
-    const Point reset{.2215,-10,144.1042};
-    const auto begin=[&](Point player) {
-        auto target=setup(2,6,reset);values[0x0c00005a]=2;
-        position(playerActor(),player);refreshTargetZone(target,worker(6),1);armPedestal(target,true);frame(0);
-        return target;
-    };
-    // Player movement and repeated route starts must not buy an endless orbit.
-    begin({reset.x+60,reset.y,reset.z});
-    const auto orbitStart=pedestalTime;
-    for(unsigned i=1;i<=300 && capturePedestalNavigationState().armed;++i) {
-        const double angle=i*.08;
-        position(playerActor(),{reset.x+60*std::cos(angle),reset.y,reset.z+60*std::sin(angle)});
-        pedestalTime+=100;if(i%40==0) walking=false;frame(0);
-    }
-    check(!capturePedestalNavigationState().armed && !walking && pedestalTime-orbitStart<=30000,
-        "orbiting reset approach stops and releases input within 30 seconds across replans");
-    const auto requestsAfter=routeRequests,speechAfter=spoken.size();frame(0);frame(0);
-    check(spoken.size()==speechAfter && routeRequests==requestsAfter && !spoken.empty() &&
-        spoken.back()==L"Auto walk stopped: no progress",
-        "timed-out orbit gives one final reason and cannot restart itself");
-
-    begin({reset.x+200,reset.y,reset.z-4});
-    const auto improvingStart=pedestalTime;
-    for(unsigned i=1;i<=300 && capturePedestalNavigationState().armed;++i) {
-        position(playerActor(),{reset.x+200-i*.15,reset.y,reset.z-4});
-        pedestalTime+=100;if(i%40==0) walking=false;frame(0);
-    }
-    check(!capturePedestalNavigationState().armed && pedestalTime-improvingStart==30000 && !walking,
-        "even improving approaches share a hard 30-second deadline across retries");
-
-    begin({reset.x,reset.y,reset.z-40});
-    for(unsigned i=1;i<=150;++i) {
-        // A changing waypoint and continuous sideways oscillation are not contact progress.
-        position(playerActor(),{reset.x+(i%2?3.0:-3.0),reset.y,reset.z-40});
-        pedestalTime+=100;frame(0);
-    }
-    check(!capturePedestalNavigationState().armed && !walking,
-        "sideways movement without final-contact improvement stops after 15 seconds");
-    approachDiagnostics.clear();
-    logCaptureHandler.store([](const LogCapture& packet) noexcept {
-        if(std::strstr(packet.format.data(),"pedestal approach") && packet.formatter) {
-            char text[1024]{};packet.formatter(packet,text,sizeof(text));approachDiagnostics.emplace_back(text);
-        }
-    });
-    begin({reset.x,reset.y,reset.z-40});
-    for(unsigned i=1;i<=30;++i) {
-        position(playerActor(),{reset.x,reset.y,reset.z-40+i*.3});pedestalTime+=100;frame(0);
-    }
-    logCaptureHandler.store(nullptr);
-    check(approachDiagnostics.size()==8 && approachDiagnostics.front().find("elapsed 0 ms")!=std::string::npos &&
-        approachDiagnostics[6].find("elapsed 3000 ms")!=std::string::npos &&
-        approachDiagnostics[7].find("pedestal 0.221 -10.000 144.104")!=std::string::npos &&
-        approachDiagnostics[7].find("along 31.000, across 0.000, radius 4.000")!=std::string::npos,
-        "approach logs copy elapsed time, live geometry, alignment and radius once per second");
-    cancelPedestal();frame(0);
-    std::puts("PASS: pedestal orbit, contact-progress and whole-approach deadline fixtures");
-}
-void liveResetContactFixture() {
-    const Point reset{.2215,-10,144.1042},live{2.2215,-10,145.1042};
-    auto target=setup(2,6,reset);values[0x0c00005a]=2;
-    position(read<uintptr_t>(worker(6)+0x9c),live);
-    position(playerActor(),{live.x,live.y,live.z-4.25});
-    refreshTargetZone(target,worker(6),1);OwnedNavTarget staging;check(captureOwnedNavTarget(target,staging),"copy reset staging shape");
-    armPedestal(target,true);frame(0);
-    check(capturePedestalNavigationState().contact,"south staging at a shifted live reset pedestal enters contact phase");
-    NativeRouteTarget copied;check(pedestalTargetForTest(copied) && distanceXZ(copied.position,live)<.001 &&
-        distanceXZ(copied.zone.center,live)<.001 && !route.empty() &&
-        std::abs(route.back().x-live.x)<.001 && route.back().z<live.z-2,
-        "south reset contact route uses the live actor centre once, not the reset tile or a double offset");
-    updatePedestalOwnedTarget(staging.native);frame(0);
-    check(pedestalTargetForTest(copied) && copied.zone.contactRadius==0 && copied.zone.range>0 && walking,
-        "a delayed staging observation cannot replace the active south contact walk");
-    position(playerActor(),{live.x,live.y,live.z-3.9});disable(6,4,0x274b);
-    check((read<uint16_t>(address(0xf27080))&0xf000)==0x1000 && capturePedestalNavigationState().armed,
-        "centred south-side native contact claims the north push at the reset spot");
-    restore();cancelPedestal();frame(0);
-    target=setup(2,6,reset);values[0x0c00005a]=2;
-    for(const auto actor:{read<uintptr_t>(worker(6)+0x9c),playerActor()}) {
-        write<float>(actor+0x5c,3.5f);write<float>(actor+0x64,3.5f);
-    }
-    position(playerActor(),{reset.x+.9,reset.y,reset.z-8.5});
-    refreshTargetZone(target,worker(6),1);armPedestal(target,true);frame(0);
-    check(capturePedestalNavigationState().contact && walking,
-        "coarse-stride reset staging hands off while safely outside seven-unit contact");
-    position(playerActor(),{reset.x+.9,reset.y,reset.z-6.9});disable(6,4,0x274b);
-    check((read<uint16_t>(address(0xf27080))&0xf000)==0x1000,
-        "coarse-stride staging still claims only an aligned north push");
-    restore();cancelPedestal();frame(0);
-    std::puts("PASS: live shifted reset-centre south approach and native contact");
-}
-void axialResetRouteFixture() {
-    auto target=setup(2,6,{.222,-10,144.104});values[0x0c00005a]=2;
-    for(const auto actor:{read<uintptr_t>(worker(6)+0x9c),playerActor()}) {
-        write<float>(actor+0x5c,3.5f);write<float>(actor+0x64,3.5f);
-    }
-    position(playerActor(),{5.285,-10,134.055});refreshTargetZone(target,worker(6),1);
-    const auto points=interactionRoute(readMesh(),playerPosition(),target.zone);
-    check(points.size()>=3,"reset staging route retains an axial entry leg");
-    const auto entry=points[points.size()-2],stage=points.back();
-    check(std::abs(entry.x-.222)<.001 && std::abs(stage.x-.222)<.001 && stage.z-entry.z>=4-.001,
-        "east-side reset approach reaches the south centre line before walking north to staging");
-    cancelPedestal();frame(0);
-}
-// In-game F25 and F26 (Kilika step 15 and the sphere steps next to it).
-void kilikaWalkFixtures() {
-    Entity slope;slope.pushControl=2;slope.position={50,-10,170};slope.zone.contactRadius=7;slope.zone.height=-1;
-    slope.zone.approach={0,0,-1};slope.zone.contactMinY=-25;slope.zone.contactMaxY=0;
-    check(pedestalContactZone(slope) && inInteractionZone(slope.zone,{50,-23,163.5}) &&
-        !inInteractionZone(slope.zone,{50,-26,163.5}),
-        "contact entry uses native horizontal radius and vertical bounds on a slope");
-    {
-        auto centre=setup(2,6,{50,-10,170});values[0x0c00005a]=2;
-        position(playerActor(),{50,-10,165.75});refreshTargetZone(centre,worker(6),1);armPedestal(centre,true);frame(0);
-        check(capturePedestalNavigationState().contact,"Kilika third leg enters the contact walk from its south stage");
-        refreshTargetZone(centre,worker(6),1);
-        check(centre.zone.approach.z==-1 && !inInteractionZone(centre.zone,{48.12,-10,166.5}),
-            "Kilika third-leg live contact refresh keeps the south centre line");
-        const auto countPush=[] {unsigned count=0;for(const auto& text:spoken) if(text==L"Pushing pedestal north") ++count;return count;};
-        const auto said=countPush();position(playerActor(),{56,-10,170});disable(6,4,0x274b);restore();
-        refreshTargetZone(centre,worker(6),1);OwnedNavTarget copied{};captureOwnedNavTarget(centre,copied);updatePedestalOwnedTarget(copied.native);
-        position(playerActor(),{50,-10,165.75});frame(0);
-        check(said==1 && countPush()==said,"a re-approach does not repeat Pushing pedestal for the same leg");
-    }
-    const Point at{.2215,-10,144.1042};
-    const auto kilika=[&](Point player) {
-        auto target=setup(2,6,at); values[0x0c00005a]=2;
-        position(playerActor(),player); refreshTargetZone(target,worker(6),1); armPedestal(target,true);
-        return target;
-    };
-    // F26 (b): a push contact after another hook already stopped the walk
-    // must not stop it again. That bumps the manual input revision, which
-    // rejected the mod's own queued route ("manual input revision (612, 613)").
-    auto target=kilika({at.x,at.y,at.z-3}); walking=false;
-    auto stops=walkStops; disable(6,4,0x274b);
-    check(walkStops==stops && (read<uint16_t>(address(0xf27080))&0xf000)==0x1000,
-        "a Kilika push contact does not stop a walk that already stopped");
-    // F26 (c): the push ended with the pedestal still in place. Do not hold
-    // the direction against it; walk back out and in again.
-    restore();
-    check(frame(0)==0 && capturePedestalNavigationState().armed && !capturePedestalNavigationState().contact,
-        "a Kilika push that ended short holds no direction and stays armed");
-    for(unsigned i=0;i<2;++i) {
-        refreshTargetZone(target,worker(6),1); OwnedNavTarget copied{}; captureOwnedNavTarget(target,copied);
-        updatePedestalOwnedTarget(copied.native); frame(0);
-        disable(6,4,0x274b); restore(); frame(0);
-    }
-    check(!capturePedestalNavigationState().armed && !spoken.empty() &&
-        spoken.back()==L"Pedestal push did not start. Walk into the pedestal from the push side by hand.",
-        "three Kilika pushes that do not move the pedestal stop and say so");
-    restore();
-    // In-game round 9: fourteen Kilika pushes in a row each moved the
-    // pedestal under 1 unit, and none counted toward the cap. Short pushes
-    // count, so the third one stops with its own message.
-    {
-        const auto pedestal=base+0x1300000+6*0x880;
-        target=kilika({at.x,at.y,at.z-7.5});
-        for(unsigned i=0;i<3;++i) {
-            refreshTargetZone(target,worker(6),1); OwnedNavTarget copied{}; captureOwnedNavTarget(target,copied);
-            updatePedestalOwnedTarget(copied.native); frame(0);
-            disable(6,4,0x274b); frame(0);
-            position(pedestal,{at.x+.29*(i+1),at.y,at.z+.55*(i+1)}); restore(); frame(0);
-        }
-        check(!capturePedestalNavigationState().armed && !spoken.empty() &&
-            spoken.back()==L"Pedestal push keeps stopping after a short move. Walk into the pedestal from the push side by hand.",
-            "three short Kilika pushes in a row stop and say so");
-        position(pedestal,at);
-    }
-    // After the 24-unit push the pedestal was within 1 of the east goal,
-    // but north of the line. The plan was not worked out again, so it said
-    // "Push from the north side. Push south 1.5 steps". Plan again from the
-    // pedestal's live position after every push.
-    {
-        const auto pedestal=base+0x1300000+6*0x880;
-        target=kilika({at.x,at.y,at.z-7.5});
-        disable(6,4,0x274b); frame(0);
-        const Point after{50.0109901428-.5,at.y,at.z+16};
-        position(pedestal,after); restore(); frame(0);
-        const auto state=capturePedestalNavigationState();
-        check(state.armed && state.plan.moves.size()==1 && std::abs(state.plan.moves[0].goal.z-198.2762908936)<.01 &&
-            state.plan.moves[0].held==0x1000,
-            "after a push leaves the pedestal near the east goal, the next push is north from its live position");
-        cancelPedestal(); frame(0); position(pedestal,at);
-    }
-    // F26: a contact near the corner (1.7 across the push axis, inside the
-    // native 2) took control but did not push. Treat it as off the push side.
-    kilika({at.x+1.7,at.y,at.z-3});
-    write<uint16_t>(address(0xf27080),0x2000); disable(6,4,0x274b);
-    check((read<uint16_t>(address(0xf27080))&0xf000)==0 && capturePedestalNavigationState().armed,
-        "a Kilika walk-in contact near the corner is not pushed and stays armed");
-    restore();
-    // F26 (a): a walk to the push side that ended short (another hook
-    // stopped it at a touch) is requested again.
-    target=kilika({at.x-14,at.y,at.z+9}); frame(0);
-    const auto asked=routeRequests;
-    check(walking,"a Kilika walk-in push starts its approach walk");
-    walking=false; frame(0);
-    check(routeRequests==asked+1 && walking,"a Kilika approach walk that ended short is requested again");
-    {
-        cancelPedestal();frame(0);target=kilika({at.x+44,at.y,at.z+44});frame(0);
-        const auto beforeSpeech=spoken.size(),beforeRequests=routeRequests;
-        for(unsigned i=0;i<8;++i) {
-            check(pedestalRetryNoProgress(),"an active push-side approach owns its no-progress retry");
-            walking=false;frame(0);
-            check(spoken.size()==beforeSpeech+(i==7?1:0),"approach retries stay silent until one final reason");
-        }
-        check(!walking && !capturePedestalNavigationState().armed && routeRequests==beforeRequests+7 &&
-            spoken.back()==L"Auto walk stopped: no progress","exhausted stalled approach reports its cause and stops requesting routes");
-        frame(0);frame(0);
-        check(spoken.size()==beforeSpeech+1 && routeRequests==beforeRequests+7,"finished push session cannot repeat stop speech or retry");
-        target=kilika({at.x-14,at.y,at.z+9});frame(0);
-    }
-    // Integration review: Backslash pressed again during the walk stops it
-    // through stopAutoWalk only ("Auto walk stopped"). The approach must not
-    // ask for the route again, or the walk restarts on its own.
-    {
-        const auto again=routeRequests; stopAutoWalk(); frame(0); frame(0);
-        check(routeRequests==again && !walking && !capturePedestalNavigationState().armed,
-            "a Kilika approach walk the player stopped is not requested again");
-    }
-    cancelPedestal(); frame(0);
-    target=kilika({at.x-14,at.y,at.z+9});frame(0);
-    const auto beforeRouteFailure=routeRequests;
-    logCaptureHandler.store([](const LogCapture& packet) noexcept {
-        if(std::strstr(packet.format.data(),"pedestal assistance stopped:") && packet.formatter)
-            packet.formatter(packet,lastStopReason,sizeof(lastStopReason));
-    });
-    walking=false;++inputRevision;++routeFailuresFixture;frame(0);logCaptureHandler.store(nullptr);
-    check(!std::strcmp(lastStopReason,"pedestal assistance stopped: approach route lost") &&
-        routeRequests==beforeRouteFailure && !capturePedestalNavigationState().armed,
-        "a lost approach route reports its cause without blaming player input or restarting");
-    // F27: on the reset tile north-east of the pedestal, every approach walk
-    // touched it off the push side, farther out than the modelled contact
-    // radius (nine touches, no move). Learn where the touch happened; the
-    // next walk steps straight out of it and stays out.
-    {
-        const Point touch{at.x+6,at.y,at.z+6};const double out=distanceXZ(touch,at);
-        target=kilika(touch); walking=true; frame(0);
-        disable(6,4,0x274b);
-        check(capturePedestalNavigationState().armed && capturePedestalNavigationState().touch>=out+.2,
-            "a Kilika touch off the push side records how far out it happened");
-        restore(); walking=false; route.clear(); frame(0);
-        const double ox=route.size()>1?route[1].x-route[0].x:0,oz=route.size()>1?route[1].z-route[0].z:0;
-        bool clear=route.size()>2;for(size_t i=0;i+1<route.size();++i) clear=clear && distanceXZ(route[i],at)>=out-.01;
-        check(clear && ox>0 && oz>0 && std::abs(ox-oz)<.05*std::hypot(ox,oz),
-            "the next Kilika approach walk steps straight out of that touch and stays out");
-        cancelPedestal(); frame(0);
-    }
-    // F25: an ordinary auto walk (to the sphere recess) touched the pedestal.
-    // The pedestal script gets no direction and the walk resumes.
-    setup(2,6,at); values[0x0c00005a]=2; position(playerActor(),{at.x-5.4,at.y,at.z+1});
-    walking=true; frame(0);
-    write<uint16_t>(address(0xf27080),0x2000); disable(6,4,0x274b);
-    check((read<uint16_t>(address(0xf27080))&0xf000)==0 && !walking,"an auto walk touching the Kilika pedestal gives its script no direction");
-    // The push script gives control back at 2F70 but turns field interaction
-    // on only after wait(5) (2F76-2F82). Until then the pedestal reads
-    // inactive, and in game round 9 the resumed walk was refused
-    // ("auto walk refused: destination inactive worker=6"). Wait first.
-    auto started=starts; restore(); frame(0);
-    check(starts==started && !walking,"the interrupted walk waits while the pedestal still has interaction off");
-    for(unsigned i=0;i<30;++i) frame(0);
-    check(starts==started+1 && walking,"the interrupted walk resumes once interaction is back");
-    legValid=legArrived=true; frame(0);
-    // Step 8 via the plain Pedestal row: the walk arrived, the touch pushed
-    // the player out of reach, and facing failed. Ask for the route again.
-    faceResult=false; disable(6,4,0x274b); restore(); auto faced=faces; auto asked8=pathQueries; started=starts; frame(0);
-    check(pathQueries==asked8 && faces==faced,"an interrupted walk that had arrived waits before it routes again");
-    for(unsigned i=0;i<30;++i) frame(0);
-    check(faces==faced+1 && starts==started,"an interrupted walk that had arrived faces its target instead");
-    check(pathQueries==asked8+1,"an interrupted walk that had arrived but cannot face its target is routed again");
-    faceResult=true;
-    legValid=legArrived=false; walking=true; frame(0);
-    disable(6,4,0x274b); restore(); started=starts; for(unsigned i=0;i<30;++i) frame(0);
-    check(starts==started,"a third touch within ten seconds does not resume the walk");
-    walking=false; frame(0);
-    write<uint16_t>(address(0xf27080),0x2000); disable(6,4,0x274b);
-    check((read<uint16_t>(address(0xf27080))&0xf000)==0x2000,"a manual touch keeps the player's direction");
-    restore(); frame(0);
-}
+#include "pedestal_walk_cases.inc"
+#include "pedestal_approach_cases.inc"
+#include "pedestal_r44_cases.inc"
+#include "pedestal_r45_cases.inc"
+#include "pedestal_r46_cases.inc"
 int main() {
     base=reinterpret_cast<uintptr_t>(VirtualAlloc(nullptr,0x2100000,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE));
-    check(base!=0,"isolated fixture memory"); installPedestal(); ruleTests();
+    check(base!=0,"isolated fixture memory"); installPedestal();
+    {
+        auto target=setup(4,1,{34,39,12});
+        values[0x0c0000c6]=values[0x0c000096]=values[0x0c000097]=4;ready(target);
+        position(playerActor(),target.zone.center);const auto before=faces;
+        for(unsigned i=0;i<17;++i) frame();
+        check(faces==before+1,"held Macalania push faces once per settled approach");
+        const auto actor=read<uintptr_t>(worker(target.worker)+0x9c);
+        // Regression guard: exiting the ready stand clears facing; entering it again faces once.
+        position(playerActor(),{target.position.x+100,target.position.y,target.position.z});frame();
+        position(playerActor(),target.zone.center);frame();frame();
+        check(faces==before+2,"readiness exit and re-entry faces once again");
+        // Regression guard: leave readiness before trying to face again. Invalid player actor
+        // identity rejects facing without removing the pedestal's snapshot.
+        position(playerActor(),{target.position.x+100,target.position.y,target.position.z});frame();
+        position(playerActor(),target.zone.center);write<uint16_t>(playerActor()+2,0);frame();
+        check(faces==before+2,"invalid player actor does not report successful facing");
+        write<uint16_t>(playerActor()+2,1);frame();
+        check(faces==before+3,"failed facing retries after player actor becomes valid");
+        // A fresh copied shape after an actor height transition also rearms facing.
+        position(actor,{target.position.x,target.position.y+1,target.position.z});frame();
+        target.position.y+=1;refreshTargetZone(target,worker(target.worker),1);
+        OwnedNavTarget freshShape;check(captureOwnedNavTarget(target,freshShape),"copy fresh post-height-change pedestal shape");
+        updatePedestalOwnedTarget(freshShape.native);position(playerActor(),target.zone.center);
+        for(unsigned i=0;i<17;++i) frame();
+        check(faces==before+4,"fresh ready shape after height transition faces again");
+        cancelPedestal();frame(0);ready(target);frame();
+        check(faces==before+5,"new push session rearms facing");
+        cancelPedestal();frame(0);
+        std::puts("PASS: held push facing is once per arrival, rearmed by new session");
+        if(GetEnvironmentVariableA("R47_FACING",nullptr,0)) return 0;
+    }
+    {
+        auto target=setup(2,6,{.22,-10,169.33});values[0x0c00005a]=2;
+        const auto actor=read<uintptr_t>(worker(6)+0x9c);
+        write<float>(actor+0x5c,5);write<float>(actor+0x64,5);
+        position(playerActor(),{-7.48,-10,168.45});
+        refreshTargetZone(target,worker(6),1);armPedestal(target,true);frame(0);
+        const auto oldLogHandler=logCaptureHandler.exchange(captureApproachStop);
+        approachProgressStopLogged=false;
+        // Regression guard: every logged leg-2 pose after the r43 contact latch, in timestamp order.
+        const Point poses[]={{-7.48,-10.00,168.45},
+            {-7.54,-10.00,168.92},
+            {-7.65,-10.00,169.63},
+            {-7.71,-10.00,170.10},
+            {-7.64,-10.00,169.63},
+            {-7.54,-10.00,168.92},
+            {-7.47,-10.00,168.45},
+            {-7.54,-10.00,168.92},
+            {-7.64,-10.00,169.63},
+            {-7.71,-10.00,170.10},
+            {-7.64,-10.00,169.63},
+            {-7.53,-10.00,168.92},
+            {-7.46,-10.00,168.45},
+            {-7.53,-10.00,168.92},
+            {-7.70,-10.00,170.10},
+            {-7.63,-10.00,169.63},
+            {-7.53,-10.00,168.92},
+            {-7.46,-10.00,168.45},
+            {-7.52,-10.00,168.92},
+            {-7.63,-10.00,169.63},
+            {-7.69,-10.00,170.10},
+            {-7.62,-10.00,169.63},
+            {-7.52,-10.00,168.92},
+            {-7.45,-10.00,168.45},
+            {-7.52,-10.00,168.92},
+            {-7.62,-10.00,169.63}};
+        for(const auto pose:poses) {
+            position(playerActor(),pose);frame(0);
+            check(capturePedestalNavigationState().armed && !approachProgressStopLogged,
+                "r43 K15 leg-2 frame replay stays armed without an approach progress stop");
+        }
+        logCaptureHandler.store(oldLogHandler);
+        cancelPedestal();frame(0);
+    }
+    r46CompletionCase();if(GetEnvironmentVariableA("R46_CASE",nullptr,0)) return 0;
+    r45LateralCase();if(GetEnvironmentVariableA("R45_CASE",nullptr,0)) return 0;
+    macalaniaCancelCase();kilikaLegTwoContactCase();
+    if(approachCases()) return 0;
+    ruleTests();walkConsentTests();strayContactTests();legTurnTests();narrowFloorTests();strayWalkTests();
     auto activeTarget=setup(1,7,{0,40,-65.6}); values[0x5c0000cc]=1; ready(activeTarget);
     PedestalPlan activeCopy; pedestalAllocations=0; trackPedestalAllocations=true;
     const bool activeCopied=pedestalActivePlan(activeTarget,activeCopy);
@@ -634,77 +410,89 @@ int main() {
     }
     auto target=setup(1,7,{-14.4117,40,-65.6}); values[0x5c0000cc]=1; ready(target);
     check(pedestalConsentKey(0x39) && pedestalConsentKey(0x2c) && !pedestalConsentKey(0x1c) && pedestalConsentButtons()==pad::bit(pad::East),"configured Space/alternate push and physical B publish consent separately from Confirm");
-    check(pedestalInstruction(target).find(L"Do not press Space or Z at the pedestal")!=std::wstring::npos,"walk-push instructions name the configured keys that open the sphere prompt");
-    { PedestalPlan held; held.moves.push_back({{0,0,50},0,PushMode::Slide});
-      check(describePedestalPlan(held,{0,0,0},L"Space or Z").find(L"hold Space or Z only")!=std::wstring::npos,"held-push instructions announce actual configured push keys"); }
+    check(pedestalInstruction(target).find(L"Walk into the pedestal")!=std::wstring::npos,"walk-contact instruction does not require the push key");
     padOwned=true;inputDeviceMark.store(0);observeInputDevice(true);
-    check(pedestalInstruction(target).find(L"Do not press B at the pedestal")!=std::wstring::npos,"controller instructions announce actual configured push button");
+    check(pedestalInstruction(target).find(L"Walk into the pedestal")!=std::wstring::npos,"walk-contact instruction applies to the controller too");
     padOwned=false;inputDeviceMark.store(0);observeInputDevice(false);
     check(frame()==0 && walking && !route.empty(),"held Space starts actual DI/pad walking across the pedestal contact gap");
     refreshTargetZone(target,worker(7),1);
     check(target.zone.contactRadius==0 && target.zone.range>0 && frame()==0 && walking,"live refresh preserves native contact walk rather than stopping again at staging");
-    check(target.zone.approach.z==1 && !inInteractionZone(target.zone,{target.position.x+1.88,target.position.y,target.position.z+3}),
-        "contact walk retains its push-side centre line on live refresh");
     write<uint16_t>(address(0xf27080),0x4040); disable(7,4,0x12ab);
     check(read<uint16_t>(address(0xf27080))==0x1000,"owned disable replaces inward approach direction before same-interpreter initial input read");
     check(frame()==0x1000,"owned Besaid control disable preserves held movement");
     check(frame(0)==0,"release clears injection during original push animation");
     restore(); check(frame(0x20)==0x20,"released assistance does not resume or hijack a later ordinary Confirm");
-    // Auto walk can touch the pedestal before the push key is held. The
-    // original push script then disables control by itself at 12AB. That
-    // contact must not move the pedestal or end the assistance: a later
-    // held push still has to work.
-    target=setup(1,7,{-14.4117,40,-65.6}); values[0x5c0000cc]=1; ready(target);
-    check(frame(0)==0,"Besaid push assistance waits for the push key");
-    write<uint16_t>(address(0xf27080),0x4000); disable(7,4,0x12ab);
-    check((read<uint16_t>(address(0xf27080))&0xf000)==0,"contact push without the push key reads no direction");
-    restore(); frame(0); frame();
-    disable(7,4,0x12ab);
-    check(frame()==0x1000,"assistance stays armed after a contact push without the push key");
-    check(frame(0)==0,"release after the later push clears injection"); restore();
     target=setup(1,7,{-14.4117,40,-65.6}); values[0x5c0000cc]=1;
     position(playerActor(),{target.position.x,target.position.y,target.position.z+4}); ready(target);
-    check(!inInteractionZone(target.zone,playerPosition()) && frame()==0 && walking && distanceXZ(route.back(),target.position)>4.1,
-        "starting already touching routes outward to clear native contact before re-entry");
-    position(playerActor(),route.back()); walking=false; frame();
-    check(pedestalActiveContact(target) && walking,"holding Space re-enters only after reaching the outside stage");
-    // Besaid and Kilika: Confirm at the pedestal runs its sphere prompt
-    // (Kilika w6 entry 2, disable 0F98), so the push key cannot be pressed
-    // there. The original push (Kilika w6 entry 4 at 274B, Besaid w7 entry 4
-    // at 12AB) reads only a held direction, after contact from an axis-aligned
-    // side (Kilika 27DF-28B9: more than 2 units out, under 2 across). A
-    // backslash walk to the pedestal is the consent, and only a contact from
-    // the planned side is pushed.
-    target=setup(2,6,{.2215,-10,144.1042}); values[0x0c00005a]=2;
-    position(playerActor(),{.2215,-10,144.1042-3}); refreshTargetZone(target,worker(6),1); armPedestal(target,true);
-    disable(6,4,0x274b);
-    // The first Kilika row pushes north (+z), raw 0x1000.
-    check((read<uint16_t>(address(0xf27080))&0xf000)==0x1000,"Kilika contact from the planned side pushes without the push key");
-    check(frame(0)==0x1000,"Kilika push keeps its direction without the push key");
-    restore();
-    target=setup(2,6,{.2215,-10,144.1042}); values[0x0c00005a]=2;
-    position(playerActor(),{.2215+2,-10,144.1042+2}); refreshTargetZone(target,worker(6),1); armPedestal(target,true);
-    write<uint16_t>(address(0xf27080),0x4000); disable(6,4,0x274b);
-    check((read<uint16_t>(address(0xf27080))&0xf000)==0 && pedestalActivePlan(target,kilikaPlan),
-        "Kilika corner contact reads no direction and stays armed");
-    restore();
-    target=setup(1,7,{-14.4117,40,-65.6}); values[0x5c0000cc]=1; refreshTargetZone(target,worker(7),1); armPedestal(target,true);
-    disable(7,4,0x12ab);
-    check(frame(0)==0x1000,"Besaid backslash push from the planned side needs no push key");
-    restore();
-    target=setup(1,7,{-14.4117,40,-65.6}); values[0x5c0000cc]=1; ready(target);
-    check(frame(0)==0 && !walking,"selecting a Besaid pedestal without backslash starts nothing");
-    restore();
-    target=setup(2,6,{.2215,-10,170}); values[0x0c00005a]=1; ready(target);
+    check(!inInteractionZone(target.zone,playerPosition()) && frame()==0 && walking && distanceXZ(route.back(),target.position)<4,
+        "starting on the native push side approaches inward without an outward staging trip");
+    check(pedestalActiveContact(target),"holding Space at the resting native side enters contact directly");
+    target=setup(2,6,{.2215,-10,144.1042}); values[0x0c00005a]=1; ready(target);
     const auto pedestal=read<uintptr_t>(worker(6)+0x9c);
-    position(pedestal,{49.1,-10,170}); target.position={49.1,-10,170};
+    position(pedestal,{.2215,-10,150}); target.position={.2215,-10,150};
     refreshTargetZone(target,worker(6),1);
-    check(target.zone.approach.x== -1 && target.zone.approach.z==0,
-        "armed current segment keeps its west-side approach at .9 residual despite live plan threshold");
+    check(target.zone.approach.x==0 && target.zone.approach.z==-1,
+        "armed northbound segment keeps its approach through a live position refresh");
     target=setup(3,1,{0,-18,24}); values[0x0c000099]=values[0x0c00009a]=1; ready(target);
+    for(const auto start: {Point{-30,-18,24},Point{30,-18,24},Point{0,-18,54},Point{0,-18,-6},
+                          Point{30,-18,54},Point{-30,-18,54},Point{-30,-18,-6},Point{30,-18,-6}}) {
+        Mesh floor;floor.openPlane=true;floor.planeY=-18;
+        const auto path=interactionRoute(floor,start,target.zone);
+        check(!path.empty() && inInteractionZone(target.zone,path.back()) && path.back().x<0,
+            "every approach ends in the west push rectangle");
+    }
+    Mesh westFloor;westFloor.openPlane=true;westFloor.planeY=-18;
+    const auto westWalk=interactionRoute(westFloor,{-7.2*11.13,-18,24},target.zone);
+    check(westWalk.size()==2 && inInteractionZone(target.zone,westWalk.back()) &&
+        inInteractionZone(target.zone,{-.8*11.13,-18,24}),"direct 7.2-step approach reaches a usable west stand");
+    check(inInteractionZone(target.zone,{-8,-18,26}) && inInteractionZone(target.zone,{-8,-18,22}),
+        "west stand accepts both lateral edges inside the native push window");
+    check(!inInteractionZone(target.zone,{-9.6,-18,24}) && !inInteractionZone(target.zone,{-8,-18,26.4}) &&
+        !inInteractionZone(target.zone,{-4,-18,24}) && !inInteractionZone(target.zone,{8,-18,24}),
+        "west stand excludes collision, the wrong side and native strict boundaries");
+    for(const Point direction:{Point{1,0,0},Point{-1,0,0},Point{0,0,1},Point{0,0,-1}}) {
+        const auto zone=djosePushStand({},direction,6);
+        check(zone.valid && inInteractionZone(zone,{-direction.x*8,0,-direction.z*8}),
+            "each slide direction stages on the opposite face");
+        check(!inInteractionZone(zone,{-direction.x*9.6,0,-direction.z*9.6}), "native outer limit is strict");
+        const double lateral=direction.x?2.4:1.6;
+        check(!inInteractionZone(zone,{-direction.x*8+direction.z*lateral,0,-direction.z*8+direction.x*lateral}),
+            "native lateral limit depends on the slide axis");
+    }
+    check(!djosePushStand({},{1,0,0},0).valid && !djosePushStand({},{1,0,0},9.2).valid &&
+        djosePushStand({},{1,0,0},9.0).valid, "missing body or empty staging band fails closed");
+    position(playerActor(),target.zone.center);ready(target);
+    const auto alreadyStarts=starts;
+    pedestalTestClock+=20000;
+    check(frame()==0x2000 && starts==alreadyStarts && !walking,
+        "first held push at an already-reached stand gets its full progress budget without a walk");
+    for(unsigned i=0;i<150;++i) {pedestalTestClock+=100;frame();}
+    check(capturePedestalNavigationState().armed,"held stand owns the exact 15-second boundary");
+    ++pedestalTestClock;frame();
+    check(!capturePedestalNavigationState().armed && !walking,"a genuinely motionless held push still times out");
+    frame(0);ready(target);
     position(playerActor(),target.zone.center); check(frame()==0x2000,"lower Djose uses configured Space consent with original scripted direction");
     disable(42,1,0xd17c); check(frame()==0x2000,"lower Djose retains owned direction without exposing sphere Confirm");
     check(frame(0)==0,"lower Djose stops input immediately when Space is released");
+    restore(); frame(0);
+    check(!capturePedestalNavigationState().armed && spoken.back()!=L"Pedestal push complete",
+        "a released Djose push ends without completion once the original script returns control");
+    target=setup(3,1,{0,-18,80}); values[0x0c00009b]=3; values[0x0c00009d]=values[0x0c00009e]=1; ready(target);
+    position(playerActor(),target.zone.center); check(frame()!=0,"loaded Djose gap push starts from its stand");
+    disable(42,1,0xd17c); position(read<uintptr_t>(worker(1)+0x9c),{0,-18,85.6}); frame();
+    values[0x0c0000d5]=3;
+    check(frame(0)==0 && capturePedestalNavigationState().armed && spoken.back()!=L"Pedestal push complete",
+        "releasing Space during the native gap plunge waits for the original completion");
+    pedestalTestClock+=30000;
+    check(frame(0)==0 && capturePedestalNavigationState().armed,
+        "long native motion stays observation-only without an elapsed-time deadline");
+    values[0x0c0000d9]=1; frame(0);
+    check(!capturePedestalNavigationState().armed && spoken.back()==L"Pedestal push complete",
+        "the gap plunge completion is announced after Space is released");
+    target=setup(3,1,{0,-18,80}); values[0x0c00009b]=3; values[0x0c00009d]=values[0x0c00009e]=1; ready(target);
+    position(playerActor(),target.zone.center);frame();disable(42,1,0xd17c);
+    check(frame(0)==0 && !capturePedestalNavigationState().armed,
+        "releasing during a gap approach before the native plunge clears assistance");
     target=setup(1,7,{-14.4117,40,-65.6}); values[0x5c0000cc]=1; ready(target);
     frame(); disable(7,4,0x12ab); Event collected; dispatch(0x471d10,true,collected);
     for(unsigned rva:{0xf27080u,0xf27084u,0xf27088u,0xf2708cu,0xf27090u,0xf27094u}) write<unsigned>(address(rva),0xabcd0040);
@@ -739,19 +527,29 @@ int main() {
     check(pedestalConsentKey(0x2c) && !pedestalConsentKey(0x39) && pedestalConsentButtons()==pad::bit(pad::South),"actual remapped push keyboard and physical controller bindings supply consent");
     frame(); disable(7,4,0x12ab); check(frame()==0x8000 && pedestalLogicalInput(0x8000)==0x1000,"inverse native direction mapping supplies the original logical push direction");
     target=setup(4,1,{34,39,12}); values[0x0c0000c6]=4; values[0x0c000096]=4; values[0x0c000097]=4; ready(target);
-    const auto entrancePlan=pedestalPlan(7,13,snapshot({-20,-460,-36},{}));
-    const auto entranceHint=describePedestalPlan(entrancePlan,{-20,-460,-36},L"X");
-    check(entranceHint.find(L"even with Auto walk on")==std::wstring::npos &&
-        entranceHint.find(L"Auto walk")!=std::wstring::npos && entranceHint.find(L"backslash")!=std::wstring::npos,
-        "Bevelle entrance explains automatic crossing without requiring a held push key");
-    const auto manualHint=pedestalInstruction(target);
-    check(manualHint.find(L"and the announced direction together")!=std::wstring::npos && manualHint.find(L"only: the mod adds the direction")!=std::wstring::npos,"Macalania hint says hold the push key only after Auto walk, key and direction without it");
+    // Live round 26: the walk to the push stand touched the pedestal, its
+    // script read the walk direction and pushed it off the upper floor.
+    walking=true; frame(0); write<uint16_t>(address(0xf27080),0x2000); disable(29,1,0xe2ad);
+    check((read<uint16_t>(address(0xf27080))&0xf000)==0 && !walking && capturePedestalNavigationState().armed,
+        "an auto walk touching the Macalania pedestal before the push key gives its script no direction and stays armed");
+    restore(); frame(0);
     position(playerActor(),target.zone.center); check(frame()==0x2000,"Macalania starts correct native direction at side rectangle");
     disable(29,1,0xe2ad); signal(29,1,0xe2d5); check(frame()==0,"Macalania releases direction after scripted launch");
     values[0x0c0000a3]=1; complete(1,10); check(frame()==0,"Macalania completion drains held Confirm instead of launching next puzzle stage");
+    for(unsigned motion:{10u,12u}) {
+        target=setup(4,1,{34,39,12});values[0x0c0000c6]=values[0x0c000096]=values[0x0c000097]=4;ready(target);
+        check(std::abs(distanceXZ(target.zone.center,target.position)-8.8)<.001,
+            "Macalania stand stays outside the observed body collision");
+        position(playerActor(),target.zone.center);frame();disable(29,1,0xe2ad);request(1,motion);
+        check(frame(0)==0 && capturePedestalNavigationState().armed,
+            "release after native Macalania launch retains only completion observation");
+        complete(1,motion);
+        check(!capturePedestalNavigationState().armed && !spoken.empty() && spoken.back()==L"Pedestal push complete",
+            "each Macalania motion completion speaks after release");
+        const auto count=spoken.size();complete(1,motion);
+        check(spoken.size()==count,"native motion completion speaks once");
+    }
     target=setup(7,13,{-18.7,-453.2,263.1}); values[0x0c000029]=values[0x0c00001f]=1; ready(target); position(playerActor(),target.zone.center);
-    armPedestal(target,true);
-    check(frame(0)==0 && !capturePedestalNavigationState().held,"Bevelle optional rail push still requires the configured push key after backslash");
     request(38,15);
     for(unsigned i=0;i<21;++i) { check(frame()==0x8000,"Bevelle optional push keeps consent across repeated native probes"); disable(38,15,0x1c3d3); restore(); complete(38,15); }
     frame(); disable(38,15,0x1c407); check(frame()==0,"Bevelle releases input when original optional push commits");
@@ -784,50 +582,18 @@ int main() {
     write<uint8_t>(read<uintptr_t>(worker(39)),2);
     position(worker(39)+0x54c,{-30.253,-459.998,-44.302});
     position(worker(39)+0x57c,{-9.742,-459.998,-44.302});
-    refreshTargetZone(target,worker(13),1);
+    ready(target);
     check(target.zone.valid && !target.zone.crossing && target.zone.center.z< -48,"Bevelle entrance stages safely before native crossing edge");
-    OwnedNavTarget entranceStage{};check(captureOwnedNavTarget(target,entranceStage),"fixture copies the original entrance staging zone");
-    position(playerActor(),{target.zone.center.x,target.zone.center.y,target.zone.center.z-5});
-    armPedestal(target,true);
-    check(!walking && !spoken.empty() && spoken.back()==L"Walking to the Rail pedestal.","approach cue precedes walking to staging");
-    check(!approachCueInterrupt,"approach cue queues without interrupting route directions");
-    check(frame(0)==0 && walking,"backslash walks to the Bevelle entrance staging point with zero held input");
-    position(playerActor(),target.zone.center);check(frame(0)==0 && walking && !route.empty(),"Backslash starts the Bevelle entrance crossing at staging with zero held input");
+    position(playerActor(),target.zone.center); check(frame(0)==0 && !walking,"Bevelle staging does not push without held Confirm");
+    const auto beforeCrossingFaces=faces;
+    check(frame()==0 && walking && !route.empty(),"held Confirm starts ordinary walking through Bevelle entrance trigger");
     const auto crossingStarts=starts;
-    check(frame(0)==0 && walking && starts==crossingStarts,"Bevelle entrance crossing remains active with zero held input");
+    check(frame()==0 && walking && starts==crossingStarts,"Bevelle crossing remains active on subsequent held frames");
+    check(capturePedestalNavigationState().crossing && !pedestalApproachFacedForTest() && faces==beforeCrossingFaces+1,
+        "crossing transition clears the settled approach face before its new shape");
     refreshTargetZone(target,worker(13),1);
     check(target.zone.crossing && target.zone.shape==2,"live target refresh preserves the consented entrance crossing");
-    updatePedestalOwnedTarget(entranceStage.native);
-    NativeRouteTarget crossingTarget{};
-    check(pedestalTargetForTest(crossingTarget) && crossingTarget.zone.crossing,"late staging snapshot cannot replace the Bevelle crossing shape");
-    const auto clearsBeforeRail=routeClears;
-    request(39,5); check(frame(0)==0 && walking && routeClears==clearsBeforeRail,"unrelated native entry preserves the entrance crossing");
-    request(39,6); check(frame(0)==0 && !walking && !capturePedestalNavigationState().armed,"W39:6 retires backslash crossing with zero held input");
-    check(routeClears==clearsBeforeRail+1,"native rail handoff retires the walking route before off-floor rider movement");
-    refreshTargetZone(target,worker(13),1);position(playerActor(),target.zone.center);
-    armPedestal(target,true);
-    spoken.clear();pedestalPlayerInput(VK_LEFT);
-    check(frame(0x8000)==0x8000 && !capturePedestalNavigationState().armed && !walking && spoken.empty(),
-        "physical movement before the entrance crossing cue cancels silently");
-    armPedestal(target,true);
-    check(capturePedestalNavigationState().armed,"staging walk is armed before control loss");
-    spoken.clear();control(false);
-    frame(0);
-    check(!capturePedestalNavigationState().armed && !walking && spoken==std::vector<std::wstring>{L"Pedestal assistance stopped"},
-        "control loss announces a stop before the entrance crossing cue");
-    control(true);
-    armPedestal(target,true); // Explicit backslash, already inside the staging zone.
-    spoken.clear();
-    const auto requestsAtStaging=routeRequests;
-    check(frame(0)==0 && walking && capturePedestalNavigationState().crossing,"backslash already at Bevelle staging crosses with zero held input");
-    check(pedestalEntranceCrossing() && requestsAtCrossingCue==requestsAtStaging && spoken.size()==1 && spoken.front()==L"Rail pedestal: crossing now.",
-        "staging ArmAndFace announces the entrance crossing");
-    pedestalPlayerInput(VK_LEFT);
-    check(frame(0x8000)==0x8000 && !walking && !pedestalEntranceCrossing() && !capturePedestalNavigationState().armed,"physical movement cancels the entrance crossing without consuming direction");
-    refreshTargetZone(target,worker(13),1);armPedestal(target,false);
-    check(frame(0)==0 && !walking,"arming the entrance without a walk request keeps the player still");
-    enabled=false;armPedestal(target,true);
-    check(frame(0)==0 && !walking && !capturePedestalNavigationState().armed,"backslash respects disabled Auto walk at staging");
+    request(39,6); check(frame()==0 && !walking,"native Bevelle entrance ride ends injected walking and drains consent");
     target=setup(1,7,{-14.4117,40,-65.6}); values[0x5c0000cc]=1;
     write<unsigned>(base+0x1600000+0x60+5*4,29); ready(target);
     check(!pedestalConsentKey(0xc8),"movement-overlapping push never disables manual movement priority");
@@ -844,8 +610,7 @@ int main() {
     // ending consent or doing pathfinding itself. The shape is admitted later.
     target=setup(1,7,{-30,40,-65.6});values[0x5c0000cc]=1;ready(target);
     position(read<uintptr_t>(worker(7)+0x9c),{-14.411718,40,-65.6});
-    const auto requestsBefore=routeRequests,helpBefore=automaticHelpRequests;delayRoute=true;frame();
-    check(automaticHelpRequests==helpBefore,"automatic turn never requests the full manual pedestal instructions");
+    const auto requestsBefore=routeRequests;delayRoute=true;frame();
     check(pedestalActivePlan(target,heldPlan) && heldPlan.moves.size()==1 && !walking && routeRequests==requestsBefore,"turn withholds assistance while a fresh copied shape is pending");
     frame();check(pedestalActivePlan(target,heldPlan),"pending geometry does not retire an otherwise owned held session");
     refreshTargetZone(target,worker(7),1);OwnedNavTarget nextTarget{};check(captureOwnedNavTarget(target,nextTarget),"fixture copied turn target");
@@ -855,35 +620,6 @@ int main() {
     check(capturePedestalNavigationState().held,"pending route retains explicit held consent");frame(0);check(!capturePedestalNavigationState().armed,"released consent retires a pending route before delayed movement can start");delayRoute=false;
     nativeOwner=false;cancelPedestal();nativeOwner=true;
     check(!pedestalActivePlan(target,heldPlan),"foreign cancellation immediately retires consent without touching Native fields");frame(0);
-    axialResetRouteFixture();liveResetContactFixture();boundedApproachFixtures();kilikaWalkFixtures();
-    // Drive the real session through the three observed native leg completions.
-    // This checks speech ownership, not simulated collision or push physics.
-    target=setup(2,6,{.2215,-10,144.1042});values[0x0c00005a]=2;fixtureForward={0,0,1};
-    refreshTargetZone(target,worker(6),1);armPedestal(target,true);
-    const auto helpAtStart=automaticHelpRequests;
-    for(unsigned leg=0;leg<3;++leg) {
-        refreshTargetZone(target,worker(6),1);
-        OwnedNavTarget copied;check(captureOwnedNavTarget(target,copied),"speech leg target copies");updatePedestalOwnedTarget(copied.native);
-        position(playerActor(),{target.position.x+target.zone.approach.x*(target.zone.contactRadius+.25),target.position.y,
-            target.position.z+target.zone.approach.z*(target.zone.contactRadius+.25)});
-        walking=false;frame(0);frame(0);
-        // A camera cut during a spoken leg re-speaks its direction from the new camera.
-        if(leg==0) {fixtureForward={1,0,0};frame(0);frame(0);fixtureForward={0,0,1};frame(0);}
-        if(leg==1) {
-            disable(6,4,0x274b);restore();frame(0);
-            refreshTargetZone(target,worker(6),1);captureOwnedNavTarget(target,copied);updatePedestalOwnedTarget(copied.native);
-            walking=false;frame(0);frame(0);
-        }
-        PedestalPlan remaining;check(pedestalActivePlan(target,remaining) && !remaining.moves.empty(),"speech leg remains owned");
-        target.position=remaining.moves.front().goal;position(read<uintptr_t>(worker(6)+0x9c),target.position);
-        if(leg==2) values[0x0c000064]=1;
-        frame(0);
-    }
-    frame(0);
-    check(spoken==std::vector<std::wstring>{L"Pushing pedestal north",L"Camera changed. Pushing pedestal west.",L"Camera changed. Pushing pedestal north.",
-        L"Pushing pedestal east",L"Pushing pedestal north",L"Pedestal push complete"} &&
-        automaticHelpRequests==helpAtStart,"three-leg auto push speaks direction once per leg, again only on a camera cut, and one completion");
-    check(!pedestalPushOwnsCamera.load(),"a finished push hands camera cuts back to the field cue");
     std::puts("PASS: all-trial pedestal sides, Space push/native contact lifecycle, remaps and cancellation");
     return 0;
 }

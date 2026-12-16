@@ -8,8 +8,9 @@ in the installed build, and the renderer's constants moved by varying
 amounts, so those two files keep installed addresses where no reference
 address is known. The test models those extra addresses.
 
-Usage: uv run --with capstone python prepare_battle_hp_installed.py [FFX.exe]
-Output goes to <evidence root>/offline-output/battle_hp_20261021.
+Usage: python prepare_battle_hp_installed.py <authorized Steam FFX.exe copy>
+Capstone must already be available. Output goes to the separate external
+battle_hp_20261021-steam371 evidence directory.
 """
 import struct
 import sys
@@ -20,11 +21,13 @@ from capstone.x86 import X86_OP_MEM
 
 from evidence_paths import evidence_root, outside_git
 
-DEFAULT_EXE = (r"C:\Program Files (x86)\Steam\steamapps\common"
-               r"\FINAL FANTASY FFX&FFX-2 HD Remaster\FFX.exe")
-exe = Path(sys.argv[1] if len(sys.argv) > 1 else DEFAULT_EXE)
+if len(sys.argv) != 2:
+    raise SystemExit("Supply the path to an authorized Steam FFX.exe copy")
+exe = outside_git(Path(sys.argv[1]))
 raw = exe.read_bytes()
 pe = struct.unpack_from('<I', raw, 0x3c)[0]
+if raw[:2] != b'MZ' or raw[pe:pe+4] != b'PE\0\0' or struct.unpack_from('<H', raw, pe + 24)[0] != 0x10b:
+    raise ValueError('Expected a 32-bit PE image')
 count = struct.unpack_from('<H', raw, pe + 6)[0]
 optional = struct.unpack_from('<H', raw, pe + 20)[0]
 image_base = struct.unpack_from('<I', raw, pe + 52)[0]
@@ -32,12 +35,12 @@ sections = []
 for i in range(count):
     o = pe + 24 + optional + i * 40
     vsize, rva, rsize, rptr = struct.unpack_from('<IIII', raw, o + 8)
-    sections.append((image_base + rva, vsize, rptr))
+    sections.append((image_base + rva, min(vsize, rsize), rptr))
 
 
 def read(va, size):
     for start, vsize, rptr in sections:
-        if start <= va < start + vsize:
+        if start <= va and va + size <= start + vsize and rptr + va - start + size <= len(raw):
             return raw[rptr + va - start:rptr + va - start + size]
     raise ValueError(hex(va))
 
@@ -72,8 +75,10 @@ def fnv64(data):
 
 
 root = evidence_root()
-out = outside_git(root / 'offline-output/battle_hp_20261021')
+out = outside_git(root / 'offline-output/battle_hp_20261021-steam371')
 out.mkdir(parents=True, exist_ok=True)
+complete = out / 'qualified'
+complete.unlink(missing_ok=True)
 decoder = cs.Cs(cs.CS_ARCH_X86, cs.CS_MODE_32)
 decoder.detail = True
 constants, constant_bytes = {}, bytearray()
@@ -125,3 +130,10 @@ constant_bytes.extend(bytes(1024 - len(constant_bytes)))
 (out / 'renderer-constants-map.txt').write_text(
     ''.join(f'{a} {b}\n' for a, b in constants.items()))
 print('renderer-constants', 1024, fnv64(constant_bytes))
+for name, expected in {'0078e2f0.bin': 3706824218332705446,
+                       '00892c20.bin': 6889689218689078827,
+                       'renderer-constants.bin': 4299032417666201483,
+                       'renderer-jump-table.bin': 10851866026507597024}.items():
+    if fnv64((out / name).read_bytes()) != expected:
+        raise ValueError(f'Unqualified installed replay input: {name}')
+complete.write_text('Steam HP replay, 371-byte apply body\n', encoding='ascii')

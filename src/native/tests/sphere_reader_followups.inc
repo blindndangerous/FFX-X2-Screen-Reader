@@ -42,8 +42,14 @@ void sphereReaderFixtures() {
     }
     set<uint8_t>(inventory+0x50,1); set<int16_t>(inventory+0x18,1);
     auto before=said.size(); event(0x6583e0,0);
-    check(said.size()==before+1 && said.back().first==L"Mana Sphere, 0, unavailable",
+    check(said.size()==before+1 && said.back().first==L"Mana Sphere, 0, Unavailable",
         "native disabled entry says unavailable inline after its name and quantity");
+    event(0x6583e0,0,[=]{set<uint8_t>(inventory+0x50,0);});
+    expect(L"Mana Sphere, 0","the same row drops the suffix when enabled");
+    fixtureLocale=2;
+    event(0x6583e0,0,[=]{set<uint8_t>(inventory+0x50,1);});
+    expect(L"Mana Sphere, 0, Indisponible","the same row gains its localized unavailable suffix when disabled");
+    fixtureLocale=1;
     constexpr unsigned grid=0x2320000;
     std::memset(reinterpret_cast<void*>(address(grid)),0,0x12000);
     set<uintptr_t>(0x1f05834,address(grid)); set<uintptr_t>(0x16860e0,address(0x2310400));

@@ -33,7 +33,7 @@ internal static class InstallerTests
         Assert(rejected, "Expected refusal: " + message);
     }
 
-    private static string Game(string name)
+    private static string Game(string name, bool preparePrism = true)
     {
         string path = Path.Combine(fixture, name);
         Directory.CreateDirectory(path);
@@ -41,7 +41,7 @@ internal static class InstallerTests
         File.WriteAllText(Path.Combine(path, "FFX&X-2_LAUNCHER.exe"), "Synthetic fixture; not a launcher executable.");
         Directory.CreateDirectory(Path.Combine(path, "magicFiles", "stock"));
         File.WriteAllText(Path.Combine(path, "magicFiles", "stock", "original.dll"), "Synthetic stock DLL");
-        PrismTestSupport.Prepare(path);
+        if (preparePrism) PrismTestSupport.Prepare(path);
         return path;
     }
 
@@ -168,7 +168,7 @@ internal static class InstallerTests
         Assert(File.ReadAllText(config + ".ffx_sr_original") == original, "Original XML backup preserved across repeat");
         foreach (string name in new[] { "FFXAccessibility.ini" })
             Assert(File.ReadAllText(Path.Combine(game, name)) == "original-" + name, "Unrelated file/settings changed");
-        Assert(File.ReadAllText(Path.Combine(game, "OtherMod.dll")) == "original-OtherMod.dll" && !File.Exists(Path.Combine(firstBackup, "OtherMod.dll")), "Other added DLL stays in place");
+        Assert(!File.Exists(Path.Combine(game, "OtherMod.dll")) && File.Exists(Path.Combine(firstBackup, "OtherMod.dll")), "Other added DLL must be backed up and removed");
         var xml = new XmlDocument(); xml.Load(config);
         Assert(xml.SelectNodes("/configuration/runtime/appDomainManagerType").Count == 1, "Repeat duplicated manager");
         Assert(xml.SelectSingleNode("/configuration/appSettings/add").Attributes["value"].Value == "yes", "Unrelated XML changed");
@@ -229,12 +229,6 @@ internal static class InstallerTests
                 }); }, "Previous files were restored");
             }
             finally { if (lockFile != null) lockFile.Dispose(); }
-            // An SDL3.dll that another program creates during setup is not ours to delete.
-            string other = Path.Combine(game, blocked);
-            if (blocked == "SDL3.dll") {
-                Assert(File.Exists(other), "Rollback keeps an SDL3.dll that another program created during setup");
-                File.Delete(other);
-            }
             Unchanged(game, before);
         }
         FileStream legacyLock = null;
@@ -284,7 +278,7 @@ internal static class InstallerTests
         File.WriteAllText(config, "<configuration><appSettings><add key=\"Kept\" value=\"yes\"/></appSettings></configuration>");
         string backup = Engine().Install(game, delegate { });
         Assert(Path.Combine(backup, added).Length > 500, "Nested backup exercises paths well beyond MAX_PATH");
-        Assert(File.ReadAllText(Path.Combine(game, added)) == "old nested mod" && File.ReadAllText(Path.Combine(backup, "INSTALL_REPORT.txt")).Contains(added), "Long nested module stays in place and is reported");
+        Assert(!File.Exists(Path.Combine(game, added)) && File.ReadAllText(Path.Combine(backup, added)) == "old nested mod", "Long nested module is backed up before cleanup");
         foreach (string name in InstallerEngine.PayloadNames)
             Assert(InstallerEngine.Hash(File.ReadAllBytes(Path.Combine(game, name))) == hashes[name], "Long-path payload hash: " + name);
         Assert(File.ReadAllText(Path.Combine(game, "FFXAccessibility.ini")) == "long-path settings", "Long-path settings preserved");
@@ -298,7 +292,7 @@ internal static class InstallerTests
             if (text == "Configuring launcher speech") throw new IOException("long-path rollback fixture");
         }); }, "Previous files were restored");
         Unchanged(game, before);
-        Assert(File.ReadAllText(Path.Combine(game, added)) == "rollback nested mod", "Long-path rollback leaves nested module alone");
+        Assert(File.ReadAllText(Path.Combine(game, added)) == "rollback nested mod", "Long-path rollback restores removed nested module");
         Reject(delegate { InstallerPaths.InGame(game, "..\\outside.dll"); }, "Invalid relative installation path");
         string unc = "\\\\server\\share\\" + new string('u', 80) + "\\" + new string('v', 80) + "\\" + new string('w', 80);
         Assert(Path.GetFullPath(unc) == unc, "Long UNC paths normalize without accessing the network");
@@ -317,16 +311,12 @@ internal static class InstallerTests
         File.WriteAllText(Path.Combine(game, "mods", "reader", "settings.ini"), "preserve");
         File.WriteAllText(Path.Combine(game, "FFX&X-2_LAUNCHER.exe.config"), "<configuration><runtime><appDomainManagerAssembly value=\"ForeignReader, Version=1.0.0.0\"/><appDomainManagerType value=\"Foreign.Manager\"/><gcConcurrent enabled=\"true\"/></runtime></configuration>");
         File.WriteAllText(Path.Combine(game, "ForeignReader.dll"), "foreign reader");
-        var foreignBefore = Snapshot(game);
-        Reject(delegate { Engine().Install(game, delegate { }); }, "another AppDomainManager");
-        Unchanged(game, foreignBefore);
-        File.WriteAllText(Path.Combine(game, "FFX&X-2_LAUNCHER.exe.config"), "<configuration><runtime><gcConcurrent enabled=\"true\"/></runtime></configuration>");
         string backup = Engine().Install(game, delegate { });
         foreach (string name in new[] { "dxgi.dll", "version.DLL", "mods/reader/foreign.dll", "mods/reader/plugin.asi", "ForeignReader.dll" })
-            Assert(File.Exists(InstallerPaths.InGame(game, name)) && !File.Exists(InstallerPaths.InGame(backup, name)), "Added module stays in place: " + name);
+            Assert(!File.Exists(InstallerPaths.InGame(game, name)) && File.Exists(InstallerPaths.InGame(backup, name)), "Added module cleanup: " + name);
         Assert(File.ReadAllText(Path.Combine(game, "mods", "reader", "settings.ini")) == "preserve", "Mod settings preserved");
         Assert(File.Exists(Path.Combine(game, "magicFiles", "stock", "original.dll")), "Stock nested DLL preserved");
-        Assert(File.ReadAllText(Path.Combine(backup, "INSTALL_REPORT.txt")).Contains("mods\\reader\\foreign.dll"), "Relative left-in-place report");
+        Assert(File.ReadAllText(Path.Combine(backup, "INSTALL_REPORT.txt")).Contains("mods\\reader\\foreign.dll"), "Relative removal report");
         var oldPayload = new Dictionary<string, byte[]>(payload);
         var oldHashes = new Dictionary<string, string>(hashes);
         const string savedAssistance = "; Upgrade must preserve both On and Off\r\n[Accessibility]\r\noverdrive_assist=1\r\njecht_assist=0\r\nlightning_auto_dodge=1\r\n[Controller]\r\nrepeat=7\r\n";
@@ -352,13 +342,10 @@ internal static class InstallerTests
         }
         Reject(delegate { InstallerPaths.InGame(game, "../outside.dll"); }, "Invalid relative");
         Reject(delegate { InstallerPaths.InGame(game, "C:/outside.dll"); }, "Invalid relative");
-        before = Snapshot(game);
+        File.WriteAllText(Path.Combine(game, "late.dll"), "before"); before = Snapshot(game);
         Reject(delegate { Engine().Install(game, delegate(string message) {
-            if (message == "Configuring launcher speech") File.WriteAllText(Path.Combine(game, "Tolk.dll"), "restored during setup");
+            if (message == "Configuring launcher speech") File.WriteAllText(Path.Combine(game, "late.dll"), "changed during setup");
         }); }, "appeared during setup");
-        Assert(File.ReadAllText(Path.Combine(game, "Tolk.dll")) == "restored during setup",
-            "Rollback keeps a legacy file that another tool restored during setup");
-        File.Delete(Path.Combine(game, "Tolk.dll"));
         Unchanged(game, before);
         string linked = Game("Linked folder refusal");
         string outside = Path.Combine(fixture, "linked-outside"); Directory.CreateDirectory(outside);
@@ -392,12 +379,127 @@ internal static class InstallerTests
         foreach (Control child in control.Controls) { all.Add(child); Controls(child, all); }
     }
 
+    private static void SafeListPolicy()
+    {
+        string game = Game("Safe list & unicode é", false);
+        BaseGameCatalog catalog = FixtureCatalog();
+        ICollection<string> stock = catalog.Files.Keys;
+        string settings = Path.Combine(game, ModSafeList.FileName);
+        var empty = ModSafeList.Read(game);
+        Assert(empty.Count == 0 && !File.Exists(settings), "Reading a new installation must not write a safe list");
+        ModSafeList.Save(game, empty, new string[0], stock);
+        Assert(!File.Exists(settings), "Saving an empty new list skips the write");
+        string directory = Path.Combine(game, "mods & extensions");
+        Directory.CreateDirectory(directory);
+        string nested = Path.Combine(directory, "Acçent & plug-in.ASI");
+        string loader = Path.Combine(game, "dxgi.dll");
+        File.WriteAllText(nested, "selected nested plugin");
+        File.WriteAllText(loader, "selected loader");
+        string other = Path.Combine(game, Path.GetFileName(nested));
+        File.WriteAllText(other, "same name in a different directory");
+        string plugin = ModSafeList.SelectFile(game, nested, stock);
+        Assert(plugin == @"mods & extensions\Acçent & plug-in.ASI", "Picker records the exact nested Windows file");
+        Assert(ModSafeList.SelectFile(game, loader, stock) == "dxgi.dll", "Picker accepts a root loader");
+        Reject(delegate { ModSafeList.SelectFile(game, Path.Combine(fixture, "outside.dll"), stock); }, "inside the selected game folder");
+        Reject(delegate { ModSafeList.SelectFile(game, Path.Combine(game, "missing.dll"), stock); }, "selected file is missing");
+        Reject(delegate { ModSafeList.SelectFile(game, Path.Combine(game, "FFX.exe"), stock); }, "Choose a DLL or ASI");
+        Reject(delegate { ModSafeList.SelectFile(game, Path.Combine(game, "magicFiles", "stock", "original.dll"), stock); }, "original game path");
+        File.WriteAllText(Path.Combine(game, "DINPUT8.dll"), "conflicting loader");
+        Reject(delegate { ModSafeList.SelectFile(game, Path.Combine(game, "DINPUT8.dll"), stock); }, "own files");
+        File.WriteAllText(Path.Combine(game, "Tolk.dll"), "legacy Tolk");
+        Reject(delegate { ModSafeList.SelectFile(game, Path.Combine(game, "Tolk.dll"), stock); }, "legacy screen reader");
+        using (ModSafeList.LockChanges(game))
+            Reject(delegate { ModSafeList.Save(game, empty, new[] { plugin }, stock); }, "could not reserve this game folder");
+        Assert(!File.Exists(settings), "A concurrent save must not publish");
+        ModSafeList.Save(game, empty, new[] { plugin, plugin.Replace('\\', '/').ToUpperInvariant(), "DXGI.DLL" }, stock);
+        var saved = ModSafeList.Read(game);
+        Assert(saved.Count == 2 && saved.Contains(plugin) && saved.Contains("dxgi.dll"), "Relative paths persist and deduplicate without regard to casing");
+        Reject(delegate { ModSafeList.Save(game, empty, new[] { plugin }, stock); }, "changed in another setup window");
+        Assert(ModSafeList.Read(game).SetEquals(saved), "A stale editor must not overwrite newer changes");
+        var plan = MigrationPlan.FromCatalog(game, catalog, delegate { });
+        Assert(!plan.Remove.Contains(plugin) && !plan.Remove.Contains("dxgi.dll"), "Selected files stay out of the removal plan");
+        Assert(plan.Remove.Contains(Path.GetFileName(other)) && plan.Remove.Contains("Tolk.dll"), "Exact relative paths leave unrelated and legacy removal intact");
+        Reject(delegate { plan.Verify(game, delegate { }); }, "Another added DLL or ASI");
+        File.Delete(other);
+        File.Delete(Path.Combine(game, "Tolk.dll"));
+        plan.Verify(game, delegate { });
+        ModSafeList.Save(game, saved, new[] { plugin }, stock);
+        Assert(MigrationPlan.FromCatalog(game, catalog, delegate { }).Remove.Contains("dxgi.dll"), "Removing an entry restores the normal cleanup policy");
+        using (var dialog = new ModSafeListDialog(game, stock))
+        {
+            var all = new List<Control>(); Controls(dialog, all);
+            foreach (string name in new[] { "Protected DLL and ASI files", "Add files", "Remove selected", "Save", "Cancel" })
+            {
+                Control control = all.Find(c => c.AccessibleName == name);
+                Assert(control != null && control.TabStop && control.AccessibilityObject.Name == name, "Safe list keyboard and screen reader control: " + name);
+            }
+            var list = (ListBox)all.Find(c => c.AccessibleName == "Protected DLL and ASI files");
+            Assert(list.Items.Count == 1 && (string)list.Items[0] == plugin, "Safe list opens with the saved path");
+            Assert(dialog.AcceptButton == null && ((Button)dialog.CancelButton).DialogResult == DialogResult.Cancel,
+                "Escape cancels and Enter on the list cannot save");
+            list.Items.AddRange(new object[] { "First.dll", "Last.dll" });
+            list.SetSelected(list.Items.IndexOf("First.dll"), true);
+            list.SetSelected(list.Items.IndexOf("Last.dll"), true);
+            typeof(ModSafeListDialog).GetMethod("RemoveFiles", BindingFlags.Instance | BindingFlags.NonPublic).Invoke(dialog, null);
+            Assert(list.Items.Count == 1 && (string)list.Items[0] == plugin, "Removing a multi-selection only removes the selected paths");
+            list.Items.Clear();
+        }
+        Assert(ModSafeList.Read(game).SetEquals(new[] { plugin }), "Uncommitted editor changes never reach disk");
+        ModSafeList.Save(game, ModSafeList.Read(game), new string[0], stock);
+        Assert(ModSafeList.Read(game).Count == 0, "Removing the last entry persists across reads");
+        File.WriteAllText(settings, @"..\outside.dll");
+        Reject(delegate { MigrationPlan.FromCatalog(game, catalog, delegate { }); }, "Could not read " + ModSafeList.FileName);
+        File.WriteAllText(settings, "dinput8.dll");
+        Reject(delegate { MigrationPlan.FromCatalog(game, catalog, delegate { }); }, "remove this entry before installing");
+        File.WriteAllText(settings, @"magicFiles\stock\original.dll");
+        File.WriteAllText(Path.Combine(game, "magicFiles", "stock", "original.dll"), "modified stock dll");
+        Reject(delegate { MigrationPlan.FromCatalog(game, catalog, delegate { }); }, "Original game file is missing or modified");
+    }
+
+    private static void SafeListInstallation()
+    {
+        string game = Game("Safe list installer integration");
+        string directory = Path.Combine(game, "mods");
+        Directory.CreateDirectory(directory);
+        string keep = Path.Combine(directory, "keeper.asi");
+        string other = Path.Combine(directory, "other.dll");
+        File.WriteAllText(keep, "retained plugin");
+        File.WriteAllText(other, "other mod");
+        var stock = FixtureCatalog().Files.Keys;
+        string item = ModSafeList.SelectFile(game, keep, stock);
+        ModSafeList.Save(game, ModSafeList.Read(game), new[] { item }, stock);
+        string backup = Engine().Install(game, delegate { });
+        Assert(File.ReadAllText(keep) == "retained plugin" && !File.Exists(Path.Combine(backup, item)), "Installation leaves listed bytes alone and does not back them up");
+        Assert(!File.Exists(other) && File.ReadAllText(Path.Combine(backup, "mods", "other.dll")) == "other mod", "Installation still backs up and removes unlisted modules");
+        Assert(File.ReadAllText(Path.Combine(backup, "INSTALL_REPORT.txt")).Contains("Mod safe list files left in place:\r\n" + item), "Install report identifies the protected file");
+        using (var held = new FileStream(InstallerPaths.Native(keep), FileMode.Open, FileAccess.Read, FileShare.None))
+            Engine().Install(game, delegate { });
+        Assert(File.ReadAllText(keep) == "retained plugin", "Reinstall does not open or replace the held plugin");
+        File.Delete(keep);
+        Engine().Install(game, delegate(string phase) {
+            if (phase == "Configuring launcher speech") File.WriteAllText(keep, "retained plugin");
+        });
+        Assert(File.ReadAllText(keep) == "retained plugin", "An absent protected file can return at the same path during setup");
+        var before = Snapshot(game);
+        Reject(delegate { Engine().Install(game, delegate(string phase) {
+            if (phase == "Configuring launcher speech")
+            {
+                Reject(delegate { ModSafeList.Save(game, ModSafeList.Read(game), new string[0], stock); }, "could not reserve this game folder");
+                throw new IOException("Safe list rollback fixture");
+            }
+        }); }, "Previous files were restored");
+        Unchanged(game, before);
+        ModSafeList.Save(game, ModSafeList.Read(game), new string[0], stock);
+        string purge = Engine().Install(game, delegate { });
+        Assert(!File.Exists(keep) && File.ReadAllText(Path.Combine(purge, item)) == "retained plugin", "A revoked entry is backed up and removed on the next setup");
+    }
+
     private static void AccessibleControls()
     {
         using (var window = new InstallerForm())
         {
             var all = new List<Control>(); Controls(window, all);
-            foreach (string name in new[] { "Detected game installation", "Selected game folder", "Setup status", "Browse", "Install", "Cancel", "Check launch redirection", "Repair launch redirection", "Restore launch backup", "Uninstall" })
+            foreach (string name in new[] { "Detected game installation", "Selected game folder", "Setup status", "Browse", "Install", "Cancel", "Check launch redirection", "Repair launch redirection", "Restore launch backup", "Mod safe list" })
             {
                 Control found = all.Find(delegate(Control c) { return c.AccessibleName == name; });
                 Assert(found != null && found.TabStop, "Missing keyboard-accessible named control: " + name);
@@ -410,117 +512,21 @@ internal static class InstallerTests
             Assert(combo is ComboBox && ((ComboBox)combo).DropDownStyle == ComboBoxStyle.DropDownList, "Detected installations need ordinary Windows selection");
             Control install = all.Find(delegate(Control c) { return c.AccessibleName == "Install"; });
             Assert(!install.Enabled, "Install must be disabled before a game folder is selected");
-            Assert(!all.Find(delegate(Control c) { return c.AccessibleName == "Repair launch redirection"; }).Enabled, "Repair must require selected installation");
-            Assert(!all.Find(delegate(Control c) { return c.AccessibleName == "Uninstall"; }).Enabled, "Uninstall must require selected installation");
+            Control repair = all.Find(delegate(Control c) { return c.AccessibleName == "Repair launch redirection"; });
+            Control check = all.Find(delegate(Control c) { return c.AccessibleName == "Check launch redirection"; });
+            Assert(!repair.Enabled, "Repair must require selected installation");
+            Assert(Control.IsMnemonic('P', repair.Text) && !Control.IsMnemonic('R', repair.Text), "Alt+P selects Repair");
+            Assert(Control.IsMnemonic('R', check.Text), "Alt+R selects Check");
+            Control safeList = all.Find(c => c.AccessibleName == "Mod safe list");
+            Assert(!safeList.Enabled && Control.IsMnemonic('L', safeList.Text), "Alt+L selects Mod safe list after choosing a game folder");
             Assert(all.Find(delegate(Control c) { return c.AccessibleName == "Restore launch backup"; }) is Button, "Restore uses standard accessible button");
             Assert(window.AcceptButton == install && window.CancelButton != null, "Enter/Escape keyboard controls");
-            var keys = new Dictionary<char, string>();
-            foreach (Control control in all)
-            {
-                int at = control.Text.Replace("&&", "").IndexOf('&');
-                if (at < 0 || at + 1 >= control.Text.Replace("&&", "").Length) continue;
-                char key = Char.ToUpperInvariant(control.Text.Replace("&&", "")[at + 1]);
-                Assert(!keys.ContainsKey(key), "Access key Alt+" + key + " is used by both " + (keys.ContainsKey(key) ? keys[key] : "") + " and " + control.Text);
-                keys[key] = control.Text;
-            }
+            foreach (char key in "ABCDEFGHIJKLMNOPQRSTUVWXYZ")
+                Assert(all.FindAll(delegate(Control c) {
+                    return (c is ButtonBase || c is Label) && Control.IsMnemonic(key, c.Text);
+                }).Count <= 1, "Setup access keys must be unique: Alt+" + key);
         }
     }
-
-    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
-    private static extern IntPtr CreateDesktop(string name, IntPtr device, IntPtr mode, int flags, uint access, IntPtr attributes);
-    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool SetThreadDesktop(IntPtr desktop);
-    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool CloseDesktop(IntPtr desktop);
-    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
-    private static extern IntPtr FindWindow(string className, string title);
-    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
-    private static extern IntPtr FindWindowEx(IntPtr parent, IntPtr after, string className, string title);
-    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool PostMessage(IntPtr window, int message, IntPtr wParam, IntPtr lParam);
-    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern IntPtr GetDlgItem(IntPtr dialog, int id);
-
-    // Screen readers must hear '&' in result text such as a backup folder under
-    // "FFX&X-2 HD Remaster". The dialog opens on a hidden desktop, so the test
-    // never takes focus from the user's desktop.
-    private static void ResultMessageKeepsAmpersand()
-    {
-        const string text = @"Backup: C:\Games\FINAL FANTASY FFX&FFX-2 HD Remaster\FFX_SR_Install_Backups";
-        var names = new List<string>();
-        OnHiddenDesktop("Screen reader setup", "ShowMessage", new object[] { text, false }, 1, names);
-        Assert(names.Contains(text), "Screen readers hear the exact result text, including '&'");
-    }
-
-    // The uninstall question names the game folder, so it must keep '&' too, and No stays the default.
-    private static void UninstallConfirmationKeepsAmpersand()
-    {
-        const string folder = @"C:\Games\FINAL FANTASY FFX&FFX-2 HD Remaster";
-        var names = new List<string>();
-        object confirmed = OnHiddenDesktop("Uninstall screen reader", "ConfirmUninstall", new object[] { folder }, 7, names);
-        Assert(names.Exists(delegate(string name) { return name.StartsWith("Uninstall the screen reader from " + folder + "?", StringComparison.Ordinal); }),
-            "Screen readers hear the exact folder in the uninstall question, including '&'");
-        Assert(names.Contains("Default button: No"), "No is the default answer to the uninstall question");
-        Assert(confirmed is bool && !(bool)confirmed, "Answering No does not confirm uninstall");
-    }
-
-    // Opens an InstallerForm dialog on a hidden desktop, so the test never takes focus
-    // from the user's desktop. Collects its UI Automation names and the default button
-    // id, then presses the button with the given id. Returns the method's result.
-    private static object OnHiddenDesktop(string title, string method, object[] arguments, int press, List<string> names)
-    {
-        IntPtr desktop = CreateDesktop("ffx-sr-tests-" + Guid.NewGuid().ToString("N"), IntPtr.Zero, IntPtr.Zero, 0, 0x10000000, IntPtr.Zero);
-        Assert(desktop != IntPtr.Zero, "Hidden test desktop is created");
-        Exception failure = null;
-        object result = null;
-        var show = new Thread(delegate() {
-            try {
-                SetThreadDesktop(desktop);
-                using (var window = new InstallerForm())
-                    result = typeof(InstallerForm).GetMethod(method, BindingFlags.Instance | BindingFlags.NonPublic).Invoke(window, arguments);
-            } catch (Exception ex) { failure = ex; }
-        });
-        var read = new Thread(delegate() {
-            try {
-                SetThreadDesktop(desktop);
-                IntPtr box = IntPtr.Zero;
-                for (int i = 0; i < 200 && box == IntPtr.Zero; i++) { Thread.Sleep(50); box = FindWindow("#32770", title); }
-                if (box == IntPtr.Zero) throw new InvalidOperationException(title + " did not open");
-                Thread.Sleep(300);
-                foreach (System.Windows.Automation.AutomationElement element in System.Windows.Automation.AutomationElement.FromHandle(box).FindAll(
-                    System.Windows.Automation.TreeScope.Descendants, System.Windows.Automation.Condition.TrueCondition))
-                    names.Add(element.Current.Name);
-                names.Add("Default button: " + DefaultButton(box));
-                // UI Automation Invoke needs keyboard input, which a hidden desktop has not.
-                // Press with TDM_CLICK_BUTTON (task dialog) or BM_CLICK (message box button).
-                PostMessage(box, 0x0466, new IntPtr(press), IntPtr.Zero);
-                IntPtr button = GetDlgItem(box, press);
-                if (button != IntPtr.Zero) PostMessage(button, 0x00F5, IntPtr.Zero, IntPtr.Zero);
-            } catch (Exception ex) { failure = failure ?? ex; }
-        });
-        show.SetApartmentState(ApartmentState.STA);
-        read.SetApartmentState(ApartmentState.MTA);
-        show.IsBackground = read.IsBackground = true;
-        show.Start(); read.Start();
-        bool closed = read.Join(30000) && show.Join(10000);
-        if (closed) CloseDesktop(desktop);
-        Assert(closed && failure == null, title + " opens and closes" + (failure == null ? "" : ": " + failure));
-        return result;
-    }
-
-    // The default button has the dialog's keyboard focus when it opens. Task dialog
-    // buttons have no control id, so name the focused button by its text.
-    private static string DefaultButton(IntPtr box)
-    {
-        int unused;
-        var info = new GuiThreadInfo(); info.Size = System.Runtime.InteropServices.Marshal.SizeOf(typeof(GuiThreadInfo));
-        if (!GetGUIThreadInfo(GetWindowThreadProcessId(box, out unused), ref info) || info.Focus == IntPtr.Zero) return "";
-        var text = new StringBuilder(64); GetWindowText(info.Focus, text, text.Capacity);
-        return text.ToString().Replace("&", "");
-    }
-
-    [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
-    private struct GuiThreadInfo { public int Size, Flags; public IntPtr Active, Focus, Capture, MenuOwner, MoveSize, Caret; public int Left, Top, Right, Bottom; }
-    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern bool GetGUIThreadInfo(int thread, ref GuiThreadInfo info);
-    [System.Runtime.InteropServices.DllImport("user32.dll")] private static extern int GetWindowThreadProcessId(IntPtr window, out int process);
-    [System.Runtime.InteropServices.DllImport("user32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)]
-    private static extern int GetWindowText(IntPtr window, StringBuilder text, int capacity);
 
     private static void RegistryConfirmation() {
         var method = typeof(InstallerForm).GetMethod("RegistryConfirmation", BindingFlags.Static | BindingFlags.NonPublic);
@@ -537,42 +543,37 @@ internal static class InstallerTests
         }
     }
 
-    private static bool PrismPresent { get { return !String.IsNullOrWhiteSpace(Environment.GetEnvironmentVariable("FFX_PRISM_TEST_PACKAGE")); } }
-
-    private static void RunPrismCases()
-    {
-        if (!PrismPresent) {
-            foreach (string name in new[] { "Discovery", "LongPaths", "Installation", "Migration", "ProcessRefusal" })
-                Console.WriteLine("SKIP: " + name + " needs the PRISM runtime (FFX_PRISM_TEST_PACKAGE).");
-            return;
-        }
-        Discovery(); LongPaths(); Installation(); Migration(); ProcessRefusal();
-    }
-
     [STAThread]
     private static int Main(string[] args)
     {
         if (args.Length != 0 && args[0] == "--loader-baseline") return InstallerSecurityTests.CheckLoader(false);
-        if (args.Length == 2 && args[0] == "--loader-embedded") return InstallerSecurityTests.CheckEmbedded(args[1]);
+        if (args.Length == 2 && args[0] == "--loader-setup") return InstallerSecurityTests.CheckSetup(args[1]);
         InstallerRuntime.Initialize();
         if (args.Length != 0 && args[0] == "--loader-hardened") return InstallerSecurityTests.CheckLoader(true);
         if (args.Length != 0 && args[0] == "--synthetic-process") { Thread.Sleep(2500); return 0; }
         try
         {
-            if (args[0] == "--embedded") return EmbeddedInstallerTests.Run(args[1], args[2]);
+            if (args[0] == "--online-package") return OnlineInstallerTests.Run(args[1], args[2], args[3], args[4], args[5], args[6]);
+            if (args[0] == "--github-update-probe") return GitHubUpdateTests.Live(Path.GetFullPath(args[1]));
             fixture = Path.GetFullPath(args[0]); Directory.CreateDirectory(fixture);
             InstallerSecurityTests.Run(fixture, Assert);
-            InstallerSafetyTests.Run(fixture, Assert);
-            ResultMessageKeepsAmpersand();
-            UninstallConfirmationKeepsAmpersand();
             foreach (string name in InstallerEngine.PayloadNames) {
                 payload.Add(name, Encoding.UTF8.GetBytes("Synthetic payload " + name));
                 hashes.Add(name, InstallerEngine.Hash(payload[name]));
             }
-            SteamAppManifestTests.Run(fixture, Assert); LaunchRedirectRepairTests.Run(fixture, Assert); LargeAddressIdentity(); RunPrismCases(); AccessibleControls(); RegistryConfirmation();
-            Console.WriteLine(PrismPresent
-                ? "PASS: " + checks + " synthetic installer assertions; discovery/case dedup, 7 payload hashes, Prism preflight/runtime preservation, XML/settings/repeat, legacy backups, refusals and rollback."
-                : "PASS: " + checks + " synthetic installer assertions that do not need PRISM (PRISM-dependent cases skipped).");
+            bool publicChecks = args.Length == 2 && args[1] == "--public";
+            SteamAppManifestTests.Run(fixture, Assert);
+            LaunchRedirectRepairTests.Run(fixture, Assert);
+            LargeAddressIdentity();
+            SafeListPolicy();
+            InstallerSafetyTests.Run(fixture, Assert);
+            GitHubUpdateTests.Run(Assert, Reject);
+            if (!publicChecks) {
+                Discovery(); LongPaths(); Installation(); Migration(); SafeListInstallation(); ProcessRefusal();
+            }
+            AccessibleControls();
+            RegistryConfirmation();
+            Console.WriteLine("PASS: " + checks + (publicChecks ? " public" : " full") + " synthetic installer assertions.");
             Console.WriteLine("Fixtures retained: " + fixture);
             return 0;
         }

@@ -796,7 +796,7 @@ These two proxy candidates failed. Other bootstrap paths were not ruled out. Tes
 - **MSCOREE.DLL proxy**: NOT loaded. Despite being the launcher's only static import,
   The precise resolution mechanism was not established by the module trace.
 
-Frida module enumeration (90 DLLs) confirmed all system DLLs load from `C:\WINDOWS\SYSTEM32\`
+Frida module enumeration (90 DLLs) confirmed all system DLLs load from `%SystemRoot%\System32\`
 or .NET Framework paths — none from the app directory (except fmodex.DLL and the exe itself).
 
 The launcher loads 90 modules at runtime including the full .NET Framework v4.0.30319 CLR
@@ -3149,6 +3149,23 @@ callee's entry, unrelated expressions/calls consume literals, conflicting
 destinations remain unknown and room IDs use the existing verified 304-entry
 room-to-area mapping. Invalid navmesh indices stay in place so adjacency cannot
 silently shift. Actual late actor/worker timing remains unverified until gameplay.
+
+Auto walk battle resume uses native transitions, without an arm, settle or
+expiry timer. Common 005E (471980) stops movement immediately and retains only
+a candidate destination. The battle flag at D2A8E0, or entry to battle completion
+382730 when no field update sampled that flag, confirms the interruption.
+Common 005D (471A50) restoring control without a battle retires the candidate;
+an ordinary exit, dialogue or authored scene never restarts a stopped walk.
+The first safe 471D10 input return after battle end requests a fresh route.
+Native controller bit 2, the controlled actor, dialogue mode and resource
+readiness must allow field input. The last field room and position are retained;
+a changed room, more than 22.26 units of relocation, or another map
+generation after the observed battle end drops the resume. The worker matches
+the copied worker, actor and interaction against the newly captured list and
+requires a unique match. Point-only targets require the original coordinates.
+The bounded snapshot mailbox does not wait or allocate on the native
+thread. Existing input freshness, collision recovery and progress bounds remain.
+See [Auto walk controls](controls.md).
 
 ### Corrected field-menu sources
 

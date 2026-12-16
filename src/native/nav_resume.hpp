@@ -5,16 +5,28 @@
 
 namespace ffx::nav {
 // The destination auto walk was heading to when a battle stopped it.
-struct ResumeRequest {std::array<wchar_t,2050> name{};unsigned id=0,pushControl=0;Point position;};
+struct ResumeRequest {
+    std::array<wchar_t,2049> name{};
+    unsigned id=0,pushControl=0,pushLocal=0;
+    int actor=-1,worker=-1;
+    Point position;
+    unsigned quiet=0; // A no-progress reroute: no route directions are spoken.
+};
 static_assert(std::is_trivially_copyable_v<ResumeRequest> && sizeof(ResumeRequest)%4==0);
 // Written on the game thread when the resume fires, read by the preparation owner.
 // Publishing copies into a fixed buffer: no lock and no allocation on the game thread.
 class ResumeMailbox {
 public:
-    void publish(const wchar_t* name,unsigned id,unsigned pushControl,Point position) noexcept {
-        pending_.name={};unsigned i=0;
-        for(;name && name[i] && i+1<pending_.name.size();++i) pending_.name[i]=name[i];
-        pending_.id=id;pending_.pushControl=pushControl;pending_.position=position;
+    void publish(const NativeRouteTarget& target,bool quiet=false) noexcept {
+        pending_.quiet=quiet?1u:0u;
+        pending_.name=target.name;
+        pending_.name.back()=L'\0';
+        pending_.id=target.id;
+        pending_.worker=target.worker;
+        pending_.actor=target.actor;
+        pending_.pushControl=target.pushControl;
+        pending_.pushLocal=target.pushLocal;
+        pending_.position=target.position;
         snapshot_.publish(pending_);
     }
     // One reader; a read overlapping a new publish fails and the caller reports it.

@@ -175,10 +175,11 @@ InteractionZone interactionZone(uintptr_t worker,unsigned channels) {
     zone.width=std::abs(read<float>(geometry+0x30)); zone.depth=std::abs(read<float>(geometry+0x38));
     zone.height=read<float>(geometry+(type==1 && (channels&1)?0x2c:0x1c));
     const auto controller=read<uintptr_t>(address(0xf26ae8));
-    zone.range=channels&1?read<float>(geometry+0x40)+read<float>(controller+0x1f0):
+    zone.talk=(channels&1)!=0;
+    if(zone.talk) {zone.talkRangeBase=read<float>(geometry+0x40);zone.extraTalkRange=read<float>(controller+0x1f0);}
+    zone.range=zone.talk?zone.talkRangeBase+zone.extraTalkRange:
         (channels&8) || (type==2 && (channels&0x20))?read<float>(geometry+0x48):0;
     zone.shape=type;
-    zone.talk=(channels&1)!=0;
     if(zone.talk) zone.viewAngle=read<float>(geometry+0x3c);
     zone.crossing=!(channels&1) && (channels&16);
     zone.valid=std::isfinite(zone.center.x) && std::isfinite(zone.center.y) && std::isfinite(zone.center.z) &&
@@ -228,7 +229,7 @@ bool pedestalRecessTarget(const Entity& push,uintptr_t worker,Entity& recess) {
     // Besaid's sphere socket is a separate, already-labelled worker44.
     if(push.pushControl<2 || push.pushControl>4) return false;
     unsigned channels=0; interactionEntries(worker,EntryMask{1u<<2},&channels);
-    recess=push; recess.name=L"Pedestal sphere recess"; recess.pushControl=0; recess.pushLocal=0;
+    recess=push; recess.name=L"Pedestal sphere recess"; recess.pushControl=0; recess.pushLocal=0; recess.pedestalRecess=true;
     recess.usefulEntries=EntryMask{1u<<2};
     recess.zone=interactionZone(worker,1); constrainInteractionZone(recess.zone,worker);
     recess.inactive=!(channels&1); recess.unreachable=false;
@@ -251,8 +252,6 @@ void refreshTargetZone(Entity& entity,uintptr_t worker,unsigned channels) {
     auto& zone=entity.zone;
     zone={}; zone.worker=entity.worker; zone.shape=1;
     zone.center={read<float>(actor+0xc),read<float>(actor+0x10),read<float>(actor+0x14)};
-    // Staging, contact conversion and subsequent live deltas share this centre.
-    entity.position=zone.center;
     // Native 43D3B0 recomputes +4E8 from these live bounds/scales, then
     // dispatches channel 2 on contact. Stop just outside it for manual pushing.
     zone.contactRadius=radius; zone.height=-1;

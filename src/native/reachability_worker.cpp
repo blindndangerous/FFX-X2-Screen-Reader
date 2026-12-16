@@ -34,18 +34,13 @@ bool sameGeometry(const Geometry& a,const Geometry& b) {
 bool sameContext(const Context& a,const Context& b) {
     const auto finite=[](Point p) {return std::isfinite(p.x) && std::isfinite(p.y) && std::isfinite(p.z);};
     if(!finite(a.player) || !finite(b.player)) return false;
-    const bool floorKnown=a.floor>=0 && static_cast<unsigned>(a.floor)<a.geometry.count;
-    // Missing native floors use one walking step (11.13 units), not exact pose.
-    const auto bucket=[](double coordinate) {return std::floor(coordinate/11.13);};
-    const bool samePosition=floorKnown || (bucket(a.player.x)==bucket(b.player.x) &&
-        bucket(a.player.y)==bucket(b.player.y) && bucket(a.player.z)==bucket(b.player.z));
+    // Gates, interaction anchors and the first portal depend on actual pose.
+    const bool samePosition=a.player.x==b.player.x && a.player.y==b.player.y && a.player.z==b.player.z;
     return a.actor==b.actor && a.roomState==b.roomState && sameGeometry(a.geometry,b.geometry) && a.floor==b.floor && a.swimming==b.swimming && a.waterBake==b.waterBake && a.waterCrossings==b.waterCrossings && nav::sameRouteEvents(a.events,b.events) &&
         samePosition &&
         a.collision.actorFlags==b.collision.actorFlags && a.collision.actorIsControlled==b.collision.actorIsControlled && a.collision.remaps==b.collision.remaps;
 }
 namespace {
-// The contact band is relative to the player body, so it follows the idle bob (about 0.01 per frame).
-bool sameBand(double a,double b) { return std::fabs(a-b)<=0.1; }
 bool samePoint(Point a,Point b) { return a.x==b.x && a.y==b.y && a.z==b.z; }
 bool sameShape(const InteractionShape& a,const InteractionShape& b) {
     return samePoint(a.center,b.center) && samePoint(a.end,b.end) && a.angle==b.angle && a.width==b.width &&
@@ -55,7 +50,7 @@ bool sameShape(const InteractionShape& a,const InteractionShape& b) {
 }
 bool sameTarget(const Target& a,const Target& b) {
     if(!sameShape(a.shape,b.shape) || !samePoint(a.position,b.position) || !samePoint(a.approach,b.approach) ||
-        !samePoint(a.obstacle,b.obstacle) || a.contactRadius!=b.contactRadius || !sameBand(a.minY,b.minY) || !sameBand(a.maxY,b.maxY) ||
+        !samePoint(a.obstacle,b.obstacle) || a.contactRadius!=b.contactRadius || a.minY!=b.minY || a.maxY!=b.maxY ||
         a.obstacleRadius!=b.obstacleRadius || a.count!=b.count || a.id!=b.id || a.pushControl!=b.pushControl ||
         a.actor!=b.actor || a.worker!=b.worker || a.exit!=b.exit || a.swimApproach!=b.swimApproach || a.swimDepth!=b.swimDepth ||
         a.inactive!=b.inactive || a.unsupported!=b.unsupported) return false;
@@ -103,15 +98,6 @@ void finish() {
         ownedMesh()=decodeOwnedNavigationMesh(cachedRaw(),cachedPoints(),job().context.geometry.scale,job().context.collision,
             job().context.swimming,job().context.floor,job().context.player,job().context.waterBake,job().context.waterCrossings,job().context.events);meshContext=job().context;haveMesh=true;
     }
-    // A reused swimming component still follows the current native depth.
-    if(job().context.swimming && ownedMesh().fixedHeight && ownedMesh().planeY!=job().context.player.y) {
-        ownedMesh().planeY=job().context.player.y;
-        for(auto& triangle:ownedMesh().triangles) {
-            nav::checkComputation();for(auto& p:triangle.points) p.y=job().context.player.y;
-            triangle.center.y=job().context.player.y;
-        }
-    }
-    ownedMesh().player=job().context.player;ownedMesh().playerTriangle=job().context.floor;
     ResultBatch batch;batch.request=job().request;
     for(unsigned i=0;i<job().targets.size() && alive();++i) {
         const auto& t=job().targets[i]; bool unreachable=false;

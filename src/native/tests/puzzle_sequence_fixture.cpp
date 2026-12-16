@@ -91,6 +91,7 @@ bool butterflyNavigationLeaving(const AtelSpan&) {unexpected("unprepared butterf
 bool modMenuActive() {unexpected("native menu read");}
 bool gameFocused() {unexpected("live focus read");}
 bool utilityConsoleActive() {unexpected("native console read");}
+bool nativeResourceLoading() noexcept {return false;}
 void refreshSwimmingGoal(Entity&) {unexpected("live swimming read");}
 void preparePedestalZone(Entity&,uintptr_t) {unexpected("live pedestal read");}
 bool readyAtelIdentity(uintptr_t chunk,AtelIdentity& out) {out=identity;return chunk==identity.span.chunk;}
@@ -103,11 +104,11 @@ OwnedTextContext copiedControlContext(const CopiedControls&) {
 std::wstring join(const std::vector<std::wstring>& p,const wchar_t* s) {return joined(p,s);}
 std::wstring direction(Point) {if(boardingPath) return L"toward the boarding position";unexpected("unexpected route formatting");}
 void resetNavAudio() {}
-void routeNavAudio(const std::vector<Point>&,const Entity& target,bool assisted) {
-    require(boardingPath && assisted && target.worker==routedTarget.worker && target.id==routedTarget.id,"boarding audio route retains the scanned identity");
+void routeNavAudio(const std::vector<Point>&,const Entity& target) {
+    require(boardingPath && setting(Setting::AutoWalk) && target.worker==routedTarget.worker && target.id==routedTarget.id,"boarding audio route retains the scanned identity");
 }
 int setting(Setting key) {if(boardingPath) return key==Setting::AutoWalk;unexpected("unexpected settings request");}
-std::vector<Point> navigationRouteOwned(const Mesh&,Point player,const Entity& target,const std::vector<Entity>&) {
+std::vector<Point> navigationRouteOwned(const Mesh&,Point player,const Entity& target,const std::vector<Entity>&,const char**) {
     observedTarget=true;routedTarget=target;
     boardingPath=target.name==L"Rail pedestal boarding position";boardingStarted=false;
     if(boardingPath) return {player,target.position};
@@ -116,7 +117,7 @@ std::vector<Point> navigationRouteOwned(const Mesh&,Point player,const Entity& t
     return {};
 }
 namespace nav {
-bool submitNavigationIntent(const Scene&,const Entity& target,Intent intent,unsigned,unsigned,bool) {
+bool submitNavigationIntent(const Scene&,const Entity& target,Intent intent,unsigned,unsigned,bool*) {
     if(!boardingPath) unexpected("unexpected navigation intent");
     boardingStarted=intent==Intent::Start && target.id==routedTarget.id && target.worker==routedTarget.worker;
     return boardingStarted;
@@ -157,7 +158,7 @@ class Replay {
 public:
     explicit Replay(const char* name,const char* resource):script(resource) {
         sequence=name;eventName="setup";resetOwnedPuzzleGuide();
-        scene->epoch=1;scene->primary=0x10000;scene->partCount=1;scene->control=true;scene->confirmMask=0x20;
+        scene->epoch=1;scene->primary=0x10000;scene->partCount=1;scene->allowed=scene->controlled=scene->control=true;scene->confirmMask=0x20;
         for(const auto& trial:trialUtilities) if(!std::strcmp(trial.script,script)) {
             identity={};identity.span={scene->primary,scene->epoch,1,0x100};
             identity.length=trial.length;identity.checksum=trial.checksum;std::memcpy(identity.name,script,8);
@@ -397,7 +398,7 @@ void bevelleRide() {
     // W38 E14 at stop 14 is empty; W53 (enabled by W54 at the chest) calls
     // the pedestal to stop 15, where W38 E15 boards it with Left at Z>=267.
     r.railWindow(53,{-18.3,-453.13,302.85});r.worker(53).interactions.channels=0x20;r.worker(53).interactions.entries[5]=5;
-    r.run({"optional sphere inserted",{{0x0c000029,1},{0x0d000032,0,0xc0048,37}}, {},finalPlatform,Floor::FinalPlatform,{13,L"Target: Rail pedestal call point",53}});
+    r.run({"optional sphere inserted",{{0x0c000029,1},{0x0d000032,0,0xc0048,37}}, {},finalPlatform,Floor::FinalPlatform,{13,L"Target: Rail pedestal. Call the empty rail pedestal",53}});
     r.worker(53).interactions.channels=0;
     r.boarding(15,{-18.7,-453.2,263.1});
     {auto& w=r.worker(38);const float width=4,depth=7;std::memcpy(w.geometry.data()+0x30,&width,4);std::memcpy(w.geometry.data()+0x38,&depth,4);}
@@ -406,8 +407,8 @@ void bevelleRide() {
     r.positioned(17,{-19.375,-454.658,118.552});
     r.run({"optional ride launched",{{0x0c000009,16}}, {},finalPlatform,Floor::FinalPlatform,{14,L"Target: Second treasure chest",17}});
     r.positioned(56,{-18.675,-453.129,383.513});
-    r.run({"ride grants optional reward",{{0x0c000008,66},{0x0c00002a,1},{0x0c000009,17}}, {},finalPlatform,Floor::FinalPlatform,{15,L"Target: Exit 2 to Bevelle - Antechamber",56}});
-    r.run({"completed repeat",{}, {},finalPlatform,Floor::FinalPlatform,{15,L"Target: Exit 2 to Bevelle - Antechamber",56}});
+    r.run({"ride grants optional reward",{{0x0c000008,66},{0x0c00002a,1},{0x0c000009,17}}, {},finalPlatform,Floor::FinalPlatform,{15,L"Target: Exit to the antechamber.",56}});
+    r.run({"completed repeat",{}, {},finalPlatform,Floor::FinalPlatform,{15,L"Target: Exit to the antechamber.",56}});
 }
 
 // Coordinates are literal dome0700 worker positions, independently checked from

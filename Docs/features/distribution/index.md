@@ -36,10 +36,10 @@ Native Windows version metadata/startup stamp and installer version are1.0.0.0;
 
 ## Build and native payload
 
-`src/proxy/build_dinput8.bat` is the production x86 entry point. The default
-developer build enables developer utilities;
-`--release` excludes them, and `--no-deploy` stages without changing the game
-installation. The
+`src/proxy/build_dinput8.bat` is the production x86 entry point; `src/build/build.bat`
+forwards to it. The default developer build enables developer utilities;
+`--release` excludes them. Ordinary builds stage only, as does `--no-deploy`.
+The retired JavaScript runtime and prototype entry point are available in Git history. The
 native build includes the current `src/native/*.cpp`, resources, x86 MinHook,
 SDL and the original launcher adapters. It stages a proxy DLL, native launcher
 DLL, C++/CLI launcher adapter and locked dependencies. Inspect entry-point side
@@ -93,13 +93,20 @@ focused launcher controls. Launcher runtime/dependency ownership is separate fro
 the FFX game-hook profile. The separate Will profile only provides its verified
 caption/audio path, not FFX-2 gameplay accessibility.
 
-`src/installer/build_installer.ps1` embeds the verified seven-file payload into
-the self-contained Windows InstallFFXScreenReader.exe. `package_release.ps1`
-stages that EXE, docs/checksums and ZIP while preserving the previous package.
+`src/installer/build_installer.ps1` builds the standalone GitHub setup EXE with
+two pinned stock inventories. `package_release.ps1` stages that EXE and a
+separate versioned ZIP of verified mod files and dependencies while preserving
+the previous package.
 The installer deploys or verifies the locked PrismRuntime/licenses, backs up and
 removes Tolk as the documented migration requires, and supports the verified
 long-path I/O route. Distributed batch/PowerShell setup helpers are retired;
 internal build/deploy batches remain the developer workflow.
+
+The [mod safe list](../../windows_installer_20261007.md#mod-safe-list) preserves
+player-selected DLL and ASI paths across installer cleanup. Unlisted files
+follow the regular migration policy.
+The [GitHub update path](../../windows_installer_20261007.md#github-updates)
+passes verified release data to the same installer engine and safe list.
 
 Normal Install/Check launch redirection never writes registry values. Optional
 Repair launch redirection and Restore launch backup are separate explicitly
@@ -148,6 +155,16 @@ warps to reset flags. [Console threading/focus](../../console_thread_hardening_2
 [trial test transitions](../../trial_entry_followups_20261016.md) and
 [Gagazet test setup](../../gagazet_cave_20261016.md) contain exact allowed state
 changes, refusal cases and commands.
+
+`utility_memory.cpp` checks the field controller's flags before starting a
+warp and sets the forced-jump bit only if it was clear. The native action
+cleans up a bit it added even when map invalidation or loading skips the
+completion callback. Cleanup requires the same active controller and a
+successful flag read. It preserves other flag changes and skips the write
+when the game consumed the bit. This cleanup covers the bit only. Recovery
+after a fault that already disabled player control remains unresolved.
+`src/native/tests/run_tests.bat --warp-flag` checks the setup, native exit
+and fault cases with synthetic controller state.
 
 ## Maintenance checks and evidence boundaries
 

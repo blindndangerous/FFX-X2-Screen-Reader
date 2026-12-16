@@ -1,4 +1,3 @@
-#include "fixture_runtime.hpp"
 // DirectInput COM lifetime fixture; it never acquires
 // keyboard focus, injects keys, starts speech or opens the game.
 #include "../events.hpp"
@@ -12,6 +11,7 @@ namespace ffx {
 std::map<unsigned,Handler> fixtureHooks;
 bool hook(unsigned rva,Handler enter,Handler) { fixtureHooks[rva]=enter; return rva==0x22d770 || rva==0x22db80; }
 bool nativeGameThread() { return true; }
+bool nativeResourceLoading() noexcept {return false;}
 bool tryNativeReaderAccess() noexcept {return nativeGameThread();}
 void releaseNativeReaderAccess() noexcept {}
 bool registered=false;
@@ -21,10 +21,11 @@ bool inputDialogActive() {return false;}
 bool modMenuActive() { return false; }
 bool utilityConsoleActive() { return false; }
 bool controllerOwned() { return false; }
-bool capturesKey(unsigned,bool,bool) { return false; }
-bool consumeKey(unsigned,bool,bool) { return false; }
+bool capturesKey(unsigned,bool,bool,bool) { return false; }
+bool consumeKey(unsigned,bool,bool,bool) { return false; }
 void autoWalkKeyboard(uint8_t*) {}
 void autoWalkReaderModifier(bool) {}
+bool autoWalkReaderChord(unsigned) {return false;}
 void directKeyboard(bool active) { registered=active; if(active) ++registrations; }
 unsigned generation() { return 1; }
 uintptr_t address(unsigned rva) { return reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr))+rva; }

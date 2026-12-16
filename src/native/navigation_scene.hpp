@@ -27,21 +27,21 @@ struct SceneBindings {std::array<SceneValue,32> rows{};unsigned count=0;};
 struct PartFact {bool panelMap=false;AtelSpan span;SceneBindings bindings;bool bindingsReady=false,butterflyExiting=false,guideReady=false,bindingsExpected=false,identityReady=false;};
 struct Scene {
     ULONGLONG capturedAt=0;
+    unsigned observationSerial=0;
     unsigned panelRevision=0;
     unsigned epoch=0,revision=0,count=0,actorCount=0,partCount=0,room=0,area=0;
     int playerIndex=-1;
     uintptr_t controller=0,primary=0;
     Point player,forward,right;
-    float extraTalkRange=0,surface=0;
-    unsigned confirmMask=0,audioContext=0,collisionSerial=0;
-    bool surfaceReady=false;
-    bool allowed=false,cameraValid=false,control=false,controlled=false,swimming=false,dive=false,geometryValid=false,message=false;
-    bool visibleMessage=false; // Open TK window with a nonempty text source, captured on the native owner.
-    unsigned bevelleRailPromptWorker=0; // Verified source of the sole visible rail prompt, or 0.
+    float extraTalkRange=0;
+    unsigned confirmMask=0,audioContext=0,collisionSerial=0,languageIndex=1;
+    bool allowed=false,cameraValid=false,control=false,controlled=false,swimming=false,dive=false,geometryValid=false,message=false,battle=false;
     int window=0;
     // Exact Baaj request-time diagnostic facts, captured with its existing
     // native scene event. No polling or game pointer crosses into preparation.
     bool baajFactsReady=false;int baajTreasureFlags=-1,baajActivatedCount=-1;
+    unsigned bevelleRailPromptWorker=0; // Verified source of the sole visible rail prompt, or 0.
+    bool visibleMessage=false; // Open TK window with a nonempty text source, captured on the native owner.
     CopiedControls controls;
     std::array<SceneName,20> people;
     unsigned areaNameCount=0;
@@ -56,16 +56,21 @@ struct Scene {
     std::array<RawNavigationVertex,32767> vertices;
 };
 static_assert(std::is_trivially_copyable_v<Scene> && std::is_trivially_destructible_v<Scene>);
+// Callers qualify djyt0600. Its central lift is the lower pedestal (W1).
+// W63 supplies the catalog label, but its back-door position is a camera hint.
+bool djoseLiftTarget(const Scene& observation,unsigned part,Entity& lift);
 bool captureNavigationScene(Scene&,unsigned revision,bool geometry);
-bool panelScriptInvalidatesCapture(uintptr_t chunk,bool knownOwner); // Native owner, inside a panel interpreter call.
+bool panelScriptInvalidatesCapture(uintptr_t chunk,bool knownOwner); // Native owner, full comparison with the captured facts.
+void panelScriptFinished(bool knownOwner); // Native owner, after a panel interpreter call.
+bool settlePanelScripts(); // False off the native owner while a finished call is unchecked.
 void prepareNavigationSceneStorage(); // Bootstrap, fixed Native title-cache storage.
 void captureNavigationAreaNames(Scene&,const AreaNameDemand&);
 // Native title/name getters are supplied separately as copied encoded facts.
 // Both lookups run on the preparation owner and may record missing IDs for the
 // next bounded native observation. They must never enter engine getters.
 using SceneNameLookup=std::function<std::wstring(int)>;
-bool scanNavigationScene(const Scene&,std::vector<Entity>&,const SceneNameLookup& areas,const SceneNameLookup& people);
-void stageAirshipPassages(const Scene&,const Mesh&,std::vector<Entity>&);
+bool scanNavigationScene(const Scene&,std::vector<Entity>&,const SceneNameLookup& areas,const SceneNameLookup& people,int* activeHuntStarter=nullptr);
+void stageFieldPassages(const Scene&,const Mesh&,std::vector<Entity>&);
 Mesh decodeNavigationSceneMesh(const Scene&);
 std::wstring sceneSwimmingInstruction(const Scene&);
 std::wstring scenePersonName(const Scene&,int,const OwnedTextContext&);

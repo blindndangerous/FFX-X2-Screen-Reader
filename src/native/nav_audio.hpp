@@ -3,6 +3,7 @@
 #include "speech_capture.hpp"
 #include <atomic>
 namespace ffx {
+inline std::atomic<bool> pedestalPushOwnsCamera{false};
 enum class Setting : unsigned;
 namespace nav {struct Scene;}
 struct ButterflyCue;
@@ -16,18 +17,27 @@ inline unsigned navCollisionSerial() noexcept {return navCollisionRevision.load(
 // Native route failures and their later worker retirement share one announcement.
 inline std::atomic<bool> navRouteStopReported{false};
 inline bool claimNavRouteStopSpeech() noexcept {return !navRouteStopReported.exchange(true,std::memory_order_acq_rel);}
-// Native publishes only the settled ordinary-interaction route token. The
-// preparation owner checks it before emitting arrival speech and audio.
-inline std::atomic<unsigned> navArrivalConfirmation{0};
-// Native pedestal push sets this after it speaks a push direction and clears it
-// when the push stops; while set, the push re-speaks its own direction on a
-// camera cut and the general field camera cue stays quiet.
-inline std::atomic<bool> pedestalPushOwnsCamera{false};
+// A missing target immediately withholds synthetic input, even if the next
+// device poll occurs before the next Auto walk update.
+inline std::atomic<bool> navRouteObservationPending{false};
+inline std::atomic<unsigned> navRouteObservationRevision{0};
+// Route target worker of a pending stray pedestal resume (pedestal_input.cpp
+// strayTouch). While the touched pedestal's script runs, that target reads
+// inactive; the observation keeps the route for the resume. -1: none pending.
+// Game thread only: the owner reads the copy captured with each scene.
+inline std::atomic<int> navContactHoldWorker{-1};
 struct NavAudioState {unsigned contextSerial=navAudioContextSerial(); float pan=0,front=1,steps=0; unsigned walls=0; bool beacon=false,active=false; };
 struct NavLeg { Point start,goal,final; NativeRouteTarget target; unsigned epoch=0; bool arrived=false;
-    unsigned collisionSerial=navCollisionSerial();bool pendingCollision=false;unsigned arrivalSerial=0;
-    Point arrivalInside;bool arrivalUnreachable=false;
+    unsigned collisionSerial=navCollisionSerial(),arrivalTicket=0;bool pendingCollision=false,pendingObservation=false;
     unsigned panelRevision=0;ULONGLONG panelCapturedAt=0;double panelCorridor=0; };
+// Native facing returns one bounded result for this exact route. The worker
+// owns arrival text/audio and ignores receipts belonging to replaced routes.
+inline std::atomic<unsigned> navArrivalResult{0};
+// The native owner publishes only the route ticket its engaged walk can confirm.
+inline std::atomic<unsigned> navDrivingArrivalTicket{0};
+inline void reportNavArrival(const NavLeg& leg,bool okay) noexcept {
+    if(leg.arrivalTicket) navArrivalResult.store(leg.arrivalTicket*2+unsigned(okay),std::memory_order_release);
+}
 bool navLeg(NavLeg&);
 void publishNavAudio(const NavAudioState&);
 void pauseNavAudio();
@@ -47,7 +57,6 @@ void navAudioTimingBeep(float frequency,unsigned epoch,Setting gate);
 void navAudioCancelGagazetBeep();
 void navAudioCancelOverdriveBeep();
 void routeNavAudio(const std::vector<Point>&,const Entity&);
-void routeNavAudio(const std::vector<Point>&,const Entity&,bool assisted);
 void updateNavAudio(Point,bool moving);
 void resetNavAudio();
 void clearNavRoute();
@@ -63,5 +72,5 @@ void publishPositionalCue(float pan,float proximity,bool active,unsigned epoch);
 void publishButterflyCue(const ButterflyCue&);
 void updateNavTarget(const Entity&);
 // Sole preparation owner supplies copied state; no Native getter is entered.
-void updateOwnedNavAudio(const nav::Scene&,const Mesh&,const std::vector<Entity>&,const speechq::Header&,const std::wstring& pedestal);
+void updateOwnedNavAudio(const nav::Scene&,const Mesh&,const std::vector<Entity>&,const speechq::Header&,const std::wstring& pedestal,int activeHuntStarter=-1);
 }

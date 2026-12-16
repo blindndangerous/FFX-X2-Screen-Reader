@@ -17,6 +17,7 @@ struct OwnedNavTarget {
     double distance;
     EntryMask usefulEntries;
     unsigned butterflyEpoch;
+    int viaForWorker;
     bool unreachable,authoredTrialControl,butterflyStart,hazardous;
     bool swimApproach,swimReady;
     double swimClearance;
@@ -30,7 +31,7 @@ inline void copyInteractionShape(const InteractionShape& from, InteractionShape&
     to.width=from.width; to.depth=from.depth; to.range=from.range;
     to.height=from.height; to.viewAngle=from.viewAngle; to.shape=from.shape;
     to.worker=from.worker; to.valid=from.valid; to.crossing=from.crossing;
-    to.talk=from.talk;
+    to.talk=from.talk; to.preciseTalk=from.preciseTalk;
 }
 
 inline bool captureOwnedNavTarget(const Entity& source, OwnedNavTarget& destination) noexcept {
@@ -49,10 +50,13 @@ inline bool captureOwnedNavTarget(const Entity& source, OwnedNavTarget& destinat
     native.panelLocal=source.panelLocal;native.id=source.id; native.actor=source.actor; native.worker=source.worker;
     native.position=source.position; native.pushControl=source.pushControl;
     native.pushLocal=source.pushLocal; native.inactive=source.inactive;
-    native.butterfly=source.butterfly; native.swimDepth=source.swimDepth;
+    native.butterfly=source.butterfly; native.swimDepth=source.swimDepth; native.resetTile=source.resetTile;
+    native.pedestalRecess=source.pedestalRecess;
     native.swimChunk=source.swimChunk;
     copyInteractionShape(static_cast<const InteractionShape&>(source.zone),
                          static_cast<InteractionShape&>(native.zone));
+    native.zone.talkRangeBase=source.zone.talkRangeBase;
+    native.zone.extraTalkRange=source.zone.extraTalkRange;
     native.zone.competing.count=static_cast<unsigned>(source.zone.competing.size());
     for(unsigned i=0;i<native.zone.competing.count;++i)
         copyInteractionShape(source.zone.competing[i],native.zone.competing.rows[i]);
@@ -61,9 +65,12 @@ inline bool captureOwnedNavTarget(const Entity& source, OwnedNavTarget& destinat
     native.zone.contactMaxY=source.zone.contactMaxY;
     native.zone.approach=source.zone.approach; native.zone.obstacle=source.zone.obstacle;
     native.zone.obstacleRadius=source.zone.obstacleRadius;
+    native.zone.pedestalSide=source.zone.pedestalSide;
+    native.zone.contactObstacle=source.zone.contactObstacle;
 
     captured.distance=source.distance; captured.usefulEntries=source.usefulEntries;
     captured.butterflyEpoch=source.butterflyEpoch;
+    captured.viaForWorker=source.viaForWorker;
     captured.unreachable=source.unreachable;
     captured.authoredTrialControl=source.authoredTrialControl;
     captured.butterflyStart=source.butterflyStart; captured.hazardous=source.hazardous;
@@ -84,8 +91,11 @@ inline bool restoreOwnedNavTarget(const OwnedNavTarget& source, Entity& destinat
     restored.panelLocal=source.native.panelLocal;restored.id=source.native.id; restored.actor=source.native.actor;
     restored.worker=source.native.worker; restored.position=source.native.position;
     restored.distance=source.distance;
+    restored.viaForWorker=source.viaForWorker;
     copyInteractionShape(static_cast<const InteractionShape&>(source.native.zone),
                          static_cast<InteractionShape&>(restored.zone));
+    restored.zone.talkRangeBase=source.native.zone.talkRangeBase;
+    restored.zone.extraTalkRange=source.native.zone.extraTalkRange;
     restored.zone.competing.reserve(source.native.zone.competing.count);
     for(unsigned i=0;i<source.native.zone.competing.count;++i)
         restored.zone.competing.push_back(source.native.zone.competing.rows[i]);
@@ -95,10 +105,14 @@ inline bool restoreOwnedNavTarget(const OwnedNavTarget& source, Entity& destinat
     restored.zone.approach=source.native.zone.approach;
     restored.zone.obstacle=source.native.zone.obstacle;
     restored.zone.obstacleRadius=source.native.zone.obstacleRadius;
+    restored.zone.pedestalSide=source.native.zone.pedestalSide;
+    restored.zone.contactObstacle=source.native.zone.contactObstacle;
     restored.unreachable=source.unreachable; restored.inactive=source.native.inactive;
     restored.pushControl=source.native.pushControl; restored.pushLocal=source.native.pushLocal;
     restored.usefulEntries=source.usefulEntries;
     restored.authoredTrialControl=source.authoredTrialControl;
+    restored.resetTile=source.native.resetTile;
+    restored.pedestalRecess=source.native.pedestalRecess;
     restored.butterfly=source.native.butterfly;
     restored.hazardous=source.hazardous; restored.butterflyStart=source.butterflyStart;
     restored.butterflyEpoch=source.butterflyEpoch;

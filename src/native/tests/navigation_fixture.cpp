@@ -1,4 +1,3 @@
-#include "fixture_runtime.hpp"
 #include <algorithm>
 #include "../atel.hpp"
 #include "../navigation.hpp"
@@ -63,8 +62,26 @@ void visibilityFixtures() {
     floors.events.count=1;floors.events.rows[0]={{4,0,-1},{4,0,11},{6,0,5},20};
     parity(floors,{1,0,5},{9,0,5});parity(floors,{9,0,5},{1,0,5});
 }
+void floorPortalFixtures() {
+    const auto first=triangle({0,0,0},{4,0,0},{0,0,4});
+    Point portal;
+    const auto joins=[&](Point seam) {
+        return floorPortal(first,triangle(seam,{4,0,0},{4,0,-4}),portal);
+    };
+    check(joins({}) && portal.x==2 && portal.y==0 && portal.z==0,"exact shared edge retains its midpoint");
+    check(joins({.0000006,.0000009,.0000006}),"near-coincident seam vertices join within both tolerances");
+    check(!joins({.0000008,0,.0000008}),"diagonal seam outside the radial tolerance stays disconnected");
+    check(!joins({.000001,0,0}) && !joins({0,0,-.000001}) && !joins({0,.000001,0}),
+        "a seam exactly at the horizontal or vertical limit stays disconnected");
+    check(!floorPortal(first,triangle({0,0,0},{0,0,0},{4,0,-4}),portal),
+        "repeated corner alone cannot form a portal");
+    check(!floorPortal(first,first,portal),"three shared corners cannot form an edge portal");
+    check(!floorPortal(triangle({0,0,0},{0,4,0},{4,0,4}),triangle({0,0,0},{0,4,0},{-4,0,4}),portal),
+        "a vertical shared edge has no traversable X/Z width");
+}
 #include "navigation_zone_followups.inc"
 #include "navigation_exit_followups.inc"
+#include "navigation_r46_cases.inc"
 int main() {
     auto s=basic(); op(s,0xae,123); op(s,0xae,4); op(s,0xb5,0x11); op(s,0x34);
     auto r=scanWorker(s,0); check(r.exit&&r.room==123&&r.spawn==4,"direct warp");
@@ -153,8 +170,10 @@ int main() {
         rejects([&] {findTriangle(large,{2,0,2});});
     }
     check(cancelled==6 && findTriangle(large,{2,0,2})==0,"canceled copied computations stop and restore prior TLS predicate");
+    r46ResetTileCases();
     zoneFixtures();
     exitValidationFixtures();
     visibilityFixtures();
+    floorPortalFixtures();
     std::puts("PASS: native ATEL ownership, availability, counter zones, crossing exits, navmesh indices, A* and smoothing fixtures.");
 }

@@ -17,7 +17,7 @@ public:
         for(const auto& candidate:trialUtilities) if(!std::strcmp(candidate.script,"djyt0600")) trial=&candidate;
         if(!trial) unexpected("Djose trial identity exists");
         auto& s=*scene;
-        s.epoch=1;s.primary=0x10000;s.partCount=1;s.control=true;s.confirmMask=0x20;s.room=trial->room;
+        s.epoch=1;s.primary=0x10000;s.partCount=1;s.allowed=s.controlled=s.control=true;s.confirmMask=0x20;s.room=trial->room;
         identity={};identity.span={s.primary,s.epoch,1,0x100};
         identity.length=trial->length;identity.checksum=trial->checksum;std::memcpy(identity.name,"djyt0600",8);
         auto& part=s.parts[0];part.span=identity.span;part.bindingsReady=part.guideReady=true;

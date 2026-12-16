@@ -89,7 +89,7 @@ does not cancel the strict threading conversion or the other active repairs.
 It does not authorize game launch/control/probes or Tester Logs access.
 
 The actual local save directory is
-`C:/Users/pmoen/OneDrive/Documents/Square Enix/FINAL FANTASY X&X-2 HD Remaster/FINAL FANTASY X`.
+`%OneDrive%/Documents/Square Enix/FINAL FANTASY X&X-2 HD Remaster/FINAL FANTASY X`.
 Bounded header/context reads identified `ffx_006` as the Salvage Ship save:
 26,880 bytes, 64-byte header, current/saved room71, current area dictionary19,
 story66, current spawn0 and saved spawn2. Header location19 agrees with
@@ -213,6 +213,11 @@ Kilika's old continuation 52179 follows sphere-fire fade and a message sequence;
 
 Via land is **bvyt0900**, length37649/FNV97fd6083/SHA256 in retained flow. Its exit is worker30 **entry6**, an inside-region progression scene (not the no-op entry4). Original Common010C -> native8584B0 ->86FED0 transitions to room209/0; native flags/geometry remain authoritative. Water is stbv0000 length19861/FNVada03b86: worker26 entry4 -> room208/0. New supplemental catalog preserves both real scripts' exact identities, useful callbacks and progression. No script trigger is auto-activated by discovery.
 
+The verified exit labels keep the existing exit numbers. The land passage uses
+the native Via Purifico area name. The underwater passage uses the Main Gate
+and Highbridge area names because both belong to its destination room. The
+label waits for both copied dictionary entries before naming either area.
+
 Land chests11..17 call obtainTreasure(1,104..110), then native byte declaration6 records mask1..64. Manual guidance numbers chests without disclosing contents. Accessible chests1,2,6,7; Talk42 prepares the relocation glyph (byteA=1); crossing43 completes relocation (byteB=1). After relocation, byte9 node0..5 names northwest/north/west/south/east/sealed-west panel; byte8 cycles1north,2west,3south,4east,0none. Worker28/6 sets the direction before its corresponding visible light for30 frames. ByteD pauses cycling during warps. A guide cue is a mod-side timing instruction at the desired native direction edge only while near45 units, field controls available and the guide selected. It does not read undisplayed item names. Same-value writes are not new direction events; distinct cycles retain cues.
 
 Manual chamber routing: node0 worker36 west->5; node1 worker38 west->0; node2 worker40 north->0; node3 worker37 north->1; node4 worker39 west->2. Node5 worker41 east->0 returns. Guide paths stop25 units beside the circle; entering too early selects the wrong native destination. Seven actual chest coordinates, current activation/panel/collection state and the actual live collision mesh supply routes. No minimap guess or invented obstacle is used.
@@ -324,7 +329,7 @@ probe/launch/Tester Logs access is authorized.
 
 ### Prism follow-up review and actual dependency installation
 
-Pinned x86 Prism package `prism-0.18.3-b68e9c9-windows-x86-msvc-c17-1aa76c88`, native DLL SHA1aa76c8835963eccd210255b06b4db48551bd174dc965d205c9f68ae0c726885. Its imports are Windows system libraries only; Tolk support DLLs are not carried over. Immutable 15-file runtime/license/provenance bundle is under `D:/Games/Dev/codex/prism/packages/<package_id>/runtime`; source lock is prism.lock.json. Installed separately to game-root PrismRuntime; receipt identifies both FFX-native/FFX-launcher and canonical destination. A second explicit install preserved all16 files' hashes/timestamps (including receipt), zero writes. Normal deployment only checks it read-only and owns7 mod payloads; source lock is an embedded noncopied installer resource, total11 resources. Migration scanner excludes owned runtime/backup directories and preserves retired speech libraries for explicit separate cleanup.
+Pinned x86 Prism package `prism-0.18.3-b68e9c9-windows-x86-msvc-c17-1aa76c88`, native DLL SHA1aa76c8835963eccd210255b06b4db48551bd174dc965d205c9f68ae0c726885. Its imports are Windows system libraries only; Tolk support DLLs are not carried over. Immutable 15-file runtime/license/provenance bundle is under `../../../codex/prism/packages/<package_id>/runtime`; source lock is prism.lock.json. Installed separately to game-root PrismRuntime; receipt identifies both FFX-native/FFX-launcher and canonical destination. A second explicit install preserved all16 files' hashes/timestamps (including receipt), zero writes. Normal deployment only checks it read-only and owns7 mod payloads; source lock is an embedded noncopied installer resource, total11 resources. Migration scanner excludes owned runtime/backup directories and preserves retired speech libraries for explicit separate cleanup.
 
 Primary x86 speech checks pass with fake ABI: strict UTF8 Polish/supplementary characters, invalid surrogate rejection, initialized automatic/explicit engines, unavailable/capability/init failure handling, combined/fallback/braille-only channels, same-thread lifecycle/free-before-shutdown, stop, repeated valid events, existing queue/order/generation/nonblocking backend cancellation checks. Backend settings fixture passes including SAPI selection/details/Back and existing controller-routing checks. Actual C# installer source compiles warnings-as-errors;787 synthetic assertions pass, embedded7-file mod installs twice at ordinary/350-character paths preserve Prism runtime hashes/timestamps. Missing/modified receipts refuse without writes; corrupt catalog fixture now includes its lock and validates the intended refusal. No real screen reader, game or launcher has been executed.
 

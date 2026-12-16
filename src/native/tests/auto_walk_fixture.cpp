@@ -1,15 +1,13 @@
-#include "fixture_runtime.hpp"
 #include <atomic>
 // Synthetic owner/input events only; never launches or connects to the game.
 #include "../auto_walk.hpp"
+#include "../log_capture.hpp"
+#include "../pedestal_approach.hpp"
 #include "../nav_audio.hpp"
 #include "../movement_keys.hpp"
-// game_bindings.hpp's keyboard[] table clashes with this fixture's keyboard().
-namespace ffx { bool gameKeyboardUsesScan(unsigned scan); }
 #include "../settings.hpp"
 #include "../text_plan.hpp"
 #include "../field_controls.hpp"
-#include "../log_capture.hpp"
 #include "ready_speech_adapter.hpp"
 #include <map>
 #include <cstdio>
@@ -24,6 +22,9 @@ bool swimmingHud=false,hudPending=false;
 bool depthActive=true,padOwned=false;
 bool nativeOwner=true;
 bool nativeGameThread() { return nativeOwner; }
+bool stopDuringLegRead=false;
+bool resourcesReady=true;
+bool nativeReaderResourcesReady() noexcept { return resourcesReady; }
 bool controllerOwned() { return padOwned; }
 bool swimmingGoalActive(const NativeRouteTarget&) { return depthActive; }
 int dialogue=0;
@@ -33,8 +34,6 @@ uintptr_t memory=0;
 std::map<unsigned,Handler> hooks;
 std::vector<std::wstring> speech;
 bool lastInterrupt=false;
-bool refuseTextPlan=false;
-char stallDiagnostic[512]{};
 uint64_t autoWalkClock() { return clockValue; }
 int __cdecl mode() { return dialogue; }
 void __cdecl caption(unsigned id,char* out,unsigned size) {
@@ -62,17 +61,19 @@ bool inBattle() { return battle; }
 bool modMenuActive() { return menu; }
 bool utilityConsoleActive() { return console; }
 bool consent=false;
-bool retryPedestalStall=false;
-bool pedestalRetryNoProgress() {return retryPedestalStall;}
-bool pedestalWalkLeg(NavLeg&,Point) {return false;}
 bool pedestalConsentKey(unsigned scan) { return consent && scan==0x1c; }
 bool pedestalConsentVk(unsigned vk) { return consent && vk==VK_RETURN; }
 uint64_t pedestalConsentButtons() { return consent?pad::bit(pad::South):0; }
-// Records movement the pedestal approach would treat as manual cancellation.
 bool pedestalSawMovement=false;
-void pedestalKeyboardInput(const uint8_t* keys) {for(unsigned scan:{0xc8u,0xd0u,0xcbu,0xcdu,0x11u,0x1eu,0x1fu,0x20u,0x01u}) if(keys[scan]&0x80) pedestalSawMovement=true;}
+void pedestalKeyboardInput(const uint8_t* keys) {if(keys[0xd0]&0x80) pedestalSawMovement=true;}
 void pedestalControllerInput(const pad::State&) {}
-void pedestalPlayerInput(unsigned vk) {if(vk==VK_DOWN || vk==VK_UP || vk==VK_ESCAPE || vk=='W') pedestalSawMovement=true;}
+bool fixtureContactSteering=false;
+bool pedestalWalkLeg(NavLeg& next,Point pose) {
+    if(fixtureContactSteering) {next.start=pose;next.goal=next.final=pedestalContactGoal(next.target,pose);}
+    return false;
+}
+bool pedestalAssistanceActive() {return false;}
+void pedestalPlayerInput(unsigned vk) {if(vk==VK_DOWN) pedestalSawMovement=true;}
 int setting(Setting s) { return s==Setting::AutoWalk && enabled; }
 unsigned generation() { return epoch; }
 Point playerPosition() { return player; }
@@ -85,9 +86,11 @@ bool relativeBearing(Point delta,double& pan,double& front) {
     front=length?(delta.x*forward.x+delta.z*forward.z)/length:1;
     return camera;
 }
+namespace nav { bool settlePanelScripts() { return true; } }
 #ifndef FFX_NAV_CUES_INTEGRATION_TEST
-bool navLeg(NavLeg& result) { result=leg;result.pendingCollision=result.collisionSerial!=navCollisionSerial(); return known; }
+bool navLeg(NavLeg& result) { if(stopDuringLegRead) {stopDuringLegRead=false;nativeOwner=false;stopAutoWalk();nativeOwner=true;} result=leg;result.pendingCollision=result.collisionSerial!=navCollisionSerial(); return known; }
 void resetNavAudio() {}
+void clearNavRoute() { known=false; }
 void refreshNavCollision() { ++replans; }
 #endif
 bool output(const std::wstring& text,bool interrupt,const char*) { lastInterrupt=interrupt;speech.push_back(text); return true; }
@@ -120,7 +123,6 @@ TextRef planConcat(TextPlan& plan,TextRef left,TextRef right) {
     plan.nodes[plan.count]=node;return ++plan.count;
 }
 bool commitTextPlan(const TextPlan& plan) {
-    if(refuseTextPlan) return false;
     if(!plan.valid || plan.epoch!=generation() || !plan.headline || plan.headline>plan.count ||
         plan.count>plan.nodes.size() || plan.used>plan.bytes.size()) return false;
     std::array<std::wstring,TextPlanNodeLimit> rendered{};
@@ -139,25 +141,32 @@ bool commitTextPlan(const TextPlan& plan) {
 }
 unsigned faceCalls=0;
 bool faceResult=true;
+const char* faceReason="outside zone";
+std::string arrivalRejectionLog;
+void captureArrivalRejection(const LogCapture& packet) noexcept {
+    if(std::strncmp(packet.format.data(),"auto walk arrival rejected:",27)!=0) return;
+    char text[1024]{};
+    packet.formatter(packet,text,sizeof(text));
+    arrivalRejectionLog=text;
+}
 bool faceNavigationTarget(const NativeRouteTarget&) { ++faceCalls; return faceResult; }
+const char* faceNavigationTargetReason(const NativeRouteTarget&) {++faceCalls;return faceResult?nullptr:faceReason;}
 #ifndef FFX_NAV_CUES_INTEGRATION_TEST
-bool inInteractionZone(const NativeInteractionZone&,Point) {return faceResult;}
+double signedZoneEdgeDistanceXZ(const InteractionShape&,Point) {return -.5;}
 #endif
 void log(const char*,...) {}
 }
 using namespace ffx;
 unsigned resumes=0;std::wstring resumedName;
-unsigned toggleCancels=0;
-void countToggleCancel() {++toggleCancels;stopAutoWalk();}
 bool onResume(const NativeRouteTarget& target) {++resumes;resumedName=target.name.data();return true;}
-// Field frames 100 ms apart, as the input owner calls updateAutoWalk every frame.
-void frames(unsigned count) {for(unsigned i=0;i<count;++i) {clockValue+=100;updateAutoWalk();}}
+// Resume assertions use native updates without advancing the synthetic clock.
+void frames(unsigned count) {for(unsigned i=0;i<count;++i) updateAutoWalk();}
 void check(bool value,const char* reason) { if(!value) { std::fprintf(stderr,"FAIL: %s\n",reason); std::exit(1); } }
 std::array<uint8_t,256> keyboard() { std::array<uint8_t,256> keys{}; autoWalkKeyboard(keys.data()); return keys; }
 void begin(Point destination={0,0,100}) {
     navRouteStopReported=false;
     stopAutoWalk(); player={}; forward={0,0,1}; known=camera=focused=enabled=true;
-    menu=console=battle=false; scene=dialogue=0; clockValue+=1000;
+    menu=console=battle=false;resourcesReady=true; scene=dialogue=0; clockValue+=1000;
     *reinterpret_cast<uintptr_t*>(address(0xf26ae8))=address(0x1000000);
     *reinterpret_cast<uint8_t*>(address(0x1000000))=2;
     *reinterpret_cast<uintptr_t*>(address(0xf00740))=address(0x1001000);
@@ -165,43 +174,15 @@ void begin(Point destination={0,0,100}) {
     check(wcscpy_s(leg.target.name.data(),leg.target.name.size(),L"Save Sphere")==0,"bounded route target name");
     startAutoWalk();
 }
+#include "auto_walk_r44b_cases.inc"
+#include "auto_walk_r45_cases.inc"
+#include "auto_walk_r47_cases.inc"
 int main() {
     memory=reinterpret_cast<uintptr_t>(VirtualAlloc(nullptr,0x2100000,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE));
     check(memory!=0,"isolated native keyboard configuration");
     installAutoWalk();
-    begin();speech.clear();stopAutoWalk();startAutoWalk(false);
-    check(speech.empty(),"a resumed walk does not repeat its destination announcement");
-    speech.clear();stopAutoWalk();startAutoWalk();
-    check(speech.size()==1,"a new user walk still announces its destination once");
-    const auto beforeFailure=autoWalkInputRevision();releaseAutoWalk();
-    check(autoWalkRouteFailureRevision() && autoWalkInputRevision()!=beforeFailure,"route loss invalidates queued work and records a route failure");
-    begin();leg.target.zone.obstacle={-8,0,0};leg.target.zone.obstacleRadius=7;
-    clockValue+=100;leg.start=player;leg.goal={100,0,100};updateAutoWalk();
-    auto corner=keyboard();
-    check(corner[0xc8] && corner[0xcd],"a pedestal detour turns immediately instead of holding the previous octant for 250 ms");
-    begin();leg.target.zone.obstacle={-8,0,0};leg.target.zone.obstacleRadius=7;frames(19);
-    corner=keyboard();
-    check(autoWalkActive() && corner[0xc8] && !corner[0xcd] && !corner[0xcb],
-        "a stalled pedestal detour replans without an unchecked sideways move");
-    begin();leg.target.zone.obstacle={-8,0,0};leg.target.zone.obstacleRadius=7;leg.goal={0,0,4};
-    player={0,0,4};clockValue+=100;updateAutoWalk();corner=keyboard();
-    check(autoWalkActive() && !corner[0xc8] && !corner[0xd0] && !corner[0xcb] && !corner[0xcd],
-        "a reached keep-out detour waypoint holds still until the worker publishes the next leg");
-    clockValue+=600;updateAutoWalk();corner=keyboard();
-    check(autoWalkActive() && corner[0xc8],"a detour waypoint hold resumes steering after 500 ms");
-    begin({6,0,6});leg.target.pushControl=3;leg.target.zone.valid=true;leg.target.zone.shape=3;
-    leg.target.zone.center={0,0,10};leg.target.zone.width=leg.target.zone.depth=.4;
-    leg.target.zone.obstacle={0,0,16};leg.target.zone.obstacleRadius=6;
-    {
-        unsigned held=0,idle=0;bool side=false;
-        for(unsigned i=0;i<15;++i) {
-            clockValue+=100;updateAutoWalk();corner=keyboard();
-            if(corner[0xcb] || corner[0xcd]) side=true;
-            if(corner[0xc8]) ++held; else ++idle;
-        }
-        check(autoWalkActive() && held && idle && !side,
-            "a push stand's last leg pulses toward the box centre instead of running at its corner");
-    }
+    r47WalkCases();if(GetEnvironmentVariableA("R47_CASE",nullptr,0)) return 0;
+    r45WalkCases();if(GetEnvironmentVariableA("R45_CASE",nullptr,0)) return 0;
     begin();speech.clear();Event stopEvent;hooks.at(0x4b8980)(stopEvent);updateAutoWalk();
     check(speech.size()==1 && speech.back()==L"Auto walk stopped: dialogue" && !lastInterrupt,"dialogue stop speaks its reason once without interrupting");
     begin();speech.clear();player={100,0,0};updateAutoWalk();updateAutoWalk();
@@ -213,10 +194,6 @@ int main() {
     begin();speech.clear();check(toggleAutoWalkOff(),"Backslash during a walk is taken as the stop toggle");updateAutoWalk();updateAutoWalk();
     check(!autoWalkActive() && !keyboard()[0xc8] && speech.size()==1 && speech.back()==L"Auto walk stopped","the toggle stops the walk once and says Auto walk stopped");
     speech.clear();check(!toggleAutoWalkOff() && speech.empty(),"with no walk active Backslash keeps its route command");
-    // The toggle runs the navigation command's full cancel (intents, pedestal, route) once.
-    toggleCancels=0;begin();speech.clear();check(toggleAutoWalkOff(countToggleCancel),"Backslash with a cancel sequence still stops the walk");updateAutoWalk();
-    check(toggleCancels==1 && !autoWalkActive() && speech.size()==1 && speech.back()==L"Auto walk stopped","the toggle runs the full navigation cancel once and says Auto walk stopped");
-    toggleCancels=0;check(!toggleAutoWalkOff(countToggleCancel) && !toggleCancels,"with no walk active the toggle cancels nothing");
     begin();speech.clear();autoWalkPlayerInput(VK_ESCAPE);updateAutoWalk();
     check(speech.empty() && !autoWalkActive(),"manual player-input cancellation stays silent");
     begin();speech.clear();known=false;updateAutoWalk();updateAutoWalk();
@@ -231,6 +208,11 @@ int main() {
     stopAutoWalk(); check(!autoWalkActive(),"empty-poll revision check starts stopped");
     revision=autoWalkInputRevision(); manualKeys={}; autoWalkKeyboard(manualKeys.data()); manualPad={}; autoWalkController(manualPad);
     check(autoWalkInputRevision()==revision,"empty keyboard and controller polls leave input revision unchanged");
+    menu=true; manualKeys={}; manualKeys[0x1c]=0x80; autoWalkKeyboard(manualKeys.data()); menu=false;
+    revision=autoWalkInputRevision(); autoWalkKeyboard(manualKeys.data());
+    check(autoWalkInputRevision()==revision && manualKeys[0x1c]==0x80,"Enter still held from a mod menu row does not count as player input and stays in the key buffer");
+    manualKeys={}; autoWalkKeyboard(manualKeys.data()); manualKeys[0x1c]=0x80; autoWalkKeyboard(manualKeys.data());
+    check(autoWalkInputRevision()==revision+1,"a fresh Enter press after the menu closes counts as player input");
     stopAutoWalk();
     begin(); check(keyboard()[0xc8]==0x80,"Backslash route injects FFX forward key");
     navCollisionRevision.fetch_add(1);
@@ -248,6 +230,16 @@ int main() {
     check(keys[0xcd]==0x80 && !keys[0xc8],"same-poll manual movement wins without an extra auto key");
     updateAutoWalk(); check(!keyboard()[0xc8],"manual cancellation never resumes itself");
     // Screen-reader modifiers: Insert 0xD2, Numpad Insert/0 0x52, Caps Lock 0x3A.
+    begin(); pedestalSawMovement=false; keys={}; keys[0xd2]=keys[0xd0]=0x80; autoWalkKeyboard(keys.data());
+    check(!pedestalSawMovement,"reader-owned Down never reaches pedestal assistance");
+    begin(); pedestalSawMovement=false; autoWalkReaderModifier(true); autoWalkPlayerInput(VK_DOWN); autoWalkReaderModifier(false);
+    check(!pedestalSawMovement,"reader-owned window Down never reaches pedestal assistance");
+    begin();autoWalkReaderHook(true);keys={};keys[0x01]=0x80;autoWalkKeyboard(keys.data());
+    check(autoWalkActive() && !keys[0x01],"hook-only Insert or Caps Lock protects Escape and strips native input");
+    autoWalkReaderModifier(false);autoWalkPlayerInput(VK_ESCAPE);updateAutoWalk();
+    check(autoWalkActive(),"hook-only modifier also protects the window message path");
+    autoWalkReaderHook(false);keys={};autoWalkKeyboard(keys.data());keys[0x01]=0x80;autoWalkKeyboard(keys.data());
+    check(!autoWalkActive(),"fresh Escape after modifier release cancels");
     begin(); keys={}; keys[0xd2]=0x80; keys[0xd0]=0x80; autoWalkKeyboard(keys.data());
     check(autoWalkActive() && !keys[0xd0] && keys[0xc8]==0x80,"Insert+Down reader command neither cancels nor steers auto walk");
     keys={}; keys[0xd0]=0x80; autoWalkKeyboard(keys.data());
@@ -259,22 +251,6 @@ int main() {
     begin(); keys={}; keys[0x52]=0x80; keys[0xc8]=0x80; keys[0x01]=0x80; autoWalkKeyboard(keys.data());
     check(autoWalkActive() && !keys[0x01],"Numpad Insert+Up+Escape reader command does not cancel");
     keyboard(); updateAutoWalk(); check(autoWalkActive(),"reader command leaves the walk running on the next tick");
-    // An armed pedestal approach must not see reader chords as manual movement either.
-    begin(); pedestalSawMovement=false; keys={}; keys[0xd2]=0x80; autoWalkKeyboard(keys.data()); keys={}; keys[0xd2]=0x80; keys[0xd0]=0x80; autoWalkKeyboard(keys.data());
-    keys={}; keys[0xd0]=0x80; autoWalkKeyboard(keys.data());
-    check(!pedestalSawMovement,"Insert+Down reaches neither auto walk nor the pedestal approach as movement");
-    keys={}; autoWalkKeyboard(keys.data()); keys[0xd0]=0x80; autoWalkKeyboard(keys.data()); check(pedestalSawMovement,"a plain Down still reaches the pedestal approach");
-    begin(); pedestalSawMovement=false; autoWalkReaderModifier(true); autoWalkPlayerInput(VK_DOWN); autoWalkReaderModifier(false);
-    check(!pedestalSawMovement,"a reader chord in the window-message path is not pedestal movement");
-    autoWalkPlayerInput(VK_DOWN); check(pedestalSawMovement,"a plain window-message Down is still pedestal movement");
-    // ffx-lvi: NVDA keeps Insert and Caps Lock from DirectInput and passes the
-    // Escape on alone. Only the low-level hook still sees the modifier.
-    begin(); autoWalkReaderHook(true); keys={}; keys[0x01]=0x80; autoWalkKeyboard(keys.data());
-    check(autoWalkActive() && !keys[0x01],"Escape with a hook-only reader modifier neither cancels nor reaches the game");
-    autoWalkReaderModifier(false); autoWalkPlayerInput(VK_ESCAPE); updateAutoWalk();
-    check(autoWalkActive(),"message-path Escape with a hook-only reader modifier does not cancel");
-    autoWalkReaderHook(false); keys={}; autoWalkKeyboard(keys.data()); keys[0x01]=0x80; autoWalkKeyboard(keys.data()); updateAutoWalk();
-    check(!autoWalkActive(),"Escape after the hook sees the modifier released still cancels");
     begin(); autoWalkReaderModifier(true); autoWalkPlayerInput(VK_DOWN); autoWalkPlayerInput(VK_RETURN); updateAutoWalk();
     check(autoWalkActive(),"message-path arrow and Enter with a reader modifier held do not cancel");
     autoWalkReaderModifier(false); autoWalkPlayerInput(VK_DOWN); updateAutoWalk();
@@ -286,27 +262,125 @@ int main() {
     state={}; state.lx=18000; autoWalkController(state); check(state.lx==18000 && !state.ly,"manual stick remains intact and cancels auto walk");
     begin(); clockValue+=251; check(!keyboard()[0xc8],"stale input expires after 250 ms");
     clockValue+=400; updateAutoWalk(); check(!keyboard()[0xc8],"interrupted field event cancels instead of resuming");
+    begin({0,0,5}); leg.target.zone.talk=true; leg.target.zone.obstacleRadius=6;
+    updateAutoWalk(); check(autoWalkActive() && keyboard()[0xc8],"obstacle-radius approach moves on its first update");
+    updateAutoWalk(); check(keyboard()[0xc8]==0x80,"obstacle radius alone keeps movement held on the next update");
+    leg.pendingObservation=true;updateAutoWalk();
+    check(autoWalkActive() && !keyboard()[0xc8],"pending route observation releases movement");
+    leg.pendingObservation=false;updateAutoWalk();check(keyboard()[0xc8],"a fresh route observation resumes continuous movement");
+    begin({0,0,5}); leg.target.zone.talk=true; leg.target.zone.preciseTalk=true;
+    updateAutoWalk();check(keyboard()[0xc8]==0x80,"door recess moves on the first final-approach update");
+    updateAutoWalk();check(keyboard()[0xc8]==0x80,"door recess without a socket approach keeps movement held");
+    for(double face:{1.0,-1.0}) {
+        begin({0,0,5}); leg.target.zone.talk=true; leg.target.zone.preciseTalk=true; leg.target.zone.approach.x=face;
+        for(unsigned frame=0;frame<4;++frame) {
+            updateAutoWalk();updateAutoWalk();
+            check(autoWalkActive() && keyboard()[0xc8]==0x80,"either socket face keeps movement through consecutive updates before input polling");
+            pad::State socketPad;autoWalkController(socketPad);
+            check(socketPad.ly==24000,"socket approach also retains controller movement");
+        }
+    }
+    // Live Djose 2026-11-28: a held run coasted past the socket faces and the
+    // gap switch box. Near a precise talk target, each press lasts until the
+    // pose moves, and the next one waits until the pose is at rest.
+    for(double face:{1.0,-1.0,0.0}) {
+        begin({0,0,5}); leg.target.zone.talk=true; leg.target.zone.preciseTalk=true; leg.target.zone.approach.x=face;
+        updateAutoWalk();check(keyboard()[0xc8]==0x80,"precise approach press starts held");
+        player={0,0,.2};clockValue+=33;updateAutoWalk();
+        check(keyboard()[0xc8]==0x80,"precise approach press holds until the pose has moved");
+        player={0,0,.5};clockValue+=33;updateAutoWalk();
+        check(autoWalkActive() && !keyboard()[0xc8],"precise approach releases after the pose moves");
+        player={0,0,.9};clockValue+=33;updateAutoWalk();
+        check(autoWalkActive() && !keyboard()[0xc8],"precise approach stays released while the player coasts");
+        clockValue+=33;updateAutoWalk();
+        check(keyboard()[0xc8]==0x80,"precise approach presses again once the pose rests");
+        clockValue+=33;updateAutoWalk();
+        check(keyboard()[0xc8]==0x80,"a resting press is not dropped before it moves the player");
+    }
+    begin({0,0,50}); leg.target.zone.talk=true; leg.target.zone.preciseTalk=true; leg.target.zone.approach.x=1;
+    updateAutoWalk();player={0,0,1};clockValue+=33;updateAutoWalk();
+    check(keyboard()[0xc8]==0x80,"precise approach keeps running outside 12 units");
+    begin({0,0,5}); leg.target.zone.talk=true; leg.target.zone.obstacleRadius=6;
+    updateAutoWalk();player={0,0,1};clockValue+=33;updateAutoWalk();
+    check(keyboard()[0xc8]==0x80,"talk zone without a precise target keeps running after movement");
+    begin({0,0,50}); leg.target.zone.talk=true; leg.target.zone.obstacleRadius=6;
+    updateAutoWalk(); check(keyboard()[0xc8]==0x80,"distant socket face keeps running");
+    begin({0,0,5}); leg.target.zone.talk=true; leg.target.zone.obstacleRadius=6; leg.goal={0,0,2};
+    updateAutoWalk(); check(keyboard()[0xc8]==0x80,"socket face ring leg keeps running");
+    // Live Kilika step 15: the run round the pedestal touched its body twice
+    // and crossed the push lane without resting. A ring leg beside a contact
+    // pedestal steps in taps; the same leg farther out still runs.
+    for(const double body:{12.0,40.0}) {
+        begin({0,0,30}); leg.target.pushControl=1; leg.goal={0,0,10};
+        auto& ring=leg.target.zone; ring.valid=true; ring.shape=1; ring.contactRadius=7; ring.center={body,0,0};
+        updateAutoWalk();check(keyboard()[0xc8]==0x80,"contact pedestal ring leg starts held");
+        player={0,0,.5};clockValue+=33;updateAutoWalk();
+        check(autoWalkActive() && (keyboard()[0xc8]==0x80)==(body>20),body>20?"a ring leg away from the contact pedestal keeps running":"a ring leg beside the contact pedestal releases after the pose moves");
+    }
+    // A direct west approach can end on the edge of the W42 window.
+    // From its extended line, steer inward to the centre, away from the corner.
+    for(const double sign:{1.0,-1.0}) {
+        begin({sign*6,0,1});leg.target.pushControl=3;
+        auto& stand=leg.target.zone;stand.valid=true;stand.shape=3;stand.center={sign*7,0,2};
+        player={sign*6,0,1.8};updateAutoWalk();
+        check(keyboard()[sign>0?0xcd:0xcb] && !keyboard()[0xd0],"final push approach steers inside the side window");
+    }
+    begin({0,0,5}); leg.target.pushControl=3;
+    updateAutoWalk();
+    check(autoWalkActive() && keyboard()[0xc8],"Djose approach moves on the first final-leg update without held consent");
+    updateAutoWalk();check(keyboard()[0xc8]==0x80,"Djose push stand keeps movement held on the next final-leg update");
+    known=false;updateAutoWalk();check(!autoWalkActive(),"retired route still stops immediately");
     begin(); leg.arrived=true; updateAutoWalk(); check(!keyboard()[0xc8] && faceCalls==1,"central route arrival releases input and faces the interactible");
     {
-        // Djose: arrival stopped at the edge of the modelled zone, facing the way it walked, 1 to 1.3
-        // steps short; Enter did nothing until the player turned or nudged in. Home in toward the
-        // target (bounded), then hold still and keep facing it before the walk ends.
-        const auto frames=[](unsigned count) {for(unsigned i=0;i<count;++i) {clockValue+=50;updateAutoWalk();}};
         const auto talkTarget=[] {leg.target.zone.valid=true;leg.target.zone.talk=true;leg.target.zone.range=20;leg.target.zone.center={0,0,20};leg.arrived=true;};
-        begin({0,0,0});talkTarget();speech.clear();faceCalls=0;faceResult=true;clockValue+=50;updateAutoWalk();
-        check(autoWalkActive() && keyboard()[0xc8]==0x80,"arrival at a talk zone's edge keeps walking in toward the target");
-        player={0,0,12};frames(1);check(autoWalkActive() && !keyboard()[0xc8],"homing ends after one step inward and holds still");
-        frames(8);check(!autoWalkActive() && faceCalls>=2 && speech.empty(),"the settled arrival faces the target repeatedly and ends silently");
-        begin({0,0,0});talkTarget();speech.clear();faceCalls=0;frames(8);
-        check(autoWalkActive() && !keyboard()[0xc8],"homing blocked by the target's collision settles without pushing on");
-        frames(8);check(!autoWalkActive() && speech.empty(),"a blocked homing still ends as an arrival");
-        begin({0,0,0});talkTarget();leg.target.pushControl=1;leg.target.position={0,0,20};speech.clear();faceCalls=0;clockValue+=50;updateAutoWalk();
-        check(autoWalkActive() && !keyboard()[0xc8] && faceCalls==1,"a pedestal is never walked into, only faced");
-        frames(8);check(!autoWalkActive() && speech.empty(),"a pedestal arrival ends silently after facing");
-        begin({0,0,0});talkTarget();speech.clear();faceResult=false;frames(30);
-        check(!autoWalkActive() && speech.size()==1 && speech.back()==L"Auto walk stopped: not in interaction range","an arrival that never gets inside the interaction zone says so instead of ending as reached");
+        begin();talkTarget();leg.arrivalTicket=71;navArrivalResult=0;speech.clear();faceCalls=0;faceResult=true;updateAutoWalk();
+        check(autoWalkActive() && !keyboard()[0xc8] && !faceCalls,"arrival releases movement before facing");
+        updateAutoWalk();updateAutoWalk();
+        check(!autoWalkActive() && faceCalls==1 && speech.empty(),"the next native update faces once and retires the walk");
+        check(navArrivalResult==143,"successful native facing confirms the exact arrival ticket");
+        begin();talkTarget();leg.target.pushControl=1;speech.clear();faceCalls=0;
+        updateAutoWalk();check(!keyboard()[0xc8] && !faceCalls,"a pedestal receives no extra movement");
+        updateAutoWalk();check(!autoWalkActive() && faceCalls==1 && speech.empty(),"a pedestal arrival ends silently after facing");
+        begin();talkTarget();leg.arrivalTicket=72;speech.clear();faceResult=false;updateAutoWalk();updateAutoWalk();
+        check(navArrivalResult==144 && !autoWalkActive(),"failed native facing rejects the exact ticket and retires movement");
+        check(!autoWalkActive() && speech.size()==1 && speech.back()==L"Auto walk stopped: not in interaction range","the owner speaks when facing fails its interaction check");
+        faceResult=true;
+        unsigned missingReasons=0;
+        for(const char* reason:{"outside zone","facing degenerate"}) {
+            begin();talkTarget();faceResult=false;faceReason=reason;arrivalRejectionLog.clear();
+            leg.target.zone.shape=3;leg.target.zone.width=6;leg.target.zone.depth=5;
+            leg.target.zone.angle=.5;leg.target.zone.talkRangeBase=18;leg.target.zone.extraTalkRange=2;
+            logCaptureHandler.store(captureArrivalRejection);
+            updateAutoWalk();updateAutoWalk();
+            logCaptureHandler.store(nullptr);
+            if(arrivalRejectionLog.find(std::string("reason ")+reason)==std::string::npos) {
+                std::fprintf(stderr,"FAIL: arrival rejection lacks reason %s\n",reason);
+                ++missingReasons;
+            }
+            check(arrivalRejectionLog.find("type 3, rect width 6.00 depth 5.00 angle 0.5000")!=std::string::npos &&
+                arrivalRejectionLog.find("range 20.00 base 18.00 extra 2.00")!=std::string::npos &&
+                arrivalRejectionLog.find("edgeXZ -0.500, goal 0.00 0.00 100.00")!=std::string::npos,
+                "arrival rejection carries shape, talk range parts, signed edge and route goal");
+        }
+        check(!missingReasons,"arrival rejection names both failing native facing checks");
         faceResult=true;
     }
+    begin();leg.pendingObservation=true;updateAutoWalk();
+    leg.pendingObservation=false;leg.target.zone.obstacleRadius=5;leg.goal={0,0,10};player={0,0,10};
+    updateAutoWalk();check(autoWalkActive() && !keyboard()[0xc8],"reached detour releases input while the copied waypoint is unchanged");
+    for(unsigned i=0;i<30;++i) {clockValue+=33;updateAutoWalk();}
+    check(autoWalkActive() && !keyboard()[0xc8],"detour hold has no elapsed-time reactivation");
+    player={0,0,11.3};updateAutoWalk();
+    check(autoWalkActive() && !keyboard()[0xc8] && !keyboard()[0xd0],"coasting beyond a reached waypoint cannot steer back to it");
+    leg.start=player;leg.goal={10,0,10};updateAutoWalk();
+    check(autoWalkActive() && keyboard()[0xcd],"new matching waypoint resumes steering");
+    begin();leg.pendingObservation=true;updateAutoWalk();
+    check(autoWalkActive() && !keyboard()[0xc8],"pending copied route observation withholds movement");
+    leg.pendingObservation=false;updateAutoWalk();
+    check(autoWalkActive() && keyboard()[0xc8],"the next complete route observation resumes movement");
+    begin();leg.pendingObservation=true;updateAutoWalk();
+    for(unsigned i=0;i<7;++i) {clockValue+=100;updateAutoWalk();}
+    check(autoWalkActive() && !keyboard()[0xc8],"a route observation that stays pending keeps waiting without a timer");
     begin(); Event e; hooks.at(0x4b8980)(e); check(!keyboard()[0xc8],"native dialogue installation releases input immediately");
     begin(); swimmingHud=true; hooks.at(0x4b8980)(e);
     check(keyboard()[0xc8]==0x80,"nonblocking swimming HUD refresh retains keyboard auto walk");
@@ -319,45 +393,14 @@ int main() {
     check(!keyboard()[0xc8],"real swimming dialogue still cancels the same route");
     begin(); hooks.at(0x471980)(e); check(!keyboard()[0xc8],"native silent cutscene control-disable event cancels immediately");
     {
-        // Exits and events take control while the walk is still steering. That is the game's own
-        // takeover and stays silent; only control that stays off with nothing following is spoken.
         auto* control=reinterpret_cast<uint8_t*>(address(0x1000000));
-        const std::wstring stuck=L"Auto walk stopped: player control disabled";
-        const auto spokeStuck=[&] {for(const auto& s:speech) if(s==stuck) return true;return false;};
-        begin();speech.clear();*control=0;hooks.at(0x471980)(e);updateAutoWalk();
-        check(speech.empty(),"control taken by the game is not spoken at once");
-        ++epoch;clockValue+=4000;updateAutoWalk();check(!spokeStuck(),"control taken before a room change stays silent");
-        begin();speech.clear();*control=0;hooks.at(0x471980)(e);clockValue+=1000;scene=3;updateAutoWalk();clockValue+=3000;updateAutoWalk();
-        check(!spokeStuck(),"control taken before a scene or message stays silent");scene=0;
-        begin();speech.clear();*control=0;hooks.at(0x471980)(e);clockValue+=1000;*control=2;updateAutoWalk();clockValue+=3000;updateAutoWalk();
-        check(!spokeStuck(),"control given back within the window stays silent");
-        begin({0,0,20});speech.clear();*control=0;hooks.at(0x471980)(e);clockValue+=3500;updateAutoWalk();
-        check(!spokeStuck(),"control taken near the destination is an arrival and stays silent");
+        begin();speech.clear();*control=0;hooks.at(0x471980)(e);
+        check(!autoWalkActive() && !keyboard()[0xc8] && speech.empty(),"the native takeover event cancels without competing with the game");
+        ++epoch;updateAutoWalk();check(speech.empty(),"the map change owns subsequent speech");
         begin();speech.clear();*control=0;updateAutoWalk();
-        check(speech.empty(),"a takeover noticed by the frame check is not spoken at once");
-        ++epoch;clockValue+=4000;updateAutoWalk();check(!spokeStuck(),"a frame-check takeover before a room change stays silent");*control=2;
-        begin();speech.clear();*control=0;hooks.at(0x471980)(e);clockValue+=3500;updateAutoWalk();
-        check(spokeStuck(),"control still off three seconds later away from the destination, with no scene or room change, is spoken");
+        check(!autoWalkActive() && speech.empty(),"an already disabled controller also cancels silently on the native update");
         *control=2;
-    }
-    {
-        auto* control=reinterpret_cast<uint8_t*>(address(0x1000000));
-        const auto boarding=[&] {
-            begin({0,0,20});leg.target.id=0xb101;wcscpy_s(leg.target.name.data(),leg.target.name.size(),L"Rail boarding position");
-            speech.clear();*control=0;hooks.at(0x471980)(e);frames(1);
-        };
-        boarding();
-        pad::State boardingPad;autoWalkController(boardingPad);
-        check(keyboard()[0xc8] && boardingPad.ly==24000,"bounded boarding correction still reaches keyboard and controller after W38 takes control");
-        focused=false;check(!keyboard()[0xc8],"boarding correction still respects focus");focused=true;
-        player.z=18;frames(1);
-        check(!keyboard()[0xc8] && speech.size()==1 && speech.back()==L"Rail boarding position: route destination reached",
-            "boarding correction reports arrival at the band boundary and releases steering");
-        boarding();clockValue+=3001;boardingPad={};autoWalkController(boardingPad);
-        check(!keyboard()[0xc8] && !boardingPad.ly,"expired boarding correction cannot inject between field ticks");
-        updateAutoWalk();
-        check(speech.empty(),"boarding correction timeout outside the band stays silent");
-        *control=2;
+        updateAutoWalk();check(!keyboard()[0xc8] && speech.empty(),"restored control does not resume a retired walk");
     }
     begin(); *reinterpret_cast<uint8_t*>(address(0x1000000))=0;
     check(!keyboard()[0xc8],"already disabled native field control cannot receive synthetic input");
@@ -393,7 +436,6 @@ int main() {
     config[0x60/4+49]=101; *reinterpret_cast<uint8_t*>(address(0x830e90)+73)=0x4f;
     begin(); check(keyboard()[0x4f]==0x80 && !keyboard()[0xc8],"alternate numpad movement binding replaces default arrows");
     keys={}; keys[0x4f]=0x80; autoWalkKeyboard(keys.data()); check(!keys[0xc8],"remapped physical movement cancels in the same poll");
-    check(gameKeyboardUsesScan(0x4f) && !gameKeyboardUsesScan(0x26) && !gameKeyboardUsesScan(0),"game keyboard ownership covers alternate bindings and leaves unbound L free");
     begin(); leg.target.butterfly=true; startAutoWalk();
     check(!autoWalkActive(),"timed butterfly routes retain manual steering rather than unsafe octant detours");
     config[0x60/4+5]=102; config[0x60/4+6]=103; config[0x60/4+19]=13;
@@ -439,13 +481,12 @@ int main() {
     setAutoWalkResume(onResume);
     const auto battleStop=[&] {begin();resumes=0;battle=true;updateAutoWalk();check(!autoWalkActive(),"battle stops auto walk");frames(20);};
     battleStop();check(!resumes,"no resume while the battle lasts");
-    battle=false;frames(5);check(!resumes,"resume waits for the field to settle after the battle");
-    frames(10);check(resumes==1 && resumedName==L"Save Sphere","auto walk resumes toward the same destination after a battle");
+    battle=false;frames(1);check(resumes==1 && resumedName==L"Save Sphere","first safe native field update requests the same destination without a timer");
     frames(700);check(resumes==1,"a resume fires once");
     battleStop();uint8_t battleKeys[256]{};battleKeys[0xc8]=battleKeys[0x1c]=0x80;autoWalkKeyboard(battleKeys);autoWalkPlayerInput(VK_RETURN);
-    battle=false;frames(1);std::array<uint8_t,256> confirm{};confirm[0x1c]=0x80;autoWalkKeyboard(confirm.data());autoWalkPlayerInput(VK_RETURN);frames(15);
+    battle=false;std::array<uint8_t,256> confirm{};confirm[0x1c]=0x80;autoWalkKeyboard(confirm.data());autoWalkPlayerInput(VK_RETURN);frames(1);
     check(resumes==1,"battle commands and confirming battle results do not cancel the resume");
-    battleStop();battle=false;frames(1);std::array<uint8_t,256> walk{};walk[0xc8]=0x80;autoWalkKeyboard(walk.data());frames(15);
+    battleStop();battle=false;dialogue=1;frames(1);std::array<uint8_t,256> walk{};walk[0xc8]=0x80;autoWalkKeyboard(walk.data());dialogue=0;frames(1);
     check(!resumes,"walking after the battle cancels the resume");
     // Input in the first frame after the battle, before auto walk has seen it end, counts too.
     battleStop();battle=false;walk={};walk[0xc8]=0x80;autoWalkKeyboard(walk.data());walk={};autoWalkKeyboard(walk.data());frames(15);
@@ -456,8 +497,10 @@ int main() {
     check(!resumes,"a battle that returns to another room drops the resume");
     battleStop();battle=false;player={100,0,0};frames(15);
     check(!resumes,"a scripted relocation after the battle drops the resume");
-    battleStop();battle=false;frames(3);++epoch;room=71;frames(15);room=70;
+    battleStop();battle=false;dialogue=1;frames(1);++epoch;room=71;dialogue=0;frames(1);room=70;
     check(!resumes,"a map change after the field is back drops the resume");
+    battleStop();battle=false;dialogue=1;frames(1);++epoch;dialogue=0;frames(1);
+    check(!resumes,"a new generation after battle end drops the resume even in the same room");
     battleStop();++epoch;battle=false;frames(15);
     check(resumes==1,"a field reload while the battle closes keeps the resume");
     battleStop();battle=false;autoWalkPlayerInput(VK_UP);frames(15);
@@ -466,117 +509,73 @@ int main() {
     check(!resumes,"a navigation command straight after the battle cancels the resume");
     battleStop();walk={};walk[0xc8]=0x80;autoWalkKeyboard(walk.data());walk={};autoWalkKeyboard(walk.data());stopAutoWalk();battle=false;frames(15);
     check(resumes==1,"input and route teardown while the battle lasts keep the resume");
-    battleStop();battle=false;frames(1);pad::State stick;stick.ly=20000;autoWalkController(stick);frames(15);
+    battleStop();battle=false;pad::State stick;stick.ly=20000;autoWalkController(stick);frames(1);
     check(!resumes,"moving the stick after the battle cancels the resume");
-    battleStop();battle=false;frames(1);stopAutoWalk();frames(15);
+    battleStop();battle=false;dialogue=1;frames(1);stopAutoWalk();dialogue=0;frames(1);
     check(!resumes,"a navigation command after the battle cancels the resume");
-    battleStop();battle=false;frames(1);suspendAutoWalk();frames(15);
-    check(resumes==1,"a field reset after the battle keeps the resume");
-    battleStop();battle=false;frames(1);releaseAutoWalk();frames(15);
+    battleStop();++epoch;suspendAutoWalk();battle=false;frames(1);
+    check(resumes==1,"the battle's field reload keeps the resume");
+    battleStop();battle=false;releaseAutoWalk();frames(1);
     check(resumes==1,"losing the route at the end of a battle keeps the resume");
     battleStop();releaseAutoWalk();battle=false;frames(15);
     check(resumes==1,"losing the route during a battle keeps the resume");
     begin();resumes=0;releaseAutoWalk();battle=true;frames(5);battle=false;frames(15);
     check(!resumes,"a walk ended by route loss is not resumed after a later battle");
-    // In game the encounter disables control first; the battle flag follows after the
-    // transition, which can take longer than the arm window while the field is not ours.
-    begin();resumes=0;Event disabled;hooks.at(0x471980)(disabled);dialogue=1;frames(50);battle=true;dialogue=0;frames(20);battle=false;frames(15);
+    // Common 005E ends the walk immediately. Only the native battle flag can
+    // turn that candidate into a resume, regardless of transition duration.
+    auto& control=*reinterpret_cast<uint8_t*>(address(0x1000000));
+    begin();resumes=0;Event disabled;hooks.at(0x471980)(disabled);control=0;clockValue+=120000;frames(50);battle=true;frames(20);battle=false;control=2;frames(1);
     check(resumes==1,"a walk stopped by control loss resumes after a slow battle transition");
+    begin();resumes=0;hooks.at(0x471980)(disabled);control=0;
+    battle=true;hooks.at(0x382730)(disabled);battle=false;control=2;hooks.at(0x471a50)(disabled);frames(1);
+    check(resumes==1,"native battle completion confirms a candidate without intervening field updates");
+    begin();resumes=0;hooks.at(0x471980)(disabled);control=0;frames(1);control=2;hooks.at(0x471a50)(disabled);battle=true;frames(1);battle=false;frames(1);
+    check(!resumes,"native control restoration without a battle retires an authored-event candidate");
+    begin();resumes=0;hooks.at(0x471980)(disabled);control=0;frames(1);control=2;frames(1);battle=true;frames(1);battle=false;frames(1);
+    check(!resumes,"the first update with restored control also retires a nonbattle candidate");
+    begin();resumes=0;hooks.at(0x471980)(disabled);control=0;++epoch;frames(1);battle=true;frames(1);battle=false;control=2;frames(1);
+    check(!resumes,"an exit's map change retires the candidate before a later battle");
+    begin();resumes=0;autoWalkPlayerInput(VK_UP);hooks.at(0x471980)(disabled);control=0;battle=true;frames(1);battle=false;control=2;frames(1);
+    check(!resumes,"manual cancellation before the control-disable hook never arms a resume");
     battleStop();enabled=false;frames(1);enabled=true;battle=false;frames(15);
     check(!resumes,"turning auto walk off during the battle cancels the resume");
     begin();resumes=0;autoWalkPlayerInput(VK_ESCAPE);updateAutoWalk();battle=true;frames(5);battle=false;frames(15);
     check(!resumes,"a walk the player cancelled is not resumed after a battle");
     begin();resumes=0;speech.clear();Event opened;hooks.at(0x4b8980)(opened);updateAutoWalk();frames(40);battle=true;frames(5);battle=false;frames(15);
-    check(!resumes,"a stop long before a battle is not resumed");
+    check(!resumes,"dialogue does not arm a resume for a later battle");
     begin();resumes=0;++epoch;updateAutoWalk();frames(1);walk={};walk[0x11]=0x80;autoWalkKeyboard(walk.data());battle=true;frames(5);battle=false;frames(15);
     check(!resumes,"walking between the stop and the battle cancels the resume");
-    begin();resumes=0;++epoch;updateAutoWalk();frames(2);battle=true;frames(5);battle=false;++epoch;frames(5);++epoch;frames(5);
-    check(!resumes,"resume waits while the field is still loading");
-    frames(12);check(resumes==1,"a battle entered through a resource change resumes after the field loads");
+    begin();resumes=0;++epoch;updateAutoWalk();battle=true;frames(1);battle=false;frames(1);
+    check(!resumes,"a resource change without a confirmed battle does not arm a resume");
+    battleStop();battle=false;resourcesReady=false;frames(1);check(!resumes,"resume waits for native resource readiness");
+    resourcesReady=true;frames(1);check(resumes==1,"first ready field update requests the route");
     battleStop();battle=false;dialogue=1;frames(30);check(!resumes,"resume waits while dialogue holds the field");
     dialogue=0;frames(12);check(resumes==1,"resume fires once dialogue ends");
-    battleStop();battle=false;dialogue=1;frames(620);dialogue=0;frames(15);check(!resumes,"a resume expires a minute after the battle");
+    battleStop();battle=false;dialogue=1;frames(1);clockValue+=120000;frames(1);dialogue=0;frames(1);
+    check(resumes==1,"elapsed wall time never expires a pending battle resume in the same field");
+    battleStop();battle=false;autoWalkPlayerInput(VK_ESCAPE);frames(1);check(!resumes,"Escape cancels before the first safe field update");
+    battleStop();battle=false;startAutoWalk();frames(1);check(!resumes,"an explicit new walk replaces a pending resume");
+    // Live round 30 (Macalania step 5): one fresh route per walk command after no progress.
+    const auto stall=[&] {for(unsigned i=0;i<160;++i) {clockValue+=100;updateAutoWalk();}};
+    const std::wstring stalled=L"Auto walk stopped: no progress";
+    begin();resumes=0;stall();
+    check(resumes==1 && !autoWalkActive() && speech.back()!=stalled,"no progress requests one fresh route instead of stopping");
+    // Live Macalania step 5: the reroute continues the same walk silently.
+    check(autoWalkReroutePending(),"the fresh route request is marked quiet for its directions");
+    auto said=speech.size();startAutoWalk();
+    check(autoWalkActive() && speech.size()==said && !autoWalkReroutePending(),"the rerouted walk starts without a second Auto walking line");
+    stall();
+    check(resumes==1 && !autoWalkActive() && speech.back()==stalled,"the fresh route stalling too stops and says why");
+    begin();stall();check(resumes==2,"a new walk command gets its own fresh route");
+    begin();leg.target.pushControl=1;stall();leg.target.pushControl=0;
+    check(resumes==2 && speech.back()==stalled,"a pedestal route never reroutes on no progress");
+    begin();leg.target.pedestalRecess=true;stall();leg.target.pedestalRecess=false;
+    check(resumes==2 && speech.back()==stalled,"a guide sphere step at a pedestal recess never reroutes on no progress");
+    said=speech.size();startAutoWalk();
+    check(speech.size()==said+1,"an ordinary walk command still says Auto walking");stopAutoWalk();
     setAutoWalkResume(nullptr);
     std::puts("PASS: auto walk resumes once after a battle and stays cancelled by player movement, commands and the setting.");
-    *reinterpret_cast<uintptr_t*>(address(0x1efb504))=0; // Restore default movement bindings after the remap cases.
-    bool regressionsPass=true;
-    const auto regression=[&](bool value,const char* reason) {if(!value) {std::fprintf(stderr,"FAIL: %s\n",reason);regressionsPass=false;}};
-    const auto nextPrecisionPulse=[&] {
-        std::array<uint8_t,256> result{};
-        for(unsigned i=0;i<12;++i) {
-            clockValue+=33;updateAutoWalk();result=keyboard();
-            if(result[0xc8] || result[0xd0] || result[0xcb] || result[0xcd]) break;
-        }
-        return result;
-    };
-    begin();leg.target.pushControl=2;leg.goal={0,0,10};player={0,0,9.25};frames(1);corner=keyboard();
-    regression(autoWalkActive() && !corner[0xc8] && !corner[0xd0],"a reached intermediate push waypoint releases input before worker advancement");
-    frames(5);corner=keyboard();
-    regression(!autoWalkActive() && !corner[0xc8] && !corner[0xd0],"a missed worker waypoint requests recovery instead of holding forever");
-    player={};startAutoWalk(false);corner=keyboard();
-    regression(!corner[0xc8] && !corner[0xd0] && !corner[0xcb] && !corner[0xcd],"a new push walk starts neutral until the native input event");
-    frames(1);corner=keyboard();
-    regression(corner[0xc8]!=0,"a new walk to the same waypoint clears the previous hold");
-    player={0,0,9.25};frames(1);leg.start=leg.goal;leg.goal={10,0,10};frames(1);corner=keyboard();
-    regression(corner[0xcd]!=0,"worker waypoint advancement releases the hold and steers the next leg");
-    begin({.222,-10,136.854});leg.start={9.112,-10,138.140};leg.goal={.222,-10,132.854};
-    leg.target.pushControl=2;leg.target.zone.valid=true;leg.target.zone.contactRadius=7;
-    leg.target.zone.center={.222,-10,144.104};leg.target.zone.approach={0,0,-1};
-    player={.3,-10,132.9};startAutoWalk(false);frames(1);corner=keyboard();
-    regression(!corner[0xc8] && !corner[0xd0] && !corner[0xcb] && !corner[0xcd],"axial entry releases input before the native ramp drains");
-    corner=nextPrecisionPulse();
-    regression(autoWalkActive() && corner[0xc8] && !corner[0xcb] && !corner[0xcd],
-        "native staging turns north after bounded drainage without waiting for a worker observation");
-    begin({.9,0,-7.25});player={1.25,0,-10};leg.start={0,0,-12};leg.target.pushControl=2;
-    leg.target.zone.valid=true;leg.target.zone.shape=1;leg.target.zone.approach={0,0,-1};leg.target.zone.contactRadius=7;
-    frames(1);corner=keyboard();
-    regression(corner[0xcb] && !corner[0xc8] && !corner[0xd0],
-        "a valid off-axis staging goal still centres before entering clearance");
-    for(bool contact:{false,true}) {
-        begin({0,0,-7.25});
-        player={1.25,0,-10};leg.start={0,0,-12};leg.target.pushControl=2;
-        leg.target.zone.valid=true;leg.target.zone.shape=1;leg.target.zone.center={};
-        leg.target.zone.approach={0,0,-1};leg.target.zone.contactRadius=contact?0:7;
-        leg.target.zone.range=contact?6.85:0;leg.target.zone.obstacleRadius=9;
-        if(contact) leg.goal=leg.final={0,0,-6.35};
-        clockValue+=100;updateAutoWalk();corner=keyboard();
-        regression(!corner[0xcb] && !corner[0xc8] && !corner[0xd0] && !corner[0xcd],"final push-side correction first drains inherited movement");
-        corner=nextPrecisionPulse();
-        regression(corner[0xcb] && !corner[0xc8] && !corner[0xd0],
-            "final push-side leg centres before entering the pedestal clearance radius");
-        player.x=.9;clockValue+=100;updateAutoWalk();corner=keyboard();
-        regression(!corner[0xcb] && !corner[0xc8] && !corner[0xd0] && !corner[0xcd],"inward turn releases the previous lateral pulse");
-        corner=nextPrecisionPulse();
-        regression(corner[0xc8] && !corner[0xcb] && !corner[0xcd],
-            "aligned final push-side leg permits inward movement despite wider keep-out");
-    }
-    begin();speech.clear();leg.target.zone.obstacle={4,5,6};leg.target.zone.obstacleRadius=7;
-    logCaptureHandler.store([](const LogCapture& packet) noexcept {
-        if(std::strstr(packet.format.data(),"auto walk no progress:") && packet.formatter)
-            packet.formatter(packet,stallDiagnostic,sizeof(stallDiagnostic));
-    });
-    frames(151);logCaptureHandler.store(nullptr);
-    regression(std::strstr(stallDiagnostic,"player 0.000 0.000 0.000, pedestal 4.000 5.000 6.000, waypoint 0.000 0.000 100.000")!=nullptr,
-        "no-progress diagnostic records owned player, pedestal and current waypoint positions");
-    regression(speech.size()==1 && !autoWalkActive(),"ordinary stalled walk reports its stop once");
-    startAutoWalk(false);frames(151);
-    regression(speech.size()==1 && !autoWalkActive(),"silent retry cannot repeat the same stop speech");
-    begin();speech.clear();retryPedestalStall=true;frames(151);
-    regression(!autoWalkActive() && speech.empty(),"pedestal session defers stall speech until its retry limit");
-    retryPedestalStall=false;
-    begin({0,0,100});speech.clear();leg.goal={0,0,-300};
-    for(unsigned i=0;i<160 && autoWalkActive();++i) {player.z-=1;clockValue+=100;updateAutoWalk();}
-    regression(autoWalkActive() && speech.empty(),"progress along a detour survives fifteen seconds moving away from the destination");
-    begin({0,0,1000});leg.target.pushControl=2;player={1,0,0};startAutoWalk(false);speech.clear();
-    for(unsigned i=0;i<160 && autoWalkActive();++i) {player.z+=.15;clockValue+=100;updateAutoWalk();}
-    regression(autoWalkActive() && speech.empty(),"advancing toward a moving line-rejoin target remains progress during a long pedestal detour");
-    begin();speech.clear();
-    for(unsigned i=0;i<160 && autoWalkActive();++i) {player.z-=.5;leg.goal={0,0,player.z-1};clockValue+=100;updateAutoWalk();}
-    regression(autoWalkActive() && speech.empty(),"reaching short waypoints counts as progress through a long detour");
-    begin();speech.clear();
-    for(unsigned i=0;i<160 && autoWalkActive();++i) {leg.goal.x=i%3;clockValue+=100;updateAutoWalk();}
-    regression(!autoWalkActive() && speech.size()==1,"changing waypoints without player progress cannot rearm the stall timer");
-    check(regressionsPass,"Kilika regression cases");
+    arrivalTicketOwnershipCases();
     VirtualFree(reinterpret_cast<void*>(memory),0,MEM_RELEASE);
     std::puts("PASS: auto walk steering, native remaps, manual priority, controller, arrival, context cancellation, stale input and bounded recovery.");
     return 0;

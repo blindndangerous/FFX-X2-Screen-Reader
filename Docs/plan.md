@@ -1,3 +1,459 @@
+## December15 hand-merges and version 1.0.4
+
+The owner approved integrating the reviewed parts of PRs #34 through #47
+and compiling the next local release package. The latest published version
+was 1.0.3. The game is uninstalled. Verification uses the contributor's
+gameplay observations and local offline checks. Publication is separate.
+
+| Request | Accepted scope |
+| --- | --- |
+| [#34](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/34) | Current Zanarkand panel guide and safe route preparation, with native movement fenced around interpreter calls. Scripted arrival requires contact with the exact activation tile when the game takes control and starts the pattern. |
+| [#35](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/35) | Restore field control at the verified Bevelle reward return. Keep normal rail continuation and avoid a second reward after direct collection. |
+| [#36](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/36) | Correct Free Search axes, sign and truncation. The signed axis uses the current game's language. |
+| [#37](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/37) | Guard Besaid's persistent treasure flag with its current room prerequisite. |
+| [#38](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/38) | Qualify worker-zero entry regions for the two exact Macalania reset tiles. |
+| [#39](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/39) | Keep the native butterfly start handoff, verified names and reachable passage prerequisites. Preserve the selected target's identity and speak the required action after directions. |
+| [#40](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/40) | Reuse the existing default-Off, localized index for native battle submenu lists. |
+| [#41](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/41) | Localize the ordinary-field Shift+F11 response and preserve native bindings and context ownership. |
+| [#42](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/42) | Capture drawn Arena counts and controls. The title's window lifetime survives a page/detail change while the worker is busy. |
+| [#43](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/43) | Airship help, password editing, return to the same destination row, Al Bhed spacing and repeatable native caption lifetimes. Field-digit narration remains separate. |
+| [#44](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/44) | Validate the portal and interaction solver optimization on retained game floors and existing event/interaction cases. |
+| [#45](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/45) | Leave the blanket filter out. A label prefix cannot establish an object's native reveal state, and an unnamed trigger can still be a progression target. |
+| [#46](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/46) | Resolve Help against the saved field bindings and the fixed Sphere Grid trigger pair. Retain keyboard-only chords. |
+| [#47](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/47) | Resolve offline tests through the external evidence root and prune restricted logs from the search. |
+
+PR #44 passes a same-host x86 production-solver comparison against
+`2c8c310`. The fixture uses retained game floors and entrances with
+controlled talk zones at a comparable distance. Route points match exactly
+across both builds and all 16 samples per case. On the 9,249-triangle Sanubia
+floor, the cold call went from 23.83 to 15.96 ms and the median of the
+remaining calls went from 24.05 to 6.74 ms. On the 12,307-triangle Calm
+Lands floor, the cold call went from 48.88 to 23.01 ms, and the repeated
+median went from 31.76 to 9.59 ms. This checks the route computation under
+the bounded job. It does not measure live frame cost, request-to-speech time,
+or the exact live Primer and Belgemine poses.
+
+The thirteen adopted requests were hand-merged on `master` and closed with
+links to the integrated source. PR #43 was partially adopted. PR #45 remains
+open. The production checkpoint `017834dd1d1b54b638dacb425eb68a8830a99ed6`
+passed the clean Windows run. Both retained native reader profiles exercised
+all 180 hook sites. Both utility configurations passed the 384-case trial
+flag matrix. The focused Arena check kept title, row and footer in order across
+a page reset with the speech worker held. The offline extraction suite passed
+six tests and reconciled all 3,189 production map identities. The contributor's
+gameplay verification predates this integration. The integrated build awaits
+gameplay confirmation. [Windows run](https://github.com/bladestorm360/FFX-X2-Screen-Reader/actions/runs/49670127651).
+
+The hand-merge and local packaging checkpoint is complete. The exact artifact
+hashes, build provenance and install verification are in the
+[1.0.4 release record](release.md#release-104--december-15-2026).
+
+## November24 pull request review hold
+
+**Documentation only until the user lifts the hold.** A specific PR change,
+hand-merge, build or deployment may proceed when the owner explicitly approves
+it. The merge of PR #20 and the approved hand-merges of PRs #21 through #33
+are recorded below.
+
+Review one PR at a time in conversation with the user. Explain the current mod
+behavior, the evidence for the reported gap, the proposed changes and their
+dependencies, and what players would notice. Ask the user which pieces to keep
+or revise for a later hand-merge. Work through follow-up questions on that PR
+and record the exact decision before moving to the next. The user directs the
+review order. A recorded decision defines the approved scope for later work
+after the hold is lifted.
+
+The owner confirmed that FFX is uninstalled and put local deployment on hold
+for this review session. Finish the fixes in an accepted PR as part of its
+integration. Correct a proposed mechanism during integration when it conflicts
+with a project requirement. Close the PR after its verified landing.
+Follow the [repository guidance](../AGENTS.md) for the adoption label and
+landing-commit comment. Record the result for each review, including any
+outstanding proposals kept open by the owner.
+
+GitHub uses **Hand-merged** for completed hand-merges and **Partially adopted**
+for earlier selected integrations. The PR comments link each landing commit.
+
+- **Blitzball fix already covered.** The owner directed closing PR #1 because
+  release 1.0.2 already ships the adapted fix. GitHub closed the PR without a
+  merge. [PR #1](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/1),
+  [implementation and verification](features/puzzles/minigame_completion_20261020.md#ownership-bounds-cancellation-and-recovery).
+- **MIT license proposal stays closed.** The owner reviewed PR #2 and directed
+  leaving it closed. No license change was approved.
+  [PR #2](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/2)
+- **Clean-clone build and CI integrated.** The owner approved the revised PR #3
+  and the same practice is now required by the shared accessibility template.
+  The hand-merge reached `master` at `2f9da1f`. It stages by default, retains
+  guarded deployment and resource limits, and distinguishes public checks from
+  full local suites. The fresh-checkout x86 build and public native and installer
+  suites passed locally and in Windows CI. The full local installer suite passed
+  807 assertions with the locked PRISM runtime. Defender scanned all seven
+  staged files with no detections reported. GitHub closed PR #3 after verification.
+  [PR #3](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/3),
+  [Windows CI run](https://github.com/bladestorm360/FFX-X2-Screen-Reader/actions/runs/45919818678),
+  [developer build and CI](release.md#developer-build-and-ci),
+  [local verification](../../Analysis/FFX/CleanCloneCI_20261126/verification.json).
+- **Field menu speech hand-merge.** The owner approved blank-cell speech,
+  reopened Save/Load and Yes/No focus, and optional field list indexing in
+  PR #4. The hand-merge at `199fd8f` uses the verified native opening and
+  cancellation boundaries. Fixed scope keeps the existing menus, F8 default
+  and deployment guard. The previous source reproduces the duplicate in the
+  focused x86 fixture. The candidate passes all 463 checks, including immediate
+  reopen on the same row, equal text on separate rows, popup replacement and all
+  eight UI locales. Both retained 173-hook reader profiles pass. Hosted Windows
+  CI passes the x86 release build and both public test suites. Across 64
+  synthetic opening episodes, announcements decrease from 128 to 64. Combined
+  native callback time is 0.252 ms before and 0.163 ms after across those
+  episodes. Across 1,000 idle callbacks it is 0.357 ms before and 0.349 ms after.
+  The fixture uses controlled capture and speech output. Game and audio
+  response remain unmeasured. The owner confirmed the game is uninstalled.
+  GitHub closed PR #4 after the verified hand-merge. PRs #1 through #4 are
+  confirmed closed.
+  [PR #4](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/4),
+  [field menu behavior](features/menus/index.md#field-item-focus-and-system-popups),
+  [Windows CI run](https://github.com/bladestorm360/FFX-X2-Screen-Reader/actions/runs/45924950918),
+  [local verification](../../Analysis/FFX/MenuSpeech_20261126/verification.json).
+- **Settings-write protection.** For PR #5 the owner approved skipping
+  unchanged settings saves and protecting Accessibility writes while keeping
+  the existing INI format. The game and launcher share the settings file, so
+  their workers serialize publication and apply only changed keys to the latest
+  existing file. The focused checks cover unchanged writes, first save,
+  replacement refusal and retry, existing controller and unknown keys,
+  game/launcher-style writer contention, and ANSI and Unicode files. The
+  pre-change fixture reproduces the unnecessary write. The settings and F8
+  accessibility fixtures and hosted Windows build and tests pass at `b6f3af8`.
+  The owner directed keeping PR #5 open for the remaining proposals.
+  [PR #5](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/5),
+  [settings persistence](features/runtime/index.md#input-and-settings),
+  [Windows CI run](https://github.com/bladestorm360/FFX-X2-Screen-Reader/actions/runs/45931170481),
+  [local verification](../../Analysis/FFX/SettingsWrite_20261126/verification.json).
+- **Windows message recovery and Japanese-106 punctuation.** After rereviewing
+  PR #5 at `b366a2b`, the owner approved the selective integration. A message
+  callback uses its captured parent's identity, so a skipped return can no
+  longer leave a counter suppressing future hotkeys. DirectInput normalizes
+  type-7 scan codes before active-layout translation. The x86 `--input`,
+  `--abi`, `--threading`, `--tail` and `--native-actions` checks passed. The
+  preference behavior and format follow the earlier settings integration.
+  On the PR head, `--overflow`, `--hook-batch` and `--retirement` passed their
+  supplied scenarios. Two additional offline cases reproduced gaps. In the
+  input fixture, insert a state read with W still held after opening the menu
+  and before delivering W's buffered release. The game loses that release.
+  In the controller fixture, after the stale exclusive frame masks held A,
+  supply a new raw B press without publishing a fresh SDL frame. B reaches
+  the game. The following checkpoint resolves these gaps and finishes PR #5.
+  [PR #5](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/5),
+  [input behavior](features/runtime/index.md#input-and-settings).
+- **PR #5 stability completion.** Input ownership now distinguishes a game
+  press that the menu temporarily drains from a press captured by the mod.
+  Mixed state/buffered reads and Windows messages preserve game-owned releases.
+  Both native controller routes keep captured controls through release and
+  neutralize newly pressed controls during stale modal frames. An untracked
+  load recovers on its owner's proven stack unwind or thread exit. Optional
+  target failures preserve the installed subset when shared dependencies are
+  intact. If applying the batch fails, dispatch remains disabled and existing
+  hook storage stays resident. Reset retry uses the retirement worker's
+  reclaimed-capacity publication or the next native PInput update after an
+  exception. Memory reads check page protections without changing them.
+  Focused x86 input, controller, overflow, batch failure, retirement, ABI,
+  threading, tail, native-action and speech checks passed. Both 176-hook reader
+  profiles passed against retained evidence. The synthetic
+  median for 4,096 scalar reads rose from 0.033 ms to 2.706 ms under the
+  bounded runner. This measures the read helper on a controlled address set.
+  Actual gameplay responsiveness remains unmeasured.
+  [PR #5](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/5),
+  [runtime behavior](features/runtime/index.md).
+- **Installer keyboard and text fixes only.** The owner approved the keyboard
+  and literal-symbol fixes from PR #6 and directed closing it after verification.
+  Setup retains the existing DLL/ASI cleanup policy for migration from the prior
+  registry-based accessibility mod. Players install or reinstall other mods
+  afterward. Public and full synthetic installer suites passed, including the
+  migration coverage, and Windows UI Automation verified exact dialog text.
+  [PR #6](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/6),
+  [setup behavior and evidence](windows_installer_20261007.md#setup-keyboard-shortcuts-and-dialog-text).
+- **Mod safe list.** After PR #6 closed, the owner approved opt-in per-file
+  protection in setup. The default migration and conflict checks still apply.
+  Offline installer suites and embedded short- and long-path verification
+  cover protected, unlisted and revoked files. Deployment remains on hold.
+  [Setup controls and evidence](windows_installer_20261007.md#mod-safe-list).
+- **GitHub-only setup.** The owner directed a reusable installer with GitHub
+  hosting the release payload and no offline bundle. The same setup installed
+  and upgraded synthetic releases while preserving the safe list. It installs
+  the README and skips payload downloads when the version matches. Publication
+  and deployment are outside this checkpoint.
+  [Update controls and evidence](windows_installer_20261007.md#github-updates).
+- **Auto walk feedback and destination browsing.** The owner approved adapting
+  PR #7 using native events and the shortest practical frame-based boundary
+  where needed. The retained Ghidra bodies at VAs 871980 and 871A50, the
+  Common 005E and 005D Atel entries, and message mode at VA 86C840 establish
+  the native control and dialogue boundaries. Normal control takeovers release
+  movement immediately and leave speech to the game. Ordinary arrivals use
+  the collision-checked interaction route and face once on the next native
+  update. One missing complete field observation pauses steering, and the next
+  complete observation decides whether the route resumes or retires. List
+  indexing uses agreement between complete observations. The filter preserves
+  interaction rows and guide targets, and cached verdicts require the same
+  route facts and player pose. Co-located objects with different native owners
+  remain separate. Offline x86 coverage includes gate and pedestal approach,
+  route loss and recovery, camera cuts, route speech, reachability, and SDL wall
+  tones. Both 173-hook reader profiles pass, along with the retained Besaid
+  collision gate, Gagazet cross-water geometry and ATEL interaction checks.
+  Gameplay confirmation remains pending for the reported trial rooms and
+  responses to real camera transitions. Local deployment remains on hold.
+  [PR #7](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/7),
+  [navigation behavior and test scope](features/navigation/index.md#movement).
+- **Trial guide sphere undo.** The owner approved the part of PR #8 that can
+  be verified offline. The hand-merge uses exact held-sphere, source, socket
+  and doorway facts for Besaid and for the opening sequences in Kilika and
+  Djose. The Besaid pedestal remains required after the treasure reveal and
+  after chest collection. Kilika's native removal and Djose's native clearing
+  of both door slots preserve legitimate progress. Later actions with
+  ambiguous shared state, reset and lift transitions, and Bevelle's rail
+  retain the current manual or checkpoint guidance. No gameplay or deployment
+  took place. The three original EV hashes, 18 worker-zero declarations and
+  24 source event assertions agree with the retained archive. The utility
+  regressions pass in both development and release configurations and cover
+  all six trial guides. Both 173-hook reader profiles pass.
+  [PR #8](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/8),
+  [guide behavior and source evidence](features/puzzles/index.md#manual-guide-sphere-transfers).
+- **Battle target HP/MP preview.** The owner approved the PR #9 hand-merge
+  using the accepted command on the active native target window. The retained
+  89A2A0 body establishes the command field, and 79A4C0 establishes which
+  command namespaces contain full records. Same-target turns and command
+  changes refresh the preview. Equipment, Change and Summon rows keep their
+  own detail paths. The baseline reproduced MP instead of HP for Potion after
+  a weapon highlight. Both 173-hook x86 reader profiles pass the new HP/MP,
+  window retirement and same-target turn cases. Gameplay and deployment remain
+  on hold.
+  [PR #9](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/9),
+  [native ownership and evidence](features/battle/hp_sources_20261021.md#battle-target-preview-command).
+- **Developer warp flag cleanup.** The owner approved the PR #10 hand-merge.
+  The retained native warp body (VA `0086fed0`) establishes the forced-jump
+  bit and its normal clear. The map-request hook can skip completion after a
+  fault. The warp action now cleans up the bit it set on the active controller
+  after a successful flag read. Preparation also requires a successful read.
+  The baseline reproduced the fault after the map-generation change.
+  The focused x86 fixture passed 15 checks, including failed reads, changes to
+  other bits and controller replacement. The archive-backed Gagazet,
+  Macalania and all-six-trial regressions passed in development and release
+  utility builds. The actual native-action adapter fixture also passed its
+  stale cancellation, loader concurrency and exception recovery checks.
+  If a native fault has already disabled player control, this cleanup cannot
+  restore it. Gameplay and deployment remain on hold.
+  [PR #10](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/10),
+  [developer warp behavior](features/distribution/index.md#developer-utilities).
+- **Field availability and menu rejection cues.** The owner approved the
+  PR #11 hand-merge for localized field labels and a default-Off cue under
+  F8 > Miscellaneous. The native grid usability byte controls the row label.
+  The spoken cue follows verified field and manual battle menu rejection
+  handlers. The original battle sound wrapper is also used by Tidus's
+  Overdrive, which retains its separate cue. The initial hand-merge deferred
+  the proposed battle check because it can rebuild live battle lists. The previous Yes/No
+  fix is covered by PR #4. The 804-check menu fixture, F8 accessibility
+  and settings persistence checks passed. Both offline reader profiles
+  exercised the menu sound call edge, localized cue and exclusions for
+  Tidus's timing, automatic battle and field overlays. Gameplay and
+  deployment remain on hold.
+  [PR #11](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/11),
+  [native menu behavior and ownership](features/menus/index.md#field-availability-and-menu-rejection-cues).
+  The owner subsequently requested battle row labels too. The follow-up
+  observes the game's already-computed render result. It adds the localized
+  suffix for a greyed row and keeps hidden rows silent. The setting still
+  controls the separate rejected-action cue.
+  The retained reference machine code establishes both call edges and their
+  window, row and result registers. The real adapter fixture proves register
+  and result preservation. Its bounded 4,096-call synthetic run took
+  0.012 ms before and 3.501 ms with observation. Game and audible response
+  remain unmeasured. Both 176-hook offline reader profiles pass greyed and
+  hidden rows, same-row availability changes, repeated names on distinct
+  rows, stale window rejection and optional-cue regression checks.
+- **Retired runtime and contributor docs.** The owner approved removing
+  the old Frida runtime and 0.5 setup scripts from PR #12. The current native
+  build shortcut, offline research tools and full debugging record were
+  retained. The contributor guide and architecture records describe the
+  stage-only default, Windows CI, and GitHub updates with the mod safe list.
+  Offline checks covered the build shortcut, 21 documentation links, the
+  exact debug record, and the retained ATEL, navigation, minigame and
+  six-trial tools. All 200 public installer assertions and the x86 setup
+  build passed. Local deployment remains on hold.
+  [PR #12](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/12),
+  [contributor guide](../CONTRIBUTING.md).
+- **Sphere Grid speech.** The owner approved all four changes from PR #13.
+  Native code at `A44F27–A44F35` stores the rounded preview cost at grid offset
+  `+0x1161C`. The movement confirmation spends it and the level renderer draws
+  the resulting balance. The prompt reads both values before Yes/No. Greyed-out
+  spheres say “Unavailable” with the Use-list row. Empty nodes keep their native
+  description on **I** and skip Autodetail. The new default-On node-number
+  setting applies to routine speech. Guidance that requires F6 always says the
+  exact number to enter. The added strings use the eight supported game UI
+  languages. The bounded x86 Sphere Grid, accessibility menu, settings
+  defaults and both 176-hook reader profiles passed. Native selector replay
+  matched 13,320 Standard and Expert inputs in each profile, and F6 accepted
+  node entry with number announcements Off. Local deployment and gameplay
+  confirmation remain on hold.
+  [PR #13](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/13),
+  [Sphere Grid behavior and evidence](features/menus/index.md#sphere-grid),
+  [remaining gameplay checks](features/verification.md#sphere-grid-speech).
+- **Contextual mod help.** The owner approved the PR #14 hand-merge with
+  context priority, localization and native binding protection. Shift+Slash
+  uses the native input return with the current keyboard layout and both
+  configured binding slots checked. The shortcut stays exclusive once claimed.
+  Escape takes priority over the underlying game screen. The Sphere Grid
+  planner and Wakka's reel picker speak through their existing menu owners.
+  Separate trial lists and command-specific availability checks keep the
+  spoken keys accurate. The F8 Help row works on keyboard or controller
+  independently of the shortcut. Bounded x86 checks passed for input pressure,
+  F8 Help, Sphere Grid planning, speech capture, 804 menu speech cases, both
+  176-hook reader profiles, all ten retained Wakka variants and the virtual
+  SDL controller. Local deployment and gameplay remain on hold.
+  [PR #14](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/14),
+  [help behavior](features/menus/index.md#contextual-mod-help),
+  [remaining gameplay checks](features/verification.md#contextual-mod-help).
+- **Battle target ailments.** The owner approved the PR #15 hand-merge with
+  native party-list rules and Sensor or Scan visibility. Localized status
+  text follows the current HP or MP preview. The existing graphics hook
+  accepts the Doom counter when the native countdown draws all its digits.
+  Retained renderer `8963C0` draws status labels on mode 2 and numbers on
+  modes 0, 1 and 3. The numbers readout stays tied to the numeric page.
+  Both 176-hook reader profiles passed, including group Sensor gating,
+  Threaten and clipped, hidden and stale Doom graphics. The accessibility menu,
+  804 menu speech checks and independent H status worker also passed.
+  Local deployment and gameplay remain on hold.
+  [PR #15](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/15),
+  [battle target behavior](features/battle/index.md#commands-and-event-speech),
+  [remaining gameplay checks](features/verification.md#battle-target-ailments).
+- **Repeat shortcut.** The owner approved the PR #16 hand-merge with safe
+  native input ownership and localized Help. Plain L repeats the most recent
+  game or navigation announcement through the existing queue. The physical
+  press stays with the selected owner through release, including when the
+  mod queue is full. Modified presses, text entry and configured native
+  bindings keep their established ownership. The F8 menu, Sphere Grid
+  planner and Wakka's reel picker allow repeat without changing their selection.
+  Bounded x86 input, accessibility menu, sphere and speech checks passed,
+  including a verbatim replay while Help was active. Both 176-hook reader
+  profiles and all ten retained Wakka variants passed. Local deployment and
+  gameplay remain on hold.
+  [PR #16](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/16),
+  [repeat controls](controls.md#mod-controls),
+  [remaining gameplay checks](features/verification.md#repeat-the-last-announcement).
+- **Cloister guide progress and Djose navigation.** The owner approved all
+  functional fixes from PR #17 and asked to preserve the mod's labeling and
+  spoiler boundaries. The integration includes later trial progress, late
+  starts and rewind, both Djose gap approaches and the lift, Bevelle and
+  Zanarkand sphere target corrections, and both F8 guide fixes. Native pose and
+  control updates drive the interaction handoffs. The guide and navigation list
+  use type-only chest labels and concise recess names. The guide keeps routing
+  by the exact native worker.
+  The contributor reports playing the complete Djose route and retesting steps
+  1–19 after the final changes. The PR records Bevelle rail, Zanarkand rewind and
+  exit wording as gameplay gaps. Both x86 utility profiles pass the all-six
+  guide replay against retained game assets. The x86 reader profiles, F8 menu,
+  navigation audio, pedestal, Auto walk and input fixtures also pass. Catalog
+  verification covered 397 scripts and confirmed changes only in the six trial
+  catalogs. The game remains uninstalled.
+  [PR #17](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/17),
+  [guide and navigation behavior](features/puzzles/index.md#checkpoints-and-later-guide-steps).
+- **Review coordination.** Issue #18 proposed an order for the existing PRs,
+  listed drafts awaiting gameplay checks and asked about reviewing one at a
+  time. GitHub records it as completed. [Issue #18](https://github.com/bladestorm360/FFX-X2-Screen-Reader/issues/18).
+- **Thunder Plains warning recovery.** The owner approved PR #19 with an exact
+  native tick-zero restart after a strike window has advanced. The same-count
+  fixture uses the original input query range of ticks zero through eleven
+  in both retained map scripts. It verifies a warning once per window, optional
+  Auto dodge after a miss, and rejection of nonzero counter reversals. The
+  bounded x86 lightning fixture passed. The contributor's game run observed
+  advancing bolt counts, so it did not reproduce the same-count failure.
+  [PR #19](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/19),
+  [lightning controls and evidence](features/puzzles/index.md#minigames).
+The Free Search location-list report remains separate from the completed
+Proceed? fix. PRs opened after the approved review queue await individual review.
+
+### November30 approved hand-merges
+
+The owner approved the ten reviewed contributions from blindndangerous. The
+adaptations below retain native event ownership, displayed information,
+installer cleanup, saved settings compatibility, spoiler-safe names and the
+existing deployment hold.
+
+| PR | Landing commit | Integrated behavior |
+| --- | --- | --- |
+| [#21](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/21) | 81dfbc8 | Isolated settings tests, restored battle fixture state and separated the qualified reference and Steam HP replay inputs. |
+| [#22](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/22) | 0d383f0 | Ctrl+Shift+F12 toggles the mod at the native input boundary where supported. Native resource lifetimes and previously captured press/release pairs remain valid while off. |
+| [#23](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/23) | f2fad6d | Battle readouts follow the rendered context. Sensor still speaks visible enemy vitals and conditions. Party target maxima require the accepted HUD draw for the same actor and window. |
+| [#24](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/24) | 99605f4 | Reader chords preserve Auto walk, the route command stops it, and native battle/field transitions can resume the same uniquely identified destination. |
+| [#25](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/25) | 67228e8 | Optional clock bearings include height. Route speech uses compass words and preserves accumulated bends. |
+| [#26](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/26) | 79fb48b | Short retry cues name relevant keys and distinguish queue pressure from unavailable navigation. |
+| [#27](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/27) | 40b18b7 | Catcher uses the original edge, trainer and opponent finish entries. A partial request can continue once at a qualified native input return, keeping earlier effects one-shot. |
+| [#28](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/28) | a67583e | Butterfly and Via speech omit hidden counts. Dive instructions retain the native control and destination guidance. |
+| [#29](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/29) | 947f96a | The native defeat presentation speaks a localized Game Over once. Battle teardown retires stale events. |
+| [#30](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/30) | 938716c | Djose guide paths settle inside the intended recesses. True socket arrivals can speak the pedestal side. The committed plunge remains native-owned after the push key is released. |
+
+The native owners use the existing events for toggle, battle return, retry,
+and plunge completion. The bounded x86 reader fixtures passed for the
+reference and installed profiles at 177 hook sites, including native battle
+outcomes, visible vitals and field navigation. Both profiles used the retained
+263-byte reference HP apply body. No qualified 371-byte Steam artifact was
+available for the alternate replay. PR #21's HP changes are confined to the
+offline fixture and preparation script. The game retains its original damage
+and healing routines. The native race replay covered nine
+archived activity variants, all four training courses, partial request refusal
+and stale retirement. All six trial guides passed the development and release
+regression fixtures. Deployment and gameplay on the integrated build remain
+outside this review session.
+
+### November30 additional hand-merges
+
+| PR | Landing commit | Integrated behavior |
+| --- | --- | --- |
+| [#31](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/31) | 095110c | The three puzzle generators stage candidate headers and check the entire output set before writing. Maintained headers require an explicit override. Current Bevelle data remains in use. |
+| [#32](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/32) | cd8e36d | Resume follows confirmed native Escape visibility. Only the associated late opening press preserves speech. Reopen replay belongs to the same menu and movie. Native focus can still speak if the opening capture is refused. |
+| [#33](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/33) | c6e4cc1 | Both verified Via Purifico exits retain their numbers and use native area names. The route wording previously landed in PR #25 and retains its cumulative-bend checks. |
+
+Nine generator tests and all three command-line checks passed. The offline
+input, menu speech and both x86 reader profiles passed, including Escape
+opening, closing, queue refusal, movie replacement and the two exact passages.
+All six Cloister guides passed in the development and release regression
+fixtures. The navigation geometry and route-format fixtures passed.
+Gameplay remains unverified on the integrated build while the game is absent.
+
+## November24 airship Proceed confirmation
+
+Status: **complete / Closed** for source and offline verification. The user
+authorized merging the confirmation fix if the failure was verified. The scope
+is the focused native Proceed? choices. PR #20 at `f83c309` changes the existing
+reader and adds an overlay regression. The prior source at `93129ec` fails the
+focused x86 replay when both destination layers remain shown beneath the prompt.
+The exact PR code passes 487 checks using the retained count helper and texture
+setter, production capture and worker formatting, and controlled event and speech
+boundaries. This exercises ordinary destination focus, both choices, all locale
+values and underlying-layer visibility states, state changes and cancellation.
+The bounded compile passes with warnings treated as errors. The contributor
+reports live confirmation. GitHub merge `71caf7b` is in `master`.
+The [offline receipt](../../Analysis/FFX/AirshipProceed_20261124/verification.json)
+records the inputs and test limits. The permanent overlay case is in
+`src/native/tests/airship_destinations_followups.inc`.
+The game is absent locally, so local deployment and gameplay confirmation remain
+pending. The separate Free Search list report is outside this repair.
+
+## November24 workspace path migration
+
+Status: **complete / Closed**. The active source is the repository beside
+`../Analysis`, `../fahrenheit` and `../FFXDataParser`. Build and deployment
+already use the shared development environment. The migration fixes paths in
+offline tools, installer tests, Frida launchers, documentation and local
+guidance. Dated raw receipts, generated caches and third-party trees retain
+their original provenance. No production payload changed.
+
+The tracked path scan found no retired-drive references. All 77 edited
+Frida scripts parsed, both script-loading paths resolved from a different
+working directory, and attempted capture inside Git was refused. The ATEL
+extractor produced 14 annotation tables outside Git. Generated Ghidra commands
+resolved the shared launcher. The 807 synthetic installer assertions and both
+packaged install scenarios passed with a relative override and all 15 locked
+PRISM hashes verified. The shared PRISM package directory was absent locally,
+so the fixture used a verified copy from a retained installer test. No game
+launch, capture or deployment was part of this check. Disposable test output
+was cleaned. The prior source checkpoint is `d632776` on `master`.
+
 ## November4 release1.0.2 — scope ledger
 
 Status: **complete / Closed**. Original estimate45–60 minutes. The user's prepare-release

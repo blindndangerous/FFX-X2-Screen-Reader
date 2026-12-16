@@ -69,6 +69,7 @@ bool butterflyNavigationLeaving(const AtelSpan&) {unexpected("unprepared butterf
 bool modMenuActive() {unexpected("native menu read");}
 bool gameFocused() {unexpected("live focus read");}
 bool utilityConsoleActive() {unexpected("native console read");}
+bool nativeResourceLoading() noexcept {return false;}
 void refreshSwimmingGoal(Entity&) {unexpected("live swimming read");}
 void preparePedestalZone(Entity&,uintptr_t) {unexpected("live pedestal read");}
 bool readyAtelIdentity(uintptr_t chunk,AtelIdentity& out) {out=identity;return chunk==identity.span.chunk;}
@@ -81,12 +82,12 @@ std::wstring join(const std::vector<std::wstring>& parts,const wchar_t* separato
 }
 std::wstring direction(Point) {return L"forward";}
 void resetNavAudio() {}
-void routeNavAudio(const std::vector<Point>&,const Entity&,bool) {}
+void routeNavAudio(const std::vector<Point>&,const Entity&) {}
 // Auto walk off: the guide describes the route and submits no intent.
 int setting(Setting) {return 0;}
 // Records the target. A real route search is out of scope: "reached" returns
 // a zero-length route so the guide speaks its arrival text.
-std::vector<Point> navigationRouteOwned(const Mesh&,Point player,const Entity& target,const std::vector<Entity>&) {
+std::vector<Point> navigationRouteOwned(const Mesh&,Point player,const Entity& target,const std::vector<Entity>&,const char**) {
     routed=true;routedTarget=target;
     return reached?std::vector<Point>{player,player}:std::vector<Point>{};
 }
@@ -94,7 +95,7 @@ std::vector<Point> navigationRouteOwned(const Mesh&,Point player,const Entity& t
 std::string lastStepEvent;
 void devPipeEvent(const char* channel,const char* text) noexcept {if(!std::strcmp(channel,"step")) lastStepEvent=text;}
 namespace nav {
-bool submitNavigationIntent(const Scene&,const Entity&,Intent,unsigned,unsigned,bool) {unexpected("navigation intent with Auto walk off");}
+bool submitNavigationIntent(const Scene&,const Entity&,Intent,unsigned,unsigned,bool*) {unexpected("navigation intent with Auto walk off");}
 }
 }
 

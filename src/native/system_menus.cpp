@@ -5,6 +5,7 @@
 #include "selection_details.hpp"
 #include "system_menu_capture.hpp"
 #include "resource_reset.hpp"
+#include "shops.hpp"
 
 namespace ffx {
 namespace {
@@ -64,7 +65,6 @@ void yesNo(Event& e) {
     queueCursor=false;
 }
 void esc(Event& e) {
-    if(escHelpRepeatsReplay(e.args[0])) return;
     if(announceEscSetting(e.args[0])) return;
     resetSelectionDetail();
     const auto id=read<unsigned>(e.args[0]);
@@ -120,7 +120,6 @@ void config(Event& e) {
 }
 void installStatusReview();
 void resetStatusReview();
-void installShops();
 void installConfirmations();
 void installEscSettings();
 void installSystemMenus() {
@@ -134,6 +133,7 @@ void installSystemMenus() {
 }
 void resetSystemMenus() {
     resetSystemMenuCapture();
+    ++popupRevision;
     previousSlot=previousYesNo=previousConfig=previousOption=-1;
     queueCursor=false;resetStatusReview();resetEscDetails();resetNaming();
 }

@@ -1,4 +1,3 @@
-#include "fixture_runtime.hpp"
 #include "external_fixture.hpp"
 #include "../reachability.hpp"
 #include "../reachability_shared.hpp"
@@ -148,7 +147,7 @@ int main() {
     list[0].actor=-1;list[0].position={2,0,2};
     // Accepted post-physics movement retires the old request and captures the
     // complete new pose in one native call. An unchanged commit keeps its ID.
-    // Context is keyed by native floor triangle (fb086a2), so the move must reach
+    // Context is keyed by native floor triangle (0f92b0c), so the move must reach
     // another floor; a step within the same triangle keeps the old verdict.
     list[0].position={22,0,22};put<float>(0x210000c,22);put<float>(0x2100014,22);put<int16_t>(0x2100824,1);
     const auto previousRequest=reach::latest.load();

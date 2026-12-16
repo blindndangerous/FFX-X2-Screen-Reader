@@ -1,6 +1,14 @@
 # Runtime, output, text and input
 
-## Mergecheck integration — November16
+## Fork integration — December 15
+
+The FFX 1.0.4 integration keeps the fork's field digit reader, guide-aware
+target filter, camera cues and Bevelle rail support. The full native suite
+passed offline, including the retained Kilika floor and both reader profiles.
+See [the current project memory](../../../CODEX_MEMORY.md) for the replay
+inputs and live verification limits.
+
+## Historical merge check — November 16
 
 The working merge of `31844f4` onto detached `3e7aa54` retains the whole-mod
 toggle and mergecheck fixes. Shift+F11 explains an unsupported ordinary field;
@@ -55,6 +63,14 @@ qualifies loaded worker/header/chunk identities and caps collection at500 loaded
 workers/1024 locals. A pointer retained only as an identity token is not worker
 permission to dereference it.
 
+Hook registration may skip a failed feature target. Shared loader, menu,
+input-owner and script-lifetime targets remain required. A partially applied
+batch disables dispatch before rollback and keeps its trampoline storage
+resident. An untracked resource call pauses reading until its own thread
+proves the frame unwound or exits. A reset blocked by retirement retries after
+the worker publishes reclaimed capacity. A reset exception can retry at the
+next native PInput boundary. The first dropped field arrival is logged.
+
 See [current ATEL ownership](../../atel_field_owner_20261013.md),
 [thread/reset repairs](../../threading_freezes_20261009.md) and
 [SDL ownership](../../sdl_owner_20261012.md). Earlier polling/synchronous designs
@@ -95,6 +111,20 @@ and simulated SDK boundaries are labelled in their receipts; hardware/game/voice
 timing requires user-side confirmation.
 
 ## Native text and localization
+
+The Escape menu can open before DirectInput reports the opening Escape press.
+The native visibility setter confirms the opening and qualifies that physical
+press once. A key release or native close retires that qualification. A new
+Escape press closes the menu with normal speech interruption. When the same
+menu and movie reopen on Resume, the existing localized row and help can be
+queued without waiting for another focus event. The normal focus callback
+remains available if the opening speech queue refuses that request.
+
+The shared memory reader checks every region spanned by a bounded copy before
+accessing bytes. Guarded and uncommitted pages fail with the destination
+untouched. Checks use Windows page metadata and leave protections alone.
+Native ownership still qualifies lifetimes because a region can change after
+inspection. The original exception handler remains the final copy guard.
 
 `game_text.cpp`, `text.cpp`, `message_text.cpp`, `owned_text_decoder.hpp` and the
 ready-text adapters decode the actual native getters/order. `button_glyphs.cpp`,
@@ -176,6 +206,7 @@ toggle cannot evict a still-live receipt. No pointer scan or current-memory
 rehydration fallback was added. Field facts, geometry, names, destinations and
 puzzle state are freshly captured after enabling in the current area.
 
+
 November16 field follow-up: the user reports working Load-dialog confirmations
 but dead Besaid Great Hall navigation after Off/On. The requested log had already
 restarted at 18:56:44 when read, so it no longer contains the reported earlier
@@ -194,10 +225,7 @@ Offline coverage includes installed mixed-ABI hook passthrough, native keyboard
 and XInput handback, speech queue pressure/history, unchanged menu arrival,
 mixed audio silence, retained live ATEL receipts, Off-state frees/address reuse,
 full receipt pressure, same-area navigation/guide recovery, an area loaded while
-Off, repeated waiting feedback and one readiness announcement. The actual
-navigation service fixture now runs in the standard suite (also available as
-`--navigation-service`). Its controlled engine endpoints were brought current
-with the native message-mode getter and movement/audio handbacks. See
+Off. See
 `src/native/tests/run_tests.bat` and its `--atel-resources` target. Real gameplay,
 audible output and physical input timing remain unverified for the repair.
 Only the user's explicitly supplied session log was read. No deployment,
@@ -252,9 +280,35 @@ of controller mod mode. `direct_input.cpp` preserves exact COM ABI, device
 ownership, Peek/buffered semantics and Release lifetime. Foreign devices/threads
 are not used as permission to mutate shared decoder state.
 
+Windows message callbacks use the native hook parent's identity to recognize
+ANSI and Unicode forwarding. A return dropped during loading or generation
+retirement leaves no nesting state behind. DirectInput corrects the type-7
+Japanese-106 scan codes before translating with the active Windows layout, for
+both keyboard state reads and buffered input.
+
+A key's original press determines where its release goes. A menu can neutralize
+a held game key in state reads through release while still delivering its
+buffered or Windows release. Controller fallback keeps consumed controls neutral
+until release and neutralizes newly held controls while a mod modal is active,
+including the native DirectInput decoder when its SDL frame is stale.
+
 The October20 local developer console reserves Shift+F1 through queue pressure
 and focus/console handoff, preserving plain F1. Existing chords default to
 ordinary handback. [Design, bounds and regression evidence](console_f1_20261020.md).
+
+Contextual help uses the same shifted-chord registration and native-return
+dispatch. It checks the current layout's question-mark mapping and both
+configured keyboard slots for every native keyboard action. Missing binding
+data, text entry or resource loading leaves the key with the game. A claimed
+press stays consumed if the command queue is full. F8 Help works independently
+of keyboard layout and bindings.
+
+Plain **L** uses the same read-only native binding snapshot as Shift+Slash.
+The input queue retains the claim through release and rechecks availability
+at the native return. DirectInput and Windows messages supply modifier state.
+A mod modal still owns its input, and an accepted L invokes the global repeat
+queue without activating a row. This reuses the F11 repeat history, which
+stores game or navigation announcements and skips mod-owned Help and settings.
 
 `physical_gamepad.cpp` exclusively owns SDL initialization/device enumeration,
 event pumping and snapshots. `controller.cpp` consumes copied states at native
@@ -291,8 +345,15 @@ the single scope/status/evidence record is the
 trial, Gagazet and optional airship choices. Defaults include Autodetail Off,
 menu indexing Off, Auto walk Off, hidden destinations Off and automatic
 assistance Off. Manual puzzle/timing cues have independent On defaults.
-Settings use atomic values and deferred persistence to `FFXAccessibility.ini`;
-do not perform file I/O in a native callback. Extend the enum, options, menu,
+Settings use atomic values and deferred persistence to `FFXAccessibility.ini`.
+Reapplying a current value leaves the file unchanged. On the settings worker,
+an Accessibility save takes a shared game/launcher mutex, copies the current
+INI beside the original, applies changed keys, flushes the copy and replaces the
+live file. The first save still writes the full defaults and selected values.
+The existing INI encoding, sections and setting keys are retained. Failed
+publication keeps the changes pending and cleans up the temporary copy.
+Controller bindings retain their existing writer and share its serialization.
+Keep file I/O off native callbacks. Extend the enum, options, menu,
 capture/value presentation, docs and fixtures together. Details and controls are
 context-owned: N reads entered text on the naming/password keyboard and native
 help elsewhere. Speech options contains default-Off Speak punctuation names.

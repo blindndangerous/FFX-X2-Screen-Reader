@@ -22,12 +22,13 @@ std::vector<Point> navigationRoute(const Mesh& mesh,Point origin,const Entity& t
     if(fresh.inactive || fresh.hazardous) return {};
     return butterflyRoute(mesh,origin,fresh,hazards(butterflyTargets()));
 }
-std::vector<Point> navigationRouteOwned(const Mesh& mesh,Point origin,const Entity& target,const std::vector<Entity>& liveTargets) {
-    if(mesh.panels.required && (target.butterfly || target.swimDepth)) {panelRouteGap="butterfly or swimming target";return {};}
+std::vector<Point> navigationRouteOwned(const Mesh& mesh,Point origin,const Entity& target,const std::vector<Entity>& liveTargets,const char** failure) {
+    if(failure) *failure=nullptr;
+    if(mesh.panels.required && (target.butterfly || target.swimDepth)) return {};
     if(target.swimDepth) return swimmingRoute(mesh,origin,target);
     if(!target.butterfly) {
-        auto current=target;avoidContactPedestals(current,liveTargets);
-        auto route=current.zone.valid?interactionRoute(mesh,origin,current.zone,current.swimApproach):routePoints(mesh,origin,current.position);
+        auto safe=target;avoidContactPedestals(safe,liveTargets);
+        auto route=safe.zone.valid?interactionRoute(mesh,origin,safe.zone,safe.swimApproach,failure):routePoints(mesh,origin,safe.position);
         if(mesh.panels.required || target.panelLocal) return panelSafeRoute(mesh,target,route);
         return route;
     }

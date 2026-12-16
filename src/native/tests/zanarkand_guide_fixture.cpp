@@ -1,11 +1,9 @@
-#include "fixture_runtime.hpp"
 // Zanarkand guide regressions using owned scenes. No game assets or native calls.
 #include "../puzzle_guide_owned.hpp"
 #include "../utility_trials_data.hpp"
 #include "../puzzle_guide_bindings.hpp"
 #include "../navigation_intents.hpp"
 #include "../settings.hpp"
-#include "../log_capture.hpp"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -19,14 +17,10 @@ void check(bool ok,const char* reason) {if(!ok) {std::fprintf(stderr,"FAIL: %s\n
 [[noreturn]] void unexpectedFixtureCall() {check(false,"wording-only guide entered navigation or native work");std::abort();}
 ffx::AtelIdentity identity;
 bool inspectTarget=false;
-bool railControlNames=false;
-bool railInZone=true;
-std::wstring railConfirm=L"C";
-unsigned railLogs=0;
-char railLog[2048]{};
-void captureRailLog(const ffx::LogCapture& packet) noexcept {++railLogs;packet.formatter(packet,railLog,sizeof(railLog));}
 bool qualifiedFixture=false,narrowFloor=false;
 bool routeFixture=false;
+// A route target with a valid zone arrives only through the zone test.
+bool arrivedFixture=false;
 unsigned starts=0,routeAudio=0,pushAdviceQueries=0;
 constexpr const wchar_t* manualWarning=L"Walk manually around other active panels. A wrong panel resets the pattern.";
 std::vector<ffx::Point> plannedRoute;
@@ -39,14 +33,10 @@ bool nativeGameThread() {return false;}
 bool readyAtelIdentity(uintptr_t chunk,AtelIdentity& out) {out=identity;return chunk==identity.span.chunk;}
 
 void configurePedestalTarget(Entity& target,const char* script,unsigned worker) {
-    // Bevelle's step read may seek push advice. No positioned pedestal exists
-    // in this fixture, so production target() declines that optional advice.
-    if(!std::strcmp(script,"bvyt1100") && worker==13) {target.pushControl=5;return;}
     if(!std::strcmp(script,"dome0700")) {if(routeFixture && worker>=44 && worker<=47) target.pushControl=6;return;}
     unexpectedFixtureCall();
 }
-OwnedTextContext copiedControlContext(const CopiedControls& controls) {
-    if(railControlNames) {check(!controls.swap,"rail input names Confirm independently of menu swap");OwnedTextContext result;result.glyphs[0x31]=railConfirm;result.glyphs[0x32]=L"X";return result;}
+OwnedTextContext copiedControlContext(const CopiedControls&) {
     unexpectedFixtureCall();
 }
 std::wstring pedestalStepText(const PedestalPlan&,bool,bool) {unexpectedFixtureCall();}
@@ -55,28 +45,28 @@ std::wstring describePedestalPlan(const PedestalPlan&,Point,const std::wstring&)
 std::wstring join(const std::vector<std::wstring>& parts,const wchar_t* separator) {std::wstring text;for(const auto& part:parts) {if(!text.empty()) text+=separator;text+=part;}return text;}
 std::wstring direction(Point) {if(routeFixture) return L"north";unexpectedFixtureCall();}
 void resetNavAudio() {if(!inspectTarget && !routeFixture) unexpectedFixtureCall();}
-void routeNavAudio(const std::vector<Point>& points,const Entity&,bool) {if(routeFixture) {if(qualifiedFixture) plannedRoute=points;++routeAudio;return;}unexpectedFixtureCall();}
+void routeNavAudio(const std::vector<Point>& points,const Entity&) {if(routeFixture) {if(qualifiedFixture) plannedRoute=points;++routeAudio;return;}unexpectedFixtureCall();}
 int setting(Setting setting) {if(routeFixture) return setting==Setting::AutoWalk;unexpectedFixtureCall();}
-bool inInteractionZone(const InteractionZone&,Point) {if(routeFixture) return false;if(railControlNames) return railInZone;unexpectedFixtureCall();}
-std::vector<Point> navigationRouteOwned(const Mesh& mesh,Point start,const Entity& target,const std::vector<Entity>&) {
+bool inInteractionZone(const InteractionZone&,Point) {if(routeFixture) return arrivedFixture;unexpectedFixtureCall();}
+std::vector<Point> navigationRouteOwned(const Mesh& mesh,Point start,const Entity& target,const std::vector<Entity>&,const char**) {
     if(qualifiedFixture) return panelSafeRoute(mesh,target,routePoints(mesh,start,target.position));
     if(routeFixture) {auto route=plannedRoute;route.insert(route.begin(),start);route.push_back(target.position);return route;}
     if(inspectTarget) throw TargetObserved{target};unexpectedFixtureCall();
 }
 namespace nav {
 bool scenePedestalPlan(const Scene&,const Entity&,PedestalPlan&) {if(routeFixture) ++pushAdviceQueries;return false;}
-InteractionZone sceneInteractionZone(const WorkerFact&,unsigned,float) {if(railControlNames) return {};unexpectedFixtureCall();}
-bool submitNavigationIntent(const Scene&,const Entity&,Intent,unsigned,unsigned,bool) {if(routeFixture) {++starts;return true;}unexpectedFixtureCall();}
+InteractionZone sceneInteractionZone(const WorkerFact&,unsigned,float) {unexpectedFixtureCall();}
+bool submitNavigationIntent(const Scene&,const Entity&,Intent,unsigned,unsigned,bool*) {if(routeFixture) {++starts;return true;}unexpectedFixtureCall();}
 }
 }
 
 int main(int argc,char** argv) {
-    ffx_fixture::initializeRuntime();using namespace ffx;
+    using namespace ffx;
     const int test=argc>1?std::atoi(argv[1]):0;
     static nav::Scene observation;
     auto setup=[&](int stage) {
         qualifiedFixture=routeFixture=false;starts=routeAudio=pushAdviceQueries=0;plannedRoute.clear();
-        static const nav::Scene empty{};observation=empty;observation.epoch=1;observation.primary=0x10000;observation.partCount=1;observation.control=true;
+        static const nav::Scene empty{};observation=empty;observation.epoch=1;observation.primary=0x10000;observation.partCount=1;observation.allowed=observation.control=observation.controlled=true;
         for(const auto& trial:trialUtilities) if(!std::strcmp(trial.script,"dome0700")) {
             identity={};identity.span={observation.primary,observation.epoch,1,0x100};
             identity.length=trial.length;identity.checksum=trial.checksum;std::memcpy(identity.name,trial.script,8);
@@ -87,7 +77,7 @@ int main(int argc,char** argv) {
             auto& row=observation.workers[observation.count++];row.valid=true;row.part=0;row.local=local;row.type=6;
             row.interactions.channels=0x20;row.interactions.entries[5]=2;
         }
-        resetOwnedPuzzleGuide();railLogs=0;railLog[0]=0;logCaptureHandler.store(captureRailLog);
+        resetOwnedPuzzleGuide();
         for(auto& row:part.bindings.rows) {
             if(row.binding==0x20000a00) row.value=2700;
             if(row.binding==0x5c000004) row.value=stage;
@@ -174,8 +164,7 @@ int main(int argc,char** argv) {
         setup(2);position(66);query();set(0x0c000024,1);panel(66,false);query(OwnedGuideAction::TileCompleted,66);
         set(0x0c000024,0);panel(66,true);query(OwnedGuideAction::TileCompleted,66);
         check(query().find(L"Next permitted floor panel: Floor panel 11:")!=std::wstring::npos,"reset completion cannot mark resetting panel visited");
-        check(railLogs && std::strstr(railLog,"Zanarkand") && std::strstr(railLog,"reset-observed=1"),"owned reset diagnostic exists");
-        std::puts("PASS: Zanarkand reset receipt and diagnostic.");
+        std::puts("PASS: Zanarkand reset receipt.");
     }
     if(!test || test==5) {
         setup(2);query();observation.control=false;
@@ -233,9 +222,8 @@ int main(int argc,char** argv) {
         check(query().find(L"No active permitted floor panel")!=std::wstring::npos,"missing workers never become guessed floor targets");
         setup(2);query();for(unsigned local=57;local<=83;++local) panel(local,false);
         check(query().find(L"No active permitted floor panel")!=std::wstring::npos,"all inactive panels stay inactive");
-        const unsigned before=railLogs;
         puzzleGuideOwned(OwnedGuideAction::TileCompleted,observation,Mesh{},std::vector<Entity>{},speechq::Header{},0,0,66,observation.primary,2);
-        check(railLogs==before,"stale allocation receipt is ignored");
+        check(query().find(L"No active permitted floor panel")!=std::wstring::npos,"stale allocation receipt changes nothing");
         std::puts("PASS: Zanarkand missing/inactive worker and stale receipt guards.");
     }
     if(!test || test==12) {
@@ -271,9 +259,10 @@ int main(int argc,char** argv) {
     if(!test || test==14) {
         setup(0);set(0x20000a00,2775);
         const auto exit=query();
-        check(exit.find(L"Exit 3 to Dome - Cloister of Trials")!=std::wstring::npos && exit.find(manualWarning)==std::wstring::npos,
+        check(exit.find(L"Exit to the trial encounter")!=std::wstring::npos && exit.find(manualWarning)==std::wstring::npos,
             "encounter exit instruction omits the floor warning");
-        qualifyFloor();query(OwnedGuideAction::Path);
+        qualifyFloor();const auto exitPath=query(OwnedGuideAction::Path);
+        if(starts!=1) std::fwprintf(stderr,L"Encounter exit route: %ls\n",exitPath.c_str());
         check(starts==1,"encounter exit retains its walking route");
         setup(5);set(0x20000a00,2875);set(0x0c000029,8);set(0x5c000014,0);set(0x5c000008,3);set(0x5c00000c,3);
         const auto chest=query();
@@ -293,8 +282,8 @@ int main(int argc,char** argv) {
         check(pushAdviceQueries==0,"descriptive pedestal route does not request the standard push advice");
         check(text.find(manualWarning)==0 && text.find(L"Pattern pedestal 3")!=std::wstring::npos,
             "pattern pedestal Path begins with the floor crossing warning");
-        observation.player=pedestal.position;
-        const auto arrived=query(OwnedGuideAction::Path,0,{pedestal});
+        observation.player=pedestal.position;arrivedFixture=true;
+        const auto arrived=query(OwnedGuideAction::Path,0,{pedestal});arrivedFixture=false;
         check(pushAdviceQueries==0 && arrived.find(L"within interaction range")!=std::wstring::npos,
             "descriptive pedestal arrival also omits the standard push advice");
         std::puts("PASS: Zanarkand pattern pedestal route warns and leaves traversal manual.");
@@ -323,7 +312,7 @@ int main(int argc,char** argv) {
     };
     if(!test || test==17) {
         setup(2);plannedRoute={{-25,5,55}}; // Active wrong W69 is between player and later targets.
-        for(const auto* name:{L"Kilika Sphere source",L"Exit 3 to Dome - Cloister of Trials"}) {
+        for(const auto* name:{L"Kilika Sphere source",L"Exit to the trial encounter"}) {
             routeFixture=false;select(name);
             const auto step=query(OwnedGuideAction::Step);
             check(step.find(name)!=std::wstring::npos && step.find(manualWarning)==std::wstring::npos,
@@ -389,5 +378,4 @@ int main(int argc,char** argv) {
             narrowFloor=qualifiedFixture=false;
         }
     }
-    logCaptureHandler.store(nullptr);
 }

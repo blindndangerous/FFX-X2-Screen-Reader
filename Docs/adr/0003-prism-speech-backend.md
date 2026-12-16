@@ -10,7 +10,9 @@ This record was written on 2026-11-14 from existing notes and code. The migratio
 
 ## Context and Problem Statement
 
-The reader first spoke through Tolk (`CHANGELOG.md`, release 0.1: "Tolk speech/braille"). By 2026-10-07 one speech worker made every Tolk call, and no producer called Tolk or waited for output ([Docs/debug.md at d632776, "Controller speech interruption and path verbosity"](https://github.com/bladestorm360/FFX-X2-Screen-Reader/blob/d63277653437682234ccfe1f569a4b13dd558ace/Docs/debug.md#controller-speech-interruption-and-path-verbosity--2026-10-07)). That rule continues under PRISM; see [ADR 0002](0002-non-blocking-hook-contract.md). The launcher needed speech too.
+The reader first spoke through Tolk. By 2026-10-07 one speech worker made
+every Tolk call. PRISM keeps the same speech ownership contract, and the
+launcher also uses the adapter. [Controller speech interruption and path verbosity](../debug.md#controller-speech-interruption-and-path-verbosity--2026-10-07).
 
 Which library should the game reader and the launcher use for speech and braille?
 
@@ -39,13 +41,13 @@ How the code applies it:
 - `src/launcher/build_launcher.bat` links the same `prism_backend.cpp` into `FFXLauncherNative.dll`.
 - `src/native/speech.cpp` and `src/native/prism_backend.cpp` keep SDK initialization and backend calls on one speech owner (`src/native/DEPENDENCIES.md`).
 - `prism.lock.json` pins version 0.18.3, source commit `b68e9c94240cefb1f08b2306c26376e3ab300a7a`, the x86 cdecl ABI and file hashes.
-- PRISM is installed separately from the mod payload, in `PrismRuntime`. The installer installs or verifies it (`src/installer/PrismInstall.cs`). The repository does not contain PRISM binaries.
+- The GitHub release payload carries the locked PRISM runtime and notices. Setup installs or verifies them in `PrismRuntime`.
 
 ### Consequences
 
 - Good, because players can choose NVDA, JAWS, SAPI, OneCore and other backends, or Automatic.
 - Good, because the game and the launcher share one tested adapter.
-- Bad, because PRISM is a separate dependency with its own install and version check. Version changes need a new lock file and installer.
+- PRISM has its own version and integrity checks. SDK changes require updating the lock and checking setup compatibility.
 - Neutral: the installer backs up and removes an old `Tolk.dll` (`src/installer/InstallerEngine.cs`, `LegacyNames`).
 
 ### Confirmation

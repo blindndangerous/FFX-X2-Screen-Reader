@@ -236,6 +236,55 @@ Controller Mod mode then L1/LB now requests the same F11 selected guidance when
 that mod control is unassigned. It shares actual-guide/context checks, preserves
 saved assignments and does not enable automatic puzzle solving.
 
+### Manual guide sphere transfers
+
+Shift+F11 can revisit verified sphere steps in Besaid and the opening
+sequences of Kilika and Djose. The guide uses copied script declarations for
+the held sphere, source, destination and native doorway state. A missing
+observation or ambiguous layout uses the existing checkpoint and manual
+selection behavior. The same native request completion already used by the
+guide refreshes those facts. F9 and F10 select a guide step.
+
+- In Besaid, an empty pedestal and the held Besaid Sphere route back to the
+  insertion, even if the Destruction Sphere has revealed the chest or the
+  chest is collected. The pedestal remains a prerequisite for the final push.
+  The Glyph, Besaid and Destruction Sphere pickup steps can also recover when
+  the sphere is returned to a recognized source. Permanent reveal flags
+  continue to represent the related glyph or chest reveal.
+- Kilika uses the entry sphere's identity through pickup, door placement and
+  the authored removal. The native door stage ends the opening inference.
+- Djose uses the two separate entry recesses because both spheres have the same
+  carried value. The native door opening and completion facts prevent the
+  scripted clearing of both slots from being classified as an undo.
+
+The retained `puzzle_flow_20261003_1710` reports identify Besaid workers
+39–44 and 46, Kilika workers 28–29, and Djose workers 7–10, 44 and 48–51.
+The Besaid pedestal transfer uses worker 44 entry 2, including the insertion
+and removal at ATEL PCs C19E and C65C. Worker 46 sets the separate, durable
+reveal at D4EA. Kilika worker 29 commits its entry doorway stage at 6901.
+Djose worker 44 entry 4 sets the opening state at 135FC, requests the two
+socket clears at 1362F and 1363A, and commits the open door at 136FE.
+The original EV hashes and all 18 referenced worker-zero declarations match
+the retained manifest. The `--utilities` x86 fixture replays the state changes
+through the production guide in both development and release configurations.
+
+### Checkpoints and later guide steps
+
+The guide uses copied native trial state to track later steps in Kilika, Djose,
+Macalania, Bevelle and Zanarkand, including when opened midway through a trial.
+It can recover supported undone placements. During native messages, transitions
+and held pushes, progress can advance while the spoken selection waits for
+control. The Cloister submenu can speak the current step or start its path.
+
+Djose paths use the interactable side of each socket, the reset tile, both gap
+approaches and the lift platform. Bevelle and Zanarkand guides point to the
+corrected sphere sources and recesses. The guide and navigation list share
+neutral target labels, including **Treasure Chest**. The requested guide step
+supplies the action and routes by the native worker, even when two targets have
+the same label. See [guide design and ownership](../../cloisters.md).
+
+### Earlier fork observations
+
 November17 r25 utility/entrance repair: direct `trial collect` ran Bevelle W16:8
 at `1370f` through final RET `1379a`, omitting its native caller W54:6. That
 caller waits for the child at `1cde2` and restores control with Common005D at
@@ -438,6 +487,8 @@ The user reported the earlier entrance-completion fix passing after the ride.
 This follow-up has not been deployed or tested in gameplay; no actual speech
 output or capture-to-audible latency is claimed.
 
+### Automatic trial completion
+
 Natural interaction interception substitutes only the qualified owned script
 entry/choice and arranges its actual native solver job. Suppressing every script
 is not solving; allowing the original sphere prompt and solver together is also
@@ -534,8 +585,12 @@ Taunt suppression is scoped to the owned challenge/caption, not general dialogue
 
 `lightning.cpp` reads the native Thunder Plains warning-flash producer, offering
 an independent default-On warning and default-Off native auto-dodge. Menus,
-dialogue, focus loss and battle refuse assistance. The cue precedes the native
-dodge window; it is not guessed from an unrelated actor animation.
+dialogue, focus loss and battle refuse assistance. The cue uses the native
+opening flash. A return to tick zero after the preceding window advanced can
+rearm the warning and Auto dodge even if the native bolt count is unchanged.
+Both retained Thunder Plains scripts supply the identities and query sequence
+for the offline test. The same-count repeat is simulated because the retained
+ordinary strike scripts advance the count.
 [Lightning evidence](../../thunder_lightning_20261008.md).
 
 `minigames.cpp`/`minigame_memory.cpp` capture original Chocobo training/race state,
@@ -559,8 +614,10 @@ state across entry routes, and fixes accepted-pickup toggle/generation checks.
 Previews are restored. Both actual entry routes still need user confirmation.
 
 `airship_search.cpp` is the existing **free-search** reader and optional approved
-six-region picker. hiku2100 W2 Common00A3 captures displayed X/Y/Z operands;
-owned code reproduces the displayed absolute/sign/truncated fraction digits.
+six-region picker. hiku2100 W2 Common00A3 captures the world coordinates.
+M reads world X, Z, Y under the panel's X, Y, Z labels. Screen X and Y use
+absolute values. Screen Z speaks “minus” for a positive world Y. Each
+magnitude is truncated to three decimal places, including trailing zeros.
 Exact bytecode identity, control/focus and250ms freshness guard it. M reads
 coordinates. The separate Hidden destinations setting defaults Off and admits
 only the six user-approved regions. Its worker computes steering from copied

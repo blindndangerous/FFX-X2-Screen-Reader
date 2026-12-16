@@ -1075,6 +1075,40 @@ arrival. Repeated genuine arrivals are preserved.
 
 ## Routes and validity
 
+In Macalania Woods, walk into the starter butterfly to begin the hunt.
+On both courses the game takes field control and disables the starter's
+collision before it sets the hunt-active flag. During that interval the
+reader pauses the starter beacon. The active flag retires the route silently,
+and the hunt announces “Butterfly hunt started”. If control returns with the
+hunt inactive and the starter still unavailable, navigation reports the loss.
+An explicit Backslash request can answer “within start range” while a copied
+observation still shows an enabled starter overlapping the player.
+
+At the Mushroom Rock Plateau, selecting the Statue routes to the lift's Up
+control when the Statue is on the other floor. Press Confirm at the lift.
+After the ride, request the route again for the walk to its talk zone.
+The return control is named Lift down. The game calls the outbound ride
+Up even though its destination has a more negative Y coordinate.
+
+The retained `kino0000` scene has walking routes to the lift from entrance
+positions 0, 1 and 4. Positions 2 and 3 reach the Precipice and Ridge exits
+on a separate component. With Hide unreachable destinations on, the Statue
+stays hidden there. Only entrance 0 has a captured player and floor state.
+The other positions were replayed on that same mesh. The ride, arrival and
+speech still need gameplay confirmation.
+
+In the Calm Lands, Exit 4 to Remiem Temple lies beyond a scripted chocobo
+jump. In both verified `nagi0000` variants, W26 talk entry 2 checks the
+mounted bit (saved byte 0x80, bit 0) and requests W72 entry 10. The game
+moves the player to the landing. W101 entry 4 then crosses to room 290.
+When the exit has no walking route and the live feather does, the Exit row
+routes to the feather's Confirm zone. After the jump, request the same route
+for the crossing. Both passages retain the selected target's identity,
+name the physical prerequisite on arrival, and explain the required
+interaction after the directions. The contributor
+confirmed the mounted jump, temple entry and outbound lift on the submitted
+build. Integrated gameplay and the return lift remain unconfirmed.
+
 October23 clarification accepted by the user: list distance/bearing points to
 the stored exit reference position; the route instead chooses a reachable
 crossing of its native trigger area. These endpoints can produce different
@@ -1138,6 +1172,10 @@ SDL owner establishes audio readiness. Native actor/movement callbacks do not
 open devices or wait for computation/audio. Generation/context and independent
 preview, warning, arrival, timing and position cancellation retire stale sounds.
 Settings, focus, pause and route loss gate each relevant sound.
+Wall tones use the copied field geometry even when the player has no selected
+destination. A discrete camera cut during a live route speaks only the current
+leg. Incremental camera movement and camera changes while the native field
+control is unavailable do not trigger speech.
 
 The current implementation uses stereo left/right, distinct rear pitch and
 proximity/rate. Beacon and wall volume/range are separate; Arrival requires an
@@ -1162,6 +1200,32 @@ path is a separate default-Off setting. Ordinary movement cancels immediately;
 menus, dialogue, focus loss, combat, stale context, route loss and stall cancel.
 Arrival does not automatically interact. Native input handback must survive
 worker/SDK failure without waiting for a mod result.
+
+The native control-disable event owns immediate handback for scripted
+transitions. On ordinary arrivals, the worker can extend the approach by up to
+one step, using a single clear segment inside the validated interaction zone.
+The native update releases assisted input at the endpoint and faces the target
+once on the next update. The final check still requires the controlled actor
+and valid interaction geometry. Pedestals keep their native push position.
+The first complete observation that lacks the destination invalidates the
+current synthetic input. The next complete observation either supplies the
+target again or retires the route. Incomplete or blocked observations do not
+count as missing destinations.
+
+Destination browsing keeps native row identity while selected. An explicit
+rescan sorts by current distance. With Menu indexing enabled, agreement
+between complete observations and completion of the current filter check
+permit position speech. Trial controls, chests, save spheres and the active
+guide target stay listed. Reachability results can be reused for the same
+exact pose, geometry and target facts. Room script binding changes retire
+prior verdicts.
+
+Offline coverage exercises the existing native input adapters, copied route
+and reachability workers, a collision-gated final approach, and real SDL
+dummy-stream mixing. Retest ordinary Confirm after arrival in Djose, the
+destination list during a Besaid choice and after a trial state change, and
+camera guidance around real view cuts in Macalania and Zanarkand when the
+game is available.
 
 `pedestal_input.cpp`, `pedestal_keys.cpp`, `pedestal_state.cpp` and
 `pedestal_rules.cpp` track the native held-pedestal mode/interaction geometry.

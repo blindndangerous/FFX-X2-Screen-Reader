@@ -1,4 +1,3 @@
-#include "fixture_runtime.hpp"
 // Production completion adapter + real prepared EV resources and original x86
 // typed variable base/pointer/setter. VM event scheduling, request dispatch,
 // focus and renderer/animation are controlled boundaries, not gameplay proof.
@@ -29,7 +28,7 @@ std::array<unsigned,static_cast<unsigned>(Setting::Count)> revisions{};
 NativeActionQueue pending;
 std::vector<std::array<uint8_t,32>> signals;
 std::array<uint8_t,0x10000> saved{};
-unsigned room=290,nativeFailure=0,mutations=0,requestCount=0,dispatchCount=0;
+unsigned room=290,nativeFailure=0,mutations=0,requestCount=0,dispatchCount=0,refuseRequest=0;
 struct Receipt {unsigned local=0,entry=0;};
 std::array<Receipt,8> receipts{};
 std::map<unsigned,uintptr_t> functions;
@@ -47,6 +46,7 @@ int __cdecl nativeRequest(int source,int target,int resultSlot,int level,int ent
     check(resultSlot==0 && level==7 && requestCount<receipts.size(),"native request ABI and work bound");
     check(target>=0 && static_cast<unsigned>(target)<workers.size(),"native request global target bound");
     receipts[requestCount++]={read<uint16_t>(workerGetter(target)+0x2e,0xffff),static_cast<unsigned>(entry)};
+    if(requestCount==refuseRequest) return 0;
     return realQueue?reinterpret_cast<int(__cdecl*)(int,int,int,int,int)>(functions.at(0x86e920))(source,target,resultSlot,level,entry):1;
 }
 void __cdecl nativeDispatch(int target,int level) {
@@ -65,7 +65,15 @@ void __cdecl initializeObserved(uintptr_t w,uintptr_t sig) {
     reinterpret_cast<void(__cdecl*)(uintptr_t,uintptr_t)>(functions.at(0x869040))(w,sig);
 }
 void __cdecl setupThread(uintptr_t w,uintptr_t,unsigned) {
-    const auto type=read<uint8_t>(read<uintptr_t>(w));check(type!=1,"finish endpoints do not load actor-owned thread stacks");
+    const auto type=read<uint8_t>(read<uintptr_t>(w));
+    if(type==1) {
+        // The original Catcher trainer endpoint uses an actor-owned stack.
+        // The render/actor side is controlled here; the scheduler and entry
+        // initializer below still have to select the real W20:10 script PC.
+        check(dispatchCount && read<uint16_t>(w+0x2e,0xffff)==20 &&
+            receipts[dispatchCount-1].local==20 && receipts[dispatchCount-1].entry==10,
+            "only Catcher's qualified trainer-lap endpoint uses an actor-owned stack");
+    }
 }
 void __cdecl unexpectedQueueCall() {check(false,"unmodeled original scheduler dependency");}
 
@@ -165,7 +173,7 @@ void load(const Case& c,bool drain=true,bool changed=false) {
     listeners.at(0x2871c0).before(allocation);listeners.at(0x2871c0).after(allocation);loadEvent.result=parent;listeners.at(0x48d230).after(loadEvent);
     if(drain) {nativeOwner=false;drainAtelResourcesForTest();nativeOwner=true;}
     initializePools(false);
-    preferences={};revisions={};focused=true;menu=battle=console=queueFull=false;mutations=requestCount=dispatchCount=0;
+    preferences={};revisions={};focused=true;menu=battle=console=queueFull=false;mutations=requestCount=dispatchCount=refuseRequest=0;
 }
 UtilityScript script(const Case& c) {UtilityScript s;check(captureUtilityScript(s),"actual captured original script");s.worker=workerGetter(c.local);s.header=read<uintptr_t>(s.worker);return s;}
 void set(const Case& c,unsigned low,int v) {
@@ -291,6 +299,24 @@ int main() {try {
         load(test,true,true);setup(test);enable(test);emit(test);releasePending();check(!mutations,"changed code rejects old completion facts");
         load(test);setup(test);enable(test);emit(test);++epoch;releasePending();check(!mutations,"generation change retires queued work");
         if(test.setting==Setting::ChocoboAssist) for(unsigned course=1;course<=4;++course) {load(test);setup(test,course);enable(test);success(test,course);}
+        if(test.setting==Setting::ChocoboAssist) for(bool sameAttempt:{true,false}) {
+            load(test);setup(test);enable(test);refuseRequest=2;
+            emit(test);releasePending();
+            const auto writes=mutations;
+            check(writes && requestCount==2 && dispatchCount==1,"Catcher retains only the refused suffix of a partially accepted finish");
+            check(pending.empty(),"a refusal does not loop through the same deferred-action drain");
+            put(controller.data()+0xa,uint16_t{0xffff});
+            if(!sameAttempt) ++epoch;
+            Event input;input.epoch=epoch;listeners.at(0x225930).after(input);releasePending();
+            check(mutations==writes,"native return never reapplies the original finish writes");
+            if(sameAttempt) {
+                check(requestCount==4 && dispatchCount==3 && receipts[2].local==20 && receipts[3].local==108,
+                    "native input return dispatches only the missing trainer and opponent finish entries");
+            }else check(requestCount==2 && dispatchCount==1,"a new generation retires the partial finish");
+            const auto done=requestCount;
+            listeners.at(0x225930).after(input);releasePending();
+            check(requestCount==done,"a partial finish gets only one qualified continuation");
+        }
         if(test.setting==Setting::RemiemAssist) for(unsigned mask=0;mask<64;++mask) {
             load(test);setup(test);set(test,0x01000a9b,static_cast<int>(mask*2));mutations=0;enable(test);success(test);
             check(get(test,0x01000a9b)==static_cast<int>(mask*2),"assist never grants native first-win/prize flags");

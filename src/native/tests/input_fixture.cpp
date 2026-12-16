@@ -1,13 +1,9 @@
-#include "fixture_runtime.hpp"
 #include <atomic>
 #include "../input_device.hpp"
+#include "../esc_opening_input.hpp"
 #include "../events.hpp"
 #include "../mod_state.hpp"
 #include "../controller.hpp"
-#include "../bevelle_rail.hpp"
-#include "../pedestal_rvas.hpp"
-#include "../utility_memory.hpp"
-#include "../settings.hpp"
 #define DIRECTINPUT_VERSION 0x0800
 #include <dinput.h>
 #include <map>
@@ -30,22 +26,11 @@ bool inBattle() { return false; }
 void pauseNavAudio() {}
 void updateAutoWalk() {}
 void updatePedestalInput() {}
-bool railMap=false;
-uint16_t railAggregates[pedestal_rva::aggregates.size()]{},railWindowState=1;
-uintptr_t railWindows[8]{},railTextSource=0;
-uint8_t railText=3;
-unsigned railPromptOwner=0;
-int setting(Setting value) {return railMap && value==Setting::AutoWalk;}
-bool pedestalScript(unsigned control,UtilityScript&) {return railMap && control==7;}
-unsigned pedestalConfirmMask() {return 0x20;}
-void puzzleGuideRailRefresh() {}
-bool captureUtilityValue(const UtilityScript&,unsigned,unsigned,unsigned,int& value) noexcept {value=0;return true;}
-Point playerPosition() {return {};}
-bool inInteractionZone(const InteractionZone& zone,Point) {return zone.valid;}
-namespace nav {unsigned bevelleRailPromptOwner(uintptr_t,unsigned) {return railPromptOwner;}}
+void updateBevelleRail() {}
 void autoWalkPlayerInput(unsigned) {}
 void autoWalkKeyboard(uint8_t*) {}
 void autoWalkReaderModifier(bool) {}
+bool autoWalkReaderChord(unsigned) {return false;}
 bool blitzCapturesKey(unsigned vk,bool control) { return control && vk==VK_DOWN; }
 bool fieldControlsCapturesKey(unsigned vk,bool control) { return control && vk==VK_UP; }
 unsigned fieldInputs=0;
@@ -57,8 +42,12 @@ unsigned blitzInputs=0;
 bool dispatchBlitzKey(unsigned vk,bool control) { if(!blitzCapturesKey(vk,control)) return false; ++blitzInputs; return true; }
 unsigned speechInputs=0;
 void interruptSpeechForInput() { ++speechInputs; }
+bool repeatAvailable=false;
+unsigned repeatCalls=0;
+bool repeatShortcutAvailable() {return repeatAvailable && !testInputDialog;}
+void repeatSpeech(bool) {++repeatCalls;}
 bool activity=false; unsigned activityInputs=0;
-bool minigameCapturesKey(unsigned vk) { return activity && vk==VK_F6; }
+bool minigameCapturesKey(unsigned vk) { return activity && (vk==VK_F6 || vk==VK_F1); }
 bool dispatchMinigameKey(unsigned vk,bool) { if(!minigameCapturesKey(vk)) return false; ++activityInputs; return true; }
 void installController() {}
 unsigned controllerPumps=0;
@@ -67,9 +56,10 @@ bool ownedPad=false;
 bool controllerOwned() { return ownedPad; }
 std::vector<unsigned> menuKeys;
 bool menuShift=false;
-void modMenuKey(unsigned vk,bool shift) { menuKeys.push_back(vk); menuShift=shift; }
+void modMenuKey(unsigned vk,bool shift) { menuKeys.push_back(vk);menuShift=shift; }
 void pumpUtilities() {}
 bool nativeGameThread() { return true; }
+bool nativeResourceLoading() noexcept {return false;}
 bool tryNativeReaderAccess() noexcept {return nativeGameThread();}
 void releaseNativeReaderAccess() noexcept {}
 bool observeGameThread() { return true; }
@@ -89,15 +79,8 @@ std::map<unsigned,Listener> events;
 bool hook(unsigned rva,Handler enter,Handler leave) { events[rva]={enter,leave}; return true; }
 bool hookAddress(uintptr_t,unsigned id,Handler enter,Handler leave) { return hook(id,enter,leave); }
 bool applyAddedHooks() { return true; }
-uintptr_t address(unsigned offset) {
-    for(size_t i=0;i<pedestal_rva::aggregates.size();++i)
-        if(offset==pedestal_rva::aggregates[i]) return reinterpret_cast<uintptr_t>(&railAggregates[i]);
-    if(offset>=0x14676b0 && offset<0x14676d0) return reinterpret_cast<uintptr_t>(&railWindows[(offset-0x14676b0)/4]);
-    return offset?offset:reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr));
-}
+uintptr_t address(unsigned offset) { return offset?offset:reinterpret_cast<uintptr_t>(GetModuleHandleW(nullptr)); }
 bool copy(uintptr_t p,void* out,size_t length) {
-    if(railWindows[0] && p==railWindows[0]+0x2c && length==sizeof railWindowState) {memcpy(out,&railWindowState,length);return true;}
-    if(railWindows[0] && p==railWindows[0]+0x94 && length==sizeof railTextSource) {memcpy(out,&railTextSource,length);return true;}
     __try { memcpy(out,reinterpret_cast<void*>(p),length); return true; }
     __except(1) { return false; }
 }
@@ -108,6 +91,10 @@ bool output(const wchar_t*,bool,const char*) {++inputPressure;return true;}
 }
 using namespace ffx;
 static unsigned pressed=0, shifted=0;
+static unsigned helpPresses=0;
+static bool slashUnbound=true;
+static bool helpContext() {return slashUnbound;}
+static void helpKey(bool shift) {if(!shift) std::exit(1);++helpPresses;}
 static bool statusVisible=false;
 static bool statusContext() { return statusVisible; }
 static bool gridVisible=false;
@@ -122,9 +109,9 @@ static bool consoleContext() { return fieldConsole; }
 static unsigned consolePresses=0;
 static void consoleKey(bool shift) { (void)shift; if(!scene) ++consolePresses; }
 static void key(bool shift) { ++pressed; if(shift)++shifted; }
-static unsigned punctuation=0;
-static void scanKey(bool) { punctuation=VK_OEM_3; }
-static void nextKey(bool) { punctuation=VK_OEM_6; }
+static unsigned backtickPresses=0,nextBracketPresses=0;
+static void backtickKey(bool) {++backtickPresses;}
+static void nextBracketKey(bool) {++nextBracketPresses;}
 static unsigned functionKeyCalls=0;
 static bool guideKeyContext=false;
 static bool guideContext() {return guideKeyContext;}
@@ -139,51 +126,14 @@ static void fire(unsigned id,Event e) {
     if(handler.enter)handler.enter(e); if(handler.leave)handler.leave(e);
 }
 static void drain() { fire(0x471d10,{}); }
-static void railChecks() {
-    using namespace pedestal_rva;
-    constexpr uint16_t Confirm=0x20,Other=0x40;
-    auto held=[] {return read<uint16_t>(address(Held));};
-    auto pressedBits=[] {return read<uint16_t>(address(Pressed));};
-    BevelleRailPlan plan;plan.epoch=epoch;plan.at=GetTickCount64();plan.count=1;
-    plan.rows[0].worker=50;plan.rows[0].wanted=1;plan.rows[0].zone.valid=true;
-    publishBevelleRailPlan(plan);railMap=true;drain();
-    check(held()==Confirm && pressedBits()==Confirm,"guarded rail row starts a Confirm hold");
-    testForeground=false;drain();
-    check(!held() && !pressedBits(),"field tick releases guarded rail Confirm on focus loss");
-    testForeground=true;drain();check(held()==Confirm,"refocused field can hold Confirm again");
-    scene=1;fire(0x225930,{});
-    check(!held() && !pressedBits(),"native menu input releases rail Confirm without a field tick");
-    scene=0;drain();check(held()==Confirm,"returning to field permits a fresh rail hold");
-    railWindows[0]=reinterpret_cast<uintptr_t>(&railWindows[0]);
-    railTextSource=reinterpret_cast<uintptr_t>(&railText);railPromptOwner=45;drain();
-    check(!held() && !pressedBits(),"new visible prompt of another owner releases a stale guarded hold");
-    railPromptOwner=0;drain();
-    check(!held() && !pressedBits(),"new reward dialogue cannot be confirmed under a stale rail plan");
-    plan.rows[0].worker=40;publishBevelleRailPlan(plan);railPromptOwner=40;drain();
-    check(held()==Confirm && pressedBits()==Confirm,"matching live prompt owner permits the planned row");
-    clearBevelleRailPlan();
-    BevelleRailPlan empty;
-    check(readBevelleRailPlan(empty) && !empty.count && !empty.epoch && !empty.at,"clearing publishes an empty rail plan");
-    const auto field=events.at(0x471d10);Event e;
-    if(field.enter) field.enter(e);
-    // The native aggregator can report a physical Confirm after last frame's
-    // synthetic press. Retiring the old hold must preserve that fresh input.
-    for(unsigned rva:aggregates) write<uint16_t>(address(rva),Confirm|Other);
-    field.leave(e);
-    for(unsigned rva:aggregates) check(read<uint16_t>(address(rva))==(Confirm|Other),"release preserves physical Confirm on every aggregate");
-    railWindows[0]=0;railMap=false;
-    for(unsigned rva:aggregates) write<uint16_t>(address(rva),0);
-    std::puts("PASS: guarded rail Confirm focus, native menu, prompt identity, plan clear and physical input preservation.");
-}
 int main() {
     // Set only this test thread's message-key table. Physical async input and
     // the user's desktop are unchanged while GetKeyState becomes deterministic.
     BYTE fixtureModifiers[256]{};
     check(SetKeyboardState(fixtureModifiers)!=0,"isolate synthetic message modifiers");
-    // This machine may report a Japanese keyboard type. Pin the US mapping
-    // here; the Japanese DirectInput codes are checked at the end.
+    installInput(); hotkey('N',key); hotkey(VK_OEM_4,key);
     directInputKeyboardTypeForTest(4);
-    installInput(); hotkey('N',key); hotkey(VK_OEM_4,key); hotkey(VK_OEM_3,scanKey); hotkey(VK_OEM_6,nextKey);
+    hotkey(VK_OEM_3,backtickKey);hotkey(VK_OEM_6,nextBracketKey);
     // The actual mod_menu fixture checks production registrations. Exercise
     // that ownership layout through the production native input adapters too.
     for(unsigned vk=VK_F2;vk<=VK_F5;++vk) hotkeyWhen(vk,functionKey,gridContext);
@@ -243,9 +193,12 @@ int main() {
     msg.message=WM_KEYDOWN;
     // Nested A/W forwarding has one message owner.
     Event outer=message; outer.rva=0xffff0000;
-    events.at(0xffff0000).enter(outer);
-    Event forwarded=message; forwarded.parentRva=0xffff0000;
-    fire(0xffff0001,forwarded); events.at(0xffff0000).leave(outer); drain();
+    const auto messageHandlers=events.at(0xffff0000);
+    if(messageHandlers.enter) messageHandlers.enter(outer);
+    Event forwarded=message;forwarded.parentRva=outer.rva;
+    fire(0xffff0001,forwarded);
+    check(msg.message==WM_KEYDOWN,"nested Windows forwarding leaves the message for its outer owner");
+    messageHandlers.leave(outer);drain();
     check(pressed==2,"nested Windows message produces one event");
     uintptr_t table[32]{}; for(auto& slot:table)slot=0x10000;
     uintptr_t device=reinterpret_cast<uintptr_t>(table), object=reinterpret_cast<uintptr_t>(&device);
@@ -281,40 +234,17 @@ int main() {
     records[1].dwOfs=DIK_N; records[1].dwData=0x80; unsigned count=2;
     Event data; data.args[0]=object; data.args[1]=sizeof(records[0]); data.args[2]=reinterpret_cast<uintptr_t>(records);
     data.args[3]=reinterpret_cast<uintptr_t>(&count); data.args[4]=DIGDD_PEEK;
-    fire(0xfffe0002,data); drain(); check(pressed==5 && count==1,"buffered Peek suppresses mod press without enqueueing or draining");
+    fire(0xfffe0002,data); drain();
+    check(pressed==5 && !count,"buffered Peek suppresses the polled mod key's release and repeat press without enqueueing");
     records[0].dwOfs=DIK_N; records[0].dwData=0;
     records[1].dwOfs=DIK_N; records[1].dwData=0x80; count=2;
     data.args[4]=0; fire(0xfffe0002,data); drain(); check(pressed==6,"buffered keyboard events");
-    // A release whose press reached the game must reach it too, even when a
-    // modal opened while the key was held; otherwise the key sticks down.
-    records[0].dwOfs=DIK_W; records[0].dwData=0x80; count=1;
-    fire(0xfffe0002,data); drain(); check(count==1,"buffered unbound press reaches the game");
-    testModMenu=true; records[0].dwOfs=DIK_W; records[0].dwData=0; count=1;
-    fire(0xfffe0002,data); drain();
-    check(count==1 && records[0].dwOfs==DIK_W && !records[0].dwData,"buffered release of a key the game saw pressed passes while the mod menu is open");
-    records[0].dwOfs=DIK_W; records[0].dwData=0x80; count=1; fire(0xfffe0002,data);
-    check(!count,"mod menu still owns new buffered presses");
-    records[0].dwOfs=DIK_W; records[0].dwData=0; count=1; fire(0xfffe0002,data);
-    check(!count,"mod menu owns the buffered release of its own press");
-    testModMenu=false;
     Event release; release.args[0]=object; fire(0xfffe0003,release);
     msg.message=WM_KEYDOWN;
     fire(0xffff0000,message); drain(); check(pressed==7,"released keyboard restores message fallback");
     msg.message=WM_KEYDOWN; testConsole=true; fire(0xffff0000,message); drain(); check(pressed==7,"typing in utility console cannot invoke game hotkeys");
     msg.message=WM_KEYDOWN; testConsole=false; testModMenu=true; fire(0xffff0000,message); drain(); check(pressed==7,"mod menu input cannot invoke game hotkeys");
     testModMenu=false;
-    const auto boundKey=msg.wParam;
-    msg.wParam='W'; msg.lParam=0; msg.message=WM_KEYDOWN; fire(0xffff0000,message); drain();
-    check(msg.message==WM_KEYDOWN,"unbound message press reaches the game");
-    testModMenu=true; msg.message=WM_KEYDOWN; msg.lParam=1<<30; fire(0xffff0000,message); drain();
-    check(msg.message==WM_NULL,"mod menu eats autorepeat of a key the game saw pressed");
-    msg.lParam=0; msg.message=WM_KEYUP; fire(0xffff0000,message);
-    check(msg.message==WM_KEYUP,"message release of a key the game saw pressed passes while the mod menu is open");
-    msg.message=WM_KEYDOWN; fire(0xffff0000,message); drain();
-    check(msg.message==WM_NULL,"mod menu still owns new message presses");
-    msg.message=WM_KEYUP; fire(0xffff0000,message);
-    check(msg.message==WM_NULL,"mod menu owns the message release of its own press");
-    testModMenu=false; msg.wParam=boundKey;
     uintptr_t padTable[32]{}; for(auto& slot:padTable)slot=0x20000;
     uintptr_t padVtable=reinterpret_cast<uintptr_t>(padTable),padObject=reinterpret_cast<uintptr_t>(&padVtable);
     DIJOYSTATE2 joystick{}; joystick.rgbButtons[0]=0x80;
@@ -353,11 +283,13 @@ int main() {
     check(keys[DIK_DOWN]==0x80,"fresh DirectInput arrow restores game after release");
     keys.fill(0); fire(0xfffe0001,state); keys[DIK_UP]=0x80; testModMenu=true; fire(0xfffe0001,state);
     check(!keys[DIK_UP],"settings takes exclusive DirectInput arrows");
-    keys.fill(0); fire(0xfffe0001,state); keys[DIK_LSHIFT]=0x80; fire(0xfffe0001,state);
-    // GetDeviceState refills the whole buffer each frame; the hook zeroed the swallowed Shift.
-    keys[DIK_LSHIFT]=keys[DIK_SLASH]=0x80; fire(0xfffe0001,state); drain();
-    check(!keys[DIK_SLASH] && menuKeys.back()==VK_OEM_2 && menuShift,"settings receives DirectInput Shift+Slash with Shift");
-    keys.fill(0); fire(0xfffe0001,state);
+    if(MapVirtualKeyW(DIK_SLASH,MAPVK_VSC_TO_VK_EX)==VK_OEM_2) {
+        keys.fill(0);fire(0xfffe0001,state);
+        keys[DIK_LSHIFT]=keys[DIK_SLASH]=0x80;fire(0xfffe0001,state);drain();
+        check(!keys[DIK_SLASH] && !menuKeys.empty() && menuKeys.back()==VK_OEM_2 && menuShift,
+            "DirectInput Shift+Slash reaches the modal menu with its modifier");
+        keys.fill(0);fire(0xfffe0001,state);
+    }
     testModMenu=false;
     hotkeyWhen(VK_RIGHT,key,statusContext);
     check(!capturesKey(VK_RIGHT),"inactive status leaves game arrows intact");
@@ -370,7 +302,18 @@ int main() {
     const auto beforeActivity=pressed; consumeKey(VK_F6,false); activity=false; drain();
     check(pressed==beforeActivity && activityInputs==0,"queued race key cannot fall through to field beacon after finish");
     activity=true; consumeKey(VK_F6,false); drain();
-    check(activityInputs==1 && pressed==beforeActivity,"active minigame key owns its contextual action"); activity=false;
+    check(activityInputs==1 && pressed==beforeActivity,"active minigame key owns its contextual action");
+    for(unsigned i=0;i<48;++i) {
+        keys[DIK_F1]=0x80;fire(0xfffe0001,state);drain();
+    }
+    check(activityInputs==2,"holding hunt F1 queues one direction request across repeated device reads");
+    keys.fill(0);fire(0xfffe0001,state);drain();
+    directKeyboard(false);
+    msg={};msg.message=WM_KEYDOWN;msg.wParam=VK_F1;fire(0xffff0000,message);drain();
+    msg.message=WM_KEYDOWN;msg.lParam=1u<<30;fire(0xffff0000,message);drain();
+    msg.message=WM_KEYUP;fire(0xffff0000,message);drain();
+    check(activityInputs==3,"fresh Windows hunt F1 queues one request through repeat and release");
+    directKeyboard(true);activity=false;
     hotkeyChordWhen(VK_F1,true,consoleKey,consoleContext,true);
     check(!capturesKey(VK_F1,false) && capturesKey(VK_F1,true),"field console requires Shift without capturing plain F1");
     check(!capturesKey(VK_F12,false) && !capturesKey(VK_F12,true),"F12 remains available to NVDA");
@@ -441,6 +384,25 @@ int main() {
     testForeground=true;msg.message=WM_KEYDOWN;msg.lParam=0;fire(0xffff0000,message);
     check(msg.message==WM_KEYDOWN,"fresh plain Windows F1 stays native after console handoff");
     msg.message=WM_KEYUP;fire(0xffff0000,message);directKeyboard(true);
+    hotkeyChordWhen(VK_OEM_2,true,helpKey,helpContext,true);
+    check(!capturesKey(VK_OEM_2,false) && capturesKey(VK_OEM_2,true),"plain Slash stays native");
+    slashUnbound=false;
+    check(!consumeKey(VK_OEM_2,true),"a conflicting native binding retains Shift+Slash");
+    slashUnbound=true;consumeKey(VK_OEM_2,true);drain();
+    check(helpPresses==1,"available shifted chord dispatches one help request");
+    consumeKey(VK_OEM_2,true);slashUnbound=false;drain();
+    check(helpPresses==1,"queued help rechecks whether the native binding now owns the key");
+    slashUnbound=true;
+    for(unsigned i=0;i<64;++i) check(consumeKey('N',false),"fill the native command queue before help");
+    if(MapVirtualKeyW(DIK_SLASH,MAPVK_VSC_TO_VK_EX)==VK_OEM_2) {
+        keys.fill(0);fire(0xfffe0001,state);
+        keys[DIK_LSHIFT]=keys[DIK_SLASH]=0x80;fire(0xfffe0001,state);
+        check(!keys[DIK_SLASH],"exclusive Help press cannot reach DirectInput when the queue is full");
+        keys[DIK_LSHIFT]=0;keys[DIK_SLASH]=0x80;fire(0xfffe0001,state);
+        check(!keys[DIK_SLASH],"Help retains the held key after Shift release");
+    } else check(consumeKey(VK_OEM_2,true),"exclusive Help press is claimed even with a full queue");
+    keys.fill(0);fire(0xfffe0001,state);drain();
+    check(helpPresses==1,"a refused Help request cannot replay");
     keys.fill(0); fire(0xfffe0001,state); keys[DIK_LCONTROL]=0x80; keys[DIK_DOWN]=0x80;
     fire(0xfffe0001,state); drain(); check(!keys[DIK_DOWN] && blitzInputs==1,"Ctrl Down has one Blitzball buffer owner and never reaches game selection");
     keys.fill(0); fire(0xfffe0001,state); keys[DIK_DOWN]=0x80; fire(0xfffe0001,state); drain();
@@ -466,10 +428,23 @@ int main() {
     check(pressed==beforeEsc+3,"equal distinct Escape help requests remain distinct");
     consumeKey('I',false);testEsc=false;drain();check(pressed==beforeEsc+3,"closed Escape retires its pending help key");
     consumeKey('I',false);testEsc=true;fire(0x225930,{});
-    check(pressed==beforeEsc+3,"opening Escape does not replay an underlying field command");
-    {const auto beforeOpen=speechInputs;consumeKey(VK_ESCAPE,false);check(speechInputs==beforeOpen,"Escape seen after its menu opened keeps the first row speech");}
+    check(pressed==beforeEsc+3,"opening Escape does not replay an underlying field command");testEsc=false;
+    keys.fill(0);fire(0xfffe0001,state);
+    auto escInterrupts=speechInputs;
+    keys[DIK_ESCAPE]=0x80;fire(0xfffe0001,state);
+    check(keys[DIK_ESCAPE]==0x80 && speechInputs==escInterrupts+1,"Escape before the menu opens keeps normal input and speech cancellation");
+    testEsc=true;escOpeningInput.opened(true);
+    check(!escOpeningInput.pending,"an opening cannot claim an already handled physical Escape");
+    keys.fill(0);fire(0xfffe0001,state);
+    escOpeningInput.opened(true);escInterrupts=speechInputs;
+    keys[DIK_ESCAPE]=0x80;fire(0xfffe0001,state);
+    check(keys[DIK_ESCAPE]==0x80 && speechInputs==escInterrupts,"late opening Escape passes through and preserves Resume speech");
+    keys.fill(0);fire(0xfffe0001,state);keys[DIK_ESCAPE]=0x80;fire(0xfffe0001,state);
+    check(keys[DIK_ESCAPE]==0x80 && speechInputs==escInterrupts+1,"a distinct Escape in the open menu still interrupts to close it");
+    keys.fill(0);fire(0xfffe0001,state);
+    escOpeningInput.opened(true);fire(0xfffe0001,state);
+    check(!escOpeningInput.pending,"an observed physical release retires even an unconsumed opening press");
     testEsc=false;
-    {const auto beforeField=speechInputs;consumeKey(VK_ESCAPE,false);check(speechInputs==beforeField+1,"Escape outside its menu still interrupts speech");}
     check(consumeKey('I',false),"native Help captures manual help");fire(0x225930,{});
     check(pressed==beforeEsc+4,"native Help also dispatches I without field-input events");
     // Original 76F580 always calls 776220 after reading menu input. Help can
@@ -502,26 +477,120 @@ int main() {
     check(!keys[DIK_N]&&pressed==beforeDialog,"dialog's held shortcut drains after closing");
     keys.fill(0);fire(0xfffe0001,state);keys[DIK_N]=0x80;fire(0xfffe0001,state);drain();
     check(pressed==beforeDialog+1,"fresh shortcut works again after dialog key release");
-    // The hook layer skips a return reader whose call began during loading or
-    // in an older generation. That skipped return must not mute later messages.
+    check(!capturesKey('L') && !consumeKey('L',false),"unavailable repeat leaves L to the game");
+    repeatAvailable=true;
+    check(capturesKey('L') && !capturesKey('L',true) && !capturesKey('L',false,true) && !capturesKey('L',false,false,true),
+        "only plain L is available outside a mod modal");
+    consumeKey('L',false);repeatAvailable=false;drain();
+    check(!repeatCalls,"the queued repeat rechecks native ownership before dispatch");
+    repeatAvailable=true;consumeKey('L',false);drain();
+    check(repeatCalls==1,"plain L repeats in the field");
+    testEsc=true;consumeKey('L',false);drain();testEsc=false;
+    check(repeatCalls==2,"plain L repeats in the native Escape menu");
+    const auto beforeMenuKeys=menuKeys.size();
+    testModMenu=true;consumeKey('L',false);consumeKey('L',false,true);drain();testModMenu=false;
+    testPlanner=true;consumeKey('L',false);drain();testPlanner=false;
+    check(repeatCalls==4 && menuKeys.size()==beforeMenuKeys,"plain repeat works through modals without sending them an activation");
+    testModMenu=true;repeatAvailable=false;check(consumeKey('L',false),"mod modal keeps its input ownership for a bound L");
+    drain();testModMenu=false;repeatAvailable=true;
+    check(repeatCalls==4,"a bound L cannot repeat behind a mod modal");
+
+    keys.fill(0);fire(0xfffe0001,state);directKeyboard(false);
+    fixtureModifiers[VK_CONTROL]=0x80;SetKeyboardState(fixtureModifiers);
+    msg={};msg.message=WM_KEYDOWN;msg.wParam='L';fire(0xffff0000,message);drain();
+    check(msg.message==WM_KEYDOWN && repeatCalls==4,"Ctrl+L stays with the Windows input owner");
+    fixtureModifiers[VK_CONTROL]=0;SetKeyboardState(fixtureModifiers);
+    msg.message=WM_KEYDOWN;msg.lParam=1u<<30;fire(0xffff0000,message);
+    check(msg.message==WM_KEYDOWN,"releasing Ctrl keeps a native L repeat native");
+    msg.message=WM_KEYUP;fire(0xffff0000,message);check(msg.message==WM_KEYUP,"native L also receives release");
+    repeatAvailable=false;msg.message=WM_KEYDOWN;msg.lParam=0;fire(0xffff0000,message);
+    check(msg.message==WM_KEYDOWN,"bound L reaches the game before a mod menu opens");
+    testModMenu=true;msg.message=WM_KEYDOWN;msg.lParam=1u<<30;fire(0xffff0000,message);
+    check(msg.message==WM_NULL,"open mod menu retains exclusive input for the held L");
+    testModMenu=false;msg.message=WM_KEYUP;fire(0xffff0000,message);
+    check(msg.message==WM_KEYUP && repeatCalls==4,"modal handback releases the game's original L without replay");
+    repeatAvailable=true;
+    msg.message=WM_SYSKEYDOWN;msg.lParam=1u<<29;fire(0xffff0000,message);drain();
+    check(msg.message==WM_SYSKEYDOWN && repeatCalls==4,"Alt+L passes through the Windows system-key path");
+    msg.message=WM_SYSKEYUP;fire(0xffff0000,message);
+    fixtureModifiers[VK_LWIN]=0x80;SetKeyboardState(fixtureModifiers);
+    msg.message=WM_KEYDOWN;msg.lParam=0;fire(0xffff0000,message);drain();
+    check(msg.message==WM_KEYDOWN && repeatCalls==4,"Windows+L does not become an in-game repeat request");
+    msg.message=WM_KEYUP;fire(0xffff0000,message);fixtureModifiers[VK_LWIN]=0;SetKeyboardState(fixtureModifiers);
+    msg.message=WM_KEYDOWN;msg.lParam=0;fire(0xffff0000,message);drain();
+    check(msg.message==WM_NULL && repeatCalls==5,"Windows fallback delivers plain L once");
+    repeatAvailable=false;msg.message=WM_KEYUP;fire(0xffff0000,message);
+    check(msg.message==WM_NULL,"binding changes cannot release an already claimed L into the game");
+    repeatAvailable=true;directKeyboard(true);
+
+    const auto repeatScan=MapVirtualKeyW('L',MAPVK_VK_TO_VSC_EX);
+    if(repeatScan && repeatScan<0x80 && MapVirtualKeyW(repeatScan,MAPVK_VSC_TO_VK_EX)=='L') {
+        for(unsigned modifier:{DIK_LSHIFT,DIK_RCONTROL,DIK_LMENU,DIK_RWIN}) {
+            keys.fill(0);fire(0xfffe0001,state);
+            keys[modifier]=keys[repeatScan]=0x80;fire(0xfffe0001,state);drain();
+            check(keys[repeatScan] && repeatCalls==5,"DirectInput state passes modified L");
+        }
+        keys.fill(0);fire(0xfffe0001,state);
+        DIDEVICEOBJECTDATA repeatRecords[2]{};
+        repeatRecords[0].dwOfs=DIK_LMENU;repeatRecords[1].dwOfs=repeatScan;
+        repeatRecords[0].dwData=repeatRecords[1].dwData=0x80;
+        unsigned repeatCount=2;
+        data.args[2]=reinterpret_cast<uintptr_t>(repeatRecords);data.args[3]=reinterpret_cast<uintptr_t>(&repeatCount);data.args[4]=0;
+        fire(0xfffe0002,data);drain();check(repeatCount==2 && repeatCalls==5,"buffered Alt+L remains native");
+        keys.fill(0);fire(0xfffe0001,state);
+        repeatRecords[0]={};repeatRecords[0].dwOfs=repeatScan;repeatRecords[0].dwData=0x80;
+        repeatCount=1;data.args[4]=DIGDD_PEEK;
+        fire(0xfffe0002,data);drain();check(!repeatCount && repeatCalls==5,"buffered Peek recognizes L without dispatch");
+        repeatCount=1;data.args[4]=0;fire(0xfffe0002,data);drain();
+        check(!repeatCount && repeatCalls==6,"buffered plain L dispatches once");
+        keys.fill(0);fire(0xfffe0001,state);
+        for(unsigned i=0;i<64;++i) check(consumeKey('N',false),"fill the command queue before repeat");
+        keys[repeatScan]=0x80;fire(0xfffe0001,state);
+        check(!keys[repeatScan],"claimed L stays consumed under real queue pressure");
+        drain();check(repeatCalls==6,"a refused repeat never replays later");
+    }
+    // Native loading can retire a call without dispatching its leave listener.
+    directKeyboard(false);
     MSG skipped{};skipped.message=WM_KEYDOWN;skipped.wParam='N';
-    Event pending;pending.rva=0xffff0000;pending.result=1;pending.args[0]=reinterpret_cast<uintptr_t>(&skipped);
-    pending.args[4]=PM_REMOVE;
-    events.at(0xffff0000).enter(pending);
-    Event inner=pending;inner.parentRva=0xffff0000;fire(0xffff0001,inner);
-    check(skipped.message==WM_KEYDOWN,"a call nested in a pending message call is not a second message owner");
-    fire(0xffff0000,pending);drain();
-    check(skipped.message==WM_NULL,"the next message call is processed after a skipped return");
-    skipped.message=WM_KEYUP;fire(0xffff0000,pending);drain();
+    Event pending;pending.rva=0xffff0000;pending.epoch=epoch;pending.result=1;
+    pending.args[0]=reinterpret_cast<uintptr_t>(&skipped);pending.args[4]=PM_REMOVE;
+    if(messageHandlers.enter) messageHandlers.enter(pending);
+    ++epoch;
+    const auto beforeRecovery=pressed;
+    pending.epoch=epoch;fire(0xffff0000,pending);drain();
+    check(skipped.message==WM_NULL && pressed==beforeRecovery+1,"the next message dispatches after an older call skips its return");
+    skipped.message=WM_KEYUP;fire(0xffff0000,pending);
+    directKeyboard(true);
+
     directInputKeyboardTypeForTest(7);
     const auto beforeJapanese=pressed;
     keys.fill(0);fire(0xfffe0001,state);keys[DIK_AT]=0x80;fire(0xfffe0001,state);drain();
-    check(pressed==beforeJapanese+1 && !keys[DIK_AT],"Japanese keyboard type: physical [ reaches the [ hotkey");
+    check(pressed==beforeJapanese+1 && !keys[DIK_AT],"type-7 DirectInput state maps physical [ to Previous");
     keys.fill(0);fire(0xfffe0001,state);keys[DIK_KANJI]=0x80;fire(0xfffe0001,state);drain();
-    check(punctuation==VK_OEM_3 && !keys[DIK_KANJI],"Japanese keyboard type: physical ` reaches the ` hotkey");
-    punctuation=0;keys.fill(0);fire(0xfffe0001,state);keys[DIK_LBRACKET]=0x80;fire(0xfffe0001,state);drain();
-    check(punctuation==VK_OEM_6 && pressed==beforeJapanese+1,"Japanese keyboard type: physical ] reaches ], not [");
+    check(backtickPresses==1 && !keys[DIK_KANJI],"type-7 DirectInput state maps physical backtick");
+    keys.fill(0);fire(0xfffe0001,state);
+    DIDEVICEOBJECTDATA bracket{};bracket.dwOfs=DIK_LBRACKET;bracket.dwData=0x80;
+    unsigned bracketCount=1;
+    Event bracketData=data;bracketData.args[2]=reinterpret_cast<uintptr_t>(&bracket);
+    bracketData.args[3]=reinterpret_cast<uintptr_t>(&bracketCount);bracketData.args[4]=0;
+    fire(0xfffe0002,bracketData);drain();
+    check(!bracketCount && nextBracketPresses==1 && pressed==beforeJapanese+1,"type-7 buffered input maps physical ] to Next");
     directInputKeyboardTypeForTest(4);
+    keys.fill(0);fire(0xfffe0001,state);
+    bracket.dwOfs=DIK_W;bracket.dwData=0x80;bracketCount=1;
+    fire(0xfffe0002,bracketData);
+    check(bracketCount==1,"game receives the original buffered W press");
+    testModMenu=true;
+    keys[DIK_W]=0x80;fire(0xfffe0001,state);
+    check(!keys[DIK_W],"open menu neutralizes the polled held key");
+    keys.fill(0);fire(0xfffe0001,state);
+    bracket.dwData=0;bracketCount=1;fire(0xfffe0002,bracketData);
+    check(bracketCount==1,"mixed state and buffered reads preserve the game's W release");
+    keys[DIK_W]=0x80;fire(0xfffe0001,state);
+    testModMenu=false;keys.fill(0);fire(0xfffe0001,state);
+    bracket.dwData=0;bracketCount=1;fire(0xfffe0002,bracketData);
+    check(!bracketCount,"mixed reads retain the menu's ownership through release");
+
     keys.fill(0);fire(0xfffe0001,state);keys[DIK_N]=0x80;fire(0xfffe0001,state);
     check(!keys[DIK_N],"mod owns held shortcut before disabling");
     skipped.message=WM_KEYDOWN;fire(0xffff0000,pending);
@@ -531,15 +600,27 @@ int main() {
     const auto beforeOff=pressed;
     check(!consumeKey('N',false) && !capturesKey('N'),"disabled mod keys pass through");
     keys[DIK_N]=0x80;fire(0xfffe0001,state);drain();
-    check(keys[DIK_N]==0x80 && pressed==beforeOff,"disabled DirectInput releases capture and discards queued commands");
+    check(!keys[DIK_N] && pressed==beforeOff,"disabled DirectInput retains an existing captured press and discards queued commands");
     skipped.message=WM_KEYUP;fire(0xffff0000,pending);
-    check(skipped.message==WM_KEYUP,"disabled message key releases pass through");
+    check(skipped.message==WM_NULL,"disabled Windows input still retires the mod's captured press");
+    keys.fill(0);fire(0xfffe0001,state);
+    keys[DIK_N]=0x80;fire(0xfffe0001,state);
+    check(keys[DIK_N]==0x80,"a fresh DirectInput press passes through while disabled");
+    skipped.message=WM_KEYDOWN;fire(0xffff0000,pending);
+    check(skipped.message==WM_KEYDOWN,"a fresh Windows press passes through while disabled");
     modEnabled=true;
     drain();check(pressed==beforeOff,"reenable never replays pre-toggle queued keys");
     keys[DIK_N]=0x80;fire(0xfffe0001,state);drain();
     check(pressed==beforeOff && keys[DIK_N]==0x80,"key held while off is not a fresh mod press on reenable");
     keys.fill(0);fire(0xfffe0001,state);keys[DIK_N]=0x80;fire(0xfffe0001,state);drain();
     check(pressed==beforeOff+1,"shortcut rearms after physical release");
-    railChecks();
-    std::puts("PASS: native keyboard, Escape PInput manual help/retirement, exclusive Shift-F1 under queue pressure/console focus, plain F1 and NVDA F12 passthrough, modifier/context shortcuts, exclusive menus, buffered Peek, focus, generation and SDL isolation.");
+    directKeyboard(false);
+    skipped.wParam='W';skipped.message=WM_KEYDOWN;skipped.lParam=0;fire(0xffff0000,pending);
+    check(skipped.message==WM_KEYDOWN,"game receives the original Windows W press");
+    testModMenu=true;skipped.lParam=1u<<30;fire(0xffff0000,pending);
+    check(skipped.message==WM_NULL,"open menu suppresses Windows autorepeat");
+    skipped.message=WM_KEYUP;fire(0xffff0000,pending);
+    check(skipped.message==WM_KEYUP,"open menu releases the game's original Windows W press");
+    testModMenu=false;
+    std::puts("PASS: native keyboard, type-7 punctuation, skipped message returns, Escape PInput help, shortcut ownership, mod toggle passthrough, buffered Peek, focus, generation and SDL isolation.");
 }

@@ -1,133 +1,112 @@
-// Kilika and Besaid pedestals start their push script on any body contact,
-// which disables player control (in-game F23, F25). Walks to other targets,
-// and to the pedestal's own sphere recess, must stay out of that contact.
-bool keepsClear(const std::vector<Point>& route,Point center,double radius) {
+void largeFieldWalkFixture() {
+    // Two triangles per square. A wall splits the halves until the far end.
+    constexpr int columns=96,rows=64;
+    Mesh mesh;
+    for(int z=0;z<rows;++z) for(int x=0;x<columns;++x) {
+        const double left=x*24.,top=z*24.;
+        const Point a{left,0,top},b{left+24,0,top},c{left+24,0,top+24},d{left,0,top+24};
+        auto upper=triangle(a,b,c),lower=triangle(a,c,d);
+        const int i=2*(z*columns+x);
+        upper.neighbours[0]=z?i-2*columns+1:-1;
+        upper.neighbours[1]=x+1<columns?i+3:-1;
+        upper.neighbours[2]=i+1;
+        lower.neighbours[0]=i;
+        lower.neighbours[1]=z+1<rows?i+2*columns:-1;
+        lower.neighbours[2]=x?i-2:-1;
+        upper.collision=lower.collision=x==columns/2 && z+1<rows?1:0;
+        mesh.triangles.push_back(upper);mesh.triangles.push_back(lower);
+    }
+    const Point start{2,0,2};
+    InteractionZone zone;zone.valid=zone.talk=true;zone.shape=1;zone.range=19;zone.height=-1;zone.center={2300,0,2};
+    const auto route=interactionRoute(mesh,start,zone);
+    check(route.size()>2 && inInteractionZone(zone,route.back()),"far field walk ends in the talk zone beyond the wall");
+    for(size_t i=1;i<route.size();++i) {
+        // Sample each leg every unit: the 24-unit wall column has no walkable floor near its middle.
+        const Point a=route[i-1],b=route[i];const int steps=std::max(1,static_cast<int>(distanceXZ(a,b)));
+        for(int k=0;k<=steps;++k) {
+            const double f=static_cast<double>(k)/steps;
+            check(nearWalkable(mesh,{a.x+(b.x-a.x)*f,a.y+(b.y-a.y)*f,a.z+(b.z-a.z)*f},.01),"far field detour keeps continuous walkable floor");
+        }
+    }
+    const int opening=2*((rows-1)*columns+columns/2);
+    mesh.triangles[opening].collision=mesh.triangles[opening+1].collision=1;
+    check(interactionRoute(mesh,start,zone).empty(),"closing the last portal disconnects the far field destination");
+}
+void largeFloorZoneFixture() {
+    // Room 137 has 9,249 floor triangles. Endpoint tests skip distant floors,
+    // so the route must still reach the talk zone on the near floor.
+    Mesh mesh;
+    mesh.triangles.push_back(triangle({0,0,0},{20,0,0},{0,0,20}));
+    for(unsigned i=1;i<9249;++i) {
+        const double x=100.0+i;
+        mesh.triangles.push_back(triangle({x,0,0},{x+1,0,0},{x,0,1}));
+    }
+    InteractionZone zone;zone.valid=zone.talk=true;zone.shape=1;zone.center={8,0,5};
+    zone.height=4;zone.range=2;zone.viewAngle=3.14;
+    InteractionShape other=zone;other.center.x+=3;zone.competing.push_back(other);
+    const auto route=interactionRoute(mesh,{1,0,1},zone);
+    check(!route.empty() && inInteractionZone(zone,route.back()),"large-floor Primer route reaches its talk zone");
+}
+bool routeKeepsClear(const std::vector<Point>& route,Point center,double radius) {
     if(route.empty()) return false;
     for(size_t i=1;i<route.size();++i) {
-        const Point a=route[i-1],b=route[i];const double x=b.x-a.x,z=b.z-a.z,length=x*x+z*z;
+        const auto a=route[i-1],b=route[i];const double x=b.x-a.x,z=b.z-a.z,length=x*x+z*z;
         const double t=length>0?std::clamp(((center.x-a.x)*x+(center.z-a.z)*z)/length,0.0,1.0):0;
-        if(std::hypot(a.x+t*x-center.x,a.z+t*z-center.z)<radius) return false;
+        if(distanceXZ({a.x+t*x,0,a.z+t*z},center)<radius) return false;
     }
     return true;
 }
 void contactPedestalFixtures(const Mesh& room) {
     const Point center{50,0,40};
-    Entity pedestal; pedestal.worker=6; pedestal.pushControl=2; pedestal.position=center;
-    pedestal.zone.valid=true; pedestal.zone.shape=1; pedestal.zone.center=center; pedestal.zone.contactRadius=5; pedestal.zone.height=-1;
-    Entity recess; recess.worker=6; recess.name=L"Pedestal sphere recess"; recess.position=center;
-    recess.zone.valid=true; recess.zone.talk=true; recess.zone.shape=1; recess.zone.center=center; recess.zone.range=5.8; recess.zone.height=5;
-    recess.zone.approach={0,0,1};
-    Entity storage; storage.worker=40; storage.name=L"Side-wall storage recess 1"; storage.position={36,0,40};
-    storage.zone.valid=true; storage.zone.talk=true; storage.zone.shape=1; storage.zone.center={36,0,40}; storage.zone.range=3; storage.zone.height=5;
-    std::vector<Entity> list{pedestal,recess,storage};
-    avoidContactPedestals(list);
-    check(list[0].zone.obstacleRadius==0 && list[0].zone.contactRadius==5,"the pushed pedestal keeps its own contact staging");
-    const auto toRecess=interactionRoute(room,{50,0,25},list[1].zone);
-    check(keepsClear(toRecess,center,5),"a walk to the Kilika pedestal sphere recess goes around the pedestal");
-    check(!toRecess.empty() && distanceXZ(toRecess.back(),center)>=5.5 && inInteractionZone(list[1].zone,toRecess.back()),
-        "the sphere recess walk stops in talk range, outside pedestal contact");
-    const auto toStorage=interactionRoute(room,{56,0,40},list[2].zone);
-    check(keepsClear(toStorage,center,5) && inInteractionZone(list[2].zone,toStorage.back()),
-        "a walk past the Kilika pedestal to a storage recess goes around it");
-    auto closeGoal=list[2].zone;closeGoal.center={56,0,43};closeGoal.range=.3;
-    const auto oblique=interactionRoute(room,{80,0,40},closeGoal);
-    check(oblique.size()>2 && std::abs((oblique.back().x-center.x)*(oblique[oblique.size()-2].z-center.z)-
-        (oblique.back().z-center.z)*(oblique[oblique.size()-2].x-center.x))<.001,
-        "a near-pedestal destination receives a radial final leg instead of an oblique clearance shortcut");
-    auto inner=list[1].zone; inner.range=4;
-    check(interactionRoute(room,{50,0,25},inner).empty(),"an unreachable talk zone never discards the pedestal keep-out");
-    // In-game F26: walking around the Kilika pedestal to its push side
-    // touched it five times. Only the last, inward leg may come close.
-    InteractionZone staging; staging.valid=true; staging.shape=1; staging.center=center; staging.contactRadius=5; staging.approach={-1,0,0};
-    const auto around=interactionRoute(room,{62,0,40},staging);
-    check(around.size()>2 && inInteractionZone(staging,around.back()) &&
-        keepsClear(std::vector<Point>(around.begin(),around.end()-1),center,7.5) && keepsClear(around,center,5),
-        "a walk around the Kilika pedestal to its push side keeps a wide margin");
-    // In-game F25: a walk that starts touching the pedestal steps straight
-    // out first instead of sliding along it.
-    const Point touching{44.9,0,41.2};
-    const auto away=interactionRoute(room,touching,list[1].zone);
-    const double rx=touching.x-center.x,rz=touching.z-center.z;
-    const double sx=away.size()>1?away[1].x-touching.x:0,sz=away.size()>1?away[1].z-touching.z:0;
-    check(away.size()>2 && (rx*sx+rz*sz)>.95*std::hypot(rx,rz)*std::hypot(sx,sz) &&
-        keepsClear(std::vector<Point>(away.begin()+1,away.end()),center,5.5),
-        "a walk that starts touching the Kilika pedestal steps straight out first");
-    // In-game F27: from the reset tile, north-east of the pedestal, the first
-    // leg ran straight at it, and the walk ran on into it (nine touches). No
-    // leg before the last may aim at the pedestal: three units past its end
-    // the walk must still be clear.
-    const auto runsOnClear=[&](const std::vector<Point>& points,size_t from,double radius) {
-        for(size_t i=from+1;i+1<points.size();++i) {
-            const Point a=points[i-1],b=points[i];const double length=distanceXZ(a,b);if(length<.01) continue;
-            const Point past{b.x+(b.x-a.x)/length*3,b.y,b.z+(b.z-a.z)/length*3};
-            if(distanceXZ(past,center)<radius) return false;
-        }
-        return true;
-    };
-    const Point northEast{center.x+43.8,0,center.z+43.8};
-    const auto fromTile=interactionRoute(room,northEast,staging);
-    check(fromTile.size()>2 && inInteractionZone(staging,fromTile.back()) && runsOnClear(fromTile,0,7) &&
-        keepsClear(std::vector<Point>(fromTile.begin(),fromTile.end()-1),center,7.5),
-        "a walk from north-east of the Kilika pedestal to its west push side does not aim at it");
-    const Point touchingNorthEast{center.x+3.46,0,center.z+3.46};
-    const auto fromTouch=interactionRoute(room,touchingNorthEast,staging);
-    const double ox=fromTouch.size()>1?fromTouch[1].x-touchingNorthEast.x:0,oz=fromTouch.size()>1?fromTouch[1].z-touchingNorthEast.z:0;
-    check(fromTouch.size()>2 && inInteractionZone(staging,fromTouch.back()) && ox>0 && oz>0 &&
-        std::abs(ox-oz)<.05*std::hypot(ox,oz) && runsOnClear(fromTouch,1,7),
-        "a walk that starts touching the Kilika pedestal on its north-east side steps out, then goes around");
-    // B': escape the full clearance band before turning, leaving room for
-    // the route owner's one-unit waypoint handoff. Cover inside, edge and near.
-    auto fire=list[2].zone; fire.center={50,0,20};
-    for(const auto start:{Point{45.3,0,41.2},Point{45,0,40},touching,Point{46,0,46}}) {
-        for(const auto& destination:{list[1].zone,list[2].zone,fire}) {
-            const auto escape=interactionRoute(room,start,destination);
-            const double x=start.x-center.x,z=start.z-center.z;
-            const double dx=escape.size()>1?escape[1].x-start.x:0,dz=escape.size()>1?escape[1].z-start.z:0;
-            check(escape.size()>2 && distanceXZ(escape[1],center)>=8.4 && x*dx+z*dz>0 &&
-                std::abs(x*dz-z*dx)<.001 && keepsClear(std::vector<Point>(escape.begin()+1,escape.end()),center,5.5),
-                "nearby pedestal/storage/fire walks escape radially before turning");
-        }
-    }
-    // A: the observed alternating corners (-4,+6)/(-4,-6) must route to
-    // the west axis outside the learned keep-out, then approach radially.
-    staging.obstacle=center; staging.obstacleRadius=7.6;
-    for(double z:{6.0,-6.0}) {
-        const auto approach=interactionRoute(room,{center.x-4,0,center.z+z},staging);
-        check(approach.size()>2 && inInteractionZone(staging,approach.back()),
-            "both Kilika corner contacts retain a route to the west push side");
-        const auto before=approach[approach.size()-2],last=approach.back();
-        check(keepsClear(std::vector<Point>(approach.begin()+1,approach.end()-1),center,7.6) &&
-            std::abs(before.z-center.z)<.001 && before.x<center.x-10 &&
-            std::abs(last.z-center.z)<.001 && last.x<center.x-5,
-            "the final push-side leg starts outside clearance with zero perpendicular offset");
-    }
-    list[0].position=list[0].zone.center={60,0,40};
-    avoidContactPedestals(list);
-    check(distanceXZ(list[2].zone.obstacle,list[0].position)<.001,
-        "a moved pedestal replaces a destination's stale obstacle position");
-    list[0].inactive=true;
-    avoidContactPedestals(list);
-    check(list[1].zone.obstacleRadius==0 && list[2].zone.obstacleRadius==0,
-        "disabled pedestal contact retires previously copied keep-outs on both recess targets");
-    {
-        // Djose upper pedestal (W6): the scan's own-body keep-out survives.
-        auto own=list;own[1].zone.obstacle=own[1].zone.center;own[1].zone.obstacleRadius=4;own[1].ownKeepOut=true;
-        avoidContactPedestals(own);
-        check(own[1].zone.obstacleRadius==4 && distanceXZ(own[1].zone.obstacle,own[1].zone.center)<.001 && own[2].zone.obstacleRadius==0,
-            "a talk control's own-body keep-out survives the contact pedestal refresh");
-    }
-    const auto afterPush=interactionRoute(room,{60,0,42},list[2].zone);
-    check(!afterPush.empty() && inInteractionZone(list[2].zone,afterPush.back()),
-        "a player beside a completed pedestal can leave for another recess without a radial escape");
-    const auto direct=interactionRoute(room,{60,0,42},storage.zone);
-    check(afterPush.size()==direct.size() && afterPush.size()==2 &&
-        distanceXZ(afterPush.back(),direct.back())<.001,
-        "an inactive pushed pedestal cannot detour a straight nearby recess route through a stale keep-out");
-    list[0].inactive=false;avoidContactPedestals(list);
-    check(list[2].zone.obstacleRadius==5,
-        "resetting the pedestal restores its active contact keep-out");
+    Entity pedestal;pedestal.worker=6;pedestal.pushControl=2;pedestal.position=center;
+    pedestal.zone.valid=true;pedestal.zone.shape=1;pedestal.zone.center=center;pedestal.zone.contactRadius=5;pedestal.zone.height=-1;
+    Entity recess;recess.worker=6;recess.name=L"Pedestal sphere recess";recess.position=center;
+    recess.zone.valid=true;recess.zone.talk=true;recess.zone.shape=1;recess.zone.center=center;recess.zone.range=5.8;recess.zone.height=5;
+    Entity storage;storage.worker=40;storage.name=L"Side-wall storage";storage.position={50,0,60};
+    storage.zone.valid=true;storage.zone.talk=true;storage.zone.shape=1;storage.zone.center=storage.position;storage.zone.range=3;storage.zone.height=5;
+    std::vector<Entity> list{pedestal,recess,storage};avoidContactPedestals(list);
+    check(list[0].zone.obstacleRadius==0 && list[0].zone.contactRadius==5,"push pedestal keeps its contact staging");
+    list[0].zone.contactMinY=-2;list[0].zone.contactMaxY=4;avoidContactPedestals(list);
+    check(list[0].zone.contactMinY==-2 && list[0].zone.contactMaxY==4,"contact keep-out propagation preserves native vertical bounds");
+    check(list[1].zone.obstacleRadius==5 && list[2].zone.obstacleRadius==5,"ordinary destinations receive live contact keep-out");
+    const auto toStorage=interactionRoute(room,{20,0,40},list[2].zone);
+    check(!toStorage.empty() && routeKeepsClear(toStorage,center,5),"ordinary destination routes around active contact pedestal");
+    check(routeKeepsClear(toStorage,center,8.5),"ordinary talk route uses the wider pedestal clearance band");
+    auto learned=list;learned[0].zone.obstacleRadius=7.6;avoidContactPedestals(learned);
+    check(learned[2].zone.obstacleRadius==7.6,"learned off-side touch radius overrides modeled contact radius");
+    check(interactionRoute(room,{50,0,25},learned[1].zone).empty(),"learned keep-out retains failure when its endpoint is inside clearance");
+    list[0].position=list[0].zone.center={60,0,40};avoidContactPedestals(list);
+    check(distanceXZ(list[2].zone.obstacle,list[0].position)<.001,"moved pedestal refreshes copied obstacle position");
+    list[0].inactive=true;avoidContactPedestals(list);
+    check(list[1].zone.obstacleRadius==0 && list[2].zone.obstacleRadius==0,"inactive pedestal retires propagated contact keep-outs");
+    const auto after=interactionRoute(room,{56,0,42},list[2].zone);
+    check(!after.empty() && after.size()==2,"retired keep-out restores nearby direct route");
+    auto own=list;own[1].zone.pedestalSide=true;own[1].zone.obstacle=own[1].zone.center;own[1].zone.obstacleRadius=4;
+    avoidContactPedestals(own);
+    check(own[1].zone.obstacleRadius==4 && distanceXZ(own[1].zone.obstacle,own[1].zone.center)<.001,
+        "Djose socket own-body keep-out survives contact refresh");
+
+    InteractionZone contact;contact.valid=true;contact.shape=1;contact.center=center;contact.contactRadius=5;contact.approach={-1,0,0};
+    auto escapeTarget=list[2].zone;escapeTarget.obstacle=center;escapeTarget.obstacleRadius=7.6;
+    const Point start{44.9,0,41.2};const auto escape=interactionRoute(room,start,escapeTarget);
+    const double x=start.x-center.x,z=start.z-center.z,dx=escape.size()>1?escape[1].x-start.x:0,dz=escape.size()>1?escape[1].z-start.z:0;
+    check(escape.size()>2 && x*dx+z*dz>0 && std::abs(x*dz-z*dx)<.001,"start inside clearance first exits radially");
+    InteractionZone stand;stand.valid=true;stand.shape=3;stand.width=stand.depth=.4;stand.height=9.5;
+    stand.center={40,0,40};stand.obstacle=center;stand.obstacleRadius=7.6;
+    const auto around=interactionRoute(room,{80,0,40},stand);
+    check(around.size()>2 && routeKeepsClear(std::vector<Point>(around.begin(),around.end()-1),center,9.0),
+        "wide tangent route reaches a push stand while retaining clearance");
+    const auto radial=interactionRoute(room,{20,0,40},contact);
+    if(radial.size()>=2) {
+        const auto a=radial[radial.size()-2],b=radial.back();
+        check(std::abs((a.x-center.x)*(b.z-center.z)-(a.z-center.z)*(b.x-center.x))<.001,
+            "push arrival uses a radial final leg");
+    } else check(false,"push arrival has a radial final leg");
 }
+
 void zoneFixtures() {
+    largeFieldWalkFixture();
+    largeFloorZoneFixture();
     Mesh counter;
     counter.triangles={triangle({0,0,0},{8,0,0},{0,0,10}),triangle({8,0,0},{8,0,10},{0,0,10}),
         triangle({10,0,0},{20,0,0},{10,0,10}),triangle({20,0,0},{20,0,10},{10,0,10})};
@@ -145,22 +124,17 @@ void zoneFixtures() {
     target.zone={}; check(destinationUnreachable(counter,player,target),"filter excludes a disconnected destination");
     check(!destinationUnreachable(Mesh{},player,target),"unknown floor cannot silently hide a destination");
     zone.range=2; check(interactionRoute(counter,player,zone).empty(),"no route is invented when a zone misses every connected floor");
-    target.zone=zone;target.worker=35;
-    const auto failure=interactionRouteDiagnostics(counter,player,target,{});
-    const auto has=[&](const char* text) {return std::any_of(failure.begin(),failure.end(),[&](const std::string& row) {return row.find(text)!=std::string::npos;});};
-    check(has("player-floor=0 component=0") && has("zone-polygon=2 component=1") && has("active-obstacles=0"),
-        "failed-zone diagnostics distinguish the player component from disconnected target polygons and show obstacles");
-    const auto detour=interactionRouteDiagnostics(counter,player,target,{},
-        {player,{1,0,-20},{12,0,-20},target.position});
-    const auto detourHas=[&](const char* text) {return std::any_of(detour.begin(),detour.end(),[&](const std::string& row) {return row.find(text)!=std::string::npos;});};
-    check(detourHas("interaction-route-detour") && detourHas("route-waypoint=3") &&
-        detourHas("blocker=floor-or-height-gap") && detourHas("gap=8.000,0.000,5.000") && detourHas("floor=2 component=1"),
-        "detour dump retains every waypoint, floor components and exact first uncovered straight-line interval");
     zone.range=5; zone.center.y=100; check(interactionRoute(counter,player,zone).empty(),"talk height excludes a separate floor");
     zone.center.y=0; zone.height=-1;
     check(!inInteractionZone(zone,{12,6,5}),"negative circular height uses native three-dimensional range");
+    zone.range=9; check(inInteractionZone(zone,{12,7.8,5}),"a three-dimensional talk range reaches a ledge above the chest");
+    zone.contactMinY=-4; zone.contactMaxY=4;
+    check(!inInteractionZone(zone,{12,7.8,5}) && inInteractionZone(zone,{8,0,5}),"chest floor band keeps arrival on the chest's own floor");
+    zone.contactMinY=-1e30; zone.contactMaxY=1e30; zone.range=5;
     zone.height=0; check(!inInteractionZone(zone,{12,0,5}),"zero circular talk height is not an accessible zone");
     zone.shape=3; zone.width=2; zone.depth=4; zone.angle=1.5707963267948966; zone.range=0; zone.height=2;
+    check(std::abs(signedZoneEdgeDistanceXZ(zone,{12,0,5})+2)<.001,"rectangle centre has negative signed edge distance");
+    check(std::abs(signedZoneEdgeDistanceXZ(zone,{12,0,8})-1)<.001,"rectangle exterior has positive signed edge distance");
     route=interactionRoute(counter,player,zone);
     check(!route.empty() && route.back().x<=8 && inInteractionZone(zone,route.back()),"rotated native rectangle reaches its accessible edge");
     zone.center={6,0,0}; zone.end={6,0,10}; zone.shape=2; zone.height=2; zone.crossing=true;
@@ -173,6 +147,7 @@ void zoneFixtures() {
     room.triangles[0].neighbours[0]=1; room.triangles[1].neighbours[0]=0;
     const unsigned ids[][3]={{0,1,2},{1,3,2}};
     for(unsigned i=0;i<2;++i) for(unsigned j=0;j<3;++j) room.triangles[i].vertices[j]=ids[i][j];
+    contactPedestalFixtures(room);
     InteractionZone pedestal; pedestal.valid=true; pedestal.shape=1; pedestal.center={50,0,40};
     pedestal.range=20; pedestal.height=5; pedestal.talk=true; pedestal.worker=7;
     InteractionShape recess; recess.valid=true; recess.shape=3; recess.center={53,0,40};
@@ -198,7 +173,81 @@ void zoneFixtures() {
     // Live Djose: range 10, the socket answered at 9.3 but not at 9.7.
     face.range=10;
     check(!inInteractionZone(face,{59.7,0,40}) && inInteractionZone(face,{58.9,0,40}),"socket face arrival keeps a 1-unit reach margin");
+    const auto margin=interactionRoute(room,{20,0,40},face);
+    check(!margin.empty() && inInteractionZone(face,margin.back()),"socket face route ends inside the reach margin");
+    for(const double side:{-1.0,1.0}) {
+        auto socket=face;socket.preciseTalk=true;socket.range=9.6;socket.obstacleRadius=6;
+        socket.obstacle=face.center;socket.center.z+=2;socket.approach={side,0,0};
+        const auto point=[&](double along,double across) {return Point{50+along*side,0,40+across};};
+        check(!inInteractionZone(socket,point(2,0)) && !inInteractionZone(socket,point(9.6,0)) &&
+            !inInteractionZone(socket,point(8,2)) && !inInteractionZone(socket,point(-8,0)),
+            "socket side is measured from the pedestal actor, independent of the talk centre");
+        check(inInteractionZone(socket,point(8,1.19)) && !inInteractionZone(socket,point(8,1.21)),
+            "either usable face includes the W42 centred band and excludes the corner");
+        // Live Djose 2026-11-28: Enter answered at 0.7 steps, not at 0.8.
+        check(inInteractionZone(socket,point(8.25,0)) && !inInteractionZone(socket,point(8.35,0)),
+            "socket face arrival stays inside the measured native reach");
+        for(Point start:{point(30,0),point(-30,0),point(0,30),point(0,-30)}) {
+            const auto socketRoute=interactionRoute(room,start,socket);
+            check(!socketRoute.empty() && inInteractionZone(socket,socketRoute.back()) && std::abs(socketRoute.back().z-40)<=.65 &&
+                distanceXZ(socketRoute.back(),socket.obstacle)<=8.05+1e-6,
+                "all four approach sides route to the chosen physical socket face");
+        }
+    }
     face.range=6;
+    auto door=face; door.range=10; door.approach={}; door.preciseTalk=true;
+    const Point fringe{door.center.x,0,door.center.z-9.7};
+    check(!inInteractionZone(door,fringe),"door recess does not claim arrival at the outer talk fringe");
+    const auto doorPath=interactionRoute(room,fringe,door);
+    check(doorPath.size()>=2 && distanceXZ(doorPath.back(),door.center)<=9 && inInteractionZone(door,doorPath.back()),
+        "door recess routes inward from the fringe without imposing a pedestal face");
+    // Archived Djose W54 is a rotated 7 by 7 talk box. W53 uses 5 by 5.
+    for(double width:{7.0,5.0}) {
+        auto wall=door; wall.shape=3; wall.width=wall.depth=width; wall.range=4;
+        wall.angle=width==7?-.6:0;
+        for(unsigned side=0;side<8;++side) {
+            const auto angle=side*3.141592653589793/4-wall.angle;
+            auto at=[&](double r){return Point{wall.center.x+r*std::cos(angle),0,wall.center.z+r*std::sin(angle)};};
+            const double extent=width*(side%2?std::sqrt(2.0):1.0);
+            check(!inInteractionZone(wall,at(extent+1)), "expanded talk fringe must not finish a recess walk");
+            check(!inInteractionZone(wall,at(width+.01)), "diagonal corners must not finish farther out than a face");
+            check(inInteractionZone(wall,at(width-.3)), "reachable interior on every approach side");
+            auto path=interactionRoute(room,at(20),wall);
+            check(!path.empty() && distanceXZ(path.back(),wall.center)<width, "route ends inside the recess core");
+        }
+        wall.preciseTalk=false;
+        check(inInteractionZone(wall,{wall.center.x+width+1,0,wall.center.z}), "ordinary rectangle keeps expanded native reach");
+    }
+    {
+        // Archived Djose W61 gap switch: a 3 by 5 box whose inscribed circle
+        // is the switch body. North bank floor (here, the ring around a hole)
+        // still reaches an inset rectangle point on the dais.
+        auto gap=door; gap.shape=3; gap.width=3; gap.depth=5; gap.range=4; gap.angle=0;
+        check(inInteractionZone(gap,{gap.center.x+2.4,0,gap.center.z+4.4}) && !inInteractionZone(gap,{gap.center.x+2.6,0,gap.center.z}) &&
+            !inInteractionZone(gap,{gap.center.x,0,gap.center.z+4.6}),"long switch box keeps its own rectangle inset");
+        Mesh ring;
+        const double edges[]={0,gap.center.x-2.9,gap.center.x+2.9,100},rows[]={0,gap.center.z-2.9,gap.center.z+2.9,100};
+        for(unsigned zi=0;zi<3;++zi) for(unsigned xi=0;xi<3;++xi) {
+            if(xi==1 && zi==1) continue;
+            const Point a{edges[xi],0,rows[zi]},b{edges[xi+1],0,rows[zi]},c{edges[xi],0,rows[zi+1]},d{edges[xi+1],0,rows[zi+1]};
+            const unsigned id=zi*4+xi;
+            ring.triangles.push_back(triangle(a,b,c));ring.triangles.push_back(triangle(b,d,c));
+            const unsigned ringIds[2][3]={{id,id+1,id+4},{id+1,id+5,id+4}};
+            for(unsigned k=0;k<2;++k) for(unsigned j=0;j<3;++j) ring.triangles[ring.triangles.size()-2+k].vertices[j]=ringIds[k][j];
+        }
+        for(auto& t:ring.triangles) {for(unsigned e=0;e<3;++e) t.neighbours[e]=-1;}
+        for(size_t i=0;i<ring.triangles.size();++i) for(unsigned e=0;e<3;++e) for(size_t j=0;j<ring.triangles.size();++j) {
+            if(i==j) continue;const auto& o=ring.triangles[j];auto& t=ring.triangles[i];
+            for(unsigned k=0;k<3;++k) {
+                const auto& p0=t.points[e];const auto& p1=t.points[(e+1)%3];const auto& q0=o.points[(k+1)%3];const auto& q1=o.points[k];
+                if(distanceXZ(p0,q0)<1e-9 && distanceXZ(p1,q1)<1e-9) t.neighbours[e]=static_cast<int>(j);
+            }
+        }
+        for(Point start:{Point{gap.center.x,0,gap.center.z+20},Point{gap.center.x+15,0,gap.center.z},Point{gap.center.x-15,0,gap.center.z-15}}) {
+            const auto gapRoute=interactionRoute(ring,start,gap);
+            check(!gapRoute.empty() && inInteractionZone(gap,gapRoute.back()),"long switch box routes from every bank to its inset rectangle");
+        }
+    }
     pedestal.competing[0].viewAngle=.05;
     check(inInteractionZone(pedestal,{50,0,30}),"native facing cone excludes a competing control outside the facing direction");
     pedestal.competing[0].center=pedestal.center; pedestal.competing[0].range=100;
@@ -206,6 +255,17 @@ void zoneFixtures() {
     pedestal.competing[0].viewAngle=3.141592653589793; pedestal.shape=3; pedestal.range=100;
     check(interactionRoute(room,{20,0,40},pedestal).empty(),"indistinguishable native controls cannot produce a false arrival");
     InteractionZone contact; contact.valid=true; contact.shape=1; contact.center={50,0,40};
+    // Step 9 pushes east. A player on the east must go around the body to
+    // the west stand. Running on from the first turn must miss the body.
+    InteractionZone stand; stand.valid=true; stand.shape=3; stand.width=stand.depth=.4;
+    stand.height=9.5; stand.center={43.3,0,40}; stand.obstacle={50,0,40}; stand.obstacleRadius=6;
+    const auto fromEast=interactionRoute(room,{80,0,40},stand);
+    check(fromEast.size()>2 && inInteractionZone(stand,fromEast.back()),"east start routes to the Djose west push stand");
+    const auto start=fromEast.front(),turn=fromEast[1]; const auto firstLeg=distanceXZ(start,turn);
+    const Point coast{turn.x+6*(turn.x-start.x)/firstLeg,turn.y,turn.z+6*(turn.z-start.z)/firstLeg};
+    check(distanceXZ(coast,stand.obstacle)>stand.obstacleRadius,"first turn from the east must not aim through the pedestal");
+    const auto fromWest=interactionRoute(room,{20,0,40},stand);
+    check(fromWest.size()>=2 && inInteractionZone(stand,fromWest.back()),"west start reaches the same push stand through radial staging");
     contact.contactRadius=7; contact.approach={0,0,1};
     contact.competing={recess};
     auto approach=interactionRoute(room,{20,0,40},contact);
@@ -249,60 +309,14 @@ void zoneFixtures() {
     check(!interactionRoute(water,{1,-50,1},zone).empty(),"free swimming reaches native interaction zones without a walking mesh");
     zone.center.y=0; check(interactionRoute(water,{1,-50,1},zone).empty(),"free swimming cannot route to ship-deck interactions at another height");
     zone.valid=false; check(interactionRoute(counter,player,zone).empty(),"unresolved geometry never manufactures an interaction destination");
-    contactPedestalFixtures(room);
-    {
-        Entity diagnosticTarget;diagnosticTarget.position=diagnosticTarget.zone.center={20,0,10};
-        diagnosticTarget.zone.valid=true;diagnosticTarget.zone.shape=1;diagnosticTarget.zone.range=2;diagnosticTarget.zone.height=5;
-        const Point start{10,0,10};
-        check(interactionRouteDiagnostics(room,start,diagnosticTarget,{}, {start,{7,0,10},diagnosticTarget.position}).empty(),
-            "detour threshold is strict at straight plus six units");
-        check(!interactionRouteDiagnostics(room,start,diagnosticTarget,{}, {start,{6.99,0,10},diagnosticTarget.position}).empty(),
-            "additive detour threshold fires below twice the straight distance");
-        diagnosticTarget.position=diagnosticTarget.zone.center={12,0,10};
-        check(interactionRouteDiagnostics(room,start,diagnosticTarget,{}, {start,{9,0,10},diagnosticTarget.position}).empty(),
-            "detour threshold is strict at twice the straight distance");
-        Entity obstacle;obstacle.pushControl=2;obstacle.worker=6;obstacle.zone.valid=true;
-        obstacle.zone.center=obstacle.position={11,0,10};obstacle.zone.contactRadius=7;
-        Entity reset;reset.name=L"Pedestal reset tile";reset.worker=34;reset.zone.center={1,0,1};
-        for(bool inactive:{false,true}) {
-            obstacle.inactive=inactive;diagnosticTarget.zone.obstacle={1,0,1};diagnosticTarget.zone.obstacleRadius=7;
-            const auto rows=interactionRouteDiagnostics(room,start,diagnosticTarget,{obstacle,reset}, {start,{8.99,0,10},diagnosticTarget.position});
-            const auto contains=[&](const char* s) {return std::any_of(rows.begin(),rows.end(),[&](const std::string& row) {return row.find(s)!=std::string::npos;});};
-            check(contains(inactive?"source=inactive active=0":"source=live-pedestal active=1") &&
-                contains("source=reset-spot active=0") && contains("copied-obstacle=1.000,0.000,1.000") &&
-                contains(inactive?"active-obstacles=0":"active-obstacles=1"),
-                "ratio threshold records active/inactive pedestal, nonblocking reset spot and retired copied keepout");
-            if(!inactive) check(contains("+pedestal-keepout"),"straight-line diagnostic identifies active pedestal blockage");
-        }
-    }
-    // Synthetic connected slope/pocket; target and completed-actor positions
-    // come from retained klyt1000, not a captured live floor or player pose.
-    Mesh lower;
-    lower.triangles={triangle({45,10,200},{70,10,200},{0,-11.584564,290}),
-        triangle({70,10,200},{70,-11.584564,290},{0,-11.584564,290})};
-    lower.triangles[0].neighbours[0]=1;lower.triangles[1].neighbours[0]=0;
-    for(unsigned i=0;i<2;++i) for(unsigned j=0;j<3;++j) lower.triangles[i].vertices[j]=ids[i][j];
-    Entity completed;completed.worker=6;completed.pushControl=2;completed.inactive=true;
-    completed.position=completed.zone.center={50.010990,20.009766,205.152710};
-    completed.zone.valid=true;completed.zone.contactRadius=7;
-    Entity lowerRecess;lowerRecess.worker=35;lowerRecess.name=L"Lower Kilika Sphere recess";
-    lowerRecess.position=lowerRecess.zone.center={59.965549,9.990234,209.560730};
-    lowerRecess.zone.valid=lowerRecess.zone.talk=true;lowerRecess.zone.shape=3;
-    lowerRecess.zone.width=lowerRecess.zone.depth=10;lowerRecess.zone.height=10;
-    Entity door=lowerRecess;door.worker=36;door.name=L"Antechamber door recess";
-    door.position=door.zone.center={11.262055,-11.584564,282.272369};
-    door.zone.width=door.zone.depth=7;door.zone.height=7;
-    const Point pocket{44,8.8,205};
-    for(auto destination:{lowerRecess,door}) {
-        // Reproduce a target copy retained from before completion.
-        destination.zone.obstacle=completed.position;destination.zone.obstacleRadius=7;
-        check(interactionRoute(lower,pocket,destination.zone).empty(),
-            "the old phantom pedestal demands an impossible radial escape from this connected pocket");
-        avoidContactPedestals(destination,{completed});
-        const auto repaired=interactionRoute(lower,pocket,destination.zone);
-        check(!repaired.empty() && inInteractionZone(destination.zone,repaired.back()),
-            "both post-push Kilika recesses have connected routes ending inside their interaction zones");
-        const auto nearby=interactionRoute(lower,repaired.back(),destination.zone);
-        check(nearby.size()==2,"a post-push recess remains reachable when already beside it");
-    }
+    // Live Djose 2026-11-25: the reset tile has no usable entry region, so the
+    // guide aims at a small circle on the tile itself.
+    Entity tile; tile.worker=67; tile.position={4,0,5};
+    const auto tileZone=guideTileZone(tile);
+    check(tileZone.valid && tileZone.crossing && !tileZone.talk && inInteractionZone(tileZone,{4.3,0,5}) && !inInteractionZone(tileZone,{5.5,0,5}),
+        "guide reset tile zone is a small walk-in circle on the tile");
+    const auto onTile=interactionRoute(counter,player,tileZone);
+    check(!onTile.empty() && inInteractionZone(tileZone,onTile.back()),"guide reset tile route ends on the tile");
+    tile.position.x=std::numeric_limits<double>::quiet_NaN();
+    check(!guideTileZone(tile).valid,"guide reset tile zone needs a known tile position");
 }

@@ -5,7 +5,6 @@
 #include <cmath>
 #include <limits>
 #include <queue>
-#include <cstdio>
 namespace ffx {
 // Talk reach lost on a named socket face; see interactionEndpoint. A narrow
 // band outside a pedestal keep-out (Kilika: 5.5 to 5.8) keeps half its width.
@@ -66,14 +65,34 @@ Point onFloor(const Triangle& t,Point p) {
     }
     return best;
 }
+double talkInset(const InteractionShape& zone) {
+    return zone.preciseTalk?std::min(1.0,zone.range*.5):0;
+}
+// The Djose gap switch box (half sizes 3 by 5) holds the switch body in
+// its inscribed circle, so a long box keeps its own rectangle inset by .5.
+bool squareRecess(const InteractionShape& zone) {return std::abs(zone.width-zone.depth)<.01;}
+Point recessLocal(const InteractionShape& zone,Point p) {
+    const double c=std::cos(zone.angle),s=std::sin(zone.angle),x=p.x-zone.center.x,z=p.z-zone.center.z;
+    return {x*c-z*s,0,x*s+z*c};
+}
+bool insideRecess(const InteractionShape& zone,Point p) {
+    if(squareRecess(zone)) return distanceXZ(zone.center,p)<std::min(zone.width,zone.depth);
+    const auto local=recessLocal(zone,p);
+    return std::abs(local.x)<zone.width-.5 && std::abs(local.z)<zone.depth-.5;
+}
 bool insideShape(const InteractionShape& zone,Point p,bool target=true,bool horizontal=false) {
     if(!zone.valid) return false;
     const auto closest=onShape(zone,p);
+    // Djose wall controls are boxes. The expanded corner is selectable in
+    // the model but a confirm there missed in play. Aim inside the circle
+    // inscribed in a square box, independent of its rotation or approach.
+    if(target && zone.preciseTalk && zone.shape==3 && !insideRecess(zone,p)) return false;
     if(!horizontal && zone.height>0 && std::abs(p.y-closest.y)>=zone.height) return false;
     if(zone.shape==1 && (zone.height==0 || zone.range<=0)) return false;
     const double planar=distanceXZ(closest,p);
     const double distance=zone.shape==1 && zone.height<0 && !horizontal?std::hypot(planar,p.y-closest.y):planar;
-    return zone.range>0?distance<std::max(0.0,zone.range-(target?.1:zone.shape==1?0:-.00001)):distance<.001;
+    const double inset=target?std::max(.1,talkInset(zone)):(zone.shape==1?0:-.00001);
+    return zone.range>0?distance<std::max(0.0,zone.range-inset):distance<.001;
 }
 double talkScore(const InteractionShape& zone,Point p,bool horizontal=false) {
     // 866920 scores circles by distance squared. 866C60 and 8665B0
@@ -81,6 +100,16 @@ double talkScore(const InteractionShape& zone,Point p,bool horizontal=false) {
     if(zone.shape!=1) return zone.range*zone.range;
     const double x=p.x-zone.center.x,z=p.z-zone.center.z,y=zone.height<0 && !horizontal?p.y-zone.center.y:0;
     return x*x+y*y+z*z;
+}
+template<class Zone> bool pedestalSocket(const Zone& zone) {
+    return zone.preciseTalk && zone.shape==1 && zone.approach.x!=0 && zone.obstacleRadius>0;
+}
+// Live Djose 2026-11-28: Enter answered on a socket face at 0.7 steps
+// (under 8.35 units from the pedestal centre) and not at 0.8 steps, so a
+// socket face ends within 8.3 units, still clear of the pedestal body.
+template<class Zone> double faceReach(const Zone& zone) {
+    const double reach=zone.range-faceReachMargin(zone);
+    return pedestalSocket(zone)?std::min(reach,std::max(8.3,zone.obstacleRadius+.35)):reach;
 }
 std::vector<Point> interactionAnchors(const InteractionZone& zone,Point player) {
     if(zone.contactRadius>0) {
@@ -92,17 +121,23 @@ std::vector<Point> interactionAnchors(const InteractionZone& zone,Point player) 
         return anchors;
     }
     if(distanceXZ(zone.approach,{})>.1) {
-        const double reach=std::max(0.0,zone.range-(zone.talk?faceReachMargin(zone)+.25:.5));
-        std::vector<Point> anchors{{zone.center.x+zone.approach.x*reach,zone.center.y,zone.center.z+zone.approach.z*reach}};
-        // Just outside pedestal contact, on the named face.
-        if(zone.talk && zone.obstacleRadius>0) anchors.push_back({zone.obstacle.x+zone.approach.x*(zone.obstacleRadius+.6),zone.center.y,
-            zone.obstacle.z+zone.approach.z*(zone.obstacleRadius+.6)});
-        return anchors;
+        const double reach=std::max(0.0,zone.talk?faceReach(zone)-.25:zone.range-.5);
+        const auto origin=pedestalSocket(zone)?zone.obstacle:zone.center;
+        return {{origin.x+zone.approach.x*reach,origin.y,origin.z+zone.approach.z*reach}};
     }
-    const auto closest=onShape(zone,player);
-    const double d=distanceXZ(player,closest),radius=std::max(0.0,zone.range-.25);
+    // A talk box with no reach (live Kilika sphere, half sizes 6 by 7) is
+    // entered only inside its edge. Aim inside it like a recess, so the
+    // last step's coast does not carry the player back out.
+    const bool recessBox=zone.shape==3 && (zone.preciseTalk || (zone.talk && zone.range<=0));
+    const auto closest=recessBox?zone.center:onShape(zone,player);
+    const double d=distanceXZ(player,closest);
+    const double radius=std::max(0.0,recessBox?std::min(zone.width,zone.depth)-.5:zone.range-talkInset(zone)-.25);
     Point desired=closest;
-    if(d>1e-8 && radius>0) { desired.x+=(player.x-closest.x)*std::min(1.0,radius/d); desired.z+=(player.z-closest.z)*std::min(1.0,radius/d); }
+    if(recessBox && !squareRecess(zone)) {
+        const auto local=recessLocal(zone,player);const double c=std::cos(zone.angle),s=std::sin(zone.angle);
+        const double u=std::clamp(local.x,-(zone.width-.75),zone.width-.75),v=std::clamp(local.z,-(zone.depth-.75),zone.depth-.75);
+        desired={zone.center.x+u*c+v*s,zone.center.y,zone.center.z-u*s+v*c};
+    } else if(d>1e-8 && radius>0) { desired.x+=(player.x-closest.x)*std::min(1.0,radius/d); desired.z+=(player.z-closest.z)*std::min(1.0,radius/d); }
     if(zone.crossing && zone.shape==2 && d>1e-8) {
         desired.x+=(closest.x-player.x)/d; desired.z+=(closest.z-player.z)/d;
     } else if(zone.crossing && zone.shape==2) {
@@ -112,7 +147,7 @@ std::vector<Point> interactionAnchors(const InteractionZone& zone,Point player) 
     std::vector<Point> anchors{desired,closest,zone.center,zone.end};
     if(zone.shape==3) {
         const double c=std::cos(zone.angle),s=std::sin(zone.angle);
-        const double margin=zone.crossing?.25:0;
+        const double margin=zone.crossing?.25:recessBox && !squareRecess(zone)?.75:0;
         const double width=std::max(0.0,zone.width-margin),depth=std::max(0.0,zone.depth-margin);
         for(double u:{-width,0.0,width}) for(double v:{-depth,0.0,depth})
             anchors.push_back({zone.center.x+u*c+v*s,zone.center.y,zone.center.z-u*s+v*c});
@@ -138,25 +173,16 @@ std::vector<Point> interactionAnchors(const InteractionZone& zone,Point player) 
             anchors.push_back({zone.center.x+r*std::cos(a),zone.center.y,zone.center.z+r*std::sin(a)});
         }
     }
-    if(zone.talk && zone.obstacleRadius>0) for(unsigned i=0;i<16;++i) {
-        const double a=i*6.283185307179586/16,r=zone.obstacleRadius+.6;
-        anchors.push_back({zone.obstacle.x+r*std::cos(a),zone.center.y,zone.obstacle.z+r*std::sin(a)});
-    }
-    // Wide push stand (Macalania): the box tolerates drift, but a stand 0.7-1.0
-    // off the push axis never started the native push in game 2026-11-20.
-    // Route only to anchors near the axis from the stand to the pedestal.
+    // Macalania's wide stand accepts drift, but the push must start on axis.
     const double ax=zone.obstacle.x-zone.center.x,az=zone.obstacle.z-zone.center.z,axis=std::hypot(ax,az);
     if(zone.shape==3 && !zone.talk && !zone.crossing && zone.obstacleRadius>0 && axis>1e-8 &&
-        std::max(zone.width,zone.depth)>.5 && std::min(zone.width,zone.depth)>.5)
+        ((std::abs(zone.width-MacalaniaStandNarrow)<.001 && std::abs(zone.depth-MacalaniaStandWide)<.001) ||
+         (std::abs(zone.depth-MacalaniaStandNarrow)<.001 && std::abs(zone.width-MacalaniaStandWide)<.001)))
         anchors.erase(std::remove_if(anchors.begin(),anchors.end(),[&](Point p) {
             return std::abs((p.x-zone.center.x)*az-(p.z-zone.center.z)*ax)/axis>.3;}),anchors.end());
     return anchors;
 }
 
-// A segment may enter the band between contact and `clear` only when its
-// distance to the actor changes one way: it leaves the band or ends in it.
-// A segment that runs along the band can touch the actor when steering
-// cuts a corner (in-game F26: five touches walking around Kilika's pedestal).
 bool clearsPedestal(const std::vector<Point>& points,const InteractionZone& zone,double clear) {
     if(points.empty()) return false;
     for(size_t i=1;i<points.size();++i) {
@@ -175,16 +201,25 @@ bool clearsPedestal(const std::vector<Point>& points,const InteractionZone& zone
     return true;
 }
 std::vector<Point> contactRoute(const Mesh& mesh,Point player,Point goal,const InteractionZone& zone,double margin) {
-    // A push zone may carry a wider touch radius learned in game (in-game
-    // F27: touches well outside the modelled contact). Walks keep clear of
-    // it; only the final leg to the push position goes inside.
     const double keep=std::max(zone.contactRadius,zone.obstacleRadius);
     const double clear=keep+margin-.1;
     constexpr unsigned count=16;
     constexpr double turn=6.283185307179586,countAngle=turn/count;
     const double radius=(keep+margin)/std::cos(countAngle*.5);
-    // A walk that starts touching the actor first steps straight out, so
-    // its first move does not slide along the actor (in-game F25).
+    // A pose already in the final push-side corridor needs no outward stage.
+    // Validate the actual floor segment before bypassing the obstacle arcs.
+    const auto approachAxis=zone.approach;
+    const double along=(player.x-zone.center.x)*approachAxis.x+(player.z-zone.center.z)*approachAxis.z;
+    const double lateral=std::abs((player.x-zone.center.x)*approachAxis.z-(player.z-zone.center.z)*approachAxis.x);
+    const double goalAlong=(goal.x-zone.center.x)*approachAxis.x+(goal.z-zone.center.z)*approachAxis.z;
+    // The inward segment clears the physical contact body plus .05. The learned
+    // keep-out guides detours before contact, not the final push-side approach.
+    if(zone.contactRadius>0 && distanceXZ(approachAxis,{})>.9 && lateral<=1 &&
+        along>=goalAlong && along<=std::max(radius,distanceXZ(goal,zone.center)+4)) {
+        auto inward=routePoints(mesh,player,goal);
+        if(inward.size()==2 && distanceXZ(inward.back(),goal)<.01 &&
+            clearsPedestal(inward,zone,zone.contactRadius+.05)) return inward;
+    }
     std::vector<Point> prefix;
     const double from=distanceXZ(player,zone.center);
     if(from>.01 && from<radius) {
@@ -194,8 +229,6 @@ std::vector<Point> contactRoute(const Mesh& mesh,Point player,Point goal,const I
         if(step.size()!=2 || distanceXZ(step.back(),out)>.01 || !clearsPedestal(step,zone,zone.contactRadius+.05)) return {};
         prefix=std::move(step);player=prefix.back();prefix.pop_back();
     }
-    // Finish the detour on the destination's radial line, outside clearance.
-    // A monotonic but oblique last leg can still touch an off-side corner.
     std::vector<Point> suffix;
     const double to=distanceXZ(goal,zone.center);
     const bool axial=zone.contactRadius>0 && distanceXZ(zone.approach,{})>.9;
@@ -226,15 +259,12 @@ std::vector<Point> contactRoute(const Mesh& mesh,Point player,Point goal,const I
     for(int side:{-1,1}) {
         std::vector<Point> candidate{player}; bool valid=true;
         int at=first;
-        // From outside the ring, the first leg ends where it touches the
-        // ring tangentially, so a walk that runs on goes past the actor, not
-        // into it (in-game F27: a straight leg at the pedestal ran into it).
+        // Tangent entry avoids aiming directly through the pedestal on a long walk.
         if(distance>radius*1.01) {
             const double spread=std::acos(radius/distance),angle=bearing(player)+side*spread;
             const double steps=angle/countAngle;
-            const int next=((side>0?static_cast<int>(std::floor(steps+1e-9))+1:static_cast<int>(std::ceil(steps-1e-9))-1)%static_cast<int>(count)+count)%count;
-            // Only when the goal's ring point is not between the player and the tangent.
-            const auto ahead=[&](int i) {return ((i-first)*side%static_cast<int>(count)+count)%count;};
+            const int next=((side>0?static_cast<int>(std::floor(steps+1e-9))+1:static_cast<int>(std::ceil(steps-1e-9))-1)%static_cast<int>(count)+count)%static_cast<int>(count);
+            const auto ahead=[&](int i) {return ((i-first)*side%static_cast<int>(count)+count)%static_cast<int>(count);};
             if(ahead(last)>=ahead(next) || last==next) {
                 const Point tangent{zone.center.x+radius*std::cos(angle),zone.center.y,zone.center.z+radius*std::sin(angle)};
                 const auto leg=routePoints(mesh,player,tangent);
@@ -261,10 +291,6 @@ std::vector<Point> contactRoute(const Mesh& mesh,Point player,Point goal,const I
     }
     return joined(std::move(best));
 }
-// Kilika and Besaid pedestals (a contact zone, or a talk zone with an
-// obstacle) start their push script on any touch, so walks keep a wide
-// margin where the floor allows it, and the old 1.5 margin otherwise.
-// Djose and Macalania push obstacles keep the old margin.
 std::vector<Point> contactRoute(const Mesh& mesh,Point player,Point goal,const InteractionZone& zone,bool wide) {
     if(wide) if(auto route=contactRoute(mesh,player,goal,zone,3.5);!route.empty()) return route;
     return contactRoute(mesh,player,goal,zone,1.5);
@@ -274,10 +300,36 @@ std::vector<Point> avoidingRoute(const Mesh& mesh,Point player,Point goal,const 
         auto obstacle=zone; obstacle.center=zone.obstacle; obstacle.contactRadius=zone.obstacleRadius;
         return contactRoute(mesh,player,goal,obstacle,zone.talk);
     }
-    return zone.contactRadius>0?contactRoute(mesh,player,goal,zone,true):
-        endTriangle>=0?routePoints(mesh,player,goal,endTriangle):routePoints(mesh,player,goal);
+    if(zone.contactRadius>0) {
+        auto route=contactRoute(mesh,player,goal,zone,true);
+        // A keep-out learned from a wrong-side touch is advice; the body is
+        // the limit. Live Kilika 2026-12-04 step 15: a learned 8.09 put the
+        // south ring past the floor edge 9.35 away, and the empty route
+        // ended the push session. Route around the body alone instead.
+        if(route.empty() && zone.obstacleRadius>zone.contactRadius) {
+            auto body=zone; body.obstacleRadius=0;
+            route=contactRoute(mesh,player,goal,body,true);
+        }
+        return route;
+    }
+    return endTriangle>=0?routePoints(mesh,player,goal,endTriangle):routePoints(mesh,player,goal);
 }
 
+}
+void avoidContactPedestals(Entity& e,const std::vector<Entity>& entities) {
+    if(e.pushControl || !e.zone.valid || e.zone.contactRadius>0 || e.zone.pedestalSide) return;
+    if(!e.zone.contactObstacle && e.zone.obstacleRadius>0) return;
+    e.zone.obstacle={};e.zone.obstacleRadius=0;e.zone.contactObstacle=false;
+    for(const auto& pedestal:entities) {
+        if(pedestal.inactive || pedestal.pushControl<1 || pedestal.pushControl>2 || !pedestal.zone.valid ||
+            !(pedestal.zone.contactRadius>0)) continue;
+        e.zone.obstacle=pedestal.zone.center;
+        e.zone.obstacleRadius=std::max(pedestal.zone.contactRadius,pedestal.zone.obstacleRadius);
+        e.zone.contactObstacle=true;
+    }
+}
+void avoidContactPedestals(std::vector<Entity>& entities) {
+    for(auto& e:entities) avoidContactPedestals(e,entities);
 }
 template<class Zone> static bool interactionEndpoint(const Zone& zone,Point p,bool horizontal) {
     if(!horizontal && (p.y<zone.contactMinY || p.y>zone.contactMaxY)) return false;
@@ -287,8 +339,6 @@ template<class Zone> static bool interactionEndpoint(const Zone& zone,Point p,bo
         const double distance=std::hypot(x,z);
         // Stage outside collision even when a previous manual touch left its
         // contact flag set. The assisted inward walk must create a fresh edge.
-        // A 1.9-unit outside band accommodates coarse digital strides; its
-        // lateral tolerance remains inside the stricter native contact claim.
         if(distance<zone.contactRadius+.1 || distance>zone.contactRadius+2) return false;
         if(distanceXZ(zone.approach,{})>.1) {
             const double along=x*zone.approach.x+z*zone.approach.z;
@@ -297,15 +347,17 @@ template<class Zone> static bool interactionEndpoint(const Zone& zone,Point p,bo
         return std::min(std::abs(x),std::abs(z))<=.65;
     }
     if(!insideShape(zone,p,true,horizontal)) return false;
-    // Talk from outside a contact-pushed pedestal (Kilika, Besaid).
-    if(zone.talk && zone.obstacleRadius>0 && distanceXZ(p,zone.obstacle)<zone.obstacleRadius+.5) return false;
     // A guide sphere step names one face of a talk zone (Djose pedestal).
     if(distanceXZ(zone.approach,{})>.1) {
-        const double x=p.x-zone.center.x,z=p.z-zone.center.z,along=x*zone.approach.x+z*zone.approach.z;
-        if(along<=0 || std::abs(x*zone.approach.z-z*zone.approach.x)>.65) return false;
+        const bool socket=pedestalSocket(zone);
+        const auto origin=socket?zone.obstacle:zone.center;
+        const double x=p.x-origin.x,z=p.z-origin.z,along=x*zone.approach.x+z*zone.approach.z;
+        if(socket && along<=2) return false; // W42 never assigns a socket side inside two units.
+        // W42 assigns a socket side within 2.4 units of the face centre line.
+        if(along<=0 || std::abs(x*zone.approach.z-z*zone.approach.x)>(socket?1.2:.65)) return false;
         // Live Djose pedestal (range 10): the socket answered at 9.3 units
         // but not at 9.7 or 9.8, so arrival needs a 1-unit margin on the face.
-        if(zone.talk && std::hypot(x,z)>zone.range-faceReachMargin(zone)) return false;
+        if(zone.talk && std::hypot(x,z)>faceReach(zone)) return false;
     }
     if(!zone.talk) return true;
     if(zone.viewAngle<=0) return false;
@@ -320,27 +372,39 @@ template<class Zone> static bool interactionEndpoint(const Zone& zone,Point p,bo
     }
     return true;
 }
-void avoidContactPedestals(std::vector<Entity>& entities) {
-    for(auto& e:entities) avoidContactPedestals(e,entities);
-}
-void avoidContactPedestals(Entity& e,const std::vector<Entity>& entities) {
-    // Push/contact walks own their deliberate entry. Ordinary routes refresh
-    // the obstacle even when their copied destination already has a keep-out.
-    if(e.pushControl || !e.zone.valid || e.zone.contactRadius>0) return;
-    // A talk zone around its own solid body (Djose upper pedestal) keeps the
-    // keep-out the scan gave it.
-    if(e.ownKeepOut) return;
-    // Ordinary targets only acquire this keep-out from the live contact row.
-    // Retire it when that row disappears or its native contact is disabled.
-    e.zone.obstacle={};e.zone.obstacleRadius=0;
-    for(const auto& pedestal:entities) {
-        if(pedestal.inactive || pedestal.pushControl<1 || pedestal.pushControl>2 || !pedestal.zone.valid || !(pedestal.zone.contactRadius>0)) continue;
-            // Push routes keep their own contact staging and obstacles.
-            e.zone.obstacle=pedestal.zone.center; e.zone.obstacleRadius=std::max(pedestal.zone.contactRadius,pedestal.zone.obstacleRadius);
-    }
-}
 bool inInteractionZone(const InteractionZone& zone,Point p) { return interactionEndpoint(zone,p,false); }
+double signedZoneEdgeDistanceXZ(const InteractionShape& zone,Point p) {
+    const double reach=zone.range>0?std::max(0.0,zone.range-std::max(.1,talkInset(zone))):0;
+    if(zone.shape==1) return distanceXZ(zone.center,p)-reach;
+    if(zone.shape==2) return distanceXZ(onShape(zone,p),p)-reach;
+    if(zone.shape==3) {
+        const auto local=recessLocal(zone,p);
+        const double x=std::abs(local.x)-zone.width,z=std::abs(local.z)-zone.depth;
+        return std::hypot(std::max(0.0,x),std::max(0.0,z))+std::min(0.0,std::max(x,z))-reach;
+    }
+    return std::numeric_limits<double>::quiet_NaN();
+}
+InteractionZone guideTileZone(const Entity& tile) {
+    InteractionZone zone;zone.worker=tile.worker;zone.shape=1;zone.center=zone.end=tile.position;zone.range=.75;zone.height=2;zone.crossing=true;
+    zone.valid=std::isfinite(tile.position.x) && std::isfinite(tile.position.y) && std::isfinite(tile.position.z);return zone;
+}
 bool inInteractionZone(const NativeInteractionZone& zone,Point p) { return zone.competing.count<=zone.competing.rows.size() && interactionEndpoint(zone,p,false); }
+void extendInteractionApproach(const Mesh& mesh,const Entity& target,std::vector<Point>& points) {
+    const auto& zone=target.zone;
+    if(points.size()<2 || !zone.valid || zone.crossing || zone.contactRadius>0 || target.pushControl ||
+        target.inactive || target.butterfly || target.swimDepth || mesh.fixedHeight || mesh.crossWater) return;
+    const Point start=points.back();
+    const double distance=distanceXZ(start,zone.center);
+    if(distance<=2.0) return;
+    const double fraction=std::min(11.13,distance-2.0)/distance;
+    const Point goal{start.x+(zone.center.x-start.x)*fraction,start.y,start.z+(zone.center.z-start.z)*fraction};
+    if(!inInteractionZone(zone,goal)) return;
+    // The optional approach is part of the owned route. Only accept one
+    // straight, collision-checked segment into the same interaction zone.
+    const auto approach=avoidingRoute(mesh,start,goal,zone);
+    if(approach.size()==2 && distanceXZ(start,approach.back())<=11.13+.00001 &&
+        inInteractionZone(zone,approach.back())) points.push_back(approach.back());
+}
 std::vector<std::string> interactionRouteDiagnostics(const Mesh& mesh,Point player,const Entity& target,const std::vector<Entity>& entities,const std::vector<Point>& route) {
     const double straight=distanceXZ(player,target.position);double length=0;
     for(size_t i=1;i<route.size();++i) {nav::checkComputation();length+=distanceXZ(route[i-1],route[i]);}
@@ -435,71 +499,8 @@ std::vector<std::string> interactionRouteDiagnostics(const Mesh& mesh,Point play
     if(sources>16) rows.emplace_back("contact-pedestals truncated after 16 rows");
     return rows;
 }
-static std::vector<Point> zoneRoute(const Mesh& mesh,Point player,const InteractionZone& zone,bool horizontalApproach);
-std::vector<Point> interactionRoute(const Mesh& mesh,Point player,const InteractionZone& zone,bool horizontalApproach) {
-    return zoneRoute(mesh,player,zone,horizontalApproach);
-}
-static std::vector<Point> zoneRoute(const Mesh& mesh,Point player,const InteractionZone& zone,bool horizontalApproach) {
-    if(!zone.valid || !mesh.events.ready) return {};
-    if(mesh.crossWater) return crossWaterRoute(mesh,player,zone,horizontalApproach);
-    const bool horizontal=mesh.fixedHeight && horizontalApproach;
-    // Swimming controls X/Z on the native component; buoyancy owns Y. These
-    // approach routes do not assert native activation or change player depth.
-    if(mesh.openPlane) {
-        if(interactionEndpoint(zone,player,horizontal) && !(zone.crossing && zone.shape==2)) return {player,player};
-        std::vector<Point> goals;
-        for(auto candidate:interactionAnchors(zone,player)) {
-            candidate.y=mesh.fixedHeight?player.y:mesh.planeY;
-            if(zone.crossing && zone.shape==2?!lineEndpoint(zone,candidate,horizontal):!interactionEndpoint(zone,candidate,horizontal)) continue;
-            goals.push_back(candidate);
-        }
-        std::stable_sort(goals.begin(),goals.end(),[&](Point a,Point b) { return distanceXZ(player,a)<distanceXZ(player,b); });
-        for(auto goal:goals) {
-            nav::checkComputation();
-            const auto route=avoidingRoute(mesh,player,goal,zone);
-            if(!route.empty() && (!(zone.crossing && zone.shape==2) || routeCrossesLine(zone,route,horizontal))) return route;
-        }
-        return {};
-    }
-    const int start=findTriangle(mesh,player); if(start<0) return {};
-    if(interactionEndpoint(zone,player,horizontal) && !(zone.crossing && zone.shape==2)) return {player,player};
-    std::vector<double> cost(mesh.triangles.size(),std::numeric_limits<double>::infinity()); cost[start]=0;
-    using Entry=std::pair<double,int>;
-    std::priority_queue<Entry,std::vector<Entry>,std::greater<Entry>> pending; pending.push({0,start});
-    const auto anchors=interactionAnchors(zone,player);
-    struct Goal { double cost; Point position; int triangle; };
-    std::vector<Goal> goals;
-    while(!pending.empty()) {
-        nav::checkComputation();
-        const auto [value,at]=pending.top(); pending.pop(); if(value!=cost[at]) continue;
-        const auto& triangle=mesh.triangles[at];
-        for(const auto anchor:anchors) {
-            auto p=onFloor(triangle,anchor); if(mesh.fixedHeight) p.y=player.y;
-            if(zone.crossing && zone.shape==2?!lineEndpoint(zone,p,horizontal):!interactionEndpoint(zone,p,horizontal)) continue;
-            const double candidate=value+(at==start?distanceXZ(player,p):distanceXZ(triangle.center,p));
-            if(std::isfinite(candidate)) {
-                goals.push_back({candidate,p,at});
-            }
-        }
-        for(int next:triangle.neighbours) {
-            if(next<0 || static_cast<size_t>(next)>=mesh.triangles.size()) continue;
-            const auto& t=mesh.triangles[next]; if(!t.valid || (t.collision!=0 && t.collision!=2)) continue;
-            Point portal; if(!floorPortal(triangle,t,portal)) continue;
-            if(!routeEdgeAllowed(mesh,at,next,portal,at==start?&player:nullptr)) continue;
-            const double candidate=value+distanceXZ(triangle.center,t.center);
-            if(candidate<cost[next]) { cost[next]=candidate; pending.push({candidate,next}); }
-        }
-    }
-    std::stable_sort(goals.begin(),goals.end(),[](const Goal& a,const Goal& b) { nav::checkComputation();return a.cost<b.cost; });
-    // Keep the connected floor chosen above. A fresh global lookup can pick
-    // a disconnected overlapping polygon at precisely the same endpoint.
-    for(const auto& goal:goals) {
-        nav::checkComputation();
-        const auto route=avoidingRoute(mesh,player,goal.position,zone,goal.triangle);
-        if(!route.empty() && (zone.crossing && zone.shape==2?routeCrossesLine(zone,route,horizontal):interactionEndpoint(zone,route.back(),horizontal))) return route;
-    }
-    return {};
-}
+#include "nav_zone_route.inc"
+
 namespace {
 bool waterContains(const nav::WaterCrossing& crossing,int triangle) {
     return triangle>=0 && std::binary_search(crossing.triangles,crossing.triangles+crossing.count,static_cast<uint16_t>(triangle));

@@ -1,6 +1,6 @@
 #pragma once
-#include <cmath>
 #include <string>
+#include <cmath>
 // Spoken outcome of a navigation action whose native checks failed. Kept
 // separate from navigation_intents.cpp so the wording is testable alone.
 namespace ffx::nav {
@@ -22,15 +22,15 @@ inline const wchar_t* intentCancelText(IntentRejection reason) {
 inline const wchar_t* intentRefusalText(bool controlled);
 // Checked before a route is read, so a refused walk is not preceded by route speech.
 // fieldOpen: no window, scene, battle or menu; control: the field controller allows
-// player input; message: the game's message mode (46C840), which also spans scripts.
-// visibleMessage: an open TK window has text in this same owned observation.
-// Message boxes and scripted events clear field control without opening a scene, so
-// each refusal names what actually holds the field.
+// player input; message: the game's message mode (46C840), which can stay set through a
+// script with no text window; visibleMessage: an open TK window has text in the same
+// observation. Message boxes and scripted events clear field control without opening a
+// scene, so each refusal names what actually holds the field.
 inline const wchar_t* routeStartRefusal(bool autoWalk,bool fieldOpen,bool control,bool controlled,bool message,bool visibleMessage) {
     if(!autoWalk) return nullptr;
     if(visibleMessage) return L"Auto walk unavailable while a message is open.";
     if(!fieldOpen) return L"Auto walk unavailable during a scene.";
-    if(!control || message) return L"Auto walk unavailable. Wait for the current scene or push to finish, then ask again.";
+    if(!control || message) return L"Auto walk unavailable: the game is controlling the player. Try again when you can move.";
     return intentRefusalText(controlled);
 }
 // Auto walk never starts toward an inactive destination: the walker and route cues retire such a
@@ -40,16 +40,16 @@ inline std::wstring inactiveRouteText(const std::wstring& name,const std::wstrin
     if(!directions.empty()) text+=L" Route: "+directions;
     return text;
 }
-// The native start rejects a destination actor that moved after the route was read.
-// Two recent copies of the same actor at different positions mean it is walking now.
 template<class Point> bool destinationMoving(unsigned beforeModel,const Point& before,unsigned long long beforeAt,
     unsigned nowModel,const Point& now,unsigned long long nowAt) {
-    return beforeModel && beforeModel==nowModel && nowAt>=beforeAt && nowAt-beforeAt<=1000 &&
+    // Age bounds coherence only; identity and a finite pose change prove motion.
+    return beforeModel && beforeModel==nowModel && nowAt>beforeAt && nowAt-beforeAt<=1000 &&
+        std::isfinite(before.x) && std::isfinite(before.y) && std::isfinite(before.z) &&
+        std::isfinite(now.x) && std::isfinite(now.y) && std::isfinite(now.z) &&
         (std::abs(before.x-now.x)>.01 || std::abs(before.y-now.y)>.01 || std::abs(before.z-now.z)>.01);
 }
-// A moving destination would be canceled after its route was read. Refuse it first.
 inline std::wstring movingRouteText(const std::wstring& name,const std::wstring& directions) {
-    std::wstring text=L"Auto walk unavailable: "+name+L" is moving.";
+    auto text=L"Auto walk unavailable: "+name+L" is moving.";
     if(!directions.empty()) text+=L" Route: "+directions;
     return text;
 }
