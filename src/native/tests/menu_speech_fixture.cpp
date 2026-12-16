@@ -308,9 +308,29 @@ void passwordPause() {
     }
     visibility(true);n=said.size();visibility(false,true,false);visibility(true);event(0x28e6e0,address(escEntry));
     check(said.size()==n+1 && said.back().first==L"Resume","rapid reopening retires a pending close and reads Resume once");
-    set<unsigned>(escEntry,0x222);event(0x28e6e0,address(escEntry));n=said.size();
-    visibility(false);
-    check(said.size()==n,"closing on another row cannot claim Resume");
+    for(bool grid:{false,true}) {
+        if(grid) passwordGrid();
+        setSetting(Setting::AutoDetail,1);
+        set<unsigned>(escEntry,0x21a);set<int16_t>(escEntry+6,1);event(0x28e6e0,address(escEntry));
+        set<unsigned>(escEntry,0x222);set<int16_t>(escEntry+4,11);set<int16_t>(escEntry+6,0);
+        event(0x28e6e0,address(escEntry));n=said.size();
+        visibility(false,false);
+        check(said.size()==n,"a refused submenu close stays silent");
+        visibility(false,true,false);
+        // Closing the whole movie resets the home row while it is hidden.
+        set<unsigned>(escEntry,0x218);set<int16_t>(escEntry+4,1);
+        event(0x28e6e0,address(escEntry));visibility(false);
+        check(said.size()==n+1 && said.back().first==L"Escape menu closed",
+            "System setting close speaks only the close, never the hidden Resume or its help");
+        visibility(true);
+        check(said.size()==n+3 && said[n+1].first==L"Resume" && said.back().first==L"Resume game",
+            "reopening the same movie reads the reset home row without a fresh focus event");
+        event(0x28e6e0,address(escEntry));visibility(false);
+        check(said.size()==n+4 && said.back().first==L"Escape menu closed",
+            "a matching focus cannot repeat the reopening or silence the next Enter close");
+        if(!grid) visibility(true);
+    }
+    setSetting(Setting::AutoDetail,0);resetNaming();
 }
 void availability() {
     struct HelpCase {unsigned locale;const wchar_t* key;const wchar_t* password;};

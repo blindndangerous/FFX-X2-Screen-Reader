@@ -96,7 +96,10 @@ void escVisibilityBefore(Event& e) {
     const auto menu=read<uintptr_t>(address(0x8cc868));
     if(!menu || e.ecx!=menu) return;
     const bool showing=static_cast<uint8_t>(e.args[0])!=0;
-    if(showing!=(read<uint8_t>(menu+0x70)!=0)) e.before[0]=showing?1:2;
+    if(showing!=(read<uint8_t>(menu+0x70)!=0)) {
+        e.before[0]=showing?1:2;
+        e.before[1]=read<intptr_t>(menu+0x6c);
+    }
 }
 void escVisibilityAfter(Event& e) {
     if(!e.before[0] || e.epoch!=generation() || e.ecx!=read<uintptr_t>(address(0x8cc868))) return;
@@ -108,12 +111,15 @@ void escVisibilityAfter(Event& e) {
     const bool sameResume=movie && resumeFocus.menu==e.ecx && resumeFocus.epoch==e.epoch && resumeFocus.movie==movie;
     if(!showing) {
         resetEscCapture();
-        if(sameResume && !bindingHelp && !popupOwner) {
-            resetSelectionDetail();
+        // Escape can hide the entire movie from a submenu. Its visibility
+        // transition owns the close cue independently of the selected row.
+        bindingHelp=false;page=row=-1;
+        resetSelectionDetail();
+        if(movie && movie==static_cast<uintptr_t>(e.before[1])) {
             EscPacket packet;prepareEscPacket(packet,EscCaptureKind::ResumeClosed);
             commitEscPacket(packet);
         }
-        if(resumeFocus.page<0) resumeFocus={};
+        if(!sameResume || resumeFocus.page<0) resumeFocus={};
         escOpeningInput.closed();return;
     }
     // Qualify an already-held physical key once, at the native open event.
@@ -135,10 +141,16 @@ bool observeResumeFocus(uintptr_t entry) {
         return false;
     }
     const auto menu=read<uintptr_t>(address(0x8cc868));
-    if(!menu || !read<uint8_t>(menu+0x70)) return false;
+    if(!menu) return false;
     const auto movie=read<uintptr_t>(menu+0x6c);
     const auto epoch=generation();
     const int focusPage=read<int16_t>(entry+4,-1),focusRow=read<int16_t>(entry+6,-1);
+    if(!read<uint8_t>(menu+0x70)) {
+        // onEscClose resets the home selection. Remember its actual tags for
+        // the next opening without speaking over the close or retiring it.
+        if(movie) resumeFocus={menu,movie,epoch,focusPage,focusRow};
+        return true;
+    }
     if(!movie) {
         resumeFocus={};retireResume();return false;
     }
