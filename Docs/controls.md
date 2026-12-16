@@ -642,6 +642,12 @@ With **Auto walk On**, select **Pedestal**, press **Backslash**, then
 **hold the announced push control** without pressing a direction.
 Release it or use manual movement to cancel assistance. Each scripted animation
 stops assistance after that action; request the next push separately.
+
+For the first two ice mounds in Macalania, the guide names the side you
+need at the pedestal. The camera turns on the way there. Push from the west
+side toward the east for the first mound, then from the south side toward
+the north for the second.
+
 Sphere placement and removal use the separate
 **Pedestal sphere recess** destination. Upper Djose and Zanarkand one-shot
 animations remain distinct from held push actions. Bevelle rail turns and

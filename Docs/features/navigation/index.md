@@ -26,14 +26,36 @@ The control-disable hook and the field update both check the copied walk-in
 region and final endpoint against the native pose. Reaching the destination
 releases movement silently. For a field exit, the check also covers the
 last movement segment crossing a finite exit line and entry into a rectangle
-before the route's inset. A native map request or field initialization can
-retire an exit walk after the leg has been invalidated. The new map owns
-the announcement. A waypoint alone cannot suppress an unexpected takeover.
+before the route's inset. The active interpreter can prove the selected
+line worker is running crossing entry 4 before a sampled pose crosses it.
+Kilika Trials W37 takes control at that entry and runs a 60-frame script
+before loading. For an unrecognized exit takeover the hook releases input
+immediately and holds only the reason until the next field update. A native
+map request or field initialization cancels that cue, even after route
+invalidation. A genuine interruption still reports the loss once.
+
+In the verified Kilika scripts, Trials W37/W39 and W38/W40 and Antechamber
+W22/W23 share their respective crossing lines and destinations. The scene
+worker keeps the earlier numbered exit only when both active rows share a
+script part, endpoints, range and height. A lone or moved row stays listed.
+
 The Djose reset tile also retires its route. Once the original destination
 is available across a native crossing, the worker retires the
 approach silently. A new selection invalidates pending actions and ends both
 the walk and pedestal assistance before clearing the route. The selection
 supplies feedback. The explicit Backslash toggle still reports cancellation.
+
+After Backslash cancels a walk, residual native movement refusals stay
+quiet until the input revision changes or the field resets. During Auto
+walk, two consecutive refused movement updates establish a block. A pending
+pedestal contact recovery clears this sequence. Manual collision feedback
+still starts on the first refused movement.
+
+An explicit walk rechecks field safety and the published leg after arming
+pedestal consent. A failed start releases consent and reports the reason.
+The Macalania log did not identify which guard failed. The regression
+models a pending observation between qualification and start, then retries
+with the same approach. Internal contact resumes retain their own feedback.
 
 For a stalled Besaid or Kilika approach, the existing progress check stops
 steering and queues one reason and manual instruction through the speech
@@ -42,6 +64,11 @@ usable direction the cue refers to the announced side.
 For a held push the guide and arrival worker use the copied physical action
 mask 0x40. They read keyboard rows 5 and 54 or controller row 19, independent
 of the menu Confirm swap. Single presses still use the field Confirm mask.
+
+For the first two Macalania mounds the launch inputs are east and north.
+The guide and arrival give the required side at the stand, independent of
+the approach camera. The route still uses world geometry. A camera change
+during a push still updates the live bearing.
 
 The worker compares each refreshed contact band against the initial request
 within 0.1 units. This allows a scan to finish through idle animation without

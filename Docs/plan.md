@@ -31,6 +31,15 @@ On a load, only confirmed Resume focus on the retained menu and movie
 survives. A password opening alone cannot supply that confirmation.
 [Navigation](features/navigation/index.md) covers contact and arrival speech.
 
+The [round 41 navigation fixtures](features/navigation/index.md) cover
+control loss before the map request at Djose and Kilika, distinct movement
+refusals after cancellation, recoverable contact, and the first two Macalania
+push instructions. The first Macalania request armed consent without a
+start cue. A pending route read reproduces that state offline. Check the
+first request after a fresh load in gameplay. No live record identifies
+the exact failed start check. Verify the Kilika exit list before crossing
+into the Antechamber and again after arrival.
+
 Round 40's Kilika step 12 interruption remains unexplained. The quoted
 13:05:44.586 stop has no input source. Backslash followed by fresh neutral
 keyboard and controller samples keeps the walk active in the fixture.

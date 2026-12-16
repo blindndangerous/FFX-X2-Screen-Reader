@@ -26,8 +26,14 @@ explains the failure and gives the manual push side. The reported Kilika
 step 12 input stop remains unattributed. Keep manual cancellation intact
 pending device evidence.
 
+Round 41's [navigation follow-ups](Docs/plan.md#ffx-follow-ups) cover
+exit callbacks before the map request, Kilika doorway aliases, movement
+feedback after cancellation and contact, and Macalania launch directions.
+A refused walk now releases armed pedestal consent. The original silent
+start did not log the failed guard. Check the cold request in gameplay.
+
 The default FFX proxy and launcher built successfully. The full offline x86
-suite passed with 310 PASS lines and zero failures or skips, including both
+suite passed with 317 PASS lines and zero failures or skips, including both
 development and non-development Auto walk focus checks. Both reader
 profiles used the qualified 371-byte Steam battle HP replay.
 The 263-byte reference replay was unavailable. Gameplay verification of this
