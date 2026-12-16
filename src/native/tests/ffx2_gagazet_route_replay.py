@@ -12,22 +12,24 @@ import tempfile
 # Final number, when present, is the required active ATEL crossing.
 UPPER = [
     (596, 1, "Jump point"), (555, 1, "Jump point"), (1348, 1, "Jump point"), (540, 1, "Climb point"),
-    (549, 1, "Climb point"), (467, 1, "Drop point"), (473, 1, "Drop point"),
-    (480, 1, "Gap jump"), (482, 1, "Gap jump"), (485, 1, "Paine ledge", 61),
-    (1249, 3, "Stairs"), (1255, 3, "Foot of stairs"), (1271, 3, "Elevator room", 62),
-    (521, 7, "Elevator controls"),
+    (549, 1, "Climb point"), (467, 1, "Gap jump"), (473, 1, "Gap jump"), (478, 1, "Gap jump"),
+    (480, 1, "Return climb"), (479, 1, "Return climb"), (481, 1, "Return climb"),
+    (485, 1, "Paine ledge", 61),
+    (490, 3, "Stairs"), (1249, 3, "Stairs"), (1255, 3, "Foot of stairs"), (1271, 3, "Elevator room", 62),
+    (528, 7, "Elevator controls"), (521, 7, "Elevator controls"),
     *[(face, 15, f"Base {action} {n}") for n, (face, action) in enumerate([
         (267, "drop"), (142, "drop"), (151, "drop"), (162, "drop"), (95, "drop"),
         (103, "jump"), (1312, "jump"), (185, "climb"), (127, "climb"), (71, "climb"),
         (1472, "climb"), (65, "climb"), (74, "climb")], 1)],
     (1204, 15, "Eastern passage", 64),
-    (293, 0x7f, "Race jump"), (1176, 0x7f, "Race drop"), (40, 0x7f, "Race climb"),
+    (292, 0x7f, "Race jump"), (293, 0x7f, "Race jump"), (1176, 0x7f, "Race drop"), (40, 0x7f, "Race climb"),
     (312, 0x7f, "Entrance jump"), (1461, 0x7f, "Ruins doorway", 65),
-    (1452, 0xff, "Ruins interior", 49), (4, 0x60ff, "Outer walkway", 66),
-    (783, 0x62ff, "Jump command"), (823, 0x62ff, "Tower climb 1"), (824, 0x62ff, "Tower climb 1"),
+    (1451, 0xff, "Ruins interior", 49), (1452, 0xff, "Ruins interior", 49), (4, 0x60ff, "Outer walkway", 66),
+    (713, 0x62ff, "Jump command"), (783, 0x62ff, "Jump command"),
+    (823, 0x62ff, "Tower climb 1"), (824, 0x62ff, "Tower climb 1"),
     (1259, 0x62ff, "Tower climb 2"), (1319, 0x62ff, "Tower climb 3"),
     (1321, 0x62ff, "Second jump command"), (972, 0x62ff, "End of race", 67), (947, 0x62ff, "End of race", 67),
-    (1107, 0x16aff, "Upper jump"), (996, 0x16aff, "Summit climb 1"),
+    (1093, 0x16aff, "Upper jump"), (1107, 0x16aff, "Upper jump"), (996, 0x16aff, "Summit climb 1"),
     (1003, 0x16aff, "Summit climb 2"), (1007, 0x16aff, "Summit climb 3"),
     (975, 0x16aff, "Upper landing", 68), (988, 0x56aff, "Summit climb 4"),
     (1013, 0x56aff, "Summit climb 5"), (1018, 0x56aff, "Summit climb 6"),
@@ -93,6 +95,20 @@ def check_mission(read, event, interior, path, call, message, fixture):
     call(path, 0x19f8, 0x14a, 1281, 0, 0)
     call(path, 0x2b7e, 0x11, 179, 7)
     call(path, 0x2c27, 0x11, 208, 0)
+    # Pin the interaction cylinders used by the endpoint assertions.
+    for room, local, expected in ((event, 45, (35.32, 69.99, -35.20)),
+                                  (interior, 17, (-82.02, -39.97, 138.20)),
+                                  (interior, 18, (81.43, -29.98, 139.74))):
+        worker = room["workers"][local]
+        code = bytes.fromhex(room["code"])
+        pc = worker["entries"][0]
+        if (worker["type"] != 3 or code[pc:pc+9:3] != b"\xaf"*3 or
+                code[pc+9:pc+12] != b"\xd8\x57\x00" or code[pc+15] != 0xaf or
+                code[pc+18:pc+21] != b"\xd8\x58\x00"):
+            raise ValueError(f"unexpected interaction setup for {local}")
+        x, y, z, radius = [worker["floats"][struct.unpack_from("<H", code, pc+i)[0]] for i in (1, 4, 7, 16)]
+        if math.dist((x, y, z), expected) > .01 or radius != 10.5:
+            raise ValueError(f"unexpected interaction range for {local}")
     for room, cases, counts in ((event, UPPER, (1492, 1264)), (interior, INTERIOR, (3031, 1828)),
                                 (path, PATH, (204, 157))):
         replay_floor(read, room, cases, counts, fixture)
@@ -112,7 +128,6 @@ def replay_floor(read, room, cases, counts, fixture):
         raise ValueError("unexpected mission floor")
     tri, vert = root + word(table + 12), root + word(root + 24)
     mesh = data[tri:tri+16*faces] + data[vert:vert+8*vertices]
-    result = bytearray(struct.pack("<IIfI", faces, vertices, scale, len(cases)) + mesh)
     def triangle(index):
         return struct.unpack_from("<6hI", data, tri + 16 * index)
     def point(index):
@@ -140,6 +155,24 @@ def replay_floor(read, room, cases, counts, fixture):
             queue.extend(triangle(i)[3:6])
         return seen
 
+    def seam(i, j):
+        p, q = (point(k) for k in set(triangle(i)[:3]) & set(triangle(j)[:3]))
+        return [(u + v)/2 for u, v in zip(p, q)]
+
+    # Sample just inside the adjoining floor, not just a convenient face
+    # elsewhere on the same terrace. Choose the closest exit of a wide wall.
+    arrivals = []
+    def arrive(connector_face, target, origin):
+        landing = connected(target[0], False)
+        edges = [(seam(i, j), j) for i in connected(connector_face, True)
+                 for j in triangle(i)[3:6] if j in landing]
+        if not edges:
+            raise ValueError(f"no landing from {connector_face} to {target[2]}")
+        rim, face = min(edges, key=lambda pair: math.dist(origin, pair[0]))
+        inside = [a + .05*(b-a) for a, b in zip(rim, center(face))]
+        arrivals.append(((face, *target[1:]), inside))
+        return rim
+
     source = Path(__file__).parents[1] / "ffx2_gagazet_steps.inc"
     marks = re.split(r"// (?:Interior|Summit path)\.", source.read_text())
     stops = {}
@@ -155,18 +188,49 @@ def replay_floor(read, room, cases, counts, fixture):
         if b not in triangle(a)[3:6]:
             raise ValueError(f"{label} has no adjoining connector")
         start = next(i for i, case in enumerate(cases) if case[2] == label)
-        if label == "Passage return climb":
-            next_face = 361
+        if label in ("Passage return climb", "Return climb"):
+            next_case = next(case for case in cases if case[0] == (361 if name == "mtgz14" else 478))
         else:
-            next_face = next(case[0] for case in cases[start+1:] if case[2] not in (label, "Gallery side climb"))
-        landing = connected(next_face, False)
-        if (a not in connected(cases[start][0], False) or a in landing or
-                not any(j in landing for i in connected(b, True) for j in triangle(i)[3:6])):
-            raise ValueError(f"{label} does not connect to landing {next_face}")
+            next_case = next(case for case in cases[start+1:] if case[2] not in (label, "Gallery side climb"))
+        landing = connected(next_case[0], False)
+        if any(a not in connected(case[0], False) for case in cases if case[2] == label) or a in landing:
+            raise ValueError(f"{label} is on the wrong terrace")
+        mid = seam(a, b)
+        opposite = arrive(b, next_case, mid)
+        if triangle(b)[6] & 127 != 15:
+            if math.hypot(mid[0]-opposite[0], mid[2]-opposite[2]) > .3:
+                raise ValueError(f"{label} lands on a different wall")
+            rise = mid[1] - opposite[1]
+            if rise > 30 or (rise < -3) != (action == "Release" or label in ("Gap jump", "Passage jump")):
+                raise ValueError(f"{label} has the wrong climb/drop direction")
+        elif action != "Hold":
+            raise ValueError(f"{label} must jump over group 15")
+        if label == "Gap jump":
+            # No group-15 bridge here. Holding jumps at the high drop.
+            # The optional low landing has only two walls. Chest 18
+            # obstructs the far one even at the two observed X extremes.
+            if (a, b) != (478, 511) or landing != set(range(479, 484)) or 509 not in triangle(483)[3:6]:
+                raise ValueError("unexpected chest recess topology")
+            far = arrive(509, next(case for case in cases if case[0] == 485), mid)
+            pc = 0x7530
+            code = bytes.fromhex(room["code"])
+            if code[pc:pc+9:3] != b"\xaf"*3 or code[pc+9:pc+12] != b"\xd8\x26\x01":
+                raise ValueError("missing Yellow Ring chest placement")
+            chest = [room["workers"][18]["floats"][struct.unpack_from("<H", code, i+1)[0]]
+                     for i in range(pc, pc+9, 3)]
+            if (math.dist(chest, [4.47, 26.13, 76.80]) > .02 or
+                    not 29.9 < far[2]-mid[2] < 30.1 or abs(far[1]-mid[1]) > .01 or
+                    not all(opposite[2] < z < chest[2] < far[2] and
+                            9.4 < math.hypot(x-chest[0], z-chest[2]) < 9.6
+                            for x, z in ((7.1, 67.7), (4.7, 67.3)))):
+                raise ValueError("unexpected Yellow Ring obstruction or upper jump profile")
+        if label == "Return climb" and (a, b) != (480, 512):
+            raise ValueError("return must climb the near wall")
         if label == "Passage jump":
             # The pit is 15 units wide. A fall leaves a 40-unit far wall.
             # Check both the recovery floor and the intended far platform.
             far = connected(466, False)
+            arrive(525, next(case for case in cases if case[0] == 466), mid)
             if (action != "Hold" or 514 not in landing or 525 not in triangle(514)[3:6] or
                     not any(j in far for i in connected(525, True) for j in triangle(i)[3:6]) or
                     not 14 < center(525)[2]-center(b)[2] < 16 or
@@ -174,7 +238,6 @@ def replay_floor(read, room, cases, counts, fixture):
                 raise ValueError("unexpected passage jump profile")
         first, second = (point(k) for k in set(triangle(a)[:3]) & set(triangle(b)[:3]))
         x, y, z, dx, dz = map(float, re.findall(r"-?\d+\.\d+", row.split("{")[1]))
-        mid = [(u + v)/2 for u, v in zip(first, second)]
         if (math.dist((x, y, z), mid) > .011 or abs(math.hypot(dx, dz)-1) > .002 or
                 (center(a)[0]-x)*dx + (center(a)[2]-z)*dz >= 0 or
                 abs((second[0]-first[0])*dx + (second[2]-first[2])*dz) > .05):
@@ -186,6 +249,17 @@ def replay_floor(read, room, cases, counts, fixture):
     # and interpolated height so vertically overlapping floors cannot pass.
     starts = {}
     if name == "mtgz12":
+        # Same-room progress can leave the actor at the preceding line or
+        # walk destination. Check those starts as well as script placements.
+        for face, local in ((490, 61), (528, 62), (292, 64), (1451, 65), (713, 66), (1093, 67), (988, 68)):
+            ends = crossing(room, local)[1]
+            starts[face] = [(a+b)/2 for a, b in zip(ends[:3], ends[3:])]
+        starts[1255] = [38.98, 3.12, 97.27]
+        starts[1271] = [90.66, 65.62, 96.16]
+        # Shift+M rounded X 7.1 just beyond the boundary. Replay the exact
+        # spoken values separately in C++ and use in-face samples here.
+        starts[479] = [7.07, 27.08, 67.7]
+        starts[481] = [4.7, 27.27, 67.3]
         for face, pc in ((596, 0x11f), (555, 0x39a), (549, 0x400), (473, 0x44f),
                          (267, 0x9c3), (293, 0xb50), (823, 0xfe0), (972, 0x111a)):
             if code[pc:pc+9:3] != b"\xaf"*3:
@@ -201,24 +275,38 @@ def replay_floor(read, room, cases, counts, fixture):
         u = ((b[2]-c[2])*(x-c[0]) + (c[0]-b[0])*(z-c[2])) / det
         v = ((c[2]-a[2])*(x-c[0]) + (a[0]-c[0])*(z-c[2])) / det
         delta = abs(y - (u*a[1] + v*b[1] + (1-u-v)*c[1]))
-        if min(u, v, 1-u-v) < -.003 or delta > (2.5 if face == 4 else .03):
+        tolerance = 2.5 if face == 4 else .5 if face in (292, 1451, 1093) else .03
+        if min(u, v, 1-u-v) < -.003 or delta > tolerance:
             raise ValueError(f"placement no longer over face {face}")
-    for face, flags, label, *trigger in cases:
+    replays = [(case, starts.get(case[0], center(case[0]))) for case in cases] + arrivals
+    result = bytearray(struct.pack("<IIfI", faces, vertices, scale, len(replays)) + mesh)
+    for (face, flags, label, *trigger), position in replays:
         action = stops[label]
         local, kind, line = 0, 0, [0.] * 6
         if trigger:
             local, = trigger
-            worker = room["workers"][local]
-            kind = worker["type"]
-            pc = 0x2b9c if name == "mtgz17" else worker["entries"][3 if kind == 5 else 0]
-            if (kind != (5 if local >= 61 else 2) or code[pc+18:pc+21] != b"\xd8\x54\x00" or
-                    code[pc:pc+18:3] != b"\xaf"*6):
-                raise ValueError(f"unrecognized crossing {local}")
-            line = [worker["floats"][struct.unpack_from("<H", code, i+1)[0]] for i in range(pc, pc+18, 3)]
+            kind, line = crossing(room, local)
         suffix = {"Hold": ". Hold Z on approach", "Release": ". Approach without holding Z"}.get(action, "")
+        if label == "Gap jump" and face < 477:
+            label, suffix = "Drop point", ". Hold Z to jump across. Release Z for the chest"
+        elif label in ("Gap jump", "Return climb") and abs(position[2] - 50) < .4:
+            suffix = ". Hold Z and move " + ("north" if label == "Gap jump" else "south")
         result.extend(struct.pack("<4HI9f96s", face, local, kind, action == "ExitLine", flags,
-                                  *starts.get(face, center(face)), *line, (label+suffix).encode("ascii")))
+                                  *position, *line, (label+suffix).encode("ascii")))
+        terrace = connected(face, False)
+        result.extend(i in terrace for i in range(faces))
     with tempfile.TemporaryDirectory(dir=fixture.resolve(strict=True).parent) as directory:
         packet = Path(directory) / "mission.bin"
         packet.write_bytes(result)
         subprocess.run([str(fixture.resolve()), "--ruins", str(packet)], check=True, cwd=directory)
+
+
+def crossing(room, local):
+    worker = room["workers"][local]
+    kind = worker["type"]
+    pc = 0x2b9c if room["script"] == "mtgz1700" else worker["entries"][3 if kind == 5 else 0]
+    code = bytes.fromhex(room["code"])
+    if (kind != (5 if local >= 61 else 2) or code[pc+18:pc+21] != b"\xd8\x54\x00" or
+            code[pc:pc+18:3] != b"\xaf"*6):
+        raise ValueError(f"unrecognized crossing {local}")
+    return kind, [worker["floats"][struct.unpack_from("<H", code, i+1)[0]] for i in range(pc, pc+18, 3)]

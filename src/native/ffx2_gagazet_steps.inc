@@ -1,13 +1,15 @@
 // Source face and adjoining connector follow each rim. Positive Y is down.
 STOP(FirstJump,Hold,L"Jump point",0,{113.94,2.47,-14.21},-0.014,1.000) // 554 / 1229
 STOP(FirstClimb,Hold,L"Climb point",0,{101.04,10.36,33.88},-1.000,0.009) // 548 / 514
-STOP(FirstDrop,Release,L"Drop point",0,{5.88,-0.15,50.00},0.000,1.000) // 478 / 511
-STOP(ChestJump,Hold,L"Gap jump",0,{5.57,25.87,79.98},0.000,1.000) // 483 / 509
+// The optional drop and held jump share the high lip. The Yellow Ring
+// blocks the far wall below. Return up the near wall before jumping.
+STOP(GapJump,Hold,L"Gap jump",0,{5.88,-0.15,50.00},0.000,1.000) // 478 / 511
+STOP(ChestReturn,Hold,L"Return climb",0,{5.88,29.72,50.00},0.000,-1.000) // 480 / 512
 STOP(OtherSide,Line,L"Paine ledge",61)
 STOP(Stairs,Walk,L"Stairs",0,{38.98,3.12,97.27})
 STOP(LowerStairs,Walk,L"Foot of stairs",0,{90.66,65.62,96.16})
 STOP(ElevatorRoom,ExitLine,L"Elevator room",62)
-STOP(Elevator,Walk,L"Elevator controls",0,{34.99,69.99,-24.7})
+STOP(Elevator,Walk,L"Elevator controls",0,{35.32,69.99,-25.20})
 // Base and the eastern approach.
 STOP(Base1,Release,L"Base drop 1",0,{59.98,559.98,17.38},1.000,-0.000) // 277 / 279
 STOP(Base2,Release,L"Base drop 2",0,{74.60,585.03,5.91},-0.000,-1.000) // 145 / 158
@@ -52,7 +54,7 @@ STOP(Summit,ExitLine,L"Summit path",52)
 STOP(Hall,Hold,L"Hall climb",0,{4.98,9.98,88.27},-0.000,1.000) // 127 / 138
 STOP(Left,Hold,L"First switch climb",0,{-48.27,-9.98,134.73},-1.000,-0.000) // 285 / 293
 STOP(Right,Hold,L"Second switch climb",0,{48.30,-9.98,134.98},1.000,-0.000) // 361 / 372
-STOP(Switch1,Walk,L"Mysterious switch 1",0,{-73,-39.98,138.2})
+STOP(Switch1,Walk,L"Mysterious switch 1",0,{-72,-39.98,138.2})
 STOP(Switch2,Walk,L"Mysterious switch 2",0,{72.5,-29.98,139.74})
 STOP(LeftReturn,Release,L"First switch drop",0,{-48.27,-39.98,134.73},1.000,0.000) // 260 / 272
 STOP(RightReturn,Release,L"Second switch drop",0,{48.30,-30.00,134.98},-1.000,0.000) // 336 / 349

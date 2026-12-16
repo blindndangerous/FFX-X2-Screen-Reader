@@ -1550,6 +1550,7 @@ December 15 offline evidence for the main story. All EXE addresses in this
 section are RVAs in the Steam binary pinned above, image base 0x400000.
 "Proven" means static disassembly or installed data. Round 19 reached Base
 and established the early loss of tutorial targets before the physical moves.
+Round 20 retained the tutorials but stopped at the Yellow Ring chest.
 Use the [nonvisual route check](ffx2-ingame-checklist.md#floating-ruins-mission)
 to qualify the rest.
 
@@ -1599,11 +1600,14 @@ destination and a point on line 59. Each gives a route to its tutorial in
 the fixture. The mandatory navigation run also checks every named route stop
 against three installed meshes, adjoining connectors, outward aim, landing
 connectivity, progress writes and a remapped key. It fails on missing data.
-The route replay covers 71 named stops with 79 cases in addition to the
-three original lines. Twelve starts use the actual actor placements or
-room entrances. Their projected faces and heights are checked separately
-from the route computation. The camera is fixed. The test cannot prove
-physical traversal.
+The route replay covers 71 stops with 142 cases plus the three original
+lines and a separate chest sequence. Twelve starts use actor placements
+or entrances. Others include earlier line midpoints and samples just
+inside the landing floors. Each planned segment must fit on the starting
+terrace after excluding vertical connectors and group 15. Tests check
+the two stair transitions and three switch endpoints. The chest sequence
+turns a synthetic camera and checks exact speech. Physical traversal,
+runtime actor collision, camera placement and audible output need play.
 
 ### Floor and progress evidence
 
@@ -1612,9 +1616,11 @@ floor counts and scale. It copies bounded values and indexes a constant
 face table. The existing preparation worker builds speech and routes.
 The derived target reuses the controlled actor's otherwise excluded row.
 The target is revalidated against the current face and stage. The manual
-route ends at the near rim. P aims two map units through the rim to keep
-a bearing there. Auto walk cannot take over a manual approach. A named
-script crossing requires the enabled native player line and its callback.
+route ends at the near rim. P normally aims two map units through the rim
+to keep a bearing there. The chest crossing uses the actual lip on both
+levels and speaks a camera-relative push at the edge. Auto walk cannot
+take over a manual approach. A named script crossing requires the
+enabled native player line and its callback.
 
 ATEL dispatch at 0x31e91f/0x31e94a resolves indexed reads (A2) at
 0x31eea6 through 0x328af0, 0x328e90, 0x326e30 and 0x326c70. Descriptor
@@ -1640,17 +1646,34 @@ step counter. Backtracking selects the approach for the current terrace.
 - **Upper Tier**. Actor 0 entries 27–29 include movement coordinates at
   0x39a/0x400/0x44f. Their projections are on faces 555, 549 (shared
   edge with 551) and 473. Each remains on the approach side of the
-  respective move. The first four rims are face pairs 554/1229, 548/514,
-  478/511 and 483/509. Sample landings 540, 467, 480 and 485 select Climb,
-  Drop, Gap jump and Paine ledge respectively. Face 483 is on the chest
-  ledge near actor 18 at (4.47, 26.13, 76.80). The last move uses the
-  held-action crossing observed in round 19. The script has no tutorial
-  marker there.
+  respective move. The first jump and climb use 554/1229 and 548/514.
+  Faces 467–476 retain Drop point after the popup. On 477–478 the same
+  selection says Gap jump. Holding the action is the onward choice.
+- **Yellow Ring recess**. The first chasm has a group-15 span. The recess
+  has none. Its near connection is 478/511 at (5.88, -0.15, 50.00)
+  down 29.88 units to 480/512 at Y 29.72. These share X 4.61–7.14.
+  The far wall 483/509 at Z 79.98 rises to 485 at Y -0.15. Actor 18
+  at (4.47, 26.13, 76.80), PC 0x7530, stands across the lower approach.
+  Both reported stalls are about 9.5 units from its center. The old
+  route aimed at that wall. P used (5.57, 25.87, 81.98), 14.36 horizontal
+  units from (7.1, 27.1, 67.7), or 1.29 steps at 11.13 units per step.
+  East was a camera-relative octant. Shift+M reports actor yaw.
+  On 479–483, Return climb aims back toward decreasing Z. The upper
+  jump approaches increasing Z across the 29.98-unit gap. The descending
+  edge branch at 0x2ecd26 calls 0x2ec3b0. With actor +0x1a4 bit 0x4000
+  set and +0x18c unequal to 1, held input mask 0x40 selects 0x2ec470
+  and release selects the fall. The near return is below the 30-unit
+  limit at 0x2ecd72. Round 19 crossed with X and Right, with no recorded
+  takeoff coordinates. Actual launch, reach and landing remain inferred.
 - **Stairs and lift**. Line 61 requests 34:13, which sets byte +0x99
-  mask 0x02 at 0xda28. Stairs and Foot of stairs follow the sloped floor.
+  mask 0x02 at 0xda28. Stairs and Foot of stairs now end inside faces
+  1255 and 1271. The former 1.5-unit goal stopped on 1254 and then on
+  the 1257/1271 seam. Walk targets use a 0.5-unit goal.
   Exit line 62 requests 34:14 and sets mask 0x04 at 0xdbd6. Elevator
   controls approaches the interaction at (35.32, 69.99, -35.20), radius
-  10.5. The first choice in 34:15 requests 0:49. PC 0x9c3 places Yuna at
+  10.5, local 45 at 0x157ec. The old endpoint was 10.96 units away.
+  The new marker is on face 525 at (35.32, 69.99, -25.20).
+  The first choice in 34:15 requests 0:49. PC 0x9c3 places Yuna at
   (47.76, 559.98, 6.83). PC 0xe118 sets mask 0x08. **Base still uses
   mtgz1200, room 179**.
 - **Base and start**. The eastern route crosses five descending walls,
@@ -1665,7 +1688,9 @@ step counter. Backtracking selects the approach for the current terrace.
   Exit 49 calls 0011(210,0) at 0x159de. The reciprocal exits and entrances
   identify room 210 as `mtgz1400` (3031 faces, 1828 vertices).
 - **Interior**. Switches 17/18 have centers at 0x1de3/0x1e37 and
-  radius 10.5. Entries 7:3/4 set +0x9a masks 0x20/0x40 at 0xf9a/0x10f2.
+  radius 10.5. The first marker moved from X -73, beyond the floor,
+  to -72. The old projected route already ended in range. Entries 7:3/4
+  set +0x9a masks 0x20/0x40 at 0xf9a/0x10f2.
   Both lead to the group 48 change at 0x15d9. This route visits both.
   Their necessity for mission completion is unproven. At Z 192.20 the
   near rim is Y -9.98, the bottom 19.99 and the opposite rim -19.99 at

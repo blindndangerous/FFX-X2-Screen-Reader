@@ -64,7 +64,8 @@ void route(const FieldRequest& f,const speechq::Header& h,bool announce) {
         refused.request=0;
     }
     b.walk=walk;
-    if(announce) {
+    // At a manual rim the cue owner already speaks the action and arrival.
+    if(announce && !(b.identity.kind==RuinsGuide && inInteractionZone(zone,f.pose.player))) {
         std::wstring text=target.name+L". "+routeDirectionsText(points,UnitsPerStep,setting(Setting::PartialSteps)!=0);
         if(b.walk) text=setting(Setting::AutoWalkPath)?L"Auto walk. "+text:L"Auto walk to "+target.name;
         say(f,h,std::move(text));

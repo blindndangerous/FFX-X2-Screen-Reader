@@ -1,6 +1,7 @@
 #include "ffx2_nav_scene.hpp"
 #include "ffx2_nav.hpp"
 #if FFX2_EXPERIMENTAL_NAVIGATION
+#include "camera_direction.hpp"
 #include "ffx2_gagazet_route.hpp"
 #endif
 #include "ffx2_nav_names.hpp"
@@ -383,11 +384,38 @@ int reidentifiedWorker(const Targets& targets,const Target& old,bool sameRevisio
     }
     return found;
 }
+static std::wstring actionKey(const Targets& targets) {
+    if(!targets.action.front() || targets.action.back()) return {};
+    return wideFromUtf8(targets.action.data());
+}
 static void approachKey(Entity& e,const Targets& targets,bool release) {
-    if(!targets.action.front() || targets.action.back()) return;
-    const auto key=wideFromUtf8(targets.action.data());
+    const auto key=actionKey(targets);
     if(!key.empty()) e.name+=release?L". Approach without holding "+key:L". Hold "+key+L" on approach";
 }
+#if FFX2_EXPERIMENTAL_NAVIGATION
+static void chestApproach(Entity& e,const Pose& pose,const Targets& targets,const ruins::Stop& stop) {
+    const auto key=actionKey(targets);
+    e.zone.range=.5;
+    // Before the turn the route still runs along the upper walkway. Keep
+    // the tutorial name and identity, and describe both choices at its end.
+    if(pose.floor<477) {
+        e.name=L"Drop point";
+        if(!key.empty()) e.name+=L". Hold "+key+L" to jump across. Release "+key+L" for the chest";
+        return;
+    }
+    // Both sides of 478/511 share X 4.61..7.14. Approach the middle of
+    // the lane, then aim straight through the nearest part of the lip.
+    if(std::abs(pose.player.z-e.position.z)<4) e.position.x=std::clamp(pose.player.x,4.62,7.13);
+    e.zone.center=e.position;
+    if(key.empty()) return;
+    // Keep a camera direction out of the moving beacon's remembered name.
+    // At zero distance give the actual push, even if P would say "here".
+    e.name+=L". Hold "+key;
+    if(pose.camera && inInteractionZone(e.zone,pose.player))
+        e.name+=std::wstring(L" and move ")+cameraDirectionLabel({stop.dx,0,stop.dz},pose.forward,true);
+    else e.name+=L" on approach";
+}
+#endif
 std::vector<Entity> fieldEntities(const Pose& s,const Targets& targets) {
     std::vector<Entity> rows;
     ffx2text::Charset charset;
@@ -402,11 +430,17 @@ std::vector<Entity> fieldEntities(const Pose& s,const Targets& targets) {
         if(t.kind==RuinsGuide) {
             if(!stop || stop->local) continue; // Require the enabled native line below.
             e.name=stop->name;e.category=L"Event";
-            if(stop->action!=ruins::Walk) approachKey(e,targets,stop->action==ruins::Release);
             // Plan to the near rim only. Aim slightly through it so P still
             // gives a direction when standing against the wall.
             e.zone.valid=true;e.zone.shape=1;e.zone.range=1.5;e.zone.height=4;e.zone.center=t.position;
-            e.position.x+=2*stop->dx;e.position.z+=2*stop->dz;
+            // A wider goal stops one face early on the stairs and outside
+            // the controls' 10.5-unit interaction radius at the elevator.
+            if(stop->action==ruins::Walk) e.zone.range=.5;
+            else if(t.entry==ruins::GapJump || t.entry==ruins::ChestReturn) chestApproach(e,s,targets,*stop);
+            else {
+                approachKey(e,targets,stop->action==ruins::Release);
+                e.position.x+=2*stop->dx;e.position.z+=2*stop->dz;
+            }
         } else
 #endif
         if(t.kind!=1) {

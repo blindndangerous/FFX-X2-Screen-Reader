@@ -484,8 +484,8 @@ Use the experimental main story with stereo sound. Note the original settings.
 
 ## Floating Ruins mission
 
-Round 20, English main story, experimental build only. Round 19 reached
-Base. The new approaches and race are unverified in play. Use an authorized
+Round 21, English main story, experimental build only. Round 20 passed
+the three tutorials. Prioritize the gap jump and onward route. Use an authorized
 test installation and backup. **Never save, overwrite, warp or edit progress.**
 There is no Base autosave. A restart repeats the approach from Upper Tier.
 Stop at any unsafe or unidentified prompt. Keep the session time limit.
@@ -508,25 +508,30 @@ Stop at any unsafe or unidentified prompt. Keep the session time limit.
    action binding (X in round 19). Hold it **before** moving for jumps and
    climbs. Release it for drops. Release movement on landing, during scenes
    and when a page opens. There is no automatic jump or jump-window tone.
-3. In Event expect “Jump point. Hold X on approach”. Follow the route.
-   Up reached Jumping Tutorial last time. Dismiss with Enter. If still
-   on the takeoff side, P and Grave must retain Jump point. Hold X while
-   approaching. After landing expect “Climb point. Hold X on approach”.
-   Dismiss Climbing Tutorial. Before climbing, P must **still** name Climb
-   point. Hold X and move toward the rim. After climbing expect “Drop
-   point. Approach without holding X”. Expect Jumping Tutorial 2. The
-   two preceding blank pages need no speech. Dismiss the tutorial. P and
-   Grave must retain Drop point until the descent. Walk through it without
-   X. If a script already moved Yuna, check the new landing instead.
-4. On the Yellow Ring chest ledge expect Event “Gap jump. Hold X on
-   approach”. Opening the chest is optional. Hold X and move through the
-   rim. Expect Event “Paine ledge” if the scene has not already started.
-   Cross it. Listen for “We’re not getting across this way” and “Let’s
-   find another route”. Follow Event “Stairs” then “Foot of stairs”.
-   At the bottom select Exit “Elevator room”. Cross the line, advance
-   “A dead end” and “Think this machina still works?” Go to Event
-   “Elevator controls” if necessary. Face the mechanism and press Enter
-   once if needed. Wait for speech before pressing Enter again.
+3. Up reached Jumping Tutorial last time. Enter, then hold X and move
+   Up for Jump point. Right reached Climbing Tutorial. Enter, then X
+   with Up+Right reached the upper walkway. Follow the current bearing
+   if the camera differs. Dismiss Jumping Tutorial 2. Expect “Drop
+   point. Hold X to jump across. Release X for the chest”.
+4. Follow Backslash to the turn. Press P again. On the straight section
+   expect “Gap jump. Hold X on approach”. **Keep X held before moving
+   through the edge.** With the previous camera east means Right.
+   At the lip Backslash can say “Gap jump. Hold X and move east: route
+   destination reached”. The route ends at takeoff. Keep moving to jump.
+   The high edge is near Y -0.15, Z 50. The opposite side starts at Z 80.
+   - If below, expect “Return climb. Hold X on approach”. At the old
+     chest blockage expect “1.6 steps west” and Backslash “2 west” with
+     that camera. Hold X and move Left away from the chest. Near Y 29.7,
+     Z 50 expect “Return climb. Hold X and move west”. Keep moving until
+     on top. Stop, rescan and reverse for Gap jump. Opening the chest
+     is optional. Use the fresh directions if the camera turns.
+   - Expect Event “Paine ledge” if the scene has not already started.
+     Cross it. Listen for “We’re not getting across this way” and “Let’s
+     find another route”. Follow Event “Stairs” then “Foot of stairs”.
+     At the bottom select Exit “Elevator room”. Cross the line, advance
+     “A dead end” and “Think this machina still works?” Go to Event
+     “Elevator controls” if necessary. Face the mechanism and press Enter
+     once if needed. Wait for speech before pressing Enter again.
 5. Expect “Elevator Controls” and “Start the elevator.” Down should say
    “Never mind.” Up returns to “Start the elevator.” Confirm that choice.
    The intervening empty page has no spoken text. Listen for “I wonder how

@@ -41,9 +41,16 @@ void ruinsLandings() {
     check(rows.size()==1 && rows[0].name==L"Climb point. Hold Z on approach",
         "an enabled later tutorial cannot preempt the current physical move");
     rows=scan(473,1);
-    check(rows.size()==1 && rows[0].name==L"Drop point. Approach without holding Z","retain drop after popup");
+    check(rows.size()==1 && rows[0].name==L"Drop point. Hold Z to jump across. Release Z for the chest",
+        "same drop point after popup, distinguish the optional chest from the crossing");
+    const auto drop=targets.rows[0];
     rows=scan(482,1);
-    check(rows.size()==1 && rows[0].name==L"Gap jump. Hold Z on approach","chest ledge advances to gap jump");
+    check(rows.size()==1 && rows[0].name==L"Return climb. Hold Z on approach" && !currentTarget(pose,drop),
+        "climb out of the chest recess instead of walking through the chest");
+    const auto climb=targets.rows[0];
+    rows=scan(478,1);
+    check(rows.size()==1 && rows[0].name==L"Gap jump. Hold Z on approach" && !currentTarget(pose,climb)
+        && currentTarget(pose,drop),"return to the same upper edge with the jump instruction");
     check(scan(65535,1).empty() && scan(1492,1).empty(),"invalid or missing face cannot guess a ledge");
     check(scan(267,1).empty(),"no Base route before elevator");
     check(scan(1204,15).empty(),"no invented eastern crossing when line 64 is disabled");
@@ -61,6 +68,79 @@ void ruinsLandings() {
     sceneData();
 }
 
+// Round 20 supplied rounded coordinates, no face or camera capture. Use the
+// nearest same-height faces and a camera where +Z is right, then rotate it.
+void replayChestRecess() {
+    const auto move=[](int16_t face,float x,float y,float z) {
+        ruinsScene(false,face,1);
+        put(ptr(Actors)+0xc,x);put(ptr(Actors)+0x10,y);put(ptr(Actors)+0x14,z);
+        put(ptr(0x441000),'X');
+        Event e;e.epoch=epoch;sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldMovement))).after(e);
+        command(VK_OEM_3);std::printf("Chest recess %d: %ls\n",face,spoken.c_str());
+    };
+    put(ptr(Camera)+0x60,-1.f);put(ptr(Camera)+0x68,0.f);
+    move(479,7.1f,27.1f,67.7f);
+    headingAndRow(L"1 All",L"Return climb. Hold X on approach, 1.6 steps west, 1 of 1","turn away from Yellow Ring");
+    command('P');oneSpeech(L"Return climb. Hold X on approach: 1.6 steps west","P uses the reachable lower edge");
+    command(VK_OEM_5);std::printf("Blocked route: %ls\n",spoken.c_str());
+    oneSpeech(L"Return climb. Hold X on approach. 2 west","rounded blocked pose to return wall");
+    move(479,7.07f,27.1f,67.7f);
+    command(VK_OEM_5);oneSpeech(L"Return climb. Hold X on approach. 2 west","inside face 479 at the reported precision");
+    move(481,4.7f,27.3f,67.3f);
+    command(VK_OEM_5);std::printf("Second route: %ls\n",spoken.c_str());
+    oneSpeech(L"Return climb. Hold X on approach. 2 west","opposite side of chest collision");
+    move(480,4.6f,29.7f,50.1f);
+    command(VK_OEM_5);std::printf("Foot route: %ls\n",spoken.c_str());
+    check(speechCalls.size()==1 && spoken==L"Return climb. Hold X and move west: route destination reached",
+        "already at the foot of the climb");
+    move(478,5.88f,-.15f,49.8f);
+    command(VK_OEM_5);std::printf("Top route: %ls\n",spoken.c_str());
+    check(speechCalls.size()==1 && spoken==L"Gap jump. Hold X and move east: route destination reached",
+        "at the upper takeoff, reverse direction");
+    put(ptr(Camera)+0x60,0.f);put(ptr(Camera)+0x68,1.f);
+    command('P');oneSpeech(L"Gap jump. Hold X and move north: 0.0 steps north","turn with the camera at the edge");
+}
+
+// Audit the planner's actual polyline against an independent terrace flood
+// from the previous landing. A path through a jump span is not a walk.
+void checkRuinsWalk(const x2nav::Pose& pose,const Entity& entity,const std::vector<uint8_t>& terrace) {
+    static x2nav::Floor floor;
+    check(x2nav::captureFloor(floor,pose.actor),"capture installed walk for audit");
+    owner=false;
+    auto mesh=x2nav::decodeFloor(floor,pose.floor,pose.player);
+    const auto points=interactionRoute(mesh,pose.player,entity.zone);
+    check(points.size()>=2 && mesh.triangles.size()==terrace.size(),"route reaches the approach");
+    if(!entity.zone.crossing) check(inInteractionZone(entity.zone,points.back()),"end on the intended rim or walk target");
+    if(entity.name==L"Stairs" || entity.name==L"Foot of stairs") {
+        const auto end=findTriangle(mesh,points.back());
+        check(end==(entity.name==L"Stairs"?1255:1271),"stairs must reach the face selecting the following leg");
+    }
+    if(entity.name==L"Elevator controls")
+        check(distanceXZ(points.back(),{35.32,69.99,-35.20})<10.5,"end in range of the elevator controls");
+    if(entity.name==L"Mysterious switch 1")
+        check(distanceXZ(points.back(),{-82.02,-39.97,138.20})<10.5,"end in range of switch 1");
+    if(entity.name==L"Mysterious switch 2")
+        check(distanceXZ(points.back(),{81.43,-29.98,139.74})<10.5,"end in range of switch 2");
+    for(size_t i=0;i<terrace.size();++i) if(!terrace[i]) mesh.triangles[i].valid=false;
+    if(entity.name==L"Stairs" || entity.name==L"Foot of stairs" || entity.name==L"Elevator controls" ||
+       entity.name.find(L"Mysterious switch ")==0) {
+        double covered=0;
+        check(routeLineClear(mesh,points.back(),entity.zone.center,covered),"walk marker must be on the reachable floor");
+    }
+    for(size_t i=1;i<points.size();++i) {
+        double covered=0;
+        if(entity.name.find(L"Return climb.")==0)
+            check(points[i].z<=points[i-1].z && points[i].z<=67.71,"return path must move away from chest collision");
+        if(!routeLineClear(mesh,points[i-1],points[i],covered)) {
+            const auto a=points[i-1],b=points[i];
+            std::printf("Off terrace %d: %.3f %.3f %.3f to %.3f %.3f %.3f, covered %.8f\n",
+                pose.floor,a.x,a.y,a.z,b.x,b.y,b.z,covered);
+            check(false,"approach crosses a wall, void or jump-only span");
+        }
+    }
+    owner=true;
+}
+
 void replayRuins(const char* filename) {
     using namespace x2nav;
     std::ifstream file(filename,std::ios::binary);
@@ -76,6 +156,7 @@ void replayRuins(const char* filename) {
     put(data+0xc,tri);put(ptr(Root)+0x18,vtx);put(target(Ffx2Only::FloorTriangles),tri);
     put(target(Ffx2Only::FloorVertices),vtx);
     take(reinterpret_cast<void*>(tri),16*faces);take(reinterpret_cast<void*>(vtx),8*vertices);
+    if(!interior && !path) replayChestRecess();
     double cold[3]{},warm[3]{};
     for(unsigned i=0;i<count;++i) {
         uint16_t face,local,kind,isExit;
@@ -110,11 +191,13 @@ void replayRuins(const char* filename) {
         headingAndRow(L"1 All",(name+L",").c_str(),"one visible mission approach");
         measure('P',1);check(spoken.find(name+L": ")==0,"distance retains the same approach");
         measure(VK_OEM_5,2);std::printf("%ls\n",spoken.c_str());
-        check(spoken.find(name+L". ")==0,"connected approach on installed mesh");
+        check(spoken==name+L": route destination reached" || spoken.find(name+L". ")==0,"connected approach on installed mesh");
         Pose pose{};Targets rows{};
         check(fieldPose(pose) && fieldTargets(pose,rows),"recapture route");
         owner=false;const auto entities=fieldEntities(pose,rows);owner=true;
         check(entities.size()==1 && entities.front().category==(isExit?L"Exit":L"Event"),"correct route category");
+        std::vector<uint8_t> terrace(faces);take(terrace.data(),faces);
+        checkRuinsWalk(pose,entities.front(),terrace);
     }
     std::printf("Ruins %u faces, list/P/route ms through owned speech, immediate worker drain. "
         "First %.3f/%.3f/%.3f, subsequent max %.3f/%.3f/%.3f.\n",

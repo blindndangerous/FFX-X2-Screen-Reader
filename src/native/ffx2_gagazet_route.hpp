@@ -41,8 +41,8 @@ template<size_t N> constexpr auto terraces() {
     if constexpr(N==1492) {
         put(FirstJump,{{553,613},{1263},{1337},{1340},{1343,1345},{1348},{1356,1359}});
         put(FirstClimb,{{538,552}});
-        put(FirstDrop,{{467,478}});
-        put(ChestJump,{{479,483}});
+        put(GapJump,{{467,478}});
+        put(ChestReturn,{{479,483}});
         put(OtherSide,{{443,466},{484,508},{515,537},{1246,1258},{1270,1277},{1401},{1406,1412}});
         put(Base1,{{265,278}});
         put(Base2,{{137,145}});
