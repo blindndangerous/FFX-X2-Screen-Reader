@@ -96,12 +96,15 @@ uintptr_t withdrawnPlayer() {
        read<uint8_t>(w+0xaa)!=1 || read<int>(w+0x40,-1)==-1) return 0;
     return read<uintptr_t>(w+0x9c);
 }
+bool rectangle(unsigned kind) {return kind==3 || kind==6;}
+bool monitored(unsigned kind) {return kind==5 || kind==6;}
 bool enabled(uintptr_t w,unsigned kind,unsigned entry=0) {
     const auto state=read<uint16_t>(w+0x34);
     if(!(state&0x80)) return false;
     const auto flags=read<uint8_t>(w+0xab);
     if(kind==3 && entry==2) return (flags&1)!=0; // 0x321648, no associated actor.
     if(kind==3 && entry==5) return (flags&0x28)==0x28; // Inside and enter, 0x32f736.
+    if(kind==6 || (kind==3 && entry==6)) return (flags&0x20)!=0; // Enter, 0x32f7d6 or 0x32f736.
     return kind!=1?(flags&0x10)!=0:
         (flags&1) && !(state&0x220) && !(read<uint8_t>(w+0x36)&8) && read<uint8_t>(w+0xaa)==1;
 }
@@ -113,20 +116,23 @@ unsigned callback(uintptr_t worker,uintptr_t header,unsigned kind,unsigned expec
     const bool lift=kind==3 && expected==5;
     // 0x3215e9 and 0x321612 dispatch the lift action and its entering prompt.
     if(lift && (count<=6 || (table && read<uint16_t>(table+10,0xffff)!=6))) return 0xffff;
-    const unsigned channel=lift?3:kind==1 || (kind==3 && expected==2)?0:4;
+    // Monitored boxes enter on channel 5, whose default is entry 2, not Talk.
+    const bool enter=kind==6 || (kind==3 && expected==6);
+    const unsigned channel=enter?5:lift?3:kind==1 || (kind==3 && expected==2)?0:4;
     const auto entry=table?read<uint16_t>(table+2*channel,0xffff):expected;
     return entry<count?entry:0xffff;
 }
-bool playerLine(const Target& t) {
-    if(t.kind!=5) return true;
+bool playerTrigger(const Target& t) {
+    if(!monitored(t.kind)) return true;
     // 0x322820 uses the controller's previous/current player positions for 0xffff,
     // or resolves a specific worker. Extra monitors belong to other actors.
+    // Type 6 uses the same monitor at 0x3223be for a rotated rectangle.
     uint16_t monitor;
     return copy(t.record+0x284+0x28,&monitor,sizeof monitor) && (monitor==0xffff ||
         monitor==read<uint16_t>(fieldAddress(Ffx2Only::FieldController)+0xa,0xffff));
 }
 uintptr_t geometry(const Target& target) {
-    return target.record+(target.kind==5?0x284:0x558);
+    return target.record+(monitored(target.kind)?0x284:0x558);
 }
 bool talkBody(const Target& row,uintptr_t& start,unsigned& remaining) {
     const auto entries=read<unsigned>(row.header+0x20),code=read<unsigned>(row.chunk+0x30);
@@ -224,7 +230,7 @@ bool fieldTargets(const Pose& s,Targets& out) {
         const auto w=workerAt(layout,i),header=read<uintptr_t>(w),chunk=read<uintptr_t>(w+4);
         if(!chunk || header<chunk || header-chunk>=0x800000) continue;
         Target row{};row.kind=read<uint8_t>(header);
-        if(row.kind!=1 && row.kind!=2 && row.kind!=5 && !(FFX2_EXPERIMENTAL_NAVIGATION && row.kind==3)) continue;
+        if(row.kind!=1 && row.kind!=2 && row.kind!=5 && !(FFX2_EXPERIMENTAL_NAVIGATION && rectangle(row.kind))) continue;
         if(row.kind!=3 && !enabled(w,row.kind)) continue;
         row.worker=i;row.record=w;row.chunk=chunk;row.header=header;row.local=read<uint16_t>(w+0x2e,0xffff);
         row.scriptWorkers=read<uint16_t>(chunk+0x34);
@@ -233,11 +239,10 @@ bool fieldTargets(const Pose& s,Targets& out) {
         const auto off=read<unsigned>(chunk+0xc);
         if(off && off<=0x800000 && chunk<=UINTPTR_MAX-off-sizeof row.script &&
            copy(chunk+off,row.script,sizeof row.script)) row.scriptLength=read<unsigned>(chunk);
-        unsigned expected=row.kind==1 || row.kind==5?2:4;
+        unsigned expected=row.kind==1 || monitored(row.kind)?2:4;
 #if FFX2_EXPERIMENTAL_NAVIGATION
         if(row.kind==3) {
-            if(boxPrompt(row)) expected=2;
-            else if(liftPrompt(row)) expected=5;
+            expected=boxEntry(row);
             if(!enabled(w,row.kind,expected)) continue;
         }
 #endif
@@ -251,12 +256,12 @@ bool fieldTargets(const Pose& s,Targets& out) {
         } else {
             const auto g=geometry(row);
             row.lineHeight=read<float>(g+0x1c,NAN);
-            if(!row.scriptLength || !playerLine(row) || !std::isfinite(row.lineHeight) ||
+            if(!row.scriptLength || !playerTrigger(row) || !std::isfinite(row.lineHeight) ||
                !point(g,row.position) || !point(g+0x30,row.end)) continue;
-            // Type 3 overlays the second endpoint with half width, rotation and half depth.
-            if(row.kind==3) {
+            // Rectangles overlay the second endpoint with half width, rotation and half depth.
+            if(rectangle(row.kind)) {
                 if(row.end.x<=0 || row.end.z<=0) continue;
-                if(row.entry==2) {
+                if(row.kind==3 && row.entry==2) {
                     row.talkCenter=row.position;
                     row.talkRange=talkReach(g);
                     if(!std::isfinite(row.talkRange) || row.talkRange<0) continue;
@@ -302,7 +307,7 @@ static bool validateTarget(const Pose& s,const Target& row,const char** why,Targ
             copy(w+0x36,&pad->flags36,1) && copy(w+0xaa,&pad->aa,1) && copy(w+0xab,&pad->ab,1))) return false;
     } else if(detail.differs("target enabled",1,enabled(row.record,row.kind,row.entry))) return false;
     if(detail.differs("target callback",row.entry,callback(row.record,row.header,row.kind,row.kind==1?2:row.entry))) return false;
-    if(row.kind==3 && (detail.differs("box type",3,read<uint8_t>(row.header)) ||
+    if(rectangle(row.kind) && (detail.differs("box type",row.kind,read<uint8_t>(row.header)) ||
        (boxTalk && detail.differs("box talk range",row.talkRange,talkReach(geometry(row)))))) return false;
     Point pos,end;auto latest=row;
     if(row.kind==1) {
@@ -320,7 +325,7 @@ static bool validateTarget(const Pose& s,const Target& row,const char** why,Targ
            detail.differs("target position available",1,point(row.actor+0xc,pos))) return false;
         if(row.party>=0 && (detail.differs("worker party id",row.party,read<int>(row.record+0x40,-1)) ||
             detail.differs("actor party id",row.party,read<int>(row.actor+0x198,-1)))) return false;
-    } else if(reason="target line";detail.differs("target player line",1,playerLine(row)) ||
+    } else if(reason="target line";detail.differs("target player line",1,playerTrigger(row)) ||
               detail.differs("target line height",row.lineHeight,read<float>(geometry(row)+0x1c,NAN)) ||
               detail.differs("target position available",1,point(geometry(row),pos)) ||
               detail.differs("target line end available",1,point(geometry(row)+0x30,end)) ||
@@ -364,7 +369,7 @@ bool facesAway(const Target& row) {
     const auto w=workerAt(layout,index);
     const auto kind=read<uint8_t>(read<uintptr_t>(w),4);
     if(!w || kind==4) return false;
-    const auto facing=read<float>(w+(kind==5 || kind==6?0x284:0x558)+0x34,NAN);
+    const auto facing=read<float>(w+(monitored(kind)?0x284:0x558)+0x34,NAN);
     const auto x=read<float>(ctrl+0x218,NAN),z=read<float>(ctrl+0x220,NAN);
     const auto bearing=std::remainder(std::atan2(row.talkCenter.z-z,row.talkCenter.x-x)-facing,
         2*3.14159265358979323846);
@@ -462,10 +467,10 @@ std::vector<Entity> fieldEntities(const Pose& s,const Targets& targets) {
                 e.name=name;e.category=L"Event";
                 approachKey(e,targets,t.local==60);
             } else if(!nameFieldTrigger(t,e)) continue;
-            if(t.kind==3) {
+            if(rectangle(t.kind)) {
                 auto& z=e.zone;z.shape=3;z.valid=true;z.worker=t.worker;z.center=t.position;
                 z.width=t.end.x;z.angle=t.end.y;z.depth=t.end.z;z.height=t.lineHeight;
-                z.talk=t.entry==2;z.crossing=!z.talk;z.range=t.talkRange;
+                z.talk=t.kind==3 && t.entry==2;z.crossing=!z.talk;z.range=t.talkRange;
             } else {
                 if(t.kind==2 && std::any_of(targets.rows.begin(),targets.rows.begin()+targets.count,
                     [&](const Target& named){return sharesDoorway(t,named);})) continue;

@@ -1,5 +1,14 @@
 # FFX-2 address evidence
 
+## Chapter 2 field interactions
+
+The [Chapter 2 tracker](ffx2-chapter2-gaps.md#evidence-and-limits) records
+the installed archive replay and the callback and geometry checks for
+player-monitored rectangles. On the pinned executable, type 6 enters at
+RVA 0x32275d on channel 5, default entry 2. Geometry starts at worker
++0x284. Type 3 uses +0x558 and its entry 2 is Talk. Both shapes use
+manual approaches. The existing worker prepares labels and routes.
+
 ## Chapter 1 field interactions
 
 The [Chapter 1 tracker](ffx2-chapter1-gaps.md#evidence-and-limits) records

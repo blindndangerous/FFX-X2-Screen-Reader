@@ -42,6 +42,7 @@ bool treasureChest(const Target& t) {
         struct Chests {const char* script;unsigned length,workers,first,last;};
         static constexpr Chests chests[]={
 #include "ffx2_chapter1_chests.inc"
+#include "ffx2_chapter2_chests.inc"
         };
         for(const auto& row:chests)
             if(t.local>=row.first && t.local<=row.last && scriptIs(t,row.script,row.length,row.workers)) return true;
@@ -235,7 +236,7 @@ void captureTalkName(Target& t,uintptr_t code,unsigned length) {
 #if FFX2_EXPERIMENTAL_NAVIGATION
 // Each entry 2 opens a page or enables the people behind the counter.
 // A and B distinguish the two beach locations without giving the code order.
-const wchar_t* boxPrompt(const Target& t) {
+static const wchar_t* boxPrompt(const Target& t) {
     if(t.kind!=3) return nullptr;
     if(t.local==40 && scriptIs(t,"bsil0600",402468,49)) return L"Cipher clue";
     if(t.local==25 && scriptIs(t,"bsil0400",296909,30)) return L"Cipher clue";
@@ -246,7 +247,7 @@ const wchar_t* boxPrompt(const Target& t) {
     return nullptr;
 }
 // Entry 6 displays the direction. Entry 5 tests the action while inside.
-const wchar_t* liftPrompt(const Target& t) {
+static const wchar_t* liftPrompt(const Target& t) {
     if(t.kind!=3) return nullptr;
     if(t.local>=53 && t.local<=54 && scriptIs(t,"kino0000",103193,76))
         return t.local==53?L"Lift up":L"Lift down";
@@ -256,21 +257,50 @@ const wchar_t* liftPrompt(const Target& t) {
         return t.local==28 || t.local==29 || t.local==31?L"Lift up":L"Lift down";
     return nullptr;
 }
-static bool chapterTrigger(const Target& t,Entity& e) {
-    if(t.kind==3 && (t.entry==2 || t.entry==5)) {
-        const auto* prompt=t.entry==2?boxPrompt(t):liftPrompt(t);
-        if(!prompt) return false;
-        e.name=prompt;e.category=L"Event";
-        return true;
+// The native owner selects a channel using only fixed signatures. Resolve
+// the label again from owned data on the preparation worker.
+static const wchar_t* boxAction(const Target& t,unsigned& entry) {
+    entry=2;
+    if(const auto* prompt=boxPrompt(t)) return prompt;
+    entry=5;
+    if(const auto* lift=liftPrompt(t)) return lift;
+    struct Control {const char* script;unsigned length,workers,local,entry;const wchar_t* name;};
+    static constexpr Control controls[]={
+#include "ffx2_chapter2_controls.inc"
+    };
+    for(const auto& row:controls) {
+        if(row.local!=t.local || !scriptIs(t,row.script,row.length,row.workers)) continue;
+        entry=row.entry;
+        return row.name;
     }
-    if(t.entry!=(t.kind==5?2u:4u)) return false;
+    entry=4;
+    return nullptr;
+}
+unsigned boxEntry(const Target& t) {
+    unsigned entry;
+    boxAction(t,entry);
+    return entry;
+}
+static bool chapterTrigger(const Target& t,Entity& e) {
+    if(t.kind==3) {
+        unsigned entry;
+        const auto* prompt=boxAction(t,entry);
+        if(t.entry!=entry) return false;
+        if(prompt) {
+            e.name=prompt;e.category=L"Event";
+            return true;
+        }
+    }
+    const bool monitored=t.kind==5 || t.kind==6;
+    if(t.entry!=(monitored?2u:4u)) return false;
     struct Trigger {const char* script;unsigned length,workers,kind,local;const wchar_t* name;bool transfer=false;};
     static constexpr Trigger triggers[]={
 #include "ffx2_chapter1_triggers.inc"
+#include "ffx2_chapter2_triggers.inc"
     };
     for(const auto& row:triggers) {
         if(t.kind!=row.kind || t.local!=row.local || !scriptIs(t,row.script,row.length,row.workers)) continue;
-        e.name=row.name;e.category=t.kind==5 && !row.transfer?L"Event":L"Exit";
+        e.name=row.name;e.category=monitored && !row.transfer?L"Event":L"Exit";
         return true;
     }
     return false;
@@ -328,6 +358,7 @@ void nameTalkEntity(const Target& t,const ffx2text::Charset& charset,Entity& e) 
             {"bika0800",848809,103,38,"m267",L"Picket"},
             {"luca0100",71624,61,33,"n114",L"Broadcast staff 1"},
             {"luca0100",71624,61,36,"n129",L"Broadcast staff 2"},
+#include "ffx2_chapter2_actors.inc"
         };
         for(const auto& actor:actors)
             if(t.local==actor.local && scriptIs(t,actor.script,actor.length,actor.workers) &&

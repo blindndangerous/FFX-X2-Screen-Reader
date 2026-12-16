@@ -1,5 +1,11 @@
 # FFX-2 in-game checklist
 
+For Chapter 2, use the [nonvisual test order](ffx2-chapter2-gaps.md#nonvisual-test-order).
+Keep saves before handing over the sphere, entering the Chateau and
+descending below Bevelle. Check the musician push, all three uniforms,
+Duty Calls, security controls, tower colors and platform transitions.
+Do optional visits before committing to the finale.
+
 For Chapter 1 after Gagazet, follow the [nonvisual test order and save
 dependencies](ffx2-chapter1-gaps.md#nonvisual-test-order). Prioritize
 Besaid's clue climbs and numeric lock, Zanarkand's lift and riddle, then

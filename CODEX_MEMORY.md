@@ -1,5 +1,7 @@
 # FFX current memory — November17
 
+December 15. Experimental X-2 Chapter 2 reuses field capture, preparation and navigation. The [Chapter 2 tracker](Docs/ffx2-chapter2-gaps.md) covers both sphere handoffs, the three uniforms, optional visits, Chateau controls and Bevelle underground. Its installed archive replay checks 86 scripts, 243 crossings, 47 chests, 35 controls and 161 fallback actors. Player-monitored rectangles use channel 5 and manual approaches. Live progression, timing and speech-only completion remain open.
+
 December 15. Both X-2 builds share FFX Autodetail (default Off) through F7 and F8, Miscellaneous. F11 repeats the last game line with available help. Experimental lists, Config and battle commands use the same setting. [Live checks pending](Docs/ffx2-ingame-checklist.md#autodetail-and-f11).
 
 December 15. Experimental X-2 Chapter 1 navigation now includes enabled rectangular Talk controls, exits and Mushroom Rock lifts. Rectangles give manual directions. Script-bound names cover story crossings, ten fallback actors, formatted speakers and confirmed chests. The existing field reader owns prompts, choices and both Besaid digit windows. Speech-only progression still needs live evidence, especially raised clues, stacked lifts and Kilika guard counts. See the [Chapter 1 gap tracker and save order](Docs/ffx2-chapter1-gaps.md).
