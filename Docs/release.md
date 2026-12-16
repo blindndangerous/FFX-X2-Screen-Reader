@@ -30,6 +30,11 @@ dependencies are missing. Record the checks and exact revision before release.
 The batch files use Windows line endings. Git preserves both hash-pinned
 installer inventories byte for byte even when automatic conversion is enabled.
 
+The proxy links with `/Brepro` in every build flavor. To check reproducibility,
+build twice with the same source, toolchain, dependencies and flags. Compare
+the SHA256 of `install/native/dinput8.dll` after each run. This check covers
+the proxy DLL only.
+
 Reusable setup checks the [published stable GitHub release](windows_installer_20261007.md#github-updates)
 on Install. Publish the verified, incremented
 `ffx-x2-screen-reader-<version>-payload.zip` under its matching `v<version>` tag.
