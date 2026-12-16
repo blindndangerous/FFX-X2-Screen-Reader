@@ -43,6 +43,7 @@ bool treasureChest(const Target& t) {
         static constexpr Chests chests[]={
 #include "ffx2_chapter1_chests.inc"
 #include "ffx2_chapter2_chests.inc"
+#include "ffx2_chapter3_chests.inc"
         };
         for(const auto& row:chests)
             if(t.local>=row.first && t.local<=row.last && scriptIs(t,row.script,row.length,row.workers)) return true;
@@ -267,6 +268,7 @@ static const wchar_t* boxAction(const Target& t,unsigned& entry) {
     struct Control {const char* script;unsigned length,workers,local,entry;const wchar_t* name;};
     static constexpr Control controls[]={
 #include "ffx2_chapter2_controls.inc"
+#include "ffx2_chapter3_controls.inc"
     };
     for(const auto& row:controls) {
         if(row.local!=t.local || !scriptIs(t,row.script,row.length,row.workers)) continue;
@@ -297,6 +299,7 @@ static bool chapterTrigger(const Target& t,Entity& e) {
     static constexpr Trigger triggers[]={
 #include "ffx2_chapter1_triggers.inc"
 #include "ffx2_chapter2_triggers.inc"
+#include "ffx2_chapter3_triggers.inc"
     };
     for(const auto& row:triggers) {
         if(t.kind!=row.kind || t.local!=row.local || !scriptIs(t,row.script,row.length,row.workers)) continue;
@@ -359,6 +362,7 @@ void nameTalkEntity(const Target& t,const ffx2text::Charset& charset,Entity& e) 
             {"luca0100",71624,61,33,"n114",L"Broadcast staff 1"},
             {"luca0100",71624,61,36,"n129",L"Broadcast staff 2"},
 #include "ffx2_chapter2_actors.inc"
+#include "ffx2_chapter3_actors.inc"
         };
         for(const auto& actor:actors)
             if(t.local==actor.local && scriptIs(t,actor.script,actor.length,actor.workers) &&

@@ -426,6 +426,7 @@ void replayCrossing(const char* filename) {
 #include "ffx2_nav_field_names.inc"
 #include "ffx2_chapter1_fixture.inc"
 #include "ffx2_chapter2_fixture.inc"
+#include "ffx2_chapter3_fixture.inc"
 }
 namespace ffx {
 // Link the production cue owners, but fail on any FFX memory or hook path.
@@ -535,6 +536,8 @@ int main(int argc,char** argv) {
     chapterOneTargets();
     chapterTwoRectangles();
     chapterTwoNames();
+    chapterThreeRectangles();
+    chapterThreeNames();
     destinationNames();
     command('M',true);check(spoken.find(L"Field heading 0 degrees")!=spoken.npos,"field position and facing");
     const auto line=ptr(Workers)+0xb98;

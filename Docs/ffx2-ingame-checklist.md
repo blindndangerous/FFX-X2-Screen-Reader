@@ -1,5 +1,11 @@
 # FFX-2 in-game checklist
 
+For Chapter 3, follow the [nonvisual test order](ffx2-chapter3-gaps.md#nonvisual-test-order).
+Save before the second temple rescue and before Djose. Check Wakka's
+rescue, the Kilika gate and blue flames, and each enabled Djose altar.
+Check optional visits while still available, especially the gorge rescue,
+Gagazet teleporters and the tournament.
+
 For Chapter 2, use the [nonvisual test order](ffx2-chapter2-gaps.md#nonvisual-test-order).
 Keep saves before handing over the sphere, entering the Chateau and
 descending below Bevelle. Check the musician push, all three uniforms,

@@ -1,5 +1,7 @@
 # FFX current memory — November17
 
+December 15. Experimental X-2 [Chapter 3 field navigation](Docs/ffx2-chapter3-gaps.md) adds 173 crossings, 58 controls, 18 reward chests and 222 fallback model bindings for 217 Talk targets. The same capture and preparation owners serve the temple rescues, Kilika diversion and flames, Djose altars, Gagazet, gorge, tournament and other visits. The archive replay covers 88 field scripts and Mission Select. Gameplay, speech timing and progression remain unverified.
+
 December 15. Experimental X-2 Chapter 2 reuses field capture, preparation and navigation. The [Chapter 2 tracker](Docs/ffx2-chapter2-gaps.md) covers both sphere handoffs, the three uniforms, optional visits, Chateau controls and Bevelle underground. Its installed archive replay checks 86 scripts, 243 crossings, 47 chests, 35 controls and 161 fallback actors. Player-monitored rectangles use channel 5 and manual approaches. Live progression, timing and speech-only completion remain open.
 
 December 15. Both X-2 builds share FFX Autodetail (default Off) through F7 and F8, Miscellaneous. F11 repeats the last game line with available help. Experimental lists, Config and battle commands use the same setting. [Live checks pending](Docs/ffx2-ingame-checklist.md#autodetail-and-f11).

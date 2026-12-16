@@ -1,5 +1,15 @@
 # FFX-2 address evidence
 
+## Chapter 3 field interactions
+
+The [Chapter 3 tracker](ffx2-chapter3-gaps.md#evidence-and-limits) records
+the installed archive checks and remaining live work. Kilika's lift and
+tree jump and the Cactuar Nation prompts use type 3 crossing entry 4 with
+an inside action in entry 5. Djose uses inside 5 and enter 6 for its lift
+and Talk 2 for five separate altars. Eight Kilika doors delegate their
+transfers. The Chapter 2 channel guards and manual rectangle routes apply
+unchanged. All additions use the experimental navigation tables.
+
 ## Chapter 2 field interactions
 
 The [Chapter 2 tracker](ffx2-chapter2-gaps.md#evidence-and-limits) records

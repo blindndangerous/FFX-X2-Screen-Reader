@@ -13,8 +13,8 @@ def require(condition, key):
         raise ValueError(f"unexpected Chapter 2 data at {key}")
 
 
-def bindings(table):
-    path = NATIVE / f"ffx2_chapter2_{table}.inc"
+def bindings(table, chapter=2):
+    path = NATIVE / f"ffx2_chapter{chapter}_{table}.inc"
     for line in path.read_text(encoding="utf8").splitlines():
         if line.startswith("//"):
             continue
@@ -32,20 +32,18 @@ def shows(ops, page):
                for i, pair in enumerate(ops) if i)
 
 
-def replay(path):
+def read_fields(path, names, no_bank):
     archive = Vbf(path)
     index = {entry.name: entry for entry in archive.entries}
 
     def read(name):
         return archive.read(index["ffx_ps2/ffx2/master/" + name])
 
-    tables = {key: list(bindings(key)) for key in ("triggers", "controls", "chests", "actors")}
-    names = {name for table in tables.values() for name, *_ in table}
     events, pages = {}, {}
     for name in sorted(names):
         stem = f"{name[:2]}/{name}/{name}"
         events[name] = parse_event(read(f"jppc/event/obj/{stem}.ebp"))
-        if name in ("lchb0900", "lchb1000", "mtgz0700", "mtgz1100", "mtgz1600"):
+        if name in no_bank:
             continue  # No English message bank.
         bank = read(f"new_uspc/event/obj_ps3/{stem}.bin")
 
@@ -57,10 +55,10 @@ def replay(path):
             start = offset(i)
             pages[name, i] = bank[start:bank.index(b"\0", start)]
 
-    seen = {(name, local) for name, _, _, _, local in rows("triggers")}
-    seen.update((name, local) for name, _, _, first, last in rows("chests")
-                for local in range(first, last + 1))
+    return events, pages
 
+
+def binding_checker(events, seen, require):
     def check(name, length, count, kind, local, entry):
         event = events[name]
         key = name, local
@@ -77,6 +75,20 @@ def replay(path):
             require((0xd8, 0x57) in setup and any((0xd8, call) in setup for call in (0x58, 0x59)),
                     (key, "rectangle"))
         return ops
+
+    return check
+
+
+def replay(path):
+    tables = {key: list(bindings(key)) for key in ("triggers", "controls", "chests", "actors")}
+    names = {name for table in tables.values() for name, *_ in table}
+    no_bank = {"lchb0900", "lchb1000", "mtgz0700", "mtgz1100", "mtgz1600"}
+    events, pages = read_fields(path, names, no_bank)
+    seen = {(name, local) for name, _, _, _, local in rows("triggers")}
+    seen.update((name, local) for name, _, _, first, last in rows("chests")
+                for local in range(first, last + 1))
+
+    check = binding_checker(events, seen, require)
 
     # Expected Chapter 2 room per exit, in local order. A script may also
     # contain a return to a different room in a later story state.
