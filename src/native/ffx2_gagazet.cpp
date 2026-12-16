@@ -5,6 +5,7 @@
 #include "profile.hpp"
 #include "speech_domains.hpp"
 #include "ffx2_duty_calls.hpp"
+#include "ffx2_story.hpp"
 #include "nav_audio.hpp"
 #include "settings.hpp"
 #include <atomic>
@@ -14,13 +15,15 @@ namespace ffx::x2gagazet {
 namespace {
 constexpr auto target=ffx2NativeAddress;
 constexpr unsigned TimerSlot=3,PageOffset=0xf4;
-enum class Scene { None, Ruins, Interior, Summit, Chateau };
-enum class Kind { None, Start, Time, Complete, Duty };
+enum class Scene { None, Ruins, Interior, Summit, Chateau, Story };
+enum class Kind { None, Start, Time, Complete, Duty, Story };
 struct Notice {
     Kind kind=Kind::None;
     unsigned seconds=0,serial=0;
     bool fraction=false,requested=false;
     duty::Update duty{};
+    story::Frame story{},previous{};
+    unsigned revision=0;
 };
 struct State {
     Scene scene=Scene::None;
@@ -28,6 +31,8 @@ struct State {
     unsigned epoch=0,seconds=0;
     bool fraction=false;
     duty::Frame duty{};
+    story::Frame story{};
+    uintptr_t chunk=0; // Compared on the native owner only.
 };
 State last; // Native input owner only.
 bool installed=false;
@@ -36,7 +41,7 @@ std::atomic<unsigned> focusSerial{};
 
 // The first local of each of these scripts is an actor. Verify the
 // worker back-reference as well as the script extents before using the HUD.
-Scene scene(uintptr_t* chateau=nullptr) {
+Scene scene(uintptr_t* owner=nullptr,const story::Binding* id=nullptr) {
     const auto controller=target(Ffx2Only::FieldController);
     const auto worker=read<uintptr_t>(controller+0x1c);
     if(!worker || worker>UINTPTR_MAX-0x30 || read<uint16_t>(worker+0x2e,0xffff)!=0) return Scene::None;
@@ -48,11 +53,16 @@ Scene scene(uintptr_t* chateau=nullptr) {
     const auto length=read<unsigned>(chunk),offset=read<unsigned>(chunk+0xc);
     char name[9]{};
     if(!offset || offset>Limit-sizeof name || !copy(chunk+offset,name,sizeof name)) return Scene::None;
+    if(id && owner && count==id->workers && length==id->length && !std::memcmp(name,id->script,sizeof name) &&
+       read<unsigned>(header+0x14)==id->table && read<unsigned>(chunk+0x20)==id->data) {
+        *owner=chunk;
+        return Scene::Story;
+    }
     if(count==107 && length==96297 && !std::memcmp(name,"mtgz1200",9)) return Scene::Ruins;
     if(count==50 && length==11916 && !std::memcmp(name,"mtgz1400",9)) return Scene::Interior;
     if(count==18 && length==9507 && !std::memcmp(name,"mtgz1500",9)) return Scene::Summit;
     if(count==20 && length==49853 && header-chunk==0x88 && !std::memcmp(name,"guad0700",9)) {
-        if(chateau) *chateau=chunk;
+        if(owner) *owner=chunk;
         return Scene::Chateau;
     }
     return Scene::None;
@@ -73,8 +83,21 @@ uintptr_t activePage(unsigned slot) {
        read<uint8_t>(window+1)!=slot) return 0;
     return read<uintptr_t>(window+PageOffset);
 }
-bool hud(State& s) {
-    if(read<uint16_t>(target(Ffx2Only::FieldSave))==duty::Room) {
+bool hud(State& s,bool observing=false) {
+    const auto room=read<uint16_t>(target(Ffx2Only::FieldSave));
+    if(const auto* id=story::binding(room)) {
+        if(scene(&s.chunk,id)!=Scene::Story) return false;
+        const story::Script script{s.chunk,*id};
+        const bool same=observing && last.kind==Kind::Story && s.chunk==last.chunk && s.epoch==last.epoch;
+        if(!story::capture(script,activePage,s.story,same?&last.story:nullptr)) {
+            if(!same) return false;
+            if(last.story.result()) s.story=last.story;
+            else if(!story::finished(script,last.story,s.story)) return false;
+        }
+        s.scene=Scene::Story;s.kind=Kind::Story;
+        return observing || s.story.queryable();
+    }
+    if(room==duty::Room) {
         if(!duty::scorePage(activePage(duty::ScoreSlot)) || !duty::controls(activePage(duty::ControlSlot))) return false;
         uintptr_t chunk=0;
         s.scene=scene(&chunk);
@@ -111,6 +134,12 @@ bool crossed(const State& s) {
 }
 bool submit(const State& s,bool requested,bool opening=false) {
     Notice n{s.kind,s.seconds,serial.load(),s.fraction,requested};
+    if(s.kind==Kind::Story) {
+        n.story=s.story;
+        if(!opening) n.previous=last.story;
+        if(!requested && !story::changed(n.story,n.previous,opening)) return true;
+        if(!requested && (s.story.queryable() || s.story.mode==story::Mode::Beat || s.story.result())) n.revision=++focusSerial;
+    }
     if(s.kind==Kind::Duty) {
         auto& update=n.duty;
         update.frame=s.duty;
@@ -158,7 +187,7 @@ void timingCue(float hz,unsigned epoch,ULONGLONG queuedAt) {
 }
 void observe(bool active) {
     State now;now.epoch=generation();
-    if(active && field() && !banner(now) && !hud(now) && last.kind==Kind::Duty &&
+    if(active && field() && !banner(now) && !hud(now,true) && last.kind==Kind::Duty &&
        last.epoch==now.epoch && read<uint16_t>(target(Ffx2Only::FieldSave))==duty::Room) {
         uintptr_t chunk=0;
         if(scene(&chunk)==Scene::Chateau && duty::finished(chunk,last.duty,now.duty)) {
@@ -172,13 +201,14 @@ void observe(bool active) {
             return;
         }
     }
-    const bool changed=now.epoch!=last.epoch || now.kind!=last.kind || now.scene!=last.scene ||
+    const bool changed=now.epoch!=last.epoch || now.kind!=last.kind || now.scene!=last.scene || now.chunk!=last.chunk ||
         (now.kind==Kind::Duty && now.duty.round<last.duty.round);
     if(changed) {
         ++serial;
+        if(last.kind==Kind::Story) ++focusSerial;
         navAudioCancelGagazetBeep();
     }
-    if(now.kind!=Kind::None && (changed || now.kind==Kind::Duty || (now.kind==Kind::Time && crossed(now))) &&
+    if(now.kind!=Kind::None && (changed || now.kind==Kind::Duty || now.kind==Kind::Story || (now.kind==Kind::Time && crossed(now))) &&
        !submit(now,false,changed)) return;
     last=now;
 }
@@ -187,7 +217,14 @@ void prepare(const speechq::Header& header,const std::wstring& owned) {
     if(!speechq::ownedSnapshot(header,owned,n) || n.serial!=serial.load()) return;
     std::wstring text;
     float tone=0;
+    bool interrupt=n.requested;
     switch(n.kind) {
+    case Kind::Story:
+        if(n.revision && n.revision!=focusSerial.load()) return;
+        if(n.story.mode==story::Mode::Gate && GetTickCount64()-header.queuedAt>100) return;
+        text=story::describe(n.story,n.previous,n.requested,tone);
+        interrupt=interrupt || (n.story.queryable() && n.story.mode==n.previous.mode && !n.story.played);
+        break;
     case Kind::Start:text=L"Mission time.";break;
     case Kind::Complete:text=L"Mission complete.";break;
     case Kind::Time:
@@ -204,7 +241,10 @@ void prepare(const speechq::Header& header,const std::wstring& owned) {
     default:return;
     }
     if(!n.requested) timingCue(tone,header.generation,header.queuedAt);
-    speechq::emitOwned(std::move(text),header,n.kind==Kind::Duty?"ffx2-duty-calls":"ffx2-gagazet",false,n.requested);
+    const auto producer=n.kind==Kind::Story?"ffx2-story":n.kind==Kind::Duty?"ffx2-duty-calls":"ffx2-gagazet";
+    auto output=header;
+    if(n.revision) {output.ticketSource=&focusSerial;output.ticket=n.revision;}
+    if(!text.empty()) speechq::emitOwned(std::move(text),output,producer,false,interrupt);
 }
 void install() {
     // Scoped chord leaves the normal battle turn binding in place.

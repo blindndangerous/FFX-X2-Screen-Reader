@@ -824,3 +824,5 @@ The archive replay covers 62 scripts including 24 direct CommSphere destinations
 Camera use, rehearsal, live speech and progression remain unverified.
 
 December 16. The experimental X-2 [Chapter 5 sweep](Docs/ffx2-chapter5-gaps.md) adds bindings in 77 field scripts through Vegnagun. The archive replay checks all five flight handoffs, episode visits, optional dungeons and the ending. The existing owners resolve 160 new crossings, 145 controls, 56 chests and 274 other Talk targets. Dynamic puzzle input, ending branches and live progression remain unverified.
+
+December 16. The experimental X-2 [required story reader](Docs/ffx2-minigames.md#required-story-coverage) adds cipher places, musician and switch progress, platform and lift cues, gate timing, CommSphere focus, rehearsal beats and keyboard feedback. No new hook. [Live checks](Docs/ffx2-ingame-checklist.md#required-story-checks) remain open, including guard counts, moving platforms, timing and final passage.

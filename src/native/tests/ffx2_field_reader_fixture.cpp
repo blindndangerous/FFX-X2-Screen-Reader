@@ -283,6 +283,7 @@ void numberChecks() {
 #include "ffx2_celsius_choices.inc"
 #include "ffx2_gagazet_fixture.inc"
 #include "ffx2_duty_calls_fixture.inc"
+#include "ffx2_story_fixture.inc"
 #endif
 int main() {
     using namespace ffx;
@@ -350,6 +351,7 @@ int main() {
     liftChecks();
     gagazetChecks();
     dutyChecks();
+    storyChecks();
 #endif
     if(failures) return 1;
     std::puts(FFX2_EXPERIMENTAL_FIELD_TEXT?"FFX-2 field reader experiment fixture passed.":"FFX-2 field reader default-off fixture passed.");

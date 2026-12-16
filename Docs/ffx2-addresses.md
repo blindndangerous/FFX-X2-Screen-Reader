@@ -2797,3 +2797,13 @@ The [archive replay](../src/native/tests/ffx2_chapter5_replay.py) checks
 97 scripts, including delegated Via Infinito exits and scene-only props.
 The experimental tables reuse the existing script signature, local,
 channel and model checks. No new hook or address. Gameplay remains open.
+
+### Required story displays
+
+The [story bindings and replay](ffx2-minigames.md#required-story-bindings)
+reuse the experimental field pages, numeric callback and input observer.
+No new RVA. Field text and lists share the existing graphics root at
+`0x135427c`. Resolve [[root]+8], then count +4 and layer array +8.
+Layer stride is 0xc0, hidden mask 1, Y +0x10 and variant +0x96.
+ATEL shared bank six uses chunk + [chunk+0x20]. Bank zero uses
+[0xd924d8+0x2c]. These bindings need live confirmation in the pinned build.

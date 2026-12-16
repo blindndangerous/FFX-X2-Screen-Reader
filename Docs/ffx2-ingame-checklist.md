@@ -788,3 +788,35 @@ Keep separate saves before leaving the Celsius and before the final passage.
 Check the available holes, Abyss return, optional episodes, keyboards,
 pedestals, final approaches and ending prompts. Record the first missing
 or stale announcement, input, location and delay.
+
+## Required story checks
+
+Use separate English story saves with experimental field text and navigation.
+Keep Mission cues on under F8, Navigation audio. Check keyboard and pad.
+After each transition rescan with Grave. Approach named controls manually.
+
+1. After the [Floating Ruins race](#mission-cues-and-duty-calls),
+   check Besaid with partial and complete clues. Listen for each missing
+   place. Move between matching digits, edit zeros, submit a wrong code,
+   then the collected code. Verify Zanarkand's last reply and Kilika's
+   repeat challenge. A wrong answer may lead to battle.
+2. Push the musicians into the lift, then obtain the three uniforms.
+   Complete [Duty Calls](#mission-cues-and-duty-calls). Check every
+   override, the manual door, three blue locks, Signal and
+   Stop. A tone marks the displayed action, never a safe landing.
+3. Save before Kilika. Practice first. Compare T while waiting and
+   the high run cue. Use the displayed action on “Run now.” Check a
+   miss, exit practice and try the real run. Check the blue flame route,
+   lift directions and Djose current after a working switch.
+4. At the Network, move quickly and press T. Confirm Besaid, Kilika
+   Port, Youth League and Bevelle before returning to Buddy. Find Tobli,
+   rehearse and compare the two beat tones, score and concert departure.
+5. Save before the Heart. Follow the available islands and read the
+   fragments. On each keyboard compare T, pitch, Play, Back and a wrong
+   sequence before retrying. Check the actual barrier, pedestal reset
+   and exit to 246. Never assume a battle bypass.
+
+Repeat a cue with Mission cues off. Speech should remain. Stop at the
+first misleading, silent or late action. Record room, preceding action,
+binding, expected and actual feedback and delay. Offline fixtures cannot
+establish NVDA output, physical reachability or a complete playthrough.

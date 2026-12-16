@@ -212,12 +212,102 @@ input checks and progression flags for activities without a field clock.
   are separate activities. None supplies a required note or opens the
   Farplane passage. Alternate-ending inputs are not main-ending gates.
 
+## Required story coverage
+
+These statuses describe the experimental English reader. “Done this wave”
+means synthetic coverage and evidence from the installed archive. Gameplay
+timing, routes and audible output are unverified throughout. Ordinary text,
+bound buttons and response rows still belong to the field reader. Named
+approaches still belong to navigation. No other required countdown was
+identified beyond Floating Ruins.
+
+### Chapter 1 status
+
+- **Luca pursuit. Already done.** Use the existing dock crossings, actor
+  targets, battle and field readers. No victory clock.
+- **Floating Ruins. Already done.** The existing race, clock, Jump and
+  summit readers above remain the only owners.
+- **Besaid lock. Done this wave.** Missing positions speak as “missing.”
+  At the first door the four digits are spaced, including zeros. Movement
+  names the focused place and digit. Approval and rejection retain their
+  own response pages and get different tones. Raised clue climbs need a
+  physical check. The optional second cipher is unchanged.
+- **Zanarkand password. Already done.** The party gives the password.
+  Native selector IDs 0, 2, 3, 4, 1 choose the spoken reply. No answer hint.
+- **Kilika checkpoints. Needs live evidence.** Rules and the four replies
+  already speak. No visible count is present in the choice. Identify which
+  actors are in the group, including the repeat after worker 44 moves.
+  The wrong-answer route includes a battle.
+
+### Chapter 2 status
+
+- **Cabin positioning. Done this wave.** Announce increases in the number
+  of musicians across the threshold, out of three. Check pushing and
+  alignment at the elevator by hand. Tobli is separate.
+- **Three uniforms. Already done.** Existing targets, objectives and
+  encounters serve Djose, Gagazet and Oasis. Verify the disguise gate after
+  all three. No dig timer applies.
+- **Chateau and Duty Calls. Already done.** Follow the briefing and score
+  reader above. Failure leads back to instructions.
+- **Trap and overrides. Done this wave.** The arming warning, choices and
+  locked states use pages. An activated switch gives its number and total.
+  Door opening has a separate confirmation. No safe trap route is implied.
+- **Bevelle descent. Done this wave.** Existing lift, tower and lock pages
+  include the two counts and final passage message. Gaol adds a lower
+  tone for Signal and a higher one for Stop. These mark revealed controls.
+  Platform position, crossing safety and the exit still need live evidence.
+
+### Chapter 3 status
+
+- **Besaid rescue. Already done.** Use temple targets, battle and rescue
+  pages. The subsequent score menu is optional.
+- **Kilika gate and temple. Done this wave.** Practice and real legends
+  enable gate status. Both run conditions produce “Run now” and a high
+  cue. Loss of the window gives a low cue. The real run needs a changed
+  result to announce success or failure. Practice keeps its feedback pages.
+  Jump and temple lift pages cue on reveal. The flame approaches and
+  encounter outcomes already use navigation and battle speech.
+- **Djose current. Done this wave.** Up and Down have distinct lift
+  tones. The five labeled altars share a confirmation when power stops.
+  A push without that change does not identify the solution. Check the
+  intervening battle and return.
+
+### Chapter 4 status
+
+- **CommSphere Network. Done this wave.** Speak the current location
+  and position among 15. Connection analysis, subchoices and return
+  remain field pages. Verify pan and subject selection separately.
+  A destination is not evidence of a completed connection.
+- **Tobli pursuit. Already done.** Use current search approaches and
+  witness dialogue. Rescan after each scooter scene. No score detected.
+- **Rehearsal. Done this wave.** Each revealed scoring beat has one
+  timing cue. The stronger beat is higher. Field pages retain instructions
+  and the four result values. Copying Rikku for bonus points is outside
+  the required route. Check response time before relying on the beat.
+- **Thunder Plains cleanup. Already done.** The concert route uses the
+  Fiend Haunt encounter, then the return and show prompt. Tower calibration
+  and later New Cave codes remain optional.
+
+### Chapter 5 status
+
+- **Farplane crossing. Already done for text and approaches.** Flame
+  warnings, choice pages, declines and named crossings are covered.
+  **Needs live evidence** for moving island alignment and actual setbacks.
+- **Road to Vegnagun. Done this wave for keyboards.** The reader names
+  the current place, note, confirmed play, Back position and completed
+  melody outcome. “High” distinguishes a starred pitch. Only revealed
+  fragments and ordered sequences are read. **Needs live evidence** for
+  pedestal timing, reset, the alternate battle branches and the final
+  crossing to 246. No solution or automatic performance is supplied.
+
 ## Experimental mission reader
 
 Only `FFX2_EXPERIMENTAL_FIELD_TEXT` adds these observations. The field
 page reader owns instructions, legend, action labels, choices and reaction
 pages. The existing mission observer samples changing numbers at PInput
-and owns slot 3. Plain T queries only a valid mission HUD. Battle retains
+and owns the race and Duty Calls HUDs. Other story pages, including the
+gate legend in slot 3, retain normal speech. Plain T queries only a valid
+mission display. Battle retains
 its turn binding. Native callbacks copy fixed-size data and return.
 The existing mission preparation worker formats speech and submits
 `navAudioTimingBeep` to the FFX field timing voice. No new hook or mixer
@@ -285,6 +375,76 @@ window are used.
   without guessing the last gain. Final success uses 1320 Hz and
   failure 330 Hz. Rapid selection changes keep the latest direction.
   T reads a snapshot without a tone.
+
+### Required story bindings
+
+The [archive replay](../src/native/tests/ffx2_story_replay.py) runs from
+the installed Gagazet replay. It verifies room IDs, script names, code
+sizes, local counts, descriptor tables, page layouts and input branches.
+[The native fixture](../src/native/tests/ffx2_story_fixture.inc) supplies
+synthetic windows, descriptors and graphics. Neither test establishes
+live visibility or correct timing.
+
+- Besaid 121. After value resolution, slot 1 pages 5–20 have four places
+  at bytes 22–25. Glyph 44 hex is an asterisk. Only the current page is
+  used. Slot 3 has the four-place callback. Slot 0 pages 22 and 23 have
+  lengths 18 and 19. The separate cave switch is outside this context.
+- Cabin 193/243. Monitors 52–54 or 53–55 request 14:8, 16:8 and 17:7.
+  Those entries increment shared dword 22 at offset 0. The first valid
+  observation is a baseline. Worker 36:2 sets dword 33 at +0x2c to 2
+  or 1. When dword 32 at +0x28 is 1 it shows layer 23, variant 0 or 1.
+  Require visible layers 24 and 26 as well. Worker 31 scores these
+  states differently. Cue the displayed beat once at 1320 or 880 Hz.
+  Never synthesize a beat schedule. Inactive intervals stay quiet.
+- Hidden passage 224. Descriptor 13 is 0x0100008f, count 6. Byte 1
+  gains masks 8, 16 and 32 after the override animations at cb90, cd81
+  and cf72. The door gets 128 at d1bf. Mask 64 alone is not the door.
+  In Bevelle 205 slot 1 pages 20 and 24 both show icon 0b 37 at byte 3.
+  Their lengths 18 and 16 distinguish Signal (880 Hz) and Stop (1320 Hz).
+- Kilika gate 183. Require slot 3 and the current practice or real
+  legend, including the run and view icons. Byte descriptors 44–47
+  are bank six offsets 2–5. At 27ba3 both 44 and 45 must equal 1.
+  The instruction expires after 100 ms in preparation. A fresh state
+  retires previous automatic focus even after preparation. On real
+  closure report a changed result byte 47 of 1 or 2 only. A repeated
+  result from practice can therefore be silent. The field reader owns
+  practice feedback. Woods 70 slot 3 page 76 uses Jump. Lift pages in
+  77, 309 and 53 use slot 0 and retain the actual action binding.
+- Djose 53. Each of 43–47 requests 20:10 on the deactivation path and
+  sets mask 4 in descriptor 2, byte +0xe9 of bank zero. Only the rising
+  edge confirms the change. The hidden target variable is never read.
+- Network 285. In 11:2, layer 10 variant and shared dword 19 (+0x18)
+  select row 0–14. Layer 26 Y and dword 20 (+0x1c) must both equal
+  114 + 17 times row. Require both layers and slot 1 page 0. On
+  confirmation the branch at 6262 copies 19 into 16 for worker 5:4.
+  The fifteen branch targets establish the same order as Mission Select.
+  Only the names and layer accessors are shared. Page 1 retires focus.
+- Keyboard 245. Require slot 0 page 17, 19 or 20 and slot 1 page 18,
+  visible layers 0 and 1, plus the active bar of markers 3–5, 6–9 or
+  10–14. Worker 132 entries 2–13 put the selected pitch in shared
+  dword 28 (+0x54) and show layer 25 plus pitch. The ascending scale
+  is inferred from the note heights, displayed fragments and script
+  comparisons. US glyph ec is a star. Read it as “high” for the upper
+  Do, Re and Mi. No sharp or flat symbol was found.
+- A play sets shared byte 62 (+0xa1) to 1. Hold the observed place
+  through animation. Back on later places can restart the bar. The
+  reader follows the revealed marker prefix. After observing final play,
+  require 62 reset and both windows closed. Only then reduce the same
+  three, four or five Boolean flags as 120:2, 125:2 or 131:2
+  (descriptors 63–65, 66–69 or 70–74 at +0xa2 through +0xad).
+  Never speak per-note correctness, predict a solution or claim that
+  the physical crossing opened. A missed final confirmation or corrupt
+  descriptor suppresses the outcome.
+- Plain T reads a current gate, network or keyboard selection without
+  a tone. F8, Navigation audio, Mission cues controls sounds. Disabling
+  it preserves speech. No automatic action or new binding was added.
+
+For a later authorized capture, compare the exact script and descriptor
+table against [the bindings](../src/native/ffx2_story.hpp), the controller
+bank at +0x2c, the current window and each layer through input, closure,
+cancel and re-entry. Verify cursor settling, pressed-note transitions,
+playback, gate timing, contact with switches and queued output age.
+Use the [nonvisual procedure](ffx2-ingame-checklist.md#required-story-checks).
 
 ### Remaining live evidence
 

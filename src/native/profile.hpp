@@ -322,8 +322,11 @@ enum class Ffx2Only : unsigned {
 #if FFX2_EXPERIMENTAL_BATTLE || FFX2_EXPERIMENTAL_LISTS
     KernelMonsterCommandText,
 #endif
+#if FFX2_EXPERIMENTAL_LISTS || FFX2_EXPERIMENTAL_FIELD_TEXT
+    FieldGraphics,
+#endif
 #if FFX2_EXPERIMENTAL_LISTS
-    FieldApplySprite, FieldGraphics, FieldSetMessage, MissionTravelReturn, MissionBridgeReturn,
+    FieldApplySprite, FieldSetMessage, MissionTravelReturn, MissionBridgeReturn,
     PlayerStatus, PlayerGrowth, CreatureSelection, CreatureStatusWindow, CreatureStatusDraw,
     CreatureStatusInput, CreatureLearned, PartyCursorCount,
     CreatureCommands, CreatureCommandCount, CreatureAutoAbilities, CreatureAutoCount,
@@ -405,9 +408,11 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::DressphereTextRemap, 0x948288},
     {Ffx2Only::MenuCharacter, 0x9f5d80},
     {Ffx2Only::FieldShowSprite, 0x3350a0},
+#if FFX2_EXPERIMENTAL_LISTS || FFX2_EXPERIMENTAL_FIELD_TEXT
+    {Ffx2Only::FieldGraphics, 0x135427c},
+#endif
 #if FFX2_EXPERIMENTAL_LISTS
     {Ffx2Only::FieldApplySprite, 0x335340},
-    {Ffx2Only::FieldGraphics, 0x135427c},
     {Ffx2Only::FieldSetMessage, 0x313a30},
     {Ffx2Only::MissionTravelReturn, 0x3143d1},
     {Ffx2Only::MissionBridgeReturn, 0x314075},

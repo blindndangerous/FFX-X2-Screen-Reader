@@ -11,6 +11,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "Docs/Scripts/Offli
 from extract_maps import parse_event, u16, u32
 from vbf import Vbf
 from ffx2_gagazet_route_replay import check_mission
+from ffx2_story_replay import check_story
 
 
 def check_duty(read, call, message, rooms):
@@ -83,7 +84,9 @@ def replay(path, fixture):
         offset = (packed & 0xffff) | ((packed >> 4) & 0x30000)
         return bank[offset:bank.index(b"\0", offset)]
 
-    check_duty(read, call, message, archive.read(entries["ffx_ps2/ffx2/proj/event/jp/header/eventid.bin"]))
+    rooms = archive.read(entries["ffx_ps2/ffx2/proj/event/jp/header/eventid.bin"])
+    check_duty(read, call, message, rooms)
+    check_story(read, call, message, rooms)
     event = script("mtgz1200", 96297, 107)
     for pc in (0x158e5, 0x15946):
         call(event, pc, 0x64, 4, 9)

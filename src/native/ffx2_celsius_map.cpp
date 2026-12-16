@@ -3,7 +3,7 @@
 #if FFX2_EXPERIMENTAL_LISTS
 #include "ffx2_celsius_map.hpp"
 #include "airship_destinations.hpp"
-#include "airship_destinations_data.hpp"
+#include "ffx2_field_layers.hpp"
 #include "events.hpp"
 #include "ffx2_atel.hpp"
 #include "ffx2_grid_question.hpp"
@@ -15,7 +15,6 @@ namespace ffx::celsius {
 namespace {
 constexpr auto site=ffx2NativeAddress;
 constexpr unsigned Rows=15,Photo=10,FirstLabel=11,Cursor=26,Options=29,FirstMarker=30,Stars=45;
-constexpr unsigned LayerSize=0xc0,LayerLimit=128;
 enum class Kind : unsigned {Title,Marker,Row,Choice,Difficulty,Depart,Bridge};
 struct Notice {
     Kind kind;
@@ -40,28 +39,6 @@ bool missionWorker(uintptr_t worker,unsigned local) {
         read<uint16_t>(chunk+header)==(local?4:1) && read<unsigned>(chunk+0xc)==0x7d4 &&
         copy(chunk+0x7d4,name,sizeof name) && !std::memcmp(name,"missionsel",sizeof name);
 }
-
-// Same table used by show (0x3ce450), set variant (0x3ce580) and
-// apply variant (0x3cdb40). A failed flag read is never an absent hotspot.
-struct Layers {
-    uintptr_t base=0;
-    bool ready() {
-        const auto root=read<uintptr_t>(site(Ffx2Only::FieldGraphics));
-        if(!root) return false;
-        const auto graphic=read<uintptr_t>(root);
-        if(!graphic || graphic>UINTPTR_MAX-12) return false;
-        const auto table=read<uintptr_t>(graphic+8);
-        if(!table || table>UINTPTR_MAX-12) return false;
-        const auto count=read<unsigned>(table+4);
-        if(count<52 || count>LayerLimit) return false;
-        base=read<uintptr_t>(table+8);
-        return base && base<=UINTPTR_MAX-count*LayerSize;
-    }
-    uintptr_t layer(unsigned id) const {return base+id*LayerSize;}
-    bool shown(unsigned id) const {return !(read<unsigned>(layer(id),1)&1);}
-    unsigned variant(unsigned id) const {return read<uint16_t>(layer(id)+0x96,0xffff);}
-    unsigned y(unsigned id) const {return read<unsigned>(layer(id)+0x10,~0u);}
-};
 
 bool send(Notice n,unsigned epoch) {
     return speechq::captureDomain(speechq::Ffx2CelsiusMapDomain,n,epoch);
@@ -169,13 +146,6 @@ void departed(Event& e) {
     send({bridge?Kind::Bridge:Kind::Depart,e.args[0]},e.epoch);
 }
 
-// English hiku21 layer 11+i, variant i. Reuse identical FFX English rows.
-using airshipLabels::map22;
-constexpr const wchar_t* Names[]={
-    map22[2],L"Kilika Island",map22[4],map22[5],L"Mushroom Rock Road",
-    L"Djose Temple",map22[7],map22[8],map22[9],L"Macalania Woods",
-    L"Bikanel Desert",L"Bevelle",map22[13],map22[14],map22[15],
-};
 static_assert(std::size(Names)==Rows);
 struct Option {const wchar_t* text;unsigned index,count;};
 constexpr Option Choices[]={

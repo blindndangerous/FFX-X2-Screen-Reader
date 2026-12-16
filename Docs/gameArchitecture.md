@@ -89,7 +89,10 @@ No new submenu or battle hook exists. Every FFX-2 address/offset is UNVERIFIED i
 game. These main-story readers exclude Last Mission and minigames.
 
 Under the field-text experiment the X-2 mission reader handles the
-Floating Ruins countdown, contextual Jump and Duty Calls. PInput supplies
+Floating Ruins countdown, contextual Jump, Duty Calls and
+[required story checks](ffx2-minigames.md#required-story-bindings).
+Mission Select and the CommSphere Network share the layer accessors and
+destination names. Each validates its own current display. PInput supplies
 bounded observations of the changing HUD. The existing field reader owns
 ordinary pages. Their workers use the shared timing voice with an X-2
 setting. No game pointer leaves the native owner. See the
