@@ -31,7 +31,8 @@ uintptr_t failedHook=0;
 unsigned nativeOutputs=0,epoch=7,hooks=0,capturedPackets=0;
 unsigned abilityTextReads=0,autoTextReads=0;
 std::map<uintptr_t,std::pair<ffx::Handler,ffx::Handler>> installed;
-ffx::speechq::DomainHandler receiver=nullptr;
+ffx::speechq::DomainHandler receiver=nullptr,mapReceiver=nullptr;
+unsigned packetDomain=0;
 ffx::speechq::Header anchor{},lastOutput{};
 std::wstring packet,spoken;
 std::vector<std::wstring> utterances;
@@ -69,10 +70,14 @@ bool hook(unsigned rva,Handler before,Handler after) {return hookAddress(address
 bool outputAt(const std::wstring&,bool,const char*,unsigned){++nativeOutputs;return true;}
 void formatLogCapture(LogCapture&,char*,size_t){}
 namespace speechq {
-void registerDomain(unsigned domain,DomainHandler fn,DomainReset){check(domain==Ffx2ListDomain,"list worker domain");receiver=fn;}
+void registerDomain(unsigned domain,DomainHandler fn,DomainReset){
+    check(domain==Ffx2ListDomain || domain==Ffx2CelsiusMapDomain,"list worker domain");
+    (domain==Ffx2CelsiusMapDomain?mapReceiver:receiver)=fn;
+}
 bool captureDomain(unsigned domain,const void* data,unsigned bytes,const wchar_t*,unsigned,unsigned current) {
     check(nativeOwner,"snapshot enqueued by native owner");
-    check(domain==Ffx2ListDomain,"list snapshot domain");
+    check(domain==Ffx2ListDomain || domain==Ffx2CelsiusMapDomain,"list snapshot domain");
+    packetDomain=domain;
     ++capturedPackets;
     packet.assign(static_cast<const wchar_t*>(data),bytes/sizeof(wchar_t));anchor.generation=current;anchor.queuedAt=queuedAt;return true;
 }
@@ -287,7 +292,8 @@ template<class F> void frame(Ffx2Only key,uintptr_t object,F change) {
 }
 void drain() {
     nativeOwner=false;
-    if(receiver && !packet.empty()) receiver(anchor,packet);
+    const auto target=packetDomain==Ffx2CelsiusMapDomain?mapReceiver:receiver;
+    if(target && !packet.empty()) target(anchor,packet);
     packet.clear();nativeOwner=true;
 }
 template<class F> std::wstring say(Ffx2Only key,uintptr_t object,F change) {spoken.clear();frame(key,object,change);drain();return spoken;}

@@ -3,5 +3,4 @@
 
 namespace ffx::celsius {
 bool installMap();
-void prepareMap(const speechq::Header&,const std::wstring&);
 }

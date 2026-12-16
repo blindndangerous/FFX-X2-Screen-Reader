@@ -126,7 +126,7 @@ void prepareList(const speechq::Header& source,const std::wstring& owned) {
     ListSnapshot s;
     if(!speechq::ownedSnapshot(header,owned,s)) {
         GridCaptureFailure failure;
-        if(!speechq::ownedSnapshot(header,owned,failure)) {celsius::prepareMap(header,owned);return;}
+        if(!speechq::ownedSnapshot(header,owned,failure)) return;
         if(failure.question) recordLog("FFX-2 grid question unavailable: layout=%u cursor=%d",failure.id,failure.cursor);
         else recordLog("FFX-2 grid edit help unavailable: grid=%u node=%d",failure.id,failure.cursor);
         return;

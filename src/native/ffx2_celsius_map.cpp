@@ -64,7 +64,7 @@ struct Layers {
 };
 
 bool send(Notice n,unsigned epoch) {
-    return speechq::captureDomain(speechq::Ffx2ListDomain,n,epoch);
+    return speechq::captureDomain(speechq::Ffx2CelsiusMapDomain,n,epoch);
 }
 void submit(const Layers& view,Notice n,const Event& e) {
     const auto pane=static_cast<unsigned>(n.kind);
@@ -205,7 +205,7 @@ const wchar_t* arrival(unsigned room) {
 }
 }
 
-void prepareMap(const speechq::Header& source,const std::wstring& owned) {
+static void prepareMap(const speechq::Header& source,const std::wstring& owned) {
     Notice n;
     if(!speechq::ownedSnapshot(source,owned,n)) return;
     auto h=source;
@@ -261,6 +261,7 @@ bool installMap() {
     }
     for(const auto& s:sites)
         if(!hookAddress(site(s.key),ffx2HookId(ffx2Rva(s.key)),s.before,s.after)) return false;
+    speechq::registerDomain(speechq::Ffx2CelsiusMapDomain,prepareMap,nullptr);
     installed=hook(0x46fed0,installedHandler<installed,leaving>,installedHandler<installed,departed>);
     return installed;
 }
