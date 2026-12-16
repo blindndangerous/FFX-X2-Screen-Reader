@@ -117,7 +117,7 @@ bool autoWalkActive() { return walking; }
 bool autoWalkSteeringGoal(Point& goal) {if(!walking || route.empty()) return false;goal=route.back();return true;}
 unsigned autoWalkInputRevision() {return inputRevision;}
 void stopAutoWalk() { walking=false;++inputRevision; }
-void handoffAutoWalkToPedestal() {stopAutoWalk();}
+void handoffAutoWalk(const char*) {stopAutoWalk();}
 void startAutoWalk() { walking=true; ++starts; }
 void startAutoWalk(bool) { startAutoWalk(); }
 #endif

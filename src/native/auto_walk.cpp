@@ -228,11 +228,13 @@ bool stop(const char* reason,const wchar_t* spokenReason=nullptr,bool routeFailu
     const bool was=engaged.exchange(false),cancelled=cancel.exchange(false); mask=0; stamp=0;messageGuard={};arrivalReleased=false;home={};
     retireDrivingTicket();
     if(was) {
+        const bool dialogue=!std::strcmp(reason,"dialogue");
+        const bool controlLost=!std::strcmp(reason,"native player control disabled");
+        const bool battleStop=inBattle() && (dialogue || controlLost || !std::strcmp(reason,"context") ||
+            !std::strcmp(reason,"reset") || !std::strcmp(reason,"map changed"));
+        if(dialogue && battleStop) spokenReason=L"battle started";
         if(spokenReason) recordLog("auto walk stopped: %s (%ls)",reason,spokenReason);
         else recordLog("auto walk stopped: %s",reason);
-        const bool controlLost=!std::strcmp(reason,"native player control disabled");
-        const bool battleStop=inBattle() && (controlLost || !std::strcmp(reason,"context") ||
-            !std::strcmp(reason,"reset") || !std::strcmp(reason,"map changed"));
         if(!cancelled && setting(Setting::AutoWalk) && (controlLost || battleStop)) {
             // Keep the last field position and room, not a battle actor's pose.
             resumeCancel=false;resumeWhere=last;resumeEpoch=epoch;resumePhase=battleStop?ResumeBattle:ResumeCandidate;
@@ -289,10 +291,23 @@ void textOpened(Event& e) {
 }
 // Common 005E is also used by normal exits and authored events. Its owner
 // cancels immediately. Queue the reason without interrupting the native message.
-void controlDisabled(Event&) {
-    if(autoWalkActive()) {NavLeg leg;if(navLeg(leg) && leg.target.resetTile) clearNavRoute();}
-    stop("native player control disabled",ControlDisabled);
+bool destinationTookControl() {
+    NavLeg leg;
+    if(!navLeg(leg)) return false;
+    if(leg.target.resetTile) clearNavRoute();
+    // An exit can fire before the worker publishes arrival. Test the
+    // actual entry region or final point, never an intermediate waypoint.
+    const auto player=playerPosition();
+    const auto& zone=leg.target.zone;
+    if(!zone.talk && (leg.arrived || (zone.valid && inInteractionZone(zone,player)))) return true;
+    return distanceXZ(leg.goal,leg.final)<.01 && std::abs(leg.goal.y-leg.final.y)<.01 &&
+        distanceXZ(player,leg.final)<=AutoWalkPointRange && std::abs(player.y-leg.final.y)<=8;
 }
+void stopForControlLoss() {
+    if(autoWalkActive() && destinationTookControl()) stop("arrived");
+    else stop("native player control disabled",ControlDisabled);
+}
+void controlDisabled(Event&) {stopForControlLoss();}
 void controlRestored(Event&) {if(resumePhase.load()==ResumeCandidate && !inBattle()) resumePhase=ResumeNone;}
 // Battle completion can run without intervening field-input updates. Confirm
 // the candidate before native completion restores control or reloads the field.
@@ -315,9 +330,9 @@ void stopAutoWalk() {
     cancelFieldResume();
     if(requestStop("cancelled")) output(L"Auto walk stopped: cancelled",false,stopProducer());
 }
-void handoffAutoWalkToPedestal() {
+void handoffAutoWalk(const char* reason) {
     cancelFieldResume();
-    requestStop("pedestal handoff");
+    requestStop(reason);
 }
 void cancelAutoWalkResume() {if(resumePhase.load()!=ResumeNone) resumeCancel=true;}
 bool toggleAutoWalkOff() {
@@ -425,7 +440,9 @@ void updateAutoWalk() {
     const auto now=nowMs();
     if(cancel) {stop("player input",L"player input");return;}
     if(const auto reason=unsafeReason()) {
-        stop(std::wcscmp(reason,ControlDisabled)==0?"native player control disabled":"context",reason);return;
+        if(std::wcscmp(reason,ControlDisabled)==0) stopForControlLoss();
+        else stop("context",reason);
+        return;
     }
     if(previous && now-previous>600) {stop("field update interrupted",L"game paused");return;}
     const auto frameMs=previous?now-previous:0;previous=now;inputTrace.active=false;

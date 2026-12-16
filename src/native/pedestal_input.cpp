@@ -49,7 +49,7 @@ std::atomic<unsigned> cancelRevision{1};
 unsigned observedCancel=1;
 struct {unsigned epoch=0;uintptr_t chunk=0;unsigned allocation=0;int worker=-1;double radius=0;unsigned control=0,local=0,id=0;} remembered;
 void haltWalk() {
-    if(autoWalkActive()) handoffAutoWalkToPedestal();
+    if(autoWalkActive()) handoffAutoWalk("pedestal handoff");
     active.walkInput=autoWalkInputRevision();
 }
 thread_local uintptr_t interpreter=0;

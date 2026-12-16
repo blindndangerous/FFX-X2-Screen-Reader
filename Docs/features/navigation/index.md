@@ -12,12 +12,24 @@ facing. The worker announces arrival only after the native owner accepts the
 ticket. Changing the ticket cannot restart the three-second stall limit or
 the fifteen-second recovery limit. Cancelling outside the zone returns the
 route to manual tracking. Releasing the ticket cannot confirm arrival.
+The worker remembers whether it was waiting for native facing on that route.
+Only an interrupted check can undo the settled arrival. Walking away from a
+completed manual route leaves its beacon quiet.
 
 Pedestal input observes Common 005E first. A verified touch or push takes
 over movement without a generic cancellation. The pedestal reports its own
 outcome. Other control losses go to Auto walk, which preserves the battle
 resume rules. A worker stopping a route reads only the published resume
 phase. The first owner to report a route failure claims its speech.
+
+The control-disable hook and the field update both check the copied walk-in
+region and final endpoint against the native pose. Reaching the destination
+releases movement silently. A waypoint alone cannot suppress an unexpected
+takeover. The Djose reset tile also retires its route. Once the original
+destination is available across a native crossing, the worker retires the
+approach silently. A new selection invalidates pending actions and ends both
+the walk and pedestal assistance before clearing the route. The selection
+supplies feedback. The explicit Backslash toggle still reports cancellation.
 
 The worker compares each refreshed contact band against the initial request
 within 0.1 units. This allows a scan to finish through idle animation without

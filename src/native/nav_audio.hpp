@@ -27,6 +27,7 @@ inline std::atomic<unsigned> navRouteObservationRevision{0};
 // Game thread only: the owner reads the copy captured with each scene.
 inline std::atomic<int> navContactHoldWorker{-1};
 struct NavAudioState {unsigned contextSerial=navAudioContextSerial(); float pan=0,front=1,steps=0; unsigned walls=0; bool beacon=false,active=false; };
+inline constexpr double AutoWalkPointRange=1.0;
 struct NavLeg { Point start,goal,final; NativeRouteTarget target; unsigned epoch=0; bool arrived=false;
     unsigned collisionSerial=navCollisionSerial(),arrivalTicket=0;bool pendingCollision=false,pendingObservation=false;
     unsigned panelRevision=0;ULONGLONG panelCapturedAt=0;double panelCorridor=0; };

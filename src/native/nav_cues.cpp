@@ -69,6 +69,7 @@ struct State {
     // The stray-touch route hold as it was when this scene was captured.
     int contactHoldWorker=-1;
     bool arrived=false,arrivalReported=false,awaitingRest=false,corrected=false,allowed=false,ready=false;
+    bool awaitingFacing=false;
     // The game took player control during this route, such as a floor control scene.
     bool activationContact=false;
     // Consecutive complete, controllable field observations without the target.
@@ -89,7 +90,7 @@ void reportSuppressedRebuilds(State& s) {
 }
 void clearOwned() {
     auto& s=owned();reportSuppressedRebuilds(s);s.legs.clear();s.destination.clear();s.target={};s.routeEpoch=0;s.nextLeg=1;s.arrived=s.arrivalReported=s.awaitingRest=s.corrected=s.activationContact=false;
-    s.spokenTargetName.clear();s.spokenTargetEpoch=0;
+    s.awaitingFacing=false;s.spokenTargetName.clear();s.spokenTargetEpoch=0;
     s.revision=clearRevision.load(std::memory_order_acquire);known=false;publishEmpty();navRouteObservationPending=false;
 }
 bool current() {return state.ready() && owned().epoch==generation() && owned().revision==clearRevision.load(std::memory_order_acquire);}
@@ -200,7 +201,7 @@ void setRoute(const std::vector<Point>& points,const Entity& target,bool newRout
         s.legs=std::move(safe);
     } else s.legs=points;
     s.epoch=generation();s.nextLeg=1;s.routeEpoch=s.epoch;s.arrived=false;s.activationContact=false;s.missing=0;
-    s.awaitingRest=s.corrected=false;
+    s.awaitingRest=s.corrected=s.awaitingFacing=false;
     s.routeCollisionSerial=s.collisionSerial;s.routeCollision=s.copiedCollision;
     // The staged row retains the final selection. Arrival and Auto walk
     // speak the actual prerequisite. Remiem's feather is a talk zone and
@@ -241,10 +242,11 @@ bool needsNativeArrival(const State& s) {
         (autoWalkActive() || navDrivingArrivalTicket.load(std::memory_order_acquire)==s.arrivalTicket);
 }
 void finishArrival(State& s) {
+    s.awaitingFacing=false;
     if(!s.arrived || !s.routeEpoch) return;
     if(needsNativeArrival(s)) {
         const auto result=navArrivalResult.load(std::memory_order_acquire);
-        if(result/2!=s.arrivalTicket) return;
+        if(result/2!=s.arrivalTicket) {s.awaitingFacing=true;return;}
         if(!(result&1)) {s.routeEpoch=0;return;}
     }
     if(!s.arrivalReported) {
@@ -275,7 +277,7 @@ void advance() {
     }
     // A later pose can still drift out after the settled handoff. Select the
     // nearest reachable endpoint once and keep it stable while input pulses.
-    const bool outside=s.routeEpoch==s.epoch && s.arrived && s.target.zone.talk && !s.collision.panels.required &&
+    const bool outside=s.routeEpoch==s.epoch && s.arrived && s.awaitingFacing && !s.collision.panels.required &&
         !s.target.swimApproach && (!s.target.pushControl || pedestalSocketTarget(s.target)) &&
         navArrivalResult.load(std::memory_order_acquire)/2!=s.arrivalTicket && !inInteractionZone(s.target.zone,s.player);
     // A cancelled correction no longer needs native facing. Dropping its
@@ -297,7 +299,7 @@ void advance() {
             s.nextLeg=s.legs.size()-1;
         const auto goal=s.legs[s.nextLeg];const double steps=distanceXZ(s.player,goal)/11.13;
         const bool autoWalk=setting(Setting::AutoWalk)!=0;
-        const auto pointRange=autoWalk?1.0:11.13;
+        const auto pointRange=autoWalk?AutoWalkPointRange:11.13;
         const bool closeEnough=!autoWalk || horizontal || !s.target.zone.valid || s.target.zone.crossing ||
             s.target.pushControl || s.target.butterfly || s.target.zone.talk || distanceXZ(s.player,goal)<=pointRange ||
             (steps<=1 && passedLegEndpoint(s.legs[s.nextLeg-1],goal,s.player));
@@ -519,7 +521,7 @@ void updateOwnedNavAudio(const nav::Scene& observation,const Mesh& mesh,const st
         // Once the original destination is on this bank, the native crossing
         // consumed its takeoff. A new explicit path starts the remaining walk.
         if(s.target.viaForWorker>=0 && std::any_of(targets.begin(),targets.end(),[&](const Entity& e) {return e.worker==s.target.viaForWorker;})) {
-            stopAutoWalk();clearNavRoute();return;
+            handoffAutoWalk("native crossing");clearNavRoute();return;
         }
         const auto target=std::find_if(targets.begin(),targets.end(),[&](const Entity& e) {return e.actor==s.target.actor && e.worker==s.target.worker && e.id==s.target.id && e.pushControl==s.target.pushControl && e.pushLocal==s.target.pushLocal;});
         if(s.target.butterflyStart) {

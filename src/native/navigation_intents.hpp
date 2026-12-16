@@ -8,8 +8,9 @@ void startNavigationIntents(); // Bootstrap; preallocated facts only after publi
 unsigned navigationIntentRevision();
 void invalidateNavigationIntents(); // Atomic invalidation, any reset/input owner.
 // Stop the walk before its pedestal or route can retire it silently.
+// The new selection or path owns feedback. Backslash toggles off separately.
 inline void cancelNavigationCommand() {
-    invalidateNavigationIntents();stopAutoWalk();cancelPedestal();clearNavRoute();
+    invalidateNavigationIntents();handoffAutoWalk("navigation command");cancelPedestal();clearNavRoute();
 }
 bool submitNavigationIntent(const Scene&,const Entity&,Intent,unsigned manual,unsigned revision,bool* busy=nullptr);
 void dispatchNavigationIntents(); // Native input owner; established deferred-action boundary.

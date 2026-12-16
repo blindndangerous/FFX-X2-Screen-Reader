@@ -258,6 +258,7 @@ void refreshSwimmingGoal(Entity& entity) { if(entity.swimDepth) std::abort(); }
 void armPedestal(const Entity&) {}
 void startAutoWalk() {}
 void stopAutoWalk() {}
+void handoffAutoWalk(const char*) {}
 void cancelPedestal() {}
 void clearNavRoute() {}
 std::atomic<int> scene{0};

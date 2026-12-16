@@ -1,6 +1,7 @@
 // Reuse only the synthetic native/input and semantic speech adapters. Both
 // route retirement and Auto walk below link their production implementations.
 #define FFX_NAV_CUES_INTEGRATION_TEST
+#include "../navigation_intents.hpp"
 #define main autoWalkComponentFixtureEntry
 #include "auto_walk_fixture.cpp"
 #undef main
@@ -11,6 +12,7 @@
 
 namespace ffx {
 void prepareNavRetirement();
+void cancelPedestal() {}
 bool outputDialogue(const std::wstring& text,bool interrupt,const char* producer,bool) {return output(text,interrupt,producer);}
 bool cameraBasis(Point& f,Point& right) {f=forward;right={f.z,0,-f.x};return camera;}
 std::vector<Entity> butterflyTargets() {return {};}
@@ -28,7 +30,7 @@ void publishPositionalCue(float,float,bool,unsigned) {}
 std::wstring describePedestalSide(Point,Point) {return {};}
 }
 namespace ffx::speechq {void notifyPreparation() noexcept {}}
-namespace ffx::nav {void requestNavigationScene() {}}
+namespace ffx::nav {void requestNavigationScene() {} void invalidateNavigationIntents() {}}
 
 void socketArrivalFixtures() {
     Mesh mesh;mesh.openPlane=true;mesh.planeY=-18;
@@ -159,7 +161,7 @@ void interactionHomeFixtures() {
 int main() {
     using namespace ffx;
     memory=reinterpret_cast<uintptr_t>(VirtualAlloc(nullptr,0x2100000,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE));
-    check(memory!=0,"isolated native field configuration");prepareNavRetirement();
+    check(memory!=0,"isolated native field configuration");prepareNavRetirement();installAutoWalk();
     static nav::Scene observation;Mesh mesh;mesh.openPlane=mesh.fixedHeight=true;
     Entity target;target.name=L"Cancel fixture goal";target.position={0,0,100};target.worker=1;
     observation.control=observation.controlled=true;
@@ -181,6 +183,37 @@ int main() {
             "retired completion route ignores later target movement and inactivity without Route lost");
     }
     nativeOwner=false;speechq::Header header{};header.generation=epoch;
+    for(bool reset:{false,true}) {
+        auto entry=target;entry.resetTile=reset;entry.worker=reset?67:1;
+        entry.zone.valid=true;entry.zone.shape=3;entry.zone.center=entry.position;
+        entry.zone.width=entry.zone.depth=5;entry.zone.height=2;
+        nativeOwner=false;updateOwnedNavAudio(observation,mesh,{entry},header,L"");
+        routeNavAudio({{},entry.position},entry);
+        nativeOwner=true;begin();speech.clear();
+        check(autoWalkActive(),"walk started before native entry");
+        player={0,0,96};Event disable;hooks.at(0x471980)(disable);updateAutoWalk();
+        check(!autoWalkActive() && !keyboard()[0xc8] && !navDrivingArrivalTicket && speech.empty() && navRouteKnown()!=reset,
+            "native entry before the final point is quiet and only the Djose reset tile consumes its route");
+        nativeOwner=false;clearNavRoute();
+    }
+    for(bool crossing:{true,false}) {
+        auto route=target;
+        if(crossing) {route.worker=-1;route.viaForWorker=target.worker;}
+        nativeOwner=false;updateOwnedNavAudio(observation,mesh,{route},header,L"");
+        routeNavAudio({{},route.position},route);
+        nativeOwner=true;begin();speech.clear();
+        check(autoWalkActive() && keyboard()[0xc8] && navDrivingArrivalTicket,"a walk is driving before the handoff");
+        const auto revision=autoWalkInputRevision();
+        if(crossing) {
+            nativeOwner=false;updateOwnedNavAudio(observation,mesh,{target},header,L"");nativeOwner=true;
+        } else nav::cancelNavigationCommand();
+        updateAutoWalk();
+        check(!autoWalkActive() && !keyboard()[0xc8] && !navDrivingArrivalTicket && !navRouteKnown() &&
+            autoWalkInputRevision()!=revision && speech.empty(),crossing?
+            "a native crossing consumes the takeoff without saying cancelled":
+            "browsing destinations retires the active walk without saying cancelled");
+    }
+    nativeOwner=false;
     updateOwnedNavAudio(observation,mesh,{target},header,L"");
     routeNavAudio({{},target.position},target);
     nativeOwner=true;begin();speech.clear();

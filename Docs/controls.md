@@ -547,6 +547,9 @@ The field controller route command (right trigger) also starts walking. Movement
 Pressing **Backslash** (or the right trigger) again while walking stops the walk and says **Auto walk stopped: cancelled**,
 without reading the route again. It also ends any pedestal approach the walk was
 making, so the walk does not start again by itself.
+Rescanning with **Backtick** or browsing with **[** or **]** also ends the
+walk and any pedestal assistance. You hear the new selection or scan results
+without a separate cancellation message.
 Screen-reader commands do not cancel it: an arrow, Enter or Escape pressed while
 **Insert**, **Numpad Insert** or **Caps Lock** is held is left to the screen reader
 until that key is released, and does not steer the character. Dialogue, scripted
@@ -580,6 +583,10 @@ change or the game taking control. “Game focus unavailable” means Windows
 could not identify the foreground window. “Focus lost” means another process
 has focus. “Input dialog opened” identifies the mod's input dialog.
 Arrival and route loss keep their own announcements.
+Reaching the selected exit, stepping onto the Djose reset tile or taking a
+native crossing adds no stop message. After crossing, request the remaining
+route again. If dialogue opens when the game already reports a battle, the
+stop reason is “battle started”. Earlier dialogue keeps its own reason.
 The nonblocking swimming controls overlay leaves Auto walk active; actual
 dialogue and cutscenes still cancel it.
 

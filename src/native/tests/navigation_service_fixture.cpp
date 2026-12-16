@@ -41,6 +41,7 @@ bool deferNativeAction(NativeAction action) {
 }
 void installAutoWalk() {}void installPedestal() {}
 void stopAutoWalk() {++manualInputRevision;}
+void handoffAutoWalk(const char*) {stopAutoWalk();}
 void suspendAutoWalk() {stopAutoWalk();}
 void releaseAutoWalk() {stopAutoWalk();}
 bool toggleAutoWalkOff() {return false;}

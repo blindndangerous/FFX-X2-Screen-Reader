@@ -6,13 +6,14 @@
 #include "pedestal_fixture.cpp"
 #undef main
 #include "../field_controls.hpp"
+#include "../navigation_intents.hpp"
 #include "../text_plan.hpp"
 namespace ffx {
 uint64_t autoWalkClock() {return pedestalTestClock;}
 std::array<unsigned,4> movementKeys() {return {0xc8,0xcb,0xd0,0xcd};}
 bool swimmingGoalActive(const NativeRouteTarget&) {return false;}
 void resetNavAudio() {}
-namespace nav {bool settlePanelScripts() {return true;}}
+namespace nav {bool settlePanelScripts() {return true;} void invalidateNavigationIntents() {}}
 const char* faceNavigationTargetReason(const NativeRouteTarget& target) {return faceNavigationTarget(target)?nullptr:"unavailable";}
 FieldControlsSnapshot fieldControlsForSource(unsigned,uintptr_t) {return {};}
 FieldControlsClassification classifyFieldControls(const FieldControlsSnapshot&) {return FieldControlsClassification::Blocking;}
@@ -225,6 +226,11 @@ int main() {
     for(const auto speed:{10.0,50.0}) for(const auto frameMs:{17u,33u}) for(const auto keyboardDevice:{false,true})
         rampApproach(speed,frameMs,keyboardDevice?1:2,keyboardDevice,heading,warm);
     inputTraceChecks();precisionLifecycleChecks();
+    beginTrace({5,-10.008,133.4});
+    check(autoWalkActive() && pedestalAssistanceActive(),"selection starts during an assisted pedestal approach");
+    nav::cancelNavigationCommand();frame(0);tick();
+    check(!autoWalkActive() && !pedestalAssistanceActive() && !legValid && spoken.empty(),
+        "browsing retires pedestal assistance without a cancellation cue or restart");
     beginTrace({5,-10.008,133.4});disable(6,4,0x274b,false);restore();frame(0);
     check(!autoWalkActive() && spoken.size()==1 && spoken.front()==L"Auto walk stopped: player control disabled",
         "an unrelated takeover during a pedestal approach still belongs to Auto walk");

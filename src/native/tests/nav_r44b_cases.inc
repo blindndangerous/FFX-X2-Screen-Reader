@@ -3,10 +3,17 @@ void manualTalkArrivalCase() {
     Entity target;target.name=L"Manual talk target";target.worker=47;
     target.zone.valid=target.zone.talk=true;target.zone.shape=1;target.zone.range=5;target.zone.height=5;
     fixtureDriveRoute=false;navDrivingArrivalTicket=0;
-    player={10,0,0};fixtureRouteNavAudio({player,{3,0,0}},target);said.clear();
-    const auto before=arrivals;player={3,0,0};pump();pump();pump();
-    check(said.size()==1 && arrivals==before+1,"manual talk arrival speaks and tones once with Auto walk enabled");
-    clearNavRoute();fixtureFloor=saved;autoWalk=false;fixtureDriveRoute=true;
+    for(bool enabled:{false,true}) {
+        autoWalk=enabled;
+        player={10,0,0};fixtureRouteNavAudio({player,{3,0,0}},target);said.clear();
+        const auto before=arrivals;player={3,0,0};pump();pump();pump();
+        check(said.size()==1 && arrivals==before+1,"manual talk arrival speaks and tones once");
+        player={10,0,0};pump();pump();NavLeg leg;
+        check(navLeg(leg) && leg.arrived && !published.beacon && said.size()==1 && arrivals==before+1,
+            "walking out after a manual arrival cannot restart the beacon or repeat the arrival");
+        clearNavRoute();
+    }
+    fixtureFloor=saved;autoWalk=false;fixtureDriveRoute=true;
 }
 void cancelledTalkArrivalCase() {
     const auto saved=fixtureFloor;fixtureFloor={};fixtureFloor.openPlane=true;autoWalk=true;

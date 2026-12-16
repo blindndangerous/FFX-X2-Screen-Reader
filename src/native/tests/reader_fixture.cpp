@@ -110,6 +110,7 @@ void resetNavAudio() {fixtureRoute=false;}
 void clearNavRoute() {fixtureRoute=false;}
 void stopAutoWalk() {}
 bool fixtureWalking=false;
+void handoffAutoWalk(const char*) {fixtureWalking=false;}
 bool autoWalkActive() {return fixtureWalking;}
 bool toggleAutoWalkOff() {const bool was=fixtureWalking;fixtureWalking=false;return was;}
 void suspendAutoWalk() {}
@@ -910,9 +911,16 @@ int main(int argc, char** argv) {
     // the next complete native field observation before reading an index.
     keys[VK_OEM_3](false);
     expect(L"Villager, 10.8 steps unknown","first native list observation omits the total");
+    fixtureWalking=fixtureRoute=true;
     count=said.size(); keys[VK_OEM_3](false);navigationFixturePump();
+    check(!fixtureWalking,"scanning destinations retires the current walk");
     check(said.size()==count+2 && said[count].first==L"1 All","navigation scan count queues before selection");
     expect(L"Villager, 10.8 steps unknown, 1 of 1","navigation native name and distance");
+    for(unsigned key:{VK_OEM_4,VK_OEM_6}) {
+        fixtureWalking=fixtureRoute=true;count=said.size();keys[key](false);navigationFixturePump();
+        check(!fixtureWalking && said.size()==count+1,"browsing either direction stops walking and only reads the selection");
+        expect(L"Villager, 10.8 steps unknown, 1 of 1","browsing keeps destination speech");
+    }
     setSetting(Setting::HideUnreachable,0); count=said.size(); keys['U'](false);navigationFixturePump();
     check(setting(Setting::HideUnreachable)==1 && said.size()==count+2 && said[count].first==L"Hide unreachable destinations: On. Reachability unavailable; destinations remain listed","U enables the saved filter and retains destinations with unknown collision");
     expect(L"Villager, 10.8 steps unknown, 1 of 1","filter preserves the selected destination");

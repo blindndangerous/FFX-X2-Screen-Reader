@@ -524,6 +524,10 @@ cl /nologo /W4 /EHsc /std:c++17 /MT /DFFX_READER_TEST /DFFX_DEV_UTILITIES /Fe:au
 if not "%errorlevel%"=="0" goto failed
 .\auto_walk_fixture.exe
 if not "%errorlevel%"=="0" goto failed
+cl /nologo /W4 /EHsc /std:c++17 /MT /DFFX_READER_TEST /Fe:release_auto_walk_fixture.exe "%TEST_SRC%auto_walk_fixture.cpp" "%TEST_SRC%..\auto_walk.cpp" "%TEST_SRC%..\movement_keys.cpp" "%TEST_SRC%..\game_binding_input.cpp" /link user32.lib
+if errorlevel 1 goto failed
+.\release_auto_walk_fixture.exe
+if errorlevel 1 goto failed
 cl /nologo /W4 /WX /EHsc /std:c++17 /MT /Fe:nav_facing_reason_fixture.exe "%TEST_SRC%nav_facing_reason_fixture.cpp" "%TEST_SRC%..\nav_facing.cpp" /link user32.lib
 if not "%errorlevel%"=="0" goto failed
 .\nav_facing_reason_fixture.exe

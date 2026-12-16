@@ -155,6 +155,9 @@ int main() {
     r45WalkCases();if(GetEnvironmentVariableA("R45_CASE",nullptr,0)) return 0;
     begin();speech.clear();Event stopEvent;hooks.at(0x4b8980)(stopEvent);updateAutoWalk();
     check(speech.size()==1 && speech.back()==L"Auto walk stopped: dialogue" && !lastInterrupt,"dialogue stop speaks its reason once without interrupting");
+    begin();speech.clear();battle=true;hooks.at(0x4b8980)(stopEvent);updateAutoWalk();
+    check(!autoWalkActive() && autoWalkResumePending() && speech.size()==1 && speech.front()==L"Auto walk stopped: battle started" && !lastInterrupt,
+        "dialogue opening during a confirmed battle reports the battle once and preserves resume");
     begin();speech.clear();player={100,0,0};updateAutoWalk();updateAutoWalk();
     check(speech.size()==1 && speech.back()==L"Auto walk stopped: player relocated","relocation stop speaks once");
     begin();speech.clear();++epoch;updateAutoWalk();updateAutoWalk();
@@ -413,6 +416,27 @@ int main() {
     begin(); hooks.at(0x471980)(e); check(!keyboard()[0xc8],"native silent cutscene control-disable event cancels immediately");
     {
         auto* control=reinterpret_cast<uint8_t*>(address(0x1000000));
+        for(bool polled:{false,true}) {
+            const auto disable=[&] {
+                speech.clear();*control=0;
+                if(polled) updateAutoWalk();else hooks.at(0x471980)(e);
+                check(!autoWalkActive() && !keyboard()[0xc8],"a destination takeover releases input immediately");
+                updateAutoWalk();
+            };
+            begin();leg.target.zone.valid=leg.target.zone.crossing=true;leg.target.zone.shape=2;
+            player={0,0,99};disable();
+            check(speech.empty(),"crossing an exit line one unit before the route endpoint is silent");
+            begin();leg.target.resetTile=true;player=leg.final;disable();
+            check(!known && speech.empty(),"the Djose reset tile consumes its route without a stop cue");
+            begin();player={0,0,99.5};disable();
+            check(speech.empty(),"an ordinary destination inside the final arrival radius is silent");
+            begin();leg.goal=player={0,0,40};disable();
+            check(speech.size()==1 && speech.front()==L"Auto walk stopped: player control disabled",
+                "reaching an intermediate waypoint cannot hide an unexpected takeover");
+            begin();leg.target.zone.crossing=true;player={0,12,100};disable();
+            check(speech.size()==1 && speech.front()==L"Auto walk stopped: player control disabled",
+                "an exit on another floor cannot hide an unexpected takeover");
+        }
         begin();speech.clear();*control=0;hooks.at(0x471980)(e);
         check(!autoWalkActive() && !keyboard()[0xc8] && speech.size()==1 && speech.back()==L"Auto walk stopped: player control disabled" && !lastInterrupt,
             "native takeover reports the reason without interrupting the game");
@@ -430,6 +454,8 @@ int main() {
     devFocusHoldFlag=false;updateAutoWalk();
     check(!autoWalkActive() && speech.size()==1 && speech.front()==L"Auto walk stopped: focus lost",
         "releasing the development hold restores the sampled focus reason");
+#else
+    static_assert(!devFocusHeld(),"release builds cannot bypass the foreground check");
 #endif
     for(unsigned context=0;context<9;++context) {
         begin();speech.clear();

@@ -24,7 +24,7 @@ unsigned epoch=1,arrivals=0,publications=0,pauses=0;
 unsigned floorReads=0;
 unsigned autoWalkStops=0;
 unsigned previewStops=0;
-void stopAutoWalk() {++autoWalkStops;}
+void handoffAutoWalk(const char*) {++autoWalkStops;}
 void releaseAutoWalk() {++autoWalkStops;}
 bool fixtureWalkEngaged=false;
 bool autoWalkActive() {return fixtureWalkEngaged;}
