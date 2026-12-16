@@ -1,8 +1,9 @@
-# FFX Screen Reader — 1.0.2
+# FFX and FFX-2 Screen Reader
 
 The FFX Screen Reader makes Final Fantasy X HD Remaster on Steam accessible with spoken menus, dialogue, battles, field navigation, puzzle guidance and optional assistance.
 
-FFX-2 and Last Mission support are not included.
+The published 1.0.2 release covers FFX. This source branch also has
+[partial FFX-2 main-story support](#final-fantasy-x-2). Last Mission is not supported.
 
 The release ZIP contains one Windows installer, including the required x86 PRISM runtime and notices. Upgrades preserve accessibility settings.
 
@@ -10,7 +11,7 @@ See the [player guide](Docs/controls.md) for controls and features, and the [cha
 
 To build or change the mod, see [CONTRIBUTING.md](CONTRIBUTING.md). Design decisions are recorded in [Docs/adr](Docs/adr/README.md).
 
-## Getting started
+## Getting started with FFX
 
 After the opening notices, press the spoken keyboard advance key (B in the tested mapping) or controller Menu/Start to reach the title menu.
 
@@ -20,8 +21,7 @@ After the opening notices, press the spoken keyboard advance key (B in the teste
   each launch. When off, speech, cues and assistance stop, and normal keys pass
   to the game. Turning it on announces **Screen reader mod on** and re-reads
   the current supported state without replaying a backlog. Turning it off says
-  **Screen reader mod off**. The toggle listener also works in FFX-2, but FFX-2
-  screen reading is not supported.
+  **Screen reader mod off**.
 - **I:** read available native descriptions.
 
 Optional assistance settings default Off unless the guide says otherwise.
@@ -38,8 +38,8 @@ Four independent preparation options assist Calm Lands Chocobo training, the Rem
 
 ## Installation
 
-1. Close the game and launcher. Extract the **1.0.2** release ZIP.
-2. Run **InstallFFXScreenReader.exe** and check the selected game folder. Use **Browse** if needed.
+1. Close both games and the launcher. Extract your release ZIP.
+2. Run **InstallFFXScreenReader.exe** once. Check the shared HD Remaster folder containing `FFX.exe`, `FFX-2.exe` and `FFX&X-2_LAUNCHER.exe`. Use **Browse** if needed.
 3. If setup detects an old launch redirect, choose **Repair launch redirection**, review and confirm its listed changes, and save the backup. Then choose **Install**.
 4. Wait for **Installation complete**, close setup, start your screen reader and launch through Steam.
 
@@ -51,7 +51,7 @@ Normal installation does not edit registry values. Optional launch repair requir
 
 - **Restore launch backup:** undo a launch repair.
 - **Check launch redirection:** check without making changes.
-- **Uninstall:** remove the screen reader, including files from older versions, and restore the original launcher configuration. Files that setup replaced from other mods are restored. It stops without changes if any of those files changed since the newest installation.
+- **Uninstall** in the current setup removes the shared reader for both games and restores the original launcher configuration. Files that setup replaced from other mods are restored. It stops without changes if any of those files changed since the newest installation.
 
 If setup reports a missing or modified original file, use Steam **Properties > Installed Files > Verify integrity of game files**.
 
@@ -63,7 +63,37 @@ If Windows Security blocks the download, stop and report the threat name and aff
 
 The launcher now speaks arrow-selected choices in all eight native launcher languages. Its labels follow the artwork and current native language; native settings controls keep their own accessibility. To change the game language itself, use its settings file under `Documents\SQUARE ENIX` and restart.
 
-## Known issues and coverage
+## Final Fantasy X-2
+
+Choose **Final Fantasy X-2** in the Steam launcher. Use English game text.
+An X-2 build says “FFX-2 screen reader loaded. F8 opens accessibility settings.”
+It reads **New Game** and **Load Game** on the title screen. An extra title
+choice can be silent. The basic build does not read the save slots inside Load Game.
+
+In the main story, open the field menu with your menu key, usually V.
+Move with the arrows to hear the selected command, such as Items or Equip.
+
+- **F11** repeats the last game line with available help. On Items, expect “Items. Use items.”
+- **F7** toggles Autodetail. It starts off. Turn it on to hear descriptions as you move.
+- **F8** opens settings. Choose **Miscellaneous**, then **Autodetail** to change the same setting. FFX and X-2 share it.
+- **Ctrl+Shift+F12** turns the mod off or on for the current session.
+
+Basic support requires the `--ffx2` build switch.
+The `--ffx2-experimental` build adds submenus, shopping,
+save slots, dialogue, battle speech, navigation and selected mission cues.
+These are build options. F8 cannot enable missing readers.
+
+Speech-only completion is unverified. See the [X-2 controls](Docs/controls.md#final-fantasy-x-2),
+[build flags](Docs/gameArchitecture.md#ffx-2-build-flags) and
+[story minigames](Docs/ffx2-minigames.md). The chapter notes contain spoilers.
+
+- [Chapter 1 gaps](Docs/ffx2-chapter1-gaps.md)
+- [Chapter 2 gaps](Docs/ffx2-chapter2-gaps.md)
+- [Chapter 3 gaps](Docs/ffx2-chapter3-gaps.md)
+- [Chapter 4 gaps](Docs/ffx2-chapter4-gaps.md)
+- [Chapter 5 gaps](Docs/ffx2-chapter5-gaps.md)
+
+## Known issues and coverage for FFX
 
 Release 1.0.2 adds the Blitzball setup/possession fixes, equipment-capacity speech, separate shop extra information, L1/LB puzzle guidance in mod mode and faster shared route smoothing. These changes pass offline checks; fresh gameplay, controller and audible-response confirmation remain pending.
 
@@ -77,7 +107,6 @@ Release 1.0.1 verifies each temple’s Baaj prerequisite flag after its destruct
 - The reported Windows Application Control block for `magic_0260.dll` remains unresolved.
 - Other minigames and side activities are incomplete.
 - Full mod UI localization and HRTF coverage remain incomplete.
-- FFX-2 and Last Mission support are not included.
 
 ## Building from source
 

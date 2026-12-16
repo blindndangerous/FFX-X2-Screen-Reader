@@ -22,18 +22,20 @@ This guide explains how to build and test the FFX Screen Reader, and which rules
 
 ## Set up the build environment
 
-The build and test scripts call a `dev_env.bat` file three directories above the repository root. If that file does not exist, set the same variables in your command prompt before you run a script.
+Run `powershell -ExecutionPolicy Bypass -File tools\fetch_deps.ps1` to fetch
+the pinned MinHook and SDL3 dependencies. The build and native tests use
+`tools\env.bat` to locate Visual Studio and these dependencies.
 
-Set these variables:
+Optional environment overrides include the following.
 
-- `DEV_ROOT`: any existing folder. The scripts stop if it is not set.
 - `VCVARSALL`: the full path of `vcvarsall.bat` from Visual Studio 2022.
 - `CMAKE_EXE`: the full path of `cmake.exe`.
 - `MINHOOK_ROOT`: the MinHook folder that contains `include` and `bin\MinHook.x86.lib`.
 - `SDL3_SOURCE`: the SDL3 3.4.4 source folder.
 - `FFX_EVIDENCE_ROOT`: a folder outside every Git repository. Tests write their build output there.
-
-`GAME_ROOT` is needed only for deployment. Deployment also needs `dev_env.bat`: `src/proxy/deploy.bat` calls its `find_game` helper to find the Steam game folder. Leave both out if you do not deploy.
+- `PRISM_ROOT` points to the PRISM tree containing `packages\<package_id>\runtime`
+  for the package pinned in `prism.lock.json`. Set this for packaging and
+  full installer tests. The dependency fetcher does not download PRISM.
 
 ## Build
 
@@ -45,12 +47,18 @@ src\proxy\build_dinput8.bat --no-deploy
 
 The build writes `dinput8.dll`, the launcher DLLs and their dependencies to `install\native`.
 
-Always pass `--no-deploy` unless you intend to replace the mod in your game folder. Without it, the script runs `src\proxy\deploy.bat`, which writes to `GAME_ROOT`.
+Deployment requires an explicit `--deploy`. The script accepts `--no-deploy`
+for compatibility. Both games load the same proxy from the HD Remaster
+folder. Each build replaces the staged DLL, so rebuild the intended variant
+before packaging. See the [release procedure](Docs/release.md).
 
 Other flags:
 
 - `--release`: build without the developer utilities. Use it for player builds.
 - `--test-build`: also builds without the developer utilities.
+- `--ffx2` enables the basic X-2 reader. The ordinary build leaves it off.
+- `--ffx2-experimental` also enables the [experimental groups](Docs/gameArchitecture.md#ffx-2-build-flags).
+  Keep this switch out of player builds.
 
 ## Test
 
@@ -63,6 +71,12 @@ src\native\tests\run_tests.bat
 With no argument, the script runs the main chain of suites in order and stops at the first failure. Some suites run only when you name them. To run one suite, pass its name, for example `--readers`, `--abi` or `--threading`. The `if /I` lines at the top of `run_tests.bat` list every suite name.
 
 The fixtures use a fake PRISM library and copied data. They do not start the game or a screen reader. A passing fixture is not proof that a change works in the game.
+
+Run `powershell -ExecutionPolicy Bypass -File src\installer\tests\run_tests.ps1`
+for setup. Check for skipped PRISM cases. Its synthetic installations cover
+both games sharing one folder, the stock file list, reinstall, rollback and
+uninstall. The [live installation checks](Docs/ffx2-ingame-checklist.md#shared-installation)
+remain separate.
 
 ## Rules for changes
 

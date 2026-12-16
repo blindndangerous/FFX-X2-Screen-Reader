@@ -1,10 +1,40 @@
 ## FFX-2 main-story checkpoint
 
-November 21. FFX-2 support is off by default. The ordinary build treats
-FFX-2.exe as an unverified executable and installs no game hook, so FFX and
-FFX-2 behave as before. `src\proxy\build_dinput8.bat --ffx2` defines
-`FFX2_SUPPORT=1` and enables the FFX-2 path below. `--ffx2-experimental` also
-defines `FFX2_EXPERIMENTAL_FIELD_TEXT=1` and `FFX2_EXPERIMENTAL_CONFIG=1`.
+### FFX-2 build flags
+
+The ordinary build leaves `FFX2_SUPPORT` off. Use `--ffx2` for the basic reader.
+With `FFX2_SUPPORT=1`, the proxy checks the executable name and SHA-256
+before starting X-2 input, load boundaries, startup speech, title focus,
+main-story top-menu focus and help, F7, F8 and F11. The global mod toggle
+also works without the reader. `--ffx2-experimental` adds five groups.
+
+- `FFX2_EXPERIMENTAL_TITLE` is a legacy override. Title focus already
+  follows `FFX2_SUPPORT` in both X-2 builds. Setting the override to 0
+  suppresses New Game and Load Game. The third choice has no verified label.
+- `FFX2_EXPERIMENTAL_FIELD_TEXT` reads dialogue, choices, numeric entry,
+  the Celsius lift, Floating Ruins and Duty Calls. Mission sounds also
+  need navigation audio. Voice detection is incomplete.
+- `FFX2_EXPERIMENTAL_CONFIG` reads in-game Config rows, values and help.
+  F8 settings are independent.
+- `FFX2_EXPERIMENTAL_LISTS` reads Items, White Magic party focus, Equip,
+  Garment Grids, Abilities and learning, Accessories, Dresspheres, party
+  and creature details, shops, Save/Load and Celsius Mission Select.
+- `FFX2_EXPERIMENTAL_BATTLE` reads readiness, commands, targets, grid and
+  Spherechange, actions, effects, messages, visible party values and ATB,
+  AP and results. It does not reveal hidden enemy HP or predict turn order.
+- `FFX2_EXPERIMENTAL_NAVIGATION` provides room names, position, destination
+  browsing, directions, assisted walking, navigation sounds and battle return.
+
+Last Mission is unsupported. Prototypes for its text, save slots and
+dungeon floor, vitals and object browser share the field, lists and navigation
+flags respectively. Consider these paths when promoting any group.
+
+Setup recognizes both pinned inventories and verifies the entire shared
+depot, including the X-2 executable and stock modules. The X-2 reader
+recognizes only the [verified executable](ffx2-addresses.md#binaries) from
+manifest `1235377778411650212`. One seven-file payload uses the same
+`dinput8.dll`, settings and backup history for both games.
+See [shared installation checks](ffx2-ingame-checklist.md#shared-installation).
 
 ### Battle party review
 
@@ -85,8 +115,7 @@ and 0x3638a0). November 21: a default-off Config reader
 (`FFX2_EXPERIMENTAL_CONFIG=1`) speaks label, value and that help on row or value
 changes; the worker decodes owned bytes. Node-only Grid help refresh still needs
 producer evidence.
-No new submenu or battle hook exists. Every FFX-2 address/offset is UNVERIFIED in
-game. These main-story readers exclude Last Mission and minigames.
+The additional submenu and battle readers remain experimental.
 
 Under the field-text experiment the X-2 mission reader handles the
 Floating Ruins countdown, contextual Jump and Duty Calls. PInput supplies
@@ -99,12 +128,9 @@ The experimental Last Mission build separately reads dungeon floors, browsable o
 
 Static bytes, provenance and limits: [addresses](ffx2-addresses.md).
 The sole nonvisual gameplay procedure is [the checklist](ffx2-ingame-checklist.md).
-The full native suite is not green: the reader links but requires separately
-supplied external replay inputs, first `native/hudTextureClipBody.bin`.
-Offline verification: 580 checks across the five FFX-2 native fixtures, two
-Python runner regressions and 74 documented instruction-byte comparisons pass.
-These totals do not substitute for the missing replay suite or gameplay proof.
-This worktree task authorizes no game launch, attachment, deployment or push.
+The full native suite requires external replay inputs, including
+`native/hudTextureClipBody.bin`. Keep those files outside every Git tree.
+Offline replays cannot establish audible speech, latency or progression.
 
 ## October20 optional minigame completion
 
