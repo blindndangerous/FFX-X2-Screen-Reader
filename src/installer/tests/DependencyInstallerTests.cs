@@ -34,7 +34,7 @@ internal static class DependencyInstallerTests
     private static string Game(string name) {
         string game = InstallerPaths.InGame(root, name);
         Directory.CreateDirectory(game);
-        foreach (string file in new[] { "FFX.exe", "FFX&X-2_LAUNCHER.exe" })
+        foreach (string file in new[] { "FFX.exe", "FFX-2.exe", "FFX&X-2_LAUNCHER.exe" })
             File.WriteAllText(InstallerPaths.InGame(game, file), "Synthetic stock; never executed");
         return game;
     }
@@ -46,7 +46,7 @@ internal static class DependencyInstallerTests
         return new InstallerEngine(reader, hashes, delegate(string game, Action<string> status) {
             Assert(InstallerPaths.Full(game).Equals(expectedGame, StringComparison.OrdinalIgnoreCase), "Wrong fixture target");
             return MigrationPlan.FromCatalog(game, new BaseGameCatalog("synthetic", new[] {
-                Stock("FFX.exe"), Stock("FFX&X-2_LAUNCHER.exe") }), status);
+                Stock("FFX.exe"), Stock("FFX-2.exe"), Stock("FFX&X-2_LAUNCHER.exe") }), status);
         }, delegate {
             Assert(expectedGame.StartsWith(root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase), "Fixture escapes workspace");
         });
@@ -58,8 +58,23 @@ internal static class DependencyInstallerTests
                 (times ? ":" + System.IO.File.GetLastWriteTimeUtc(InstallerPaths.Native(path)).Ticks : ""));
         return result;
     }
-    private static void Same(string game, Dictionary<string, string> before, bool times) {
+    private static void Same(string game, Dictionary<string, string> before, bool times, bool rollback = false) {
         var after = Snapshot(game, times);
+        if (rollback) {
+            // Existing runtime checks run after setup has backed up the shared
+            // payload. Only a new, explicitly rolled-back backup may be added.
+            int added = 0;
+            foreach (string folder in Directory.GetDirectories(Path.Combine(game, "FFX_SR_Install_Backups"))) {
+                string report = Path.Combine(folder, "INSTALL_REPORT.txt");
+                if (before.ContainsKey(report.Substring(game.Length))) continue;
+                Assert(Array.IndexOf(File.ReadAllLines(report), "Setup result: rolled back") >= 0,
+                    "Refused install must not replace the active uninstall record");
+                foreach (string path in Directory.GetFiles(folder, "*", SearchOption.AllDirectories))
+                    after.Remove(path.Substring(game.Length));
+                added++;
+            }
+            Assert(added == 1, "Expected one rollback report");
+        }
         Assert(before.Count == after.Count, "Unexpected file count change");
         foreach (var file in before) Assert(after.ContainsKey(file.Key) && after[file.Key] == file.Value, "Changed file: " + file.Key);
     }
@@ -91,11 +106,14 @@ internal static class DependencyInstallerTests
             Directory.CreateDirectory(InstallerPaths.InGame(game, "mods"));
             File.WriteAllText(InstallerPaths.InGame(game, "mods/Tolk.dll"), "nested old Tolk");
             File.WriteAllText(InstallerPaths.InGame(game, "FFXAccessibility.ini"), "settings preserved");
-            string backup = Engine(game, Resource).Install(game, delegate { });
+            var installer = Engine(game, Resource);
+            string backup = installer.Install(InstallerPaths.InGame(game, "FFX-2.exe"), delegate { });
             Installed(game);
-            Assert(!File.Exists(InstallerPaths.InGame(game, "Tolk.dll")) && !File.Exists(InstallerPaths.InGame(game, "mods/Tolk.dll")), "Tolk removed");
+            Assert(!File.Exists(InstallerPaths.InGame(game, "Tolk.dll")), "Root Tolk removed");
             Assert(File.ReadAllText(InstallerPaths.InGame(backup, "Tolk.dll")) == "old Tolk", "Root Tolk backed up");
-            Assert(File.ReadAllText(InstallerPaths.InGame(backup, "mods/Tolk.dll")) == "nested old Tolk", "Nested Tolk backed up");
+            Assert(File.ReadAllText(InstallerPaths.InGame(game, "mods/Tolk.dll")) == "nested old Tolk" &&
+                !File.Exists(InstallerPaths.InGame(backup, "mods/Tolk.dll")) && installer.LeftInPlace.Contains(@"mods\Tolk.dll"),
+                "A nested copy belongs to another mod and stays in place");
             Assert(File.ReadAllText(InstallerPaths.InGame(game, "FFXAccessibility.ini")) == "settings preserved", "Settings preserved");
             string runtime = InstallerPaths.InGame(game, "PrismRuntime");
             var sdk = Snapshot(runtime, true);
@@ -104,7 +122,7 @@ internal static class DependencyInstallerTests
             File.WriteAllText(InstallerPaths.InGame(game, "PrismRuntime/prism-install.json"), "invalid receipt");
             var before = Snapshot(game, true);
             Refused(delegate { Engine(game, Resource).Install(game, delegate { }); }, "Prism prerequisite");
-            Same(game, before, true);
+            Same(game, before, true, true);
             string corrupt = Game("corrupt-package");
             before = Snapshot(corrupt, true);
             Refused(delegate { Engine(corrupt, delegate(string name) {
@@ -123,7 +141,7 @@ internal static class DependencyInstallerTests
             File.WriteAllText(InstallerPaths.InGame(foreign, "PrismRuntime/foreign.dll"), "preserved");
             before = Snapshot(foreign, true);
             Refused(delegate { Engine(foreign, Resource).Install(foreign, delegate { }); }, "Prism prerequisite");
-            Same(foreign, before, true);
+            Same(foreign, before, true, true);
             string longGame = Game("long/" + new string('a', 90) + "/" + new string('b', 90) + "/" + new string('c', 90));
             Engine(longGame, Resource).Install(InstallerPaths.Native(longGame), delegate { });
             Installed(longGame);
@@ -141,7 +159,7 @@ internal static class DependencyInstallerTests
             Assert(denied, "Production process/stock guard must refuse synthetic game");
             Same(productionGame, before, true);
             Assert(Directory.GetDirectories(productionGame).Length == 0, "Production refusal creates no dependency folders");
-            Console.WriteLine("PASS: " + checks + " unified-installer assertions; real embedded PRISM/licenses and SDL3, Tolk backups/removal, repeat zero SDK writes, corrupt/foreign/stock/process refusals and long paths. No native DLLs executed.");
+            Console.WriteLine("PASS: " + checks + " unified-installer assertions covering shared payload, embedded PRISM/licenses, root Tolk removal, other mods, repeat zero SDK writes, corrupt/foreign/stock/process refusals and long paths. No native DLLs executed.");
             return 0;
         } catch (Exception error) { Console.Error.WriteLine(error); return 1; }
     }

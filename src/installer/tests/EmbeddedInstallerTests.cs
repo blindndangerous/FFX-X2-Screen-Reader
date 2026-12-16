@@ -10,12 +10,15 @@ using System.Text;
 
 internal static class EmbeddedInstallerTests
 {
+    private static readonly string[] StockNames = { "FFX.exe", "FFX-2.exe", "FFX&X-2_LAUNCHER.exe" };
+    private const string Placeholder = "Synthetic placeholder, never executed";
+
     private static object Plan(string game, Action<string> status, Assembly assembly) {
         Type stock = assembly.GetType("FfxScreenReader.Setup.StockFile", true);
-        Array files = Array.CreateInstance(stock, 2);
+        Array files = Array.CreateInstance(stock, StockNames.Length);
         int index = 0;
-        foreach (string name in new[] { "FFX.exe", "FFX&X-2_LAUNCHER.exe" }) {
-            byte[] bytes = Encoding.UTF8.GetBytes("Synthetic placeholder, never executed");
+        foreach (string name in StockNames) {
+            byte[] bytes = Encoding.UTF8.GetBytes(Placeholder);
             using (var sha = SHA1.Create()) files.SetValue(Activator.CreateInstance(stock, new object[] { name, BitConverter.ToString(sha.ComputeHash(bytes)).Replace("-", ""), (long)bytes.Length }), index++);
         }
         Type catalog = assembly.GetType("FfxScreenReader.Setup.BaseGameCatalog", true);
@@ -30,12 +33,13 @@ internal static class EmbeddedInstallerTests
         Type engine = production.GetType();
         Directory.CreateDirectory(game);
         PrismTestSupport.Prepare(game);
-        foreach (string name in new[] { "FFX.exe", "FFX&X-2_LAUNCHER.exe" }) File.WriteAllText(Path.Combine(game, name), "Synthetic placeholder, never executed");
+        foreach (string name in StockNames) File.WriteAllText(Path.Combine(game, name), Placeholder);
+        string x2 = Path.Combine(game, "FFX-2.exe");
         Action<string> quiet = delegate { };
         bool refused = false;
         try { engine.GetMethod("Install").Invoke(production, new object[] { game, quiet }); }
         catch (TargetInvocationException ex) { refused = ex.InnerException.Message.Contains("Could not identify"); }
-        if (!refused || Directory.GetFiles(game).Length != 2 || Directory.GetDirectories(game).Length != 1 || !Directory.Exists(Path.Combine(game, "PrismRuntime"))) throw new Exception("Production engine must refuse non-stock placeholders without changes");
+        if (!refused || Directory.GetFiles(game).Length != StockNames.Length || Directory.GetDirectories(game).Length != 1 || !Directory.Exists(Path.Combine(game, "PrismRuntime"))) throw new Exception("Production engine must refuse non-stock placeholders without changes");
         PrismTestSupport.AssertPreserved(game);
         Type plan = assembly.GetType("FfxScreenReader.Setup.MigrationPlan", true);
         Type factoryType = typeof(Func<,,>).MakeGenericType(typeof(string), typeof(Action<string>), plan);
@@ -52,7 +56,7 @@ internal static class EmbeddedInstallerTests
         const string savedSettings = "; Keep existing choices, not new defaults\r\n[Accessibility]\r\noverdrive_assist=1\r\njecht_assist=0\r\nlightning_auto_dodge=1\r\n[Controller]\r\nrepeat=7\r\n";
         File.WriteAllText(Path.Combine(game, "FFXAccessibility.ini"), savedSettings);
         string backup = (string)engine.GetMethod("Install").Invoke(fixtureEngine, new object[] { game, quiet });
-        engine.GetMethod("Install").Invoke(fixtureEngine, new object[] { game, quiet });
+        engine.GetMethod("Install").Invoke(fixtureEngine, new object[] { x2, quiet });
         PrismTestSupport.AssertPreserved(game);
         var expected = (IDictionary<string, string>)hashes;
         foreach (var entry in expected) {
@@ -62,7 +66,13 @@ internal static class EmbeddedInstallerTests
         // Other mods stay in place and are not backed up.
         if (File.ReadAllText(Path.Combine(game, "mods", "foreign.dll")) != "foreign mod" || File.Exists(Path.Combine(backup, "mods", "foreign.dll")) ||
             File.ReadAllText(Path.Combine(game, "FFXAccessibility.ini")) != savedSettings) throw new Exception("Packaged preservation failed");
-        Console.WriteLine("PASS: actual packaged EXE validates both pinned inventories, refuses non-stock files, and installs 7 verified payloads twice with synthetic stock validation, other mods kept; Prism runtime preserved.");
+        engine.GetMethod("Uninstall").Invoke(fixtureEngine, new object[] { x2, quiet });
+        foreach (var entry in expected)
+            if (File.Exists(Path.Combine(game, entry.Key))) throw new Exception("Shared payload left behind: " + entry.Key);
+        foreach (string name in StockNames)
+            if (File.ReadAllText(Path.Combine(game, name)) != Placeholder) throw new Exception("Changed game file: " + name);
+        PrismTestSupport.AssertPreserved(game);
+        Console.WriteLine("PASS: packaged EXE checks both inventories, refuses non-stock files, installs 7 verified shared payloads twice and uninstalls via FFX-2.exe using synthetic stock. Existing PRISM preserved.");
         return 0;
     }
 }

@@ -36,7 +36,8 @@ namespace FfxScreenReader.Setup
                 if (selected == null) throw new InvalidOperationException("This Steam game version is not supported by this installer. Download an updated installer. No files were changed.");
             } else {
                 foreach (var catalog in catalogs)
-                    if (catalog.Files["FFX.exe"].Matches(game) || catalog.Files["FFX&X-2_LAUNCHER.exe"].Matches(game)) {
+                    if (catalog.Files["FFX.exe"].Matches(game) || catalog.Files["FFX-2.exe"].Matches(game) ||
+                        catalog.Files["FFX&X-2_LAUNCHER.exe"].Matches(game)) {
                         if (selected != null) throw new InvalidOperationException("Game executables belong to different Steam versions. Verify game files in Steam, then run setup again. No files were changed.");
                         selected = catalog;
                     }

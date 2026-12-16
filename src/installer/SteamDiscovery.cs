@@ -15,9 +15,23 @@ namespace FfxScreenReader.Setup
             return full.Length == Path.GetPathRoot(full).Length ? full : full.TrimEnd(Path.DirectorySeparatorChar);
         }
 
+        // Steam puts both executables beside the same proxy and launcher. Setup
+        // has one selection and one backup history even when given an EXE path.
+        public static string GameFolder(string path)
+        {
+            string full = Normalize(path);
+            string name = Path.GetFileName(full);
+            if ((name.Equals("FFX.exe", StringComparison.OrdinalIgnoreCase) ||
+                 name.Equals("FFX-2.exe", StringComparison.OrdinalIgnoreCase)) && File.Exists(full))
+                return Path.GetDirectoryName(full);
+            return full;
+        }
+
         public static bool IsGame(string path)
         {
-            return File.Exists(Path.Combine(path, "FFX.exe")) &&
+            // Discovery can find an incomplete installation. MigrationPlan still
+            // checks every stock file in the pinned depot before any changes.
+            return (File.Exists(Path.Combine(path, "FFX.exe")) || File.Exists(Path.Combine(path, "FFX-2.exe"))) &&
                 File.Exists(Path.Combine(path, "FFX&X-2_LAUNCHER.exe"));
         }
 
@@ -28,7 +42,7 @@ namespace FfxScreenReader.Setup
             foreach (string supplied in roots)
             {
                 if (String.IsNullOrWhiteSpace(supplied)) continue;
-                string root = Normalize(supplied);
+                string root = GameFolder(supplied);
                 if (IsGame(root) || SteamAppManifest.MatchesGameLocation(root)) games.Add(root);
                 if (String.Equals(Path.GetFileName(root), "steamapps", StringComparison.OrdinalIgnoreCase))
                     root = Path.GetDirectoryName(root);

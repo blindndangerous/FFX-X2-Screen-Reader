@@ -127,6 +127,7 @@ internal static class InstallerTests
         byte[] truncated = new byte[200]; Array.Copy(laa, truncated, truncated.Length);
         Assert(!StockMatches("FFX.exe", truncated, expected), "Truncated PE must be rejected");
         Assert(!StockMatches("other.exe", laa, expected), "LAA identity must not apply to another root filename");
+        Assert(!StockMatches("FFX-2.exe", laa, expected), "X-2 needs an exact executable match");
         Assert(!StockMatches("nested/FFX.exe", laa, expected), "LAA identity must not apply to nested FFX.exe");
     }
 
@@ -456,6 +457,8 @@ internal static class InstallerTests
         object confirmed = OnHiddenDesktop("Uninstall screen reader", "ConfirmUninstall", new object[] { folder }, 7, names);
         Assert(names.Exists(delegate(string name) { return name.StartsWith("Uninstall the screen reader from " + folder + "?", StringComparison.Ordinal); }),
             "Screen readers hear the exact folder in the uninstall question, including '&'");
+        Assert(names.Exists(delegate(string name) { return name.Contains("both Final Fantasy X and X-2"); }),
+            "The uninstall question identifies both affected games");
         Assert(names.Contains("Default button: No"), "No is the default answer to the uninstall question");
         Assert(confirmed is bool && !(bool)confirmed, "Answering No does not confirm uninstall");
     }

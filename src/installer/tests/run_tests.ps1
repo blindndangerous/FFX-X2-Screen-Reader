@@ -60,6 +60,14 @@ if ($havePrism) {
     $assembly = [Reflection.Assembly]::LoadFile($embedded)
     $resources = @($assembly.GetManifestResourceNames())
     if ($resources.Count -ne 26) { throw 'Expected 7 native files, 15 PRISM/license files, checksum list, two base-game inventories, and Prism source lock.' }
+    foreach ($id in @('1235377778411650212', '5168047039601173807')) {
+        $reader = New-Object IO.StreamReader($assembly.GetManifestResourceStream("Baseline.$id"))
+        try { $stock = $reader.ReadToEnd().Split([char]10) | ForEach-Object { $_.Split([char]9)[-1] } }
+        finally { $reader.Dispose() }
+        foreach ($name in @('FFX.exe', 'FFX-2.exe', 'FFX&X-2_LAUNCHER.exe', 'magicFiles/FFX-2/magic_0353.dll')) {
+            if ($name -notin $stock -or "Payload.$name" -in $resources) { throw "Incorrect stock or payload classification for $name in $id" }
+        }
+    }
     foreach ($name in $names) {
         $stream = $assembly.GetManifestResourceStream('Payload.' + $name)
         $memory = New-Object IO.MemoryStream
@@ -98,6 +106,13 @@ if ($havePrism) {
     catch { $refused = $true }
     if (-not $refused -or [IO.File]::ReadAllText($previousOutput) -ne 'previous output preserved') { throw 'Corrupt catalog replaced an existing build output.' }
     Write-Output 'PASS: standalone build refuses a corrupt pinned inventory and preserves existing output.'
+    # Both games use the same proxy. An executable must never become a mod payload.
+    [IO.File]::WriteAllLines((Join-Path $package 'SHA256SUMS.txt'), $sums + (('0' * 64) + '  install/FFX-2.exe'))
+    $refused = $false
+    try { & (Join-Path $source 'build_installer.ps1') -PackageDirectory $package -OutputPath $previousOutput -RuntimeDirectory $env:FFX_PRISM_TEST_PACKAGE }
+    catch { $refused = $_.Exception.Message.Contains('Unexpected installer payload: install/FFX-2.exe') }
+    if (-not $refused -or [IO.File]::ReadAllText($previousOutput) -ne 'previous output preserved') { throw 'Setup accepted a game file in the mod payload list.' }
+    Write-Output 'PASS: shared installer rejects game files in the mod payload list.'
 } else {
     Write-Output "SKIP: self-contained build, embedded engine and corrupt-inventory cases need PRISM."
 }

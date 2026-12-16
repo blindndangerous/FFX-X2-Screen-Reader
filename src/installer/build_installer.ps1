@@ -1,16 +1,18 @@
 param([Parameter(Mandatory=$true)][string]$PackageDirectory,
       [string]$OutputPath,
       [string]$RuntimeDirectory,
-      [string]$PrismLockPath = (Join-Path $PSScriptRoot '..\..\prism.lock.json'))
+      [string]$PrismLockPath)
 $ErrorActionPreference = 'Stop'
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..'))
 $package = [IO.Path]::GetFullPath($PackageDirectory)
 if (-not $OutputPath) { $OutputPath = Join-Path $repo 'install\windows-installer\InstallFFXScreenReader.exe' }
 $output = [IO.Path]::GetFullPath($OutputPath)
+if (-not $PrismLockPath) { $PrismLockPath = Join-Path $repo 'prism.lock.json' }
 $PrismLockPath = [IO.Path]::GetFullPath($PrismLockPath)
 $prismLock = Get-Content -LiteralPath $PrismLockPath -Raw | ConvertFrom-Json
 if (-not $RuntimeDirectory) {
-    $RuntimeDirectory = Join-Path (Join-Path $repo '..\..\..\codex\prism\packages') ($prismLock.package_id + '\runtime')
+    $prismRoot = if ($env:PRISM_ROOT) { $env:PRISM_ROOT } else { Join-Path $repo '..\..\..\codex\prism' }
+    $RuntimeDirectory = Join-Path (Join-Path $prismRoot 'packages') ($prismLock.package_id + '\runtime')
 }
 $RuntimeDirectory = [IO.Path]::GetFullPath($RuntimeDirectory)
 if ([IntPtr]::Size -ne 4 -or $PSVersionTable.PSEdition -eq 'Core') {
@@ -28,6 +30,11 @@ $hashes = @{}
 foreach ($line in [IO.File]::ReadAllLines((Join-Path $package 'SHA256SUMS.txt'))) {
     if ($line -match '^([a-fA-F0-9]{64})\s+(.+)$') {
         $relative = $Matches[2].Replace('\', '/')
+        # FFX and FFX-2 share one proxy. Neither game nor its stock modules
+        # belong in the mod's install inventory.
+        if ($relative -like 'install/*' -and $relative.Substring(8) -notin $payload) {
+            throw "Unexpected installer payload: $relative"
+        }
         if ($hashes.ContainsKey($relative)) { throw "Duplicate checksum: $relative" }
         $hashes[$relative] = $Matches[1].ToLowerInvariant()
     }
