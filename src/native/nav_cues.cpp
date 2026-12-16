@@ -68,7 +68,7 @@ struct State {
     int heldPushWorker=-1;
     // The stray-touch route hold as it was when this scene was captured.
     int contactHoldWorker=-1;
-    bool arrived=false,arrivalReported=false,awaitingRest=false,allowed=false,ready=false;
+    bool arrived=false,arrivalReported=false,awaitingRest=false,corrected=false,allowed=false,ready=false;
     // The game took player control during this route, such as a floor control scene.
     bool activationContact=false;
     // Consecutive complete, controllable field observations without the target.
@@ -88,7 +88,7 @@ void reportSuppressedRebuilds(State& s) {
     s.rebuildReports=0;
 }
 void clearOwned() {
-    auto& s=owned();reportSuppressedRebuilds(s);s.legs.clear();s.destination.clear();s.target={};s.routeEpoch=0;s.nextLeg=1;s.arrived=s.arrivalReported=s.awaitingRest=s.activationContact=false;
+    auto& s=owned();reportSuppressedRebuilds(s);s.legs.clear();s.destination.clear();s.target={};s.routeEpoch=0;s.nextLeg=1;s.arrived=s.arrivalReported=s.awaitingRest=s.corrected=s.activationContact=false;
     s.spokenTargetName.clear();s.spokenTargetEpoch=0;
     s.revision=clearRevision.load(std::memory_order_acquire);known=false;publishEmpty();navRouteObservationPending=false;
 }
@@ -200,7 +200,7 @@ void setRoute(const std::vector<Point>& points,const Entity& target,bool newRout
         s.legs=std::move(safe);
     } else s.legs=points;
     s.epoch=generation();s.nextLeg=1;s.routeEpoch=s.epoch;s.arrived=false;s.activationContact=false;s.missing=0;
-    s.awaitingRest=false;
+    s.awaitingRest=s.corrected=false;
     s.routeCollisionSerial=s.collisionSerial;s.routeCollision=s.copiedCollision;
     // The staged row retains the final selection. Arrival and Auto walk
     // speak the actual prerequisite. Remiem's feather is a talk zone and
@@ -236,10 +236,13 @@ bool interactionSettled(State& s) {
     s.awaitingRest=true;s.settleObservation=s.observationSerial;s.settlePosition=s.player;
     nav::requestNavigationScene();return false;
 }
+bool needsNativeArrival(const State& s) {
+    return setting(Setting::AutoWalk) && s.target.zone.talk && !s.target.zone.crossing && !s.target.swimDepth && !s.target.butterfly &&
+        (autoWalkActive() || navDrivingArrivalTicket.load(std::memory_order_acquire)==s.arrivalTicket);
+}
 void finishArrival(State& s) {
     if(!s.arrived || !s.routeEpoch) return;
-    if(setting(Setting::AutoWalk) && s.target.zone.talk && !s.target.zone.crossing && !s.target.swimDepth && !s.target.butterfly &&
-        (autoWalkActive() || navDrivingArrivalTicket.load(std::memory_order_acquire)==s.arrivalTicket)) {
+    if(needsNativeArrival(s)) {
         const auto result=navArrivalResult.load(std::memory_order_acquire);
         if(result/2!=s.arrivalTicket) return;
         if(!(result&1)) {s.routeEpoch=0;return;}
@@ -270,7 +273,13 @@ void advance() {
         }
         s.target=*fresh;
     }
-    if(s.routeEpoch==s.epoch && s.legs.size()>1 && !s.arrived) {
+    // A later pose can still drift out after the settled handoff. Select the
+    // nearest reachable endpoint once and keep it stable while input pulses.
+    const bool lateCoast=s.routeEpoch==s.epoch && s.arrived && !s.corrected && !s.collision.panels.required &&
+        !s.target.swimApproach && (!s.target.pushControl || pedestalSocketTarget(s.target)) &&
+        needsNativeArrival(s) && navArrivalResult.load(std::memory_order_acquire)/2!=s.arrivalTicket &&
+        !inInteractionZone(s.target.zone,s.player);
+    if(s.routeEpoch==s.epoch && s.legs.size()>1 && (!s.arrived || lateCoast)) {
         const bool horizontal=s.collision.fixedHeight && !s.target.swimDepth;
         while(s.nextLeg+1<s.legs.size() && (horizontal || std::abs(s.player.y-s.legs[s.nextLeg].y)<=8)) {
             const auto goal=s.legs[s.nextLeg],prior=s.legs[s.nextLeg-1];
@@ -295,12 +304,15 @@ void advance() {
             (s.target.zone.valid?navigationTargetReached(s.target,s.player):distanceXZ(s.player,goal)<=pointRange) && (horizontal || std::abs(s.player.y-goal.y)<=8))) {
             // Starter contact belongs to the hunt's own start announcement.
             s.arrived=!s.target.butterflyStart && interactionSettled(s);
-        } else if(s.awaitingRest) {
+        } else if(s.awaitingRest || lateCoast) {
             // Coast carried the player off the face. The correction must still
             // respect the pedestal body if Tidus has gone around a corner.
             auto correction=navigationRouteOwned(s.collision,s.player,s.target,s.live);
             s.awaitingRest=false;
             if(correction.size()<2) {loseNavRoute(L"no connected interaction approach");return;}
+            // Resume normal waypoint steering for a detour. A direct correction
+            // keeps the ticket in the native arrival phase for precision pulses.
+            s.arrived=s.corrected=lateCoast && correction.size()==2;
             s.legs=std::move(correction);s.nextLeg=1;
         } else if(!s.target.swimDepth || distanceXZ(s.player,goal)>.1) {
             double pan=0,front=1;

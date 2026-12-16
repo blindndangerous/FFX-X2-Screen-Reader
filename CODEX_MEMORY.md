@@ -1,12 +1,20 @@
-# FFX current memory — December15
+# FFX current memory — December16
 
 The fork uses upstream's [1.0.4 release numbering](Docs/release.md) and
 reviewed FFX behavior. Its additional navigation and field input behavior
 is documented in [Controls](Docs/controls.md). The fork keeps the target
 filter and field digit reader outside upstream's accepted scope. A label
 alone cannot establish reveal state. The active guide target stays listed.
-The full offline x86 suite passed with 304 PASS lines and zero failures or
-skips. Both reader profiles used the qualified 371-byte Steam battle HP replay.
+The [navigation integration](Docs/features/navigation/index.md) preserves
+in-flight reachability scans through idle contact motion and corrects late
+coast before confirming arrival. The guide owns F9 through F11 while the
+first field snapshot is pending. Macalania's lower treasure recess uses the
+socket value for insertion and a separate flag for the reveal. Esc retains
+Resume across a load only if the same menu and movie survive.
+
+The default FFX proxy and launcher built successfully. The full offline x86
+suite passed with 307 PASS lines and zero failures or skips. Both reader
+profiles used the qualified 371-byte Steam battle HP replay.
 The 263-byte reference replay was unavailable. Gameplay verification of this
 combination is pending.
 

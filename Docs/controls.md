@@ -85,6 +85,10 @@ including the open F8 menu, Sphere Grid planners and Wakka's reel picker.
 The shortcut is available when the layout uses that chord for a question mark
 and Slash is free in both native keyboard binding slots. It leaves text entry
 to the game. Use the Help row with any keyboard layout or a controller.
+When a controller was last used, English Help describes the D-pad and face
+buttons in the mod menu. Field and trial help name saved controller bindings
+and omit unassigned commands. Press **View**, then **Menu or Start** for the
+mod menu.
 
 Overdrive auto-success, Lightning auto-dodge and Jecht Shot auto-success default
 **Off** for fresh/unset preferences. Installer updates preserve your settings
@@ -131,7 +135,9 @@ In native menus, battle, or the Escape menu, it repeats the current speech.
 Ordinary field F11 is passed through to the game. Shift+F11 there says
 "No puzzle guide for this area." unless the game uses F11. **F9/F10** select the
 previous/next step only while a supported guide is active; Shift+F11 reads the
-step inferred from game state when identifiable.
+step inferred from game state when identifiable. On entering a room or
+turning the mod back on, F9, F10 and F11 stay with the guide while the first
+field information loads. Normal field shortcuts resume if no guide applies.
 
 Press plain **L** to repeat the most recent game or navigation announcement on
 the field, in battle, or in a game or mod menu. This interrupts current speech.
@@ -189,7 +195,8 @@ Sphere Grid or minigame contexts. F12 remains available to NVDA outside modal mo
 UI. Beacon and wall tones default off. Enable them in
 F8. Enabling the beacon starts guidance for the selected reachable destination;
 Backslash also reads the route. Wall tones indicate nearby floor boundaries relative to
-the camera. Audio previews are available in F8.
+the camera. Wall tones stay silent on the title, load and attract screens.
+Audio previews are available in F8.
 
 Controller defaults use Xbox button names:
 
@@ -237,6 +244,8 @@ inferred from verified game state; if that state cannot identify an exact step,
 it says so. Manual selection stays independent of native completion. The F8
 Cloister submenu provides Read Path and the opt-in trial solver. Guide target
 names match the pathfinder, which marks temporarily disabled controls as inactive.
+Look for the exit number and destination in the list. In Bevelle, step 13
+uses **Rail pedestal call point** to call the empty pedestal.
 
 In Besaid, Shift+F11 can return to the pedestal insertion or a known sphere
 pickup when you undo it. In the opening sequences of Kilika and Djose, it
@@ -551,11 +560,14 @@ than two steps from the interruption drops it. A map change after battle end or 
 destination also drops it. Control taken by an exit or scripted event without
 a battle never resumes the walk.
 A route can include up to one additional step into an interaction zone when
-the floor connects and the approach is clear. Auto walk releases movement at
-arrival and faces the target on the next native update. Pedestals use their
-existing push position. Confirm the interaction yourself. If the final facing
-check fails for an ordinary target, Auto walk says **Auto walk stopped: not in
-interaction range**. Backslash reports an inactive destination and reads any
+the floor connects and the approach is clear. If you coast out of range of an
+interaction or a pedestal socket, Auto walk makes short corrections toward
+the nearest reachable point inside the interaction zone. It stops correcting
+after three seconds without progress or fifteen seconds in total. Wait for
+arrival, then confirm the interaction yourself. Pedestal pushes use their
+existing push position. If the correction is blocked or the final facing
+check fails, you hear **Auto walk stopped: not in interaction range**.
+Backslash reports an inactive destination and reads any
 available route for manual movement.
 Backslash with a message box open says **Auto walk unavailable while a message
 is open**; during a scene it says **Auto walk unavailable during a scene**; and
@@ -601,6 +613,10 @@ verified; gameplay confirmation is pending.
 only “Auto walking to [destination]” when starting. On reads the route first;
 a route with more than three legs reads the first three and then “then N more
 turns”. With Auto walk Off, the full route is read.
+
+If three assisted pushes in a row make little or no progress, the mod says
+whether the push failed to start or kept stopping short. Walk into the
+pedestal from the push side by hand.
 
 For a trial pedestal, Backslash gives the push direction and remaining distance,
 or says to push once for an animation. Selection and P announce your current

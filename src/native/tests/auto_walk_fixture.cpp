@@ -142,17 +142,21 @@ bool commitTextPlan(const TextPlan& plan) {
 unsigned faceCalls=0;
 bool faceResult=true;
 const char* faceReason="outside zone";
-std::string arrivalRejectionLog;
+std::string arrivalRejectionLog,arrivalOutsideLog;
 void captureArrivalRejection(const LogCapture& packet) noexcept {
-    if(std::strncmp(packet.format.data(),"auto walk arrival rejected:",27)!=0) return;
+    const bool outside=std::strncmp(packet.format.data(),"auto walk arrival outside:",26)==0;
+    if(!outside && std::strncmp(packet.format.data(),"auto walk arrival rejected:",27)!=0) return;
     char text[1024]{};
     packet.formatter(packet,text,sizeof(text));
-    arrivalRejectionLog=text;
+    (outside?arrivalOutsideLog:arrivalRejectionLog)=text;
 }
 bool faceNavigationTarget(const NativeRouteTarget&) { ++faceCalls; return faceResult; }
 const char* faceNavigationTargetReason(const NativeRouteTarget&) {++faceCalls;return faceResult?nullptr:faceReason;}
 #ifndef FFX_NAV_CUES_INTEGRATION_TEST
 double signedZoneEdgeDistanceXZ(const InteractionShape&,Point) {return -.5;}
+bool inInteractionZone(const NativeInteractionZone& zone,Point p) {
+    return zone.valid && zone.talk && distanceXZ(p,zone.center)<=zone.range;
+}
 #endif
 void log(const char*,...) {}
 }
@@ -341,6 +345,43 @@ int main() {
         begin();talkTarget();leg.target.pushControl=1;speech.clear();faceCalls=0;
         updateAutoWalk();check(!keyboard()[0xc8] && !faceCalls,"a pedestal receives no extra movement");
         updateAutoWalk();check(!autoWalkActive() && faceCalls==1 && speech.empty(),"a pedestal arrival ends silently after facing");
+        for(unsigned push:{0u,3u}) {
+            begin({0,0,2});talkTarget();leg.target.zone.range=19;leg.target.pushControl=push;
+            leg.arrivalTicket=73;navArrivalResult=0;speech.clear();faceResult=false;faceReason="outside zone";
+            leg.target.zone.obstacle={50,0,50};leg.target.zone.obstacleRadius=6;
+            updateAutoWalk();
+            for(unsigned i=0;i<20 && autoWalkActive() && !keyboard()[0xc8];++i) {clockValue+=33;updateAutoWalk();}
+            check(autoWalkActive() && keyboard()[0xc8] && !navArrivalResult && speech.empty(),
+                "an ordinary or socket arrival homes back into the zone before accepting its ticket");
+            player.z=1.2;faceResult=true;clockValue+=33;updateAutoWalk();
+            check(!keyboard()[0xc8],"entering the interaction zone releases the correction pulse");
+            clockValue+=33;updateAutoWalk();
+            check(!autoWalkActive() && navArrivalResult==147 && speech.empty(),"settled homing faces and confirms its own ticket");
+        }
+        begin({0,0,2});talkTarget();leg.target.zone.range=19;leg.arrivalTicket=74;navArrivalResult=0;faceResult=false;speech.clear();
+        const auto started=clockValue;
+        arrivalOutsideLog.clear();arrivalRejectionLog.clear();logCaptureHandler.store(captureArrivalRejection);
+        for(unsigned frame=0;frame<100 && autoWalkActive();++frame) {clockValue+=33;updateAutoWalk();}
+        check(clockValue-started>=3000 && !autoWalkActive() && navArrivalResult==148 && speech.size()==1 && speech.front()==L"Auto walk stopped: not in interaction range",
+            "blocked homing rejects one ticket and speaks one failure after bounded lack of progress");
+        check(arrivalOutsideLog.find("player 0.000 0.000, destination 0.000 2.000, distance 2.000")!=std::string::npos &&
+            arrivalOutsideLog.find("no-progress-ms 3003")!=std::string::npos && arrivalRejectionLog.find("reason outside zone")!=std::string::npos,
+            "a stalled correction logs pose, destination, distance, elapsed time and rejection reason");
+        arrivalOutsideLog.clear();
+        begin({0,0,19});talkTarget();leg.target.zone.range=2;leg.arrivalTicket=75;navArrivalResult=0;speech.clear();
+        const auto creeping=clockValue;
+        for(unsigned frame=0;frame<160 && autoWalkActive();++frame) {
+            clockValue+=100;player.z+=.08;
+            if(frame%10==0) ++leg.arrivalTicket;
+            updateAutoWalk();
+        }
+        logCaptureHandler.store(nullptr);
+        check(arrivalOutsideLog.find("homing-ms 15000")!=std::string::npos,"the whole deadline logs the elapsed correction time");
+        check(clockValue-creeping>=15000 && clockValue-creeping<=15100 && !autoWalkActive() &&
+            navArrivalResult==leg.arrivalTicket*2 && speech.size()==1,"slow movement and ticket changes cannot extend the whole recovery deadline");
+        begin({0,0,2});talkTarget();leg.target.zone.range=19;leg.target.zone.obstacle={0,0,1};leg.target.zone.obstacleRadius=.5;
+        speech.clear();updateAutoWalk();updateAutoWalk();
+        check(!autoWalkActive() && !keyboard()[0xc8] && speech.size()==1,"an intervening pedestal prevents correction");
         begin();talkTarget();leg.arrivalTicket=72;speech.clear();faceResult=false;updateAutoWalk();updateAutoWalk();
         check(navArrivalResult==144 && !autoWalkActive(),"failed native facing rejects the exact ticket and retires movement");
         check(!autoWalkActive() && speech.size()==1 && speech.back()==L"Auto walk stopped: not in interaction range","the owner speaks when facing fails its interaction check");

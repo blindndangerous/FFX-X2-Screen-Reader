@@ -1,5 +1,24 @@
 # Navigation, route validity, audio and movement
 
+## Arrival and reachability in the 1.0.4 integration
+
+The navigation worker replans if the player coasts out before the second
+settled observation. After the worker hands off an arrival ticket, Auto walk
+can still see a later native pose outside the interaction zone. The worker
+selects the nearest reachable endpoint on that side and uses normal waypoint
+steering for detours. The native owner checks the copied final endpoint and
+pedestal clearance, applies short input pulses and releases movement before
+facing. The worker announces arrival only after the native owner accepts the
+ticket. Changing the ticket cannot restart the three-second stall limit or
+the fifteen-second recovery limit.
+
+The worker compares each refreshed contact band against the initial request
+within 0.1 units. This allows a scan to finish through idle animation without
+accumulating drift. Pose, geometry, other target facts and the worker cache
+still use their original comparisons. The regression covers 1,193 refreshes
+and invalidation after a larger change. See [Controls](../../controls.md) for
+guide keys, controller help and manual recovery.
+
 ## Kilika floor, guide fallback, and fixture startup - November16
 
 Follow-up on `0ba4a49`: exact retained Kilika collision reproduces the stair detour;

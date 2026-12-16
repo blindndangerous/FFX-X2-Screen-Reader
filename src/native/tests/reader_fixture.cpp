@@ -992,6 +992,13 @@ int main(int argc, char** argv) {
     event(0x43d3b0,0,[=]{set<float>(actors+0xc,2);});
     event(0x43d3b0,0); expect(L"Movement blocked","new collision refusal after movement is spoken again");
     set<float>(actors+0xc,0);
+    event(0x43d3b0,0,[=]{set<float>(actors+0xc,2);});
+    fixtureWalking=fixtureRoute=true;fixtureLeg={};fixtureLeg.arrived=true;
+    auto& arrivalZone=fixtureLeg.target.zone;arrivalZone.valid=arrivalZone.talk=true;arrivalZone.shape=1;
+    arrivalZone.center=playerPosition();arrivalZone.range=3;arrivalZone.height=5;
+    count=said.size();event(0x43d3b0,0);
+    check(said.size()==count,"Auto walk settling against its target does not say Movement blocked");
+    fixtureWalking=fixtureRoute=false;fixtureLeg={};set<float>(actors+0xc,0);
     keys[VK_OEM_4](true); expect(L"category: Object, 0","previous category wrap");
     keys[VK_OEM_4](true); expect(L"Villager, 10.8 steps unknown, 1 of 1","NPC category selection");
     event(0x425010,0,{},address(npc));

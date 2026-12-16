@@ -165,6 +165,44 @@ bool safe() {return !unsafeReason();}
 // Release movement at the validated endpoint. Face on the next native update
 // so the last movement poll cannot immediately overwrite the turn.
 bool arrivalReleased=false;Point arrivalPrevious;
+// A settled worker observation can still precede the last native coast.
+// Recover only along the final copied leg. Route searches stay on the worker.
+constexpr uint64_t InteractionHomeMs=3000,InteractionHomeDeadlineMs=15000;
+struct InteractionHome {
+    uint64_t began=0,progressed=0;
+    double best=0;
+} home;
+bool canHome(const NavLeg& leg,Point player) {
+    const auto& zone=leg.target.zone;
+    if(distanceXZ(leg.goal,leg.final)>.01 ||
+        !inInteractionZone(zone,leg.goal)) return false;
+    if(zone.obstacleRadius<=0) return true;
+    const double x=leg.goal.x-player.x,z=leg.goal.z-player.z,length=x*x+z*z;
+    const auto obstacle=zone.obstacle;
+    const double t=length>1e-8?std::clamp(((obstacle.x-player.x)*x+(obstacle.z-player.z)*z)/length,0.0,1.0):0;
+    return std::hypot(player.x+t*x-obstacle.x,player.z+t*z-obstacle.z)>=zone.obstacleRadius+.5;
+}
+bool homeInteraction(const NavLeg& leg,Point player,uint64_t now,unsigned observationRevision) {
+    const double distance=distanceXZ(player,leg.goal);
+    if(!home.began) {
+        // A replacement arrival ticket does not grant another recovery window.
+        home={now,now,distance};
+        // Recalibrate on correction pulses, excluding the approach stride.
+        precision={};precision.seen=player;
+    }
+    if(distance<home.best-.1) {home.best=distance;home.progressed=now;}
+    double pan=0,front=0;
+    if(canHome(leg,player) && now-home.began<InteractionHomeDeadlineMs && now-home.progressed<InteractionHomeMs &&
+        distance>.001 && relativeBearing({leg.goal.x-player.x,0,leg.goal.z-player.z},pan,front)) {
+        const auto octantIndex=(static_cast<int>(std::round(std::atan2(pan,front)*4/3.14159265358979323846))+8)&7;
+        progressGoal=leg.goal;last=player;arrivalReleased=false;
+        mask=precisionInput(octMasks[octantIndex],leg,player,true);stamp=now;maskObservationRevision=observationRevision;
+        return true;
+    }
+    recordLog("auto walk arrival outside: player %.3f %.3f, destination %.3f %.3f, distance %.3f, homing-ms %llu, no-progress-ms %llu, obstacle radius %.3f",
+        player.x,player.z,leg.goal.x,leg.goal.z,distance,now-home.began,now-home.progressed,leg.target.zone.obstacleRadius);
+    return false;
+}
 void retireDrivingTicket() {
     const auto ticket=navDrivingArrivalTicket.load(std::memory_order_acquire);
     if(!ticket || navArrivalResult.load(std::memory_order_acquire)/2!=ticket) navDrivingArrivalTicket.store(0,std::memory_order_release);
@@ -175,7 +213,7 @@ void announceStop(const wchar_t* spokenReason) {
     commitTextPlan(announcement);
 }
 void stop(const char* reason,const wchar_t* spokenReason=nullptr,bool routeFailure=false) {
-    const bool was=engaged.exchange(false),cancelled=cancel.exchange(false); mask=0; stamp=0;messageGuard={};arrivalReleased=false;
+    const bool was=engaged.exchange(false),cancelled=cancel.exchange(false); mask=0; stamp=0;messageGuard={};arrivalReleased=false;home={};
     retireDrivingTicket();
     if(was) {
         recordLog("auto walk stopped: %s",reason);
@@ -417,14 +455,20 @@ void updateAutoWalk() {
             stop("arrived");return;
         }
         mask=0;
-        if(!arrivalReleased) {arrivalReleased=true;arrivalPrevious=player;return;}
-        // The zone check waits for the released pose to rest. One frame
-        // after release a Kilika sphere approach was still coasting out.
-        if(distanceXZ(player,arrivalPrevious)>.05) {arrivalPrevious=player;return;}
+        const bool needsInteraction=!target.pushControl || pedestalSocketTarget(target);
+        const bool outside=target.zone.talk && needsInteraction && !inInteractionZone(target.zone,player);
+        if(outside) {
+            if(homeInteraction(leg,player,now,observationRevision)) return;
+        } else {
+            if(!arrivalReleased) {arrivalReleased=true;arrivalPrevious=player;return;}
+            // The zone check waits for the released pose to rest. One frame
+            // after release a Kilika sphere approach was still coasting out.
+            if(distanceXZ(player,arrivalPrevious)>.05) {arrivalPrevious=player;return;}
+        }
         // Only a push stand may end outside its zone; a guided sphere step
         // at a pedestal must face its recess like the recess itself.
-        const auto* facingFailure=faceNavigationTargetReason(target);
-        if(facingFailure && (!target.pushControl || pedestalSocketTarget(target))) {
+        const auto* facingFailure=outside?"outside zone":faceNavigationTargetReason(target);
+        if(facingFailure && needsInteraction) {
             reportNavArrival(leg,false);
             recordLog("auto walk arrival rejected: reason %s, player %.2f %.2f %.2f, type %u, rect width %.2f depth %.2f angle %.4f, range %.2f base %.2f extra %.2f height %.2f, edgeXZ %.3f, goal %.2f %.2f %.2f",
                 facingFailure,
