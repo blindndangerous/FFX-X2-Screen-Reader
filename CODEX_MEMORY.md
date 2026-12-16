@@ -20,6 +20,9 @@ combination is pending.
 
 ## Upstream review and release history
 
+[FFX follow-ups](Docs/plan.md#ffx-follow-ups) track changes since the local
+1.0.4 package. Gameplay confirmation remains pending.
+
 [PRs #34 through #47 and 1.0.4](Docs/plan.md#december15-hand-merges-and-version-104)
 record thirteen closed hand-merges, including the partial #43 adoption. PR #45
 remains open. PR #44 passed exact-route and timing comparisons on two retained
