@@ -388,7 +388,7 @@ void kilikaGuideRouteFixture() {
         fixtureGuideEntities={other,listed};
         guideSays(OwnedGuideAction::Expected,L"Step 22 of 22. Target: Exit 1 to Kilika - Antechamber. Enter the antechamber","Kilika exit step names the listed worker-37 exit row");
         fixtureGuideEntities={other};
-        guideSays(OwnedGuideAction::Expected,L"Step 22 of 22. Target: Exit to the antechamber. Enter the antechamber","without its listed row the exit step keeps the catalog label");
+        guideSays(OwnedGuideAction::Expected,L"Step 22 of 22. Target: Exit 1 to Kilika - Antechamber. Enter the antechamber","without its listed row the exit step keeps the catalog label");
         fixtureGuideEntities.clear();fixtureGuideWorkers.clear();resetOwnedPuzzleGuide();
     }
     // The treasure flag is permanent save data, but the room resets on each

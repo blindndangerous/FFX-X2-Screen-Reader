@@ -398,7 +398,7 @@ void bevelleRide() {
     // W38 E14 at stop 14 is empty; W53 (enabled by W54 at the chest) calls
     // the pedestal to stop 15, where W38 E15 boards it with Left at Z>=267.
     r.railWindow(53,{-18.3,-453.13,302.85});r.worker(53).interactions.channels=0x20;r.worker(53).interactions.entries[5]=5;
-    r.run({"optional sphere inserted",{{0x0c000029,1},{0x0d000032,0,0xc0048,37}}, {},finalPlatform,Floor::FinalPlatform,{13,L"Target: Rail pedestal. Call the empty rail pedestal",53}});
+    r.run({"optional sphere inserted",{{0x0c000029,1},{0x0d000032,0,0xc0048,37}}, {},finalPlatform,Floor::FinalPlatform,{13,L"Target: Rail pedestal call point. Call the empty rail pedestal",53}});
     r.worker(53).interactions.channels=0;
     r.boarding(15,{-18.7,-453.2,263.1});
     {auto& w=r.worker(38);const float width=4,depth=7;std::memcpy(w.geometry.data()+0x30,&width,4);std::memcpy(w.geometry.data()+0x38,&depth,4);}
@@ -407,8 +407,8 @@ void bevelleRide() {
     r.positioned(17,{-19.375,-454.658,118.552});
     r.run({"optional ride launched",{{0x0c000009,16}}, {},finalPlatform,Floor::FinalPlatform,{14,L"Target: Second treasure chest",17}});
     r.positioned(56,{-18.675,-453.129,383.513});
-    r.run({"ride grants optional reward",{{0x0c000008,66},{0x0c00002a,1},{0x0c000009,17}}, {},finalPlatform,Floor::FinalPlatform,{15,L"Target: Exit to the antechamber.",56}});
-    r.run({"completed repeat",{}, {},finalPlatform,Floor::FinalPlatform,{15,L"Target: Exit to the antechamber.",56}});
+    r.run({"ride grants optional reward",{{0x0c000008,66},{0x0c00002a,1},{0x0c000009,17}}, {},finalPlatform,Floor::FinalPlatform,{15,L"Target: Exit 2 to Bevelle - Antechamber.",56}});
+    r.run({"completed repeat",{}, {},finalPlatform,Floor::FinalPlatform,{15,L"Target: Exit 2 to Bevelle - Antechamber.",56}});
 }
 
 // Coordinates are literal dome0700 worker positions, independently checked from

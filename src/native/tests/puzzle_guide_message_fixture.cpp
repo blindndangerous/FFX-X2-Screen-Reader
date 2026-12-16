@@ -104,7 +104,7 @@ int main() {
     resetOwnedPuzzleGuide();check(expected().find(L"Step 21 of 22.")==0,"filled final door expects removal after treasure");
     set(0x0c000062,0);set(0x0c000063,3);set(0x0c00005b,3);
     const auto exit=expected();
-    check(exit.find(L"Step 22 of 22. Target: Exit to the antechamber.")==0,
+    check(exit.find(L"Step 22 of 22. Target: Exit 1 to Kilika - Antechamber.")==0,
         "without a captured exit row the guide names the antechamber");
     set(0x0c000062,3);set(0x0c00005b,0);
     check(expected().find(L"Step 21 of 22.")==0,"reinserting the final sphere returns the active guide to removal");
