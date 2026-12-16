@@ -210,6 +210,7 @@ void setupMemory() {
     memory[at(Ffx2Only::AbilityListInput)]={0x55,0x8b,0xec,0x53,0x56,0xe8};
     memory[at(Ffx2Only::BarInput)]={0x55,0x8b,0xec,0x56,0x57,0xe8};
     memory[address(0x385f50)]={0x55,0x8b,0xec,0x51,0xe8};
+    memory[address(0x36ce10)]={0x55,0x8b,0xec,0xe8,0xe8,0xf2,0xda,0xff};
     put(at(Ffx2Only::StoryMode),0u);
     put(at(Ffx2Only::LastMissionFlag),uint8_t{0});
     memory[ItemsObject]=window(4,5);put(at(Ffx2Only::ItemsWindow),static_cast<std::uint32_t>(ItemsObject));
@@ -469,7 +470,7 @@ void nodeChecks() {
     setCursor(Ffx2Only::GridNodePanel,0);
     setGridResource(1,0u);
     check(nodeSay(2)==L"Thief","missing grid resource omits status");
-    const std::uint32_t badResource=0x2800000;setGridResource(1,badResource);
+    const std::uint32_t badResource=0x2e80000;setGridResource(1,badResource);
     memory[badResource].assign(0x28,0);const std::uint32_t badOffset=0xfffffff0;std::memcpy(memory[badResource].data()+0x24,&badOffset,4);
     setCursor(Ffx2Only::GridNodePanel,0);
     check(nodeSay(2)==L"Thief","malformed resource omits status");
@@ -493,6 +494,7 @@ void nodeChecks() {
 // entry i label +0x5c+12*i and help +0x60+12*i.
 #include "ffx2_grid_focus_checks.inc"
 #include "ffx2_equip_checks.inc"
+#include "ffx2_status_checks.inc"
 #include "ffx2_celsius_map_checks.inc"
 
 void hookChecks(const char* input) {
@@ -506,7 +508,7 @@ void hookChecks(const char* input) {
     frame(Ffx2Only::ItemsInput,ItemsObject,[]{setRow(ItemsObject,1);});
     check(!capturedPackets,"a partial install leaves earlier callbacks inert");
     installed.clear();hooks=0;failedHook=0;packet.clear();setRow(ItemsObject,0);
-    check(installFfx2Lists() && hooks==12 && receiver,"verified prologues install list and map listeners");
+    check(installFfx2Lists() && hooks==13 && receiver,"verified prologues install list and map listeners");
     itemChecks();
     otherItemChecks();
     abilityChecks();
@@ -517,6 +519,7 @@ void hookChecks(const char* input) {
     gridFocusChecks();
     characterFocusChecks();
     equipChecks();
+    statusChecks();
     gridQuestionChecks();
     gridHelpChecks();
     mapChecks();

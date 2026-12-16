@@ -29,6 +29,9 @@
 #include "profile.hpp"
 #include "runtime.hpp"
 #include <cstring>
+#if FFX2_EXPERIMENTAL_LISTS
+#include "ffx2_status_panels.hpp"
+#endif
 
 namespace ffx {
 #if FFX2_EXPERIMENTAL_LISTS
@@ -166,10 +169,16 @@ void prepareList(const speechq::Header& source,const std::wstring& owned) {
         speech.headline=L"No accessories.";
     } else {
         if(s.slot>=std::size(ffx2menu::EquipSlots)) return;
+        std::wstring abilitySlot;
+        if(s.pane==static_cast<unsigned>(ListPane::CreatureAbility)) {
+            if(s.row>=16) return;
+            abilitySlot=(s.row<8?L"Ability ":L"Auto-ability ")+std::to_wstring(s.row%8+1);
+        }
         speech=ffx2menu::listSpeech(s.empty?"Empty":ffx2text::decode(s.name.data(),s.nameBytes,charset),
             s.hasQuantity!=0,s.quantity,ffx2text::decode(s.help.data(),s.helpBytes,charset,s.icons),s.mpCost!=0,
             s.hasProgress!=0,s.currentAp,s.maxAp,s.mastered!=0,
-            ffx2menu::EquipSlots[s.slot],s.unavailable!=0,s.learning!=0);
+            abilitySlot.empty()?ffx2menu::EquipSlots[s.slot]:abilitySlot.c_str(),s.unavailable!=0,s.learning!=0);
+        ffx2menu::appendStatus(speech,s,charset);
     }
     recordLog("FFX-2 list pane=%u row=%u id=%u",s.pane,s.row,s.id);
     // Both reported entry echoes arrived 33 ms apart. Only coalesce consecutive
@@ -489,6 +498,8 @@ void panelUpdateAfter(Event& e) {
     if(!entry.empty && entry.table==Ffx2Only::KernelDressphereText && !dressphereText(id,id,true)) return;
     ListSnapshot s{};s.pane=static_cast<unsigned>(entry.pane);s.window=panel;s.row=entry.row;s.id=id;
     s.rowTicket=listFocus.revision.load();s.slot=entry.slot;s.empty=entry.empty;
+    if(!entry.empty && entry.pane!=ListPane::GarmentGrids)
+        ffx2menu::captureEquipmentStatus(entry.character,s.status);
     const auto table=entry.menuText?ffx2MenuTextTable(MenuTextSpace):read<uintptr_t>(ffx2Address(entry.table),0);
     // For creatures the game can select alternate help fields. Keep their
     // names without borrowing a party member's description.
@@ -498,38 +509,43 @@ void panelUpdateAfter(Event& e) {
     captureText(s,table,id,help,e.epoch);
 }
 
-// Equip and Abilities construct selector modes 1 and 2 (0x380ab0, 0x3768cb). In phase 6 its visible
-// row uses roster index +0x60 (0x3869db), then the character-name getter.
-// Other selector modes have separate party/sentinel semantics; leave them alone.
-bool selectedCharacter(uintptr_t window,unsigned& id,unsigned& mode) {
-    if(window<0x10000 || window>UINTPTR_MAX-0x94 || !ffx2MainStory() ||
-       read<uintptr_t>(ffx2Address(Ffx2Only::CharacterSelectWindow),0)!=window ||
-       readPhase(window)!=6 ||
-       read<unsigned>(window+0x90,0)!=1 || read<std::int8_t>(window+0x48,-1)!=0 ||
-       read<std::uint8_t>(window+0x45,0)!=1 || read<unsigned>(window+0x5c,1)!=0) return false;
-    mode=read<unsigned>(window+0x84,0);
-    if(mode!=1 && mode!=2) return false;
-    const auto index=read<unsigned>(window+0x60,0xffffffffu),
-        count=read<unsigned>(ffx2Address(Ffx2Only::CharacterRosterCount),0);
-    if(!count || count>14 || index>=count) return false;
-    const auto record=read<uintptr_t>(ffx2Address(Ffx2Only::CharacterRoster)+4*index,0);
-    if(record<0x10000) return false;
-    id=read<std::uint8_t>(record,0xff);return id<=0x16;
-}
+// Equip and Abilities construct selector modes 1 and 2 (0x380ab0, 0x3768cb).
+// Party Members uses phase 5. The other modes use phase 6.
 void characterBefore(Event& e) {
-    if(readPhase(e.args[0])!=6) listFocus.leave(e.args[0]);
+    const auto phase=readPhase(e.args[0]);
+    if(phase!=5 && phase!=6) listFocus.leave(e.args[0]);
 }
 void characterAfter(Event& e) {
     const auto window=e.args[0];
-    unsigned id=0,mode=0;
-    if(!selectedCharacter(window,id,mode)) {listFocus.leave(window);return;}
-    if(!listFocus.changed(window,e.epoch,e.arrival,mode,id)) return;
-    ListSnapshot s{};s.pane=static_cast<unsigned>(ListPane::Character);s.id=id;s.window=window;
+    ffx2menu::CharacterFocus focus;
+    if(!ffx2menu::selectedCharacter(window,focus)) {listFocus.leave(window);return;}
+    if(!listFocus.changed(window,e.epoch,e.arrival,focus.mode,focus.id,focus.position())) return;
+    ListSnapshot s{};s.pane=static_cast<unsigned>(ListPane::Character);s.id=focus.id;s.window=window;
+    s.row=focus.index;
     s.rowTicket=listFocus.revision.load();
-    // Only mode 2 refuses IDs above two (0x38647b..0x3864c4).
-    s.unavailable=mode==2 && id>=3;
-    s.nameBytes=captureFfx2CharacterName(id,s.name.data(),static_cast<unsigned>(s.name.size()));
+    if(focus.extra) {captureText(s,ffx2MenuTextTable(MenuTextSpace),focus.id,false,e.epoch);return;}
+    // 0x38647b..0x3864c4 applies opposite tests to Abilities and Creature.
+    s.unavailable=(focus.mode==2 && focus.id>=3) || (focus.mode==3 && focus.id<3);
+    if(focus.mode==3) {
+        if(!ffx2menu::captureCreatureStatus(focus.id,s.status)) return;
+    } else if(!focus.hideDetail) ffx2menu::captureVitals(focus.id,s.vitals);
+    s.nameBytes=captureFfx2CharacterName(focus.id,s.name.data(),static_cast<unsigned>(s.name.size()));
     if(s.nameBytes>=2) submitRow(s,e.epoch);
+}
+
+void creatureBefore(Event& e) {
+    if(readPhase(e.args[0])!=4) listFocus.leave(e.args[0]);
+}
+void creatureAfter(Event& e) {
+    const auto window=e.args[0];
+    ffx2menu::CreatureAbility focus;
+    if(!ffx2menu::creatureAbility(window,focus)) {listFocus.leave(window);return;}
+    const auto state=focus.character*2+static_cast<unsigned>(focus.unavailable);
+    if(!listFocus.changed(window,e.epoch,e.arrival,focus.row,focus.id,state)) return;
+    ListSnapshot s{};s.pane=static_cast<unsigned>(ListPane::CreatureAbility);s.id=focus.id;
+    s.window=window;s.row=focus.row;s.unavailable=focus.unavailable;s.empty=focus.id==0xff;
+    s.rowTicket=listFocus.revision.load();
+    captureText(s,ffx2menu::statusAbilityTable(focus.id),focus.id,true,e.epoch);
 }
 
 bool listsInstalled=false;
@@ -546,6 +562,7 @@ constexpr std::uint8_t PanelUpdatePrologue[]={0x55,0x8b,0xec,0x83,0xec,0x08,0x53
 // 0x38ab20 ends in the call to the input getter 0x37b250.
 constexpr std::uint8_t BarPrologue[]={0x55,0x8b,0xec,0x56,0x57,0xe8};
 constexpr std::uint8_t CharacterPrologue[]={0x55,0x8b,0xec,0x51,0xe8};
+constexpr std::uint8_t CreaturePrologue[]={0x55,0x8b,0xec,0xe8,0xe8,0xf2,0xda,0xff};
 const ListHook Hooks[]={
     {Ffx2Only::ItemsInput,ItemsPrologue,sizeof ItemsPrologue,guarded<listBefore<ListPane::Items>>,guarded<listAfter<ListPane::Items>>},
     {Ffx2Only::DressphereListInput,DressphereListPrologue,sizeof DressphereListPrologue,
@@ -559,6 +576,7 @@ const ListHook Hooks[]={
     {Ffx2Only::PanelUpdate,PanelUpdatePrologue,sizeof PanelUpdatePrologue,guarded<panelUpdateBefore>,guarded<panelUpdateAfter>},
     {Ffx2Only::BarInput,BarPrologue,sizeof BarPrologue,guarded<barBefore>,guarded<barAfter>},
     {Ffx2Only::CharacterSelectInput,CharacterPrologue,sizeof CharacterPrologue,guarded<characterBefore>,guarded<characterAfter>},
+    {Ffx2Only::CreatureStatusInput,CreaturePrologue,sizeof CreaturePrologue,guarded<creatureBefore>,guarded<creatureAfter>},
 };
 }
 #endif

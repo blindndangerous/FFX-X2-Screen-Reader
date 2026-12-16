@@ -189,6 +189,34 @@ experimental build is tested.
    setting, automatic words, F11 words and first-word delay for any silence,
    old help, duplicate or lag. Actual speech and timing still need live checks.
 
+## Main menu status
+
+Use the experimental build in English main story with the screen reader on.
+Use the configured menu key (normally V), arrows, Confirm and Cancel.
+Start with Autodetail off. Skip unavailable menus until unlocked.
+
+1. Open Equip. Listen for the first name once. Press F11 for the dressphere,
+   level, HP and MP. Move down twice quickly, press F11 and check that only
+   the last person returns. Pause, then Cancel. No late character should interrupt
+   the parent row. Repeat in Abilities and, if available, White Magic.
+2. In Equip, confirm a character. Move among the grid, dressphere and accessory
+   slots. F11 should read the current slot, help, eight stats and available
+   ability names. Preview a different accessory, then cancel without equipping.
+   Check that the values return to the prior set. In Abilities, compare two
+   dresspheres. AP belongs to the learning list. Leave without confirming a change.
+3. When available, enter Party Members. Try each side using Left and Right.
+   Up and Down should follow the selected side. On the extra action row, expect
+   its label alone. Cancel before completing a swap.
+4. With a creature in the roster, open Creature. Expect the three heroines to
+   be unavailable. Move to the creature and press F11 for stats and abilities.
+   If the ability grid opens, move vertically, then horizontally. Expect a slot
+   number, ability or empty slot, and an unavailable cue where applicable.
+   Use F11 for help. Cancel without removing an ability.
+5. Press F7 to enable Autodetail. Repeat the first two steps and check that
+   each move gives the full line once. Restore the prior setting. Report the
+   menu, key, missing or stale words, and delay to first speech. A separate
+   Status tab, if encountered, needs the [one-shot trace](ffx2-status-screen.md#one-shot-live-probe).
+
 ## Battle events and results
 
 Use the experimental X-2 build, English main story and a running screen

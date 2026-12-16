@@ -14,7 +14,7 @@ namespace ffx::ffx2menu {
 // Dresspheres: the Abilities menu's wide ability pane, input phase 0x377190,
 // rows 0xdba210 in 17-entry blocks per dressphere. Abilities: the ability
 // list of the chosen dressphere, input phase 0x376ea0, rows 0x11bc400.
-enum class ListPane : std::uint32_t {None,Items,Dresspheres,Abilities,GridList,DressphereMenu,GridNode,Bar,GarmentGrids,AbilityDresspheres,Character,GridQuestion,NodeHelp,Equip,EquipGrid,EquipDress,EquipAccessory,LearningPopup};
+enum class ListPane : std::uint32_t {None,Items,Dresspheres,Abilities,GridList,DressphereMenu,GridNode,Bar,GarmentGrids,AbilityDresspheres,Character,GridQuestion,NodeHelp,Equip,EquipGrid,EquipDress,EquipAccessory,LearningPopup,CreatureAbility};
 struct ListLayout {unsigned inputPhase=0,stride=0,maxRows=0;};
 ListLayout listLayout(ListPane);
 
@@ -66,6 +66,12 @@ bool dressphereTextId(unsigned id,unsigned menuCharacter,const std::uint8_t* rem
 bool listShouldSpeak(ListPane,unsigned phaseBefore,unsigned phaseAfter,bool sameEntry);
 
 // Owned capture of one focused entry.
+struct StatusPanel {
+    bool visible=false;
+    std::array<std::uint8_t,8> stats{};
+    struct Ability {unsigned length=0;std::array<std::uint8_t,40> name{};};
+    std::array<Ability,16> abilities{};
+};
 struct ListSnapshot {
     bool automatic=false;
     std::uint32_t pane=0,quantity=0,hasQuantity=0,nameBytes=0,helpBytes=0,charsetBytes=0;
@@ -82,6 +88,10 @@ struct ListSnapshot {
     std::array<std::uint8_t,64> gridName{};
     std::array<std::uint8_t,256> help{};
     ffx2text::FieldIconNames icons{};
+#if FFX2_EXPERIMENTAL_LISTS
+    StatusVitals vitals;
+    StatusPanel status;
+#endif
 };
 
 // "Potion, 12. Restores 200 HP." Name only when the help is empty (the game

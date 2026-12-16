@@ -55,6 +55,17 @@ void partyChecks() {
     check(step(7,0).empty(),"idle party cursor stays silent");
     check(step(7,2)==L"Yuna","party selection skips empty slots");
     check(step(7,2,true)==L"Yuna","resume restores party focus");
+    const auto player=address(0xa006c0);
+    auto& record=memory[player];record.assign(0x80,0);
+    record[0x1c]=80;record[0x20]=7;record[0x24]=100;record[0x28]=30;
+    record[0x36]=4;record[0x37]=0x50;
+    put(address(0x948288)+24,std::uint16_t{0x5004});
+    setSetting(Setting::AutoDetail,0);
+    check(step(7,2,true)==L"Yuna" && speechq::repeatLine==L"Yuna. HP 80/100, MP 7/30",
+        "White Magic status uses the displayed party id and keeps vitals for F11");
+    setSetting(Setting::AutoDetail,1);
+    check(step(7,2,true)==L"Yuna. HP 80/100, MP 7/30","White Magic shares automatic status detail");
+    memory.erase(player);
     check(step(7,1).empty(),"empty party slot stays silent");
     memory[party][1]=0xfe;
     check(step(7,1).empty(),"hidden slot stays silent");

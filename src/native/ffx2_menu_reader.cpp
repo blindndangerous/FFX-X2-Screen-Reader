@@ -14,11 +14,17 @@
 #include "profile.hpp"
 #include "runtime.hpp"
 #include "ffx2_table_text.hpp"
+#if FFX2_EXPERIMENTAL_LISTS
+#include "ffx2_status.hpp"
+#endif
 #include <cstring>
 
 namespace ffx {
 namespace {
 using ffx2menu::TopMenuState;
+#if FFX2_EXPERIMENTAL_LISTS
+FieldMenuFocus partyFocus;
+#endif
 
 uintptr_t ffx2Address(Ffx2Only name) { return address(0)+ffx2Rva(name); }
 
@@ -45,13 +51,19 @@ void prepareMenu(const speechq::Header& header,const std::wstring& owned) {
        snapshot.characterBytes>snapshot.character.size()) return;
     ffx2text::Charset charset;
     const bool ready=parseFfx2Charset(snapshot.charset,snapshot.charsetBytes,charset);
+#if FFX2_EXPERIMENTAL_LISTS
     if(snapshot.characterBytes) {
         if(!ready) return;
-        const auto name=ffx2text::menuLine(ffx2text::decode(snapshot.character.data(),snapshot.characterBytes,charset));
-        if(header.generation==generation() && !name.empty())
-            speechq::emitOwned(name,header,"ffx2-main-character",false,true);
+        if(snapshot.characterTicket!=partyFocus.revision.load()) return;
+        auto current=header;
+        current.ticketSource=&partyFocus.revision;current.ticket=snapshot.characterTicket;
+        const ffx2text::MenuSpeech speech{
+            ffx2text::menuLine(ffx2text::decode(snapshot.character.data(),snapshot.characterBytes,charset)),
+            ffx2menu::vitalsDetail(snapshot.vitals,charset)};
+        ffx2menu::emitFocus(speech,snapshot.automatic,current,"ffx2-main-character");
         return;
     }
+#endif
     std::string help;
     if(ready)
         help=ffx2text::decode(snapshot.help.data(),snapshot.helpBytes,charset);
@@ -84,7 +96,7 @@ void topMenuBefore(Event& e) {
         e.before[2]=read<int>(ffx2Address(Ffx2Only::TopMenuCount),0);
     }
 #if FFX2_EXPERIMENTAL_LISTS
-    if(e.before[0]==7) e.before[1]=partyCharacter();
+    if(e.before[0]!=7) partyFocus.leave(e.args[0]);
 #endif
 }
 void topMenuAfter(Event& e) {
@@ -92,12 +104,19 @@ void topMenuAfter(Event& e) {
     const auto phase=menuPhase(e.args[0]);
     const auto prior=visit.current(e.args[0],e.epoch,e.arrival)?e.before[0]:-1;
     visit={};
+#if FFX2_EXPERIMENTAL_LISTS
+    if(phase!=7) partyFocus.leave(e.args[0]);
+#endif
     // 0x379050 maps ids to names differently when this flag is not zero; the
     // name table covers only the zero (main story) mapping.
-    if((phase!=5 && phase!=7) || !ffx2MainStory()) return;
     TopMenuState after;
     unsigned id=0;
-    if(!readState(after) || !ffx2menu::focusedId(after,id)) return;
+    if((phase!=5 && phase!=7) || !ffx2MainStory() || !readState(after) || !ffx2menu::focusedId(after,id)) {
+#if FFX2_EXPERIMENTAL_LISTS
+        partyFocus.leave(e.args[0]);
+#endif
+        return;
+    }
     ffx2menu::MenuSnapshot snapshot{};snapshot.id=id;
     if(phase==5) {
         TopMenuState before;
@@ -106,18 +125,23 @@ void topMenuAfter(Event& e) {
         else {visit={e.args[0],e.epoch};return;}
     }
 #if FFX2_EXPERIMENTAL_LISTS
-    else if(id==1) {
-        const int character=partyCharacter();
-        if(character<0) return;
-        if(!fieldFocusChanged(7,prior,phase,e.before[1]!=character)) {visit={e.args[0],e.epoch};return;}
+    else {
+        const int character=id==1?partyCharacter():-1;
+        if(character<0) {partyFocus.leave(e.args[0]);return;}
+        if(!partyFocus.changed(e.args[0],e.epoch,e.arrival,id,static_cast<unsigned>(character))) return;
+        snapshot.characterTicket=partyFocus.revision.load();
         snapshot.characterBytes=captureFfx2CharacterName(static_cast<unsigned>(character),
             snapshot.character.data(),static_cast<unsigned>(snapshot.character.size()));
         if(!snapshot.characterBytes) return;
         snapshot.charsetBytes=captureFfx2Charset(snapshot.charset);
         if(!snapshot.charsetBytes) return;
+        ffx2menu::captureVitals(static_cast<unsigned>(character),snapshot.vitals);
+        if(ffx2menu::captureFocus(speechq::Ffx2MenuDomain,snapshot,e.epoch)) partyFocus.visit={e.args[0],e.epoch};
+        return;
     }
-#endif
+#else
     else return;
+#endif
     if(ffx2menu::captureFocus(speechq::Ffx2MenuDomain,snapshot,e.epoch)) visit={e.args[0],e.epoch};
 }
 

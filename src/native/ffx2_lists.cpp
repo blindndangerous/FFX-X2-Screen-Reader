@@ -95,7 +95,7 @@ bool dressphereTextId(unsigned id,unsigned current,const std::uint8_t* remap,std
     // 0x20c250 folds characters 3..8 onto classes 0..2; 0x210450 remaps
     // only classes 0..2 through the word table (0x21deb5).
     character&=0xff;
-    const unsigned cls=character>=3 && character<=8?(character-3)/2:character;
+    const unsigned cls=playerClass(character);
     id&=0xfff;
     if(cls<=2) {
         const std::size_t at=(std::size_t{id}*3+cls)*2;

@@ -317,10 +317,17 @@ enum class Ffx2Only : unsigned {
     BattleResultsOpen, BattleResultsUpdate, BattleResultsState, BattleRewards,
 #if FFX2_EXPERIMENTAL_BATTLE
     BattleEnqueue, BattleReadyQueue, BattleApplyResult, BattleRefreshStatus,
-    BattleCommitDress, BattleGrantAp, KernelMonsterCommandText,
+    BattleCommitDress, BattleGrantAp,
+#endif
+#if FFX2_EXPERIMENTAL_BATTLE || FFX2_EXPERIMENTAL_LISTS
+    KernelMonsterCommandText,
 #endif
 #if FFX2_EXPERIMENTAL_LISTS
     FieldApplySprite, FieldGraphics, FieldSetMessage, MissionTravelReturn, MissionBridgeReturn,
+    PlayerStatus, PlayerGrowth, CreatureSelection, CreatureStatusWindow, CreatureStatusDraw,
+    CreatureStatusInput, CreatureLearned, PartyCursorCount,
+    CreatureCommands, CreatureCommandCount, CreatureAutoAbilities, CreatureAutoCount,
+    StatusDraw, StatusCommandDraw, StatusAutoDraw, StatusAbilityLists,
 #endif
 };
 struct Ffx2OnlyRva { Ffx2Only name; unsigned rva; };
@@ -404,6 +411,22 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::FieldSetMessage, 0x313a30},
     {Ffx2Only::MissionTravelReturn, 0x3143d1},
     {Ffx2Only::MissionBridgeReturn, 0x314075},
+    {Ffx2Only::PlayerStatus, 0xa006c0}, // 0x20cc10, 23 records of 0x80 bytes
+    {Ffx2Only::PlayerGrowth, 0x9f816c}, // 0x21df80, used by the level display
+    {Ffx2Only::CreatureSelection, 0x962cf4},
+    {Ffx2Only::CreatureStatusWindow, 0x12bed04},
+    {Ffx2Only::CreatureStatusDraw, 0x36e260},
+    {Ffx2Only::CreatureStatusInput, 0x36ce10},
+    {Ffx2Only::CreatureLearned, 0x9f8538},
+    {Ffx2Only::PartyCursorCount, 0x12bdb64},
+    {Ffx2Only::CreatureCommands, 0x12bece0},
+    {Ffx2Only::CreatureCommandCount, 0x12bde24},
+    {Ffx2Only::CreatureAutoAbilities, 0x12becf0},
+    {Ffx2Only::CreatureAutoCount, 0x12bed00},
+    {Ffx2Only::StatusDraw, 0x75d200},
+    {Ffx2Only::StatusCommandDraw, 0x75c6a0},
+    {Ffx2Only::StatusAutoDraw, 0x75c9c0},
+    {Ffx2Only::StatusAbilityLists, 0x1665b34},
 #endif
     {Ffx2Only::FieldNumberInput, 0x392490},
     {Ffx2Only::NameTableIndex, 0x12bf6d4},
@@ -499,6 +522,8 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::BattleRefreshStatus, 0x236c70},
     {Ffx2Only::BattleCommitDress, 0x221ed0},
     {Ffx2Only::BattleGrantAp, 0x235590},
+#endif
+#if FFX2_EXPERIMENTAL_BATTLE || FFX2_EXPERIMENTAL_LISTS
     {Ffx2Only::KernelMonsterCommandText, 0x9f8168},
 #endif
 };

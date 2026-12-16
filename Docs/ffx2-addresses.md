@@ -2684,11 +2684,11 @@ The stat display at `0x75d200` calls `0x20cc40` at `0x75d26b`
 (`e8 d0 f9 aa ff`), reads bytes +0x2d, +0x2e, +0x31, +0x33, +0x2f,
 +0x30, +0x32, +0x34 in display order, then compares with
 `0x1665b48 + 4*esi` (`0x75d55b`, `8b 04 b5 48 5b a6 01`). This establishes
-a preview panel only. Top-level dispatch bounds IDs at 9 (`0x3761fe`, `83 fe 09`)
-and jumps at `0x376207` (`ff 24 b5 38 63 77 00`). No standalone Status
-cursor or complete stat-label mapping was established. Compare the visible labels and values before and
-after an accessory preview, and identify the input owner if a separate
-Status page opens. No Status reader was added.
+a preview panel. Top-level dispatch bounds IDs at 9 (`0x3761fe`, `83 fe 09`)
+and jumps at `0x376207` (`ff 24 b5 38 63 77 00`). The [Status evidence](ffx2-status-screen.md)
+traces the character, picker and Creature ability cursors to their draw paths.
+The list experiment adds their visible status details to F11 and Autodetail.
+No separate Status command or independent stat tab was found.
 
 ### Accessories inventory focus
 
