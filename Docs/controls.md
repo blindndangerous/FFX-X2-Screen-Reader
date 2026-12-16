@@ -532,7 +532,7 @@ next leg using the new camera direction. Slow camera pans do not repeat guidance
 **Auto walk** in **F8 → Navigation** defaults **Off**. Turn it **On**, select a
 destination, then press **Backslash** to walk its current collision route.
 The field controller route command (right trigger) also starts walking. Movement input or Escape cancels immediately.
-Pressing **Backslash** (or the right trigger) again while walking stops the walk and says **Auto walk stopped**,
+Pressing **Backslash** (or the right trigger) again while walking stops the walk and says **Auto walk stopped: cancelled**,
 without reading the route again.
 Screen-reader commands do not cancel it: an arrow, Enter or Escape pressed while
 **Insert**, **Numpad Insert** or **Caps Lock** is held is left to the screen reader
@@ -559,8 +559,11 @@ is open**; during a scene it says **Auto walk unavailable during a scene**; and
 while a scripted event still holds player control it says **Auto walk
 unavailable: the game is controlling the player**. No route is read first.
 Blocked routes get bounded recovery attempts and stop if progress stalls.
-Unexpected stops and lost routes announce a short reason once. Explicit stops
-and scripted control changes stay silent. Map transitions use the map announcement.
+Auto walk announces the reason for a stop, including player input, a map
+change or the game taking control. “Game focus unavailable” means Windows
+could not identify the foreground window. “Focus lost” means another process
+has focus. “Input dialog opened” identifies the mod's input dialog.
+Arrival and route loss keep their own announcements.
 The nonblocking swimming controls overlay leaves Auto walk active; actual
 dialogue and cutscenes still cancel it.
 

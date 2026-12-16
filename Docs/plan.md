@@ -13,6 +13,12 @@ Closing the same movie with Resume focused queues “Escape menu closed”
 only after the visibility change succeeds. Closing drops pending opening
 speech. Reopening retires any pending close.
 
+Auto walk now reports manual cancellation, field interruptions and context
+changes. Focus classification uses one foreground sample, and stop logging
+records the failed check. The native walk and route worker share one claim
+for route-loss feedback. Arrival stays with navigation. Verify live speech
+order during a battle, map transfer, menu opening and manual cancellation.
+
 ## December15 hand-merges and version 1.0.4
 
 The owner approved integrating the reviewed parts of PRs #34 through #47
