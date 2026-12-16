@@ -292,7 +292,7 @@ template<class F> void frame(Ffx2Only key,uintptr_t object,F change) {
 }
 void drain() {
     nativeOwner=false;
-    const auto target=packetDomain==Ffx2CelsiusMapDomain?mapReceiver:receiver;
+    const auto target=packetDomain==ffx::speechq::Ffx2CelsiusMapDomain?mapReceiver:receiver;
     if(target && !packet.empty()) target(anchor,packet);
     packet.clear();nativeOwner=true;
 }
