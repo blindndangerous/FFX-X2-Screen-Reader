@@ -51,7 +51,7 @@ the game's native bindings; View/Select is reserved to arm a mod command.
 Left stick or arrow keys: movement and menu navigation
 
 The configured Confirm action (Enter in the tested setup): interact or confirm.
-Trial pedestal pushing uses the configured walk/push action (Space in the tested setup).
+For a held pedestal push, use the announced keyboard binding. The saved setup uses **X** or **Backspace**.
 
 B button or Escape: cancel
 
@@ -631,10 +631,15 @@ pedestal from the push side by hand.
 
 For a trial pedestal, Backslash gives the push direction and remaining distance,
 or says to push once for an animation. Selection and P announce your current
-side; the guide and arrival announce the required side. Hold **Space** in the
-tested setup to activate pushing; **Confirm** handles spheres. Instructions
-announce the actual configured key or controller button. With **Auto walk On**,
-select **Pedestal**, press **Backslash**, then **hold the announced push control**.
+side. The guide and arrival announce the required side. **Confirm** handles
+spheres. In Besaid and Kilika, walk into the pedestal from the announced
+side. With **Auto walk On**, **Backslash** starts those pushes. If the
+approach stalls, listen for the reason and the side to use manually.
+
+For held pushes in Djose and Macalania, use the announced keyboard key or
+controller button. The saved keyboard bindings are **X** and **Backspace**.
+With **Auto walk On**, select **Pedestal**, press **Backslash**, then
+**hold the announced push control** without pressing a direction.
 Release it or use manual movement to cancel assistance. Each scripted animation
 stops assistance after that action; request the next push separately.
 Sphere placement and removal use the separate

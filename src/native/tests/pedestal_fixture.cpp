@@ -90,7 +90,7 @@ std::wstring nativeBindingName(unsigned action,bool pad) {
     const auto config=read<uintptr_t>(address(0x1efb504));
     const auto id=read<unsigned>(config+0x60+action*4,128);
     if(pad) return id==13?L"B":id==12?L"A":L"";
-    return id==80?L"Space":id==77?L"Enter":id==118?L"Z":id==127?L"Numpad Enter":L"";
+    return id==51?L"X":id==78?L"Backspace":id==80?L"Space":id==77?L"Enter":id==118?L"Z":id==127?L"Numpad Enter":L"";
 }
 int setting(Setting s) { return s==Setting::AutoWalk && enabled; }
 UtilityScript utilityScript() { return script; }
@@ -531,6 +531,19 @@ int main() {
     check(pedestalConsentKey(0x2c) && !pedestalConsentKey(0x39) && pedestalConsentButtons()==pad::bit(pad::South),"actual remapped push keyboard and physical controller bindings supply consent");
     frame(); disable(7,4,0x12ab); check(frame()==0x8000 && pedestalLogicalInput(0x8000)==0x1000,"inverse native direction mapping supplies the original logical push direction");
     target=setup(4,1,{34,39,12}); values[0x0c0000c6]=4; values[0x0c000096]=4; values[0x0c000097]=4; ready(target);
+    // Saved ffxKeyBinding slots 5 and 54 and their installed keyboard scans.
+    const auto savedKeys=read<uintptr_t>(address(0x1efb504))+0x60;
+    write<unsigned>(savedKeys+5*4,51);write<unsigned>(savedKeys+54*4,78);
+    write<uint8_t>(address(0x830e90)+51-28,0x2d);write<uint8_t>(address(0x830e90)+78-28,0x0e);
+    ready(target);
+    check(pedestalConsentKey(0x2d) && pedestalConsentKey(0x0e) && !pedestalConsentKey(0x39) && !pedestalConsentKey(0x1c),
+        "Macalania accepts keyboard X and Backspace, not unbound Space or Confirm");
+    check(pedestalInstruction(target).find(L"Hold X or Backspace on the keyboard")!=std::wstring::npos,
+        "Macalania distinguishes the saved push keys from a controller button");
+    write<unsigned>(savedKeys+5*4,0);ready(target);
+    check(!pedestalConsentKey(0x2d) && pedestalConsentKey(0x0e) &&
+        pedestalInstruction(target).find(L"Hold Backspace on the keyboard")!=std::wstring::npos,
+        "a secondary-only push binding names the usable key");
     // Live round 26: the walk to the push stand touched the pedestal, its
     // script read the walk direction and pushed it off the upper floor.
     walking=true; frame(0); write<uint16_t>(address(0xf27080),0x2000); disable(29,1,0xe2ad);
