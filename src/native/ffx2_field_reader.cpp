@@ -31,7 +31,7 @@ struct Packet {
     std::array<uint8_t,4096> text{};
     std::array<uint8_t,1024> charset{};
     unsigned textLength=0,charsetLength=0,slot=0,row=0,version=0,page=0;
-    bool focus=false,interrupt=false;
+    bool focus=false,interrupt=false,jump=false;
     ULONGLONG copiedAt=0,captureMs=0;
     // Numeric entry packets carry no text.
     bool number=false,digitOnly=false;
@@ -177,9 +177,10 @@ void capturePage(unsigned slot,uintptr_t window,unsigned epoch,bool choice) {
     const bool same=previous.epoch==epoch && previous.lifetime==lifetimes[slot] &&
         previous.window==window && previous.source==source;
     if(same && previous.row==row) return;
-    // The continuously changing slot 3 clock has one speech owner.
-    if(x2gagazet::timerPage(slot,source)) return;
+    // The changing slot 3 HUD has one speech owner.
+    if(x2gagazet::ownsHud(slot,source)) return;
     Packet p;p.slot=slot;p.row=row;p.focus=focus;
+    p.jump=x2gagazet::jumpPrompt(slot,source);
     p.version=++versions[slot];p.page=same?previous.page:++pageSerial[slot];
     p.interrupt=same && previous.row!=~0u && focus;
     p.copiedAt=started;
@@ -239,6 +240,7 @@ void process(const speechq::Header& header,const std::wstring& owned) {
     const bool opening=promptPages[p.slot]!=p.page;
     // Voice qualification has no X-2 match yet. The experiment treats these
     // pages as unvoiced; do not enable it in a distributed build.
+    if(opening && p.jump && !page.prompt.empty()) x2gagazet::timingCue(1320,header.generation,p.copiedAt);
     if(opening) emitMessageLine(wideFromUtf8(page.prompt),header,"ffx2-field-prompt");
     promptPages[p.slot]=p.page;
     if(page.selector && p.focus && p.row<page.choices.size() &&

@@ -407,7 +407,7 @@ cl /nologo /W4 /EHsc /std:c++17 /MT /DFFX_READER_TEST /Fe:accessibility_fixture.
 if not "%errorlevel%"=="0" goto failed
 accessibility_fixture.exe
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /W4 /EHsc /std:c++17 /MT /DFFX_READER_TEST /DFFX2_EXPERIMENTAL_BATTLE=1 /DFFX_FIXTURE_SUPPLIES_JOIN /Gy /Fe:ffx2_accessibility_fixture.exe "%TEST_SRC%accessibility_fixture.cpp" "%TEST_SRC%..\mod_menu.cpp" "%TEST_SRC%..\text_plan.cpp" "%TEST_SRC%..\settings.cpp" "%TEST_SRC%..\controller_bindings.cpp" "%TEST_SRC%..\utility_text.cpp" "%TEST_SRC%..\utility_text_plans.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_config.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF user32.lib
+cl /nologo /W4 /EHsc /std:c++17 /MT /DFFX_READER_TEST /DFFX2_EXPERIMENTAL_BATTLE=1 /DFFX_FIXTURE_SUPPLIES_JOIN /Gy /DFFX2_EXPERIMENTAL_FIELD_TEXT=1 /Fe:ffx2_accessibility_fixture.exe "%TEST_SRC%accessibility_fixture.cpp" "%TEST_SRC%..\mod_menu.cpp" "%TEST_SRC%..\text_plan.cpp" "%TEST_SRC%..\settings.cpp" "%TEST_SRC%..\controller_bindings.cpp" "%TEST_SRC%..\utility_text.cpp" "%TEST_SRC%..\utility_text_plans.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_config.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF user32.lib
 if errorlevel 1 goto failed
 ffx2_accessibility_fixture.exe
 if errorlevel 1 goto failed
@@ -465,7 +465,7 @@ rc /nologo /fo "%TEST_BUILD%\test_audio.res" audio_assets.rc
 set "RESOURCE_RESULT=%errorlevel%"
 popd
 if not "%RESOURCE_RESULT%"=="0" goto failed
-cl /nologo /W4 /EHsc /std:c++17 /MT /DFFX_READER_TEST /I"%SDL3_SOURCE%\include" /Fe:nav_audio_fixture.exe "%TEST_SRC%nav_audio_fixture.cpp" "%TEST_SRC%..\nav_audio.cpp" "%TEST_SRC%..\sdl_runtime.cpp" "%TEST_SRC%..\settings.cpp" /link test_audio.res "%REPO_ROOT%\install\sdl3-x86\SDL3.lib" user32.lib
+cl /nologo /W4 /EHsc /std:c++17 /MT /DFFX_READER_TEST /I"%SDL3_SOURCE%\include" /DFFX2_EXPERIMENTAL_FIELD_TEXT=1 /Fe:nav_audio_fixture.exe "%TEST_SRC%nav_audio_fixture.cpp" "%TEST_SRC%..\nav_audio.cpp" "%TEST_SRC%..\sdl_runtime.cpp" "%TEST_SRC%..\settings.cpp" /link test_audio.res "%REPO_ROOT%\install\sdl3-x86\SDL3.lib" user32.lib
 if not "%errorlevel%"=="0" goto failed
 nav_audio_fixture.exe
 if not "%errorlevel%"=="0" goto failed

@@ -46,6 +46,9 @@ constexpr unsigned option(Setting id) { return static_cast<unsigned>(id); }
 constexpr unsigned mainItems[]={option(Setting::Speech),SpeechOptionsMenu,AudioMenu,NavigationMenu,MiscMenu,Close};
 constexpr unsigned audioItems[]={option(Setting::Beacon),option(Setting::BeaconVolume),option(Setting::Walls),
     option(Setting::WallVolume),option(Setting::WallRange),option(Setting::Arrival),option(Setting::ArrivalVolume),
+#if FFX2_EXPERIMENTAL_FIELD_TEXT
+    option(Setting::MissionCues),
+#endif
     option(Setting::RaceCues),option(Setting::ButterflyCues),option(Setting::LightningWarning),option(Setting::JechtCues),BeaconPreview,WallPreview,Back};
 constexpr unsigned navigationItems[]={option(Setting::AutoWalk),option(Setting::AutoWalkPath),option(Setting::HideUnreachable),option(Setting::PartialSteps),option(Setting::HiddenAirshipDestinations),option(Setting::ClockDirections),HiddenAirshipMenu,Back};
 constexpr unsigned miscItems[]={option(Setting::AutoDetail),option(Setting::AutoExtraInfo),option(Setting::VoicedDialogue),option(Setting::CombatDetail),
@@ -79,6 +82,9 @@ void captureSpeechStatus() {
 // Only expose field settings after the whole provider has registered.
 bool ffx2() { return nativeProfile==NativeProfile::Ffx2; }
 bool visible(unsigned item) {
+#if FFX2_EXPERIMENTAL_FIELD_TEXT
+    if(item==option(Setting::MissionCues)) return ffx2() && ffx2NavigationReady;
+#endif
 #if FFX2_EXPERIMENTAL_BATTLE
     if(ffx2() && (item==MiscMenu || item==option(Setting::AutoDetail))) return true;
 #endif

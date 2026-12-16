@@ -23,6 +23,7 @@ struct Pending {ffx::speechq::DomainHandler handler;ffx::speechq::Header header{
 std::vector<Pending> pending;
 std::vector<std::wstring> spoken;
 std::vector<bool> interruptions;
+std::vector<float> tones;
 unsigned epoch=1, liftLogs=0;
 bool accept=true;
 void (*readTimer)(bool)=nullptr;
@@ -69,8 +70,15 @@ unsigned generation() {return epoch;}
 void recordLog(const char*,...) {}
 bool nativeGameThread() {return true;}
 bool nativeReaderResourcesReady() noexcept {return true;}
+#if FFX2_EXPERIMENTAL_FIELD_TEXT
+void navAudioTimingBeep(float hz,unsigned sampleEpoch,Setting gate) {
+    expect(sampleEpoch==epoch,"tone uses the observed epoch");
+    if(setting(gate)) tones.push_back(hz);
+}
+void navAudioCancelGagazetBeep() {}
+#endif
 void hotkeyChordWhen(unsigned key,bool shift,void(*action)(bool),bool(*available)(),bool) {
-    expect(key=='T' && !shift,"use plain T only during the visible race timer");
+    expect(key=='T' && !shift,"plain T only for an active mission HUD");
     readTimer=action;timerAvailable=available;
 }
 bool hookAddress(uintptr_t target,unsigned id,Handler before,Handler after) {
@@ -274,6 +282,7 @@ void numberChecks() {
 #include "ffx2_lift_fixture.inc"
 #include "ffx2_celsius_choices.inc"
 #include "ffx2_gagazet_fixture.inc"
+#include "ffx2_duty_calls_fixture.inc"
 #endif
 int main() {
     using namespace ffx;
@@ -340,6 +349,7 @@ int main() {
     celsiusChoices();
     liftChecks();
     gagazetChecks();
+    dutyChecks();
 #endif
     if(failures) return 1;
     std::puts(FFX2_EXPERIMENTAL_FIELD_TEXT?"FFX-2 field reader experiment fixture passed.":"FFX-2 field reader default-off fixture passed.");

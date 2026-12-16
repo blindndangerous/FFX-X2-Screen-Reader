@@ -5,7 +5,11 @@ enum class Setting : unsigned {
     Speech, CombatDetail, AutoDetail, Beacon, BeaconVolume, Walls, WallVolume,
     WallRange, Arrival, ArrivalVolume, OverdriveAssist, VoicedDialogue,HideUnreachable, RaceCues,PartialSteps,AutoWalk,AutoWalkPath,MenuIndex,
     LightningWarning,LightningAutoDodge,ButterflyCues,OverdriveCues,PolishText,SpeechBackend,HiddenAirshipDestinations,JechtAssist,JechtCues,GagazetAssist,GagazetCues,SpeakPunctuationNames,SinCollectionAssist,
-    ChocoboAssist,RemiemAssist,ButterflyAssist,BlitzAssist,AutoExtraInfo,UnavailableCue,ClockDirections,SphereNodeNumbers,Count
+    ChocoboAssist,RemiemAssist,ButterflyAssist,BlitzAssist,AutoExtraInfo,UnavailableCue,ClockDirections,SphereNodeNumbers,
+#if FFX2_EXPERIMENTAL_FIELD_TEXT
+    MissionCues,
+#endif
+    Count
 };
 struct SettingInfo {
     const wchar_t* name;

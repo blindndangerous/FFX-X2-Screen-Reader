@@ -4,6 +4,9 @@
 #include "events.hpp"
 #include "profile.hpp"
 #include "speech_domains.hpp"
+#include "ffx2_duty_calls.hpp"
+#include "nav_audio.hpp"
+#include "settings.hpp"
 #include <atomic>
 #include <cstring>
 
@@ -11,26 +14,29 @@ namespace ffx::x2gagazet {
 namespace {
 constexpr auto target=ffx2NativeAddress;
 constexpr unsigned TimerSlot=3,PageOffset=0xf4;
-enum class Scene { None, Ruins, Interior, Summit };
-enum class Kind { None, Start, Time, Complete };
+enum class Scene { None, Ruins, Interior, Summit, Chateau };
+enum class Kind { None, Start, Time, Complete, Duty };
 struct Notice {
     Kind kind=Kind::None;
     unsigned seconds=0,serial=0;
     bool fraction=false,requested=false;
+    duty::Update duty{};
 };
 struct State {
     Scene scene=Scene::None;
     Kind kind=Kind::None;
     unsigned epoch=0,seconds=0;
     bool fraction=false;
+    duty::Frame duty{};
 };
 State last; // Native input owner only.
 bool installed=false;
 std::atomic<unsigned> serial{};
+std::atomic<unsigned> focusSerial{};
 
-// The first local of each of these three scripts is an actor. Verify the
+// The first local of each of these scripts is an actor. Verify the
 // worker back-reference as well as the script extents before using the HUD.
-Scene scene() {
+Scene scene(uintptr_t* chateau=nullptr) {
     const auto controller=target(Ffx2Only::FieldController);
     const auto worker=read<uintptr_t>(controller+0x1c);
     if(!worker || worker>UINTPTR_MAX-0x30 || read<uint16_t>(worker+0x2e,0xffff)!=0) return Scene::None;
@@ -45,6 +51,10 @@ Scene scene() {
     if(count==107 && length==96297 && !std::memcmp(name,"mtgz1200",9)) return Scene::Ruins;
     if(count==50 && length==11916 && !std::memcmp(name,"mtgz1400",9)) return Scene::Interior;
     if(count==18 && length==9507 && !std::memcmp(name,"mtgz1500",9)) return Scene::Summit;
+    if(count==20 && length==49853 && header-chunk==0x88 && !std::memcmp(name,"guad0700",9)) {
+        if(chateau) *chateau=chunk;
+        return Scene::Chateau;
+    }
     return Scene::None;
 }
 bool clockText(uintptr_t source) {
@@ -57,14 +67,26 @@ bool field() {
     return installed && nativeProfile==NativeProfile::Ffx2 && nativeGameThread() && nativeReaderResourcesReady() &&
         ffx2MainStory() && read<uint8_t>(target(Ffx2Only::BattlePhase),0xff)==0;
 }
-bool timer(State& s) {
+uintptr_t activePage(unsigned slot) {
+    const auto window=read<uintptr_t>(target(Ffx2Only::FieldTextWindows)+slot*4);
+    if(!window || window>UINTPTR_MAX-PageOffset-4 || read<uint8_t>(window)!=1 ||
+       read<uint8_t>(window+1)!=slot) return 0;
+    return read<uintptr_t>(window+PageOffset);
+}
+bool hud(State& s) {
+    if(read<uint16_t>(target(Ffx2Only::FieldSave))==duty::Room) {
+        if(!duty::scorePage(activePage(duty::ScoreSlot)) || !duty::controls(activePage(duty::ControlSlot))) return false;
+        uintptr_t chunk=0;
+        s.scene=scene(&chunk);
+        if(s.scene!=Scene::Chateau || !duty::capture(chunk,s.duty)) return false;
+        s.kind=Kind::Duty;
+        return true;
+    }
     // CALL 0262 initializes this clock. CALL 0264(4) sets countdown mode 6.
     struct Clock {int32_t seconds,frames,mode;} value;
     if(!copy(target(Ffx2Only::FieldSave)+0x12c,&value,sizeof value) || value.mode!=6 ||
        value.seconds<0 || value.seconds>360 || value.frames<0 || value.frames>=90) return false;
-    const auto window=read<uintptr_t>(target(Ffx2Only::FieldTextWindows)+TimerSlot*4);
-    if(!window || window>UINTPTR_MAX-PageOffset-4 || read<uint8_t>(window)!=1 ||
-       read<uint8_t>(window+1)!=TimerSlot || !clockText(read<uintptr_t>(window+PageOffset))) return false;
+    if(!clockText(activePage(TimerSlot))) return false;
     s.scene=scene();
     if(s.scene!=Scene::Ruins && s.scene!=Scene::Interior) return false;
     s.kind=Kind::Time;s.seconds=static_cast<unsigned>(value.seconds);s.fraction=value.frames>0;
@@ -87,17 +109,28 @@ bool crossed(const State& s) {
     for(auto mark:marks) if(last.seconds>mark && s.seconds<=mark) return true;
     return false;
 }
-bool submit(const State& s,bool requested) {
+bool submit(const State& s,bool requested,bool opening=false) {
     Notice n{s.kind,s.seconds,serial.load(),s.fraction,requested};
+    if(s.kind==Kind::Duty) {
+        auto& update=n.duty;
+        update.frame=s.duty;
+        update.opening=opening;
+        update.scored=!opening && s.duty.round!=last.duty.round;
+        update.previous=s.duty.round==last.duty.round+1?last.duty.score:~0u;
+        update.moved=s.duty.spot!=last.duty.spot;
+        if(!requested && !opening && !update.scored && !update.moved) return true;
+        if(opening) duty::captureButton(update);
+        if(!requested) update.focusSerial=++focusSerial;
+    }
     return speechq::captureDomain(speechq::Ffx2MissionDomain,n,s.epoch);
 }
 bool available() {
     State s;
-    return field() && timer(s);
+    return field() && hud(s);
 }
 void query(bool) {
     State s;s.epoch=generation();
-    if(field() && timer(s)) submit(s,true);
+    if(field() && hud(s)) submit(s,true);
 }
 std::wstring remaining(const Notice& n) {
     if(!n.seconds) return n.fraction?L"Less than a second remaining.":L"Time's up.";
@@ -108,30 +141,70 @@ std::wstring remaining(const Notice& n) {
     return text+L"remaining.";
 }
 }
-bool timerPage(unsigned slot,uintptr_t source) {
-    if(slot!=TimerSlot || !field() || !clockText(source)) return false;
+bool ownsHud(unsigned slot,uintptr_t source) {
+    if(slot!=TimerSlot || !field()) return false;
+    if(read<uint16_t>(target(Ffx2Only::FieldSave))==duty::Room)
+        return duty::scorePage(source) && scene()==Scene::Chateau;
+    if(!clockText(source)) return false;
     const auto id=scene();
     return id==Scene::Ruins || id==Scene::Interior;
 }
+bool jumpPrompt(unsigned slot,uintptr_t source) {
+    return slot==4 && source && source<=UINTPTR_MAX-11 && field() &&
+        read<uint16_t>(source+3)==0x360b && read<uint8_t>(source+10,1)==0 && scene()==Scene::Ruins;
+}
+void timingCue(float hz,unsigned epoch,ULONGLONG queuedAt) {
+    if(hz && GetTickCount64()-queuedAt<=100) navAudioTimingBeep(hz,epoch,Setting::MissionCues);
+}
 void observe(bool active) {
     State now;now.epoch=generation();
-    if(active && field() && !banner(now)) timer(now);
-    const bool changed=now.epoch!=last.epoch || now.kind!=last.kind || now.scene!=last.scene;
-    if(changed) ++serial;
-    if(now.kind!=Kind::None && (changed || (now.kind==Kind::Time && crossed(now))) && !submit(now,false)) return;
+    if(active && field() && !banner(now) && !hud(now) && last.kind==Kind::Duty &&
+       last.epoch==now.epoch && read<uint16_t>(target(Ffx2Only::FieldSave))==duty::Room) {
+        uintptr_t chunk=0;
+        if(scene(&chunk)==Scene::Chateau && duty::finished(chunk,last.duty,now.duty)) {
+            if(last.duty.round<15) {
+                ++serial;
+                now.kind=Kind::Duty;
+                if(!submit(now,false)) return;
+            }
+            // Keep the final receipt valid until the next presentation.
+            last={};last.epoch=now.epoch;
+            return;
+        }
+    }
+    const bool changed=now.epoch!=last.epoch || now.kind!=last.kind || now.scene!=last.scene ||
+        (now.kind==Kind::Duty && now.duty.round<last.duty.round);
+    if(changed) {
+        ++serial;
+        navAudioCancelGagazetBeep();
+    }
+    if(now.kind!=Kind::None && (changed || now.kind==Kind::Duty || (now.kind==Kind::Time && crossed(now))) &&
+       !submit(now,false,changed)) return;
     last=now;
 }
 void prepare(const speechq::Header& header,const std::wstring& owned) {
     Notice n;
     if(!speechq::ownedSnapshot(header,owned,n) || n.serial!=serial.load()) return;
     std::wstring text;
+    float tone=0;
     switch(n.kind) {
     case Kind::Start:text=L"Mission time.";break;
     case Kind::Complete:text=L"Mission complete.";break;
-    case Kind::Time:text=L"Mission timer. "+remaining(n);break;
+    case Kind::Time:
+        text=L"Mission timer. "+remaining(n);
+        if(!n.seconds && !n.fraction) tone=330;
+        else if(n.seconds && n.seconds<=5) tone=1100;
+        else if(n.seconds && n.seconds<=10) tone=880;
+        else if(n.seconds && n.seconds<=30) tone=660;
+        break;
+    case Kind::Duty:
+        if(!n.requested && !n.duty.opening && !n.duty.scored && n.duty.focusSerial!=focusSerial.load()) return;
+        text=duty::describe(n.duty,n.requested,tone);
+        break;
     default:return;
     }
-    speechq::emitOwned(std::move(text),header,"ffx2-gagazet",false,n.requested);
+    if(!n.requested) timingCue(tone,header.generation,header.queuedAt);
+    speechq::emitOwned(std::move(text),header,n.kind==Kind::Duty?"ffx2-duty-calls":"ffx2-gagazet",false,n.requested);
 }
 void install() {
     // Scoped chord leaves the normal battle turn binding in place.

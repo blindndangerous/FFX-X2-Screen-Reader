@@ -1,4 +1,4 @@
-"""Check installed Floating Ruins events and replay the mission route."""
+"""Check installed mission HUDs and replay the Floating Ruins route."""
 from pathlib import Path
 import argparse
 import struct
@@ -11,6 +11,50 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "Docs/Scripts/Offli
 from extract_maps import parse_event, u16, u32
 from vbf import Vbf
 from ffx2_gagazet_route_replay import check_mission
+
+
+def check_duty(read, call, message, rooms):
+    offset, length = struct.unpack_from("<II", rooms, 8 * 88)
+    if rooms[offset:offset + length].rstrip(b"\0") != b"guad0700":
+        raise ValueError("unexpected room 88")
+    raw = read("jppc/event/obj/gu/guad0700/guad0700.ebp")
+    event = parse_event(raw)
+    code = bytes.fromhex(event["code"])
+    chunk = raw[u32(raw, 4):]
+    if (event["script"], len(code), len(event["workers"]), event["workers"][0]["type"],
+            u32(chunk, 0x38), u32(chunk, 0x20), u32(chunk, 0x30)) != (
+            "guad0700", 49853, 20, 1, 0x88, 0xd2d4, 0xb34):
+        raise ValueError("unexpected Duty Calls script identity")
+    for local in (0, 8, 11):
+        header = u32(chunk, 0x38 + local * 4)
+        if u32(chunk, header + 0x14) != 0x4d0:
+            raise ValueError(f"unexpected worker {local} variable table")
+    for index, offset in ((14, 0x20), (15, 0x24), (17, 0x30)):
+        if struct.unpack_from("<II", chunk, 0x4d0 + index * 8) != (0x5c000000 + offset, 1):
+            raise ValueError(f"unexpected Duty Calls descriptor {index}")
+    for pc, slot, index in ((0x936a, 1, 6), (0x1d78, 2, 3), (0x96c8, 3, 7),
+                            (0x1db5, 5, 4), (0x1deb, 5, 5)):
+        call(event, pc, 0x64, slot, index)
+    controls, hud = message(event, 3), message(event, 7)
+    if (len(controls), controls[3:5], controls[23:25], len(hud), hud[73:75], hud[102:104]) != (
+            36, b"\x0b\x40", b"\x0b\x35", 109, b"\x12\x31", b"\x12\x30"):
+        raise ValueError("unexpected Duty Calls controls or HUD tokens")
+    # CALL 009e sets the two persistent numeric values at open and after
+    # each of the nine input branches. Check the operand types, not text.
+    for index, variable in enumerate((15, 14)):
+        args = b"".join(struct.pack("<BH", 0xae, n) for n in (3, index, 0x2c))
+        setter = args + struct.pack("<BHBH", 0x9f, variable, 0xd8, 0x9e)
+        if code.count(setter) != 10:
+            raise ValueError(f"unexpected score setter count for variable {variable}")
+    for pc, spot in ((0x1e47, 5), (0x2aab, 6), (0x372d, 7), (0x43af, 8), (0x501b, 0),
+                     (0x5c7b, 2), (0x68db, 3), (0x753b, 4), (0x8187, 1)):
+        if code[pc-3:pc+3] != struct.pack("<BHBH", 0xae, spot, 0xa0, 17):
+            raise ValueError(f"unexpected selection at {pc:#x}")
+        call(event, pc + 60, 0x800f, spot + 1)
+    for pc, variable, threshold in ((0x8dc9, 14, 15), (0x8e7a, 15, 32)):
+        if code[pc:pc+7] != struct.pack("<BHBHB", 0x9f, variable, 0xae, threshold, 0x0e):
+            raise ValueError(f"unexpected Duty Calls threshold at {pc:#x}")
+    print("PASS: installed Duty Calls room, HUD, score setters, nine selections and results.")
 
 
 def replay(path, fixture):
@@ -34,12 +78,18 @@ def replay(path, fixture):
 
     def message(event, index):
         name = event["script"]
-        bank = read(f"new_uspc/event/obj_ps3/mt/{name}/{name}.bin")
+        bank = read(f"new_uspc/event/obj_ps3/{name[:2]}/{name}/{name}.bin")
         packed = u32(bank, 8 * index)
         offset = (packed & 0xffff) | ((packed >> 4) & 0x30000)
         return bank[offset:bank.index(b"\0", offset)]
 
+    check_duty(read, call, message, archive.read(entries["ffx_ps2/ffx2/proj/event/jp/header/eventid.bin"]))
     event = script("mtgz1200", 96297, 107)
+    for pc in (0x158e5, 0x15946):
+        call(event, pc, 0x64, 4, 9)
+    jump = message(event, 9)
+    if len(jump) != 10 or jump[3:5] != b"\x0b\x36":
+        raise ValueError("unexpected Floating Ruins jump prompt")
     interior = script("mtgz1400", 11916, 50)
     path = script("mtgz1700", 11433, 21)
     summit = script("mtgz1500", 9507, 18)

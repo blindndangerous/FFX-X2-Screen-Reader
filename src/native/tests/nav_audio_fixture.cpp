@@ -189,6 +189,15 @@ int main() {
     navAudioTimingBeep(1100.f,epoch,Setting::GagazetCues); setSetting(Setting::GagazetCues,0); mix();
     check(silent(),"Gagazet cue toggle cancels its own pending beep");
     setSetting(Setting::GagazetCues,1); mix(); check(silent(),"Gagazet re-enable does not replay old cue");
+#if FFX2_EXPERIMENTAL_FIELD_TEXT
+    navAudioTimingBeep(1320.f,epoch,Setting::MissionCues);mix();
+    check(energy(0)>1 && energy(0)==energy(1),"mission cue uses the shared timing sound");
+    mix();navAudioTimingBeep(880.f,epoch,Setting::MissionCues);navAudioCancelGagazetBeep();mix();
+    check(silent(),"field retirement cancels a queued mission cue");
+    navAudioTimingBeep(660.f,epoch,Setting::MissionCues);setSetting(Setting::MissionCues,0);mix();
+    check(silent(),"mission setting silences pending tones");
+    setSetting(Setting::MissionCues,1);mix();check(silent(),"mission tones cannot replay on enable");
+#endif
     setSetting(Setting::OverdriveCues,1);
     navAudioOverdriveBeep(880.f,epoch); testForeground=false; mix(); check(silent(),"focus loss suppresses overdrive beep");
     testForeground=true; mix(); check(silent(),"focus return cannot replay overdrive beep");

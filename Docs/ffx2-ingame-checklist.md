@@ -642,6 +642,50 @@ delay and surrounding speech. Report which later checks are blocked. Do
 not keep walking blindly if a crossing fails repeatedly. See the
 [static evidence and pending reads](ffx2-addresses.md#floating-ruins-mission).
 
+## Mission cues and Duty Calls
+
+Use an authorized English main-story test installation with the field
+experiment enabled. Never save, warp or edit progress. Stop at an unsafe
+prompt. These are pending checks. The second check needs its own save.
+
+1. Start with the [Floating Ruins save and route](#floating-ruins-mission).
+   Check F8, Navigation audio, immediately after Arrival volume for
+   “Mission cues: On”. Expect “Mission time.” and, if observed at start,
+   “Mission timer. 6 minutes remaining.” T gives the current time with
+   no beep. If reached, expect rising tones with “Mission timer. 30
+   seconds remaining.”, then 10 and 5 seconds. Do not wait deliberately.
+   A natural expiry should give one low tone and “Mission timer. Time's
+   up.” Each later contextual “X Jump” opening should have one high
+   tone. Substitute the current binding. No beep is expected for the
+   first gap. Confirm one “Mission complete.” at the summit.
+2. Use a Chapter 2 save after obtaining three uniforms, before entering
+   the boss's chamber in Chateau Leblanc. From Guadosalam enter the
+   chateau, take the living-room briefing and go upstairs to room 88.
+   Expect the native “Duty Calls” objective. When the controls open,
+   expect one tone and, with Enter bound, “Duty Calls. Reach 32 in 15
+   rounds. Hold a direction or release for center. Enter to massage.
+   Center. Round 0 of 15. Satisfaction 0 of 32.” The action label can
+   change. Missing labels should use “Confirm”. No raw duplicate counter.
+3. Hold each cardinal and diagonal direction, then release. Expect one
+   name per change, such as “Up left.”, “Right.” and “Center.” Change
+   direction rapidly and press T. Expect the current spot, round and
+   satisfaction once, without a tone. No solution should be spoken.
+4. Confirm each selection and follow the reactions. A five-point first
+   round should give a higher tone and “Round 1 of 15. Satisfaction 5
+   of 32.” A miss next should give a low tone and “Round 2 of 15.
+   Satisfaction 5 of 32.” Other outcomes must use the actual totals.
+   A natural failure should end with one low tone and “Target missed.”
+   Check the retry starts again at zero. A score of exactly 32 should
+   give one high tone and “Round 15 of 15. Satisfaction 32 of 32.
+   Target reached.” Higher scores must say the actual number.
+5. Confirm T stops reporting the score after closure. If a retry is
+   available, set Mission cues to Off. Expect the same speech in silence
+   from the timing voice. Restore the previous setting. Record the save,
+   room, input device, selected direction, concurrent speech, timing and
+   first missing or repeated line. Note any blocked later checks.
+
+See [bindings and pending reads](ffx2-minigames.md#remaining-live-evidence).
+
 ## Last Mission (FFX-2 enabled builds)
 
 42. Mode log line. Start the main game, load a save, then quit. Start Last

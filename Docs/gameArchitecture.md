@@ -88,6 +88,13 @@ producer evidence.
 No new submenu or battle hook exists. Every FFX-2 address/offset is UNVERIFIED in
 game. These main-story readers exclude Last Mission and minigames.
 
+Under the field-text experiment the X-2 mission reader handles the
+Floating Ruins countdown, contextual Jump and Duty Calls. PInput supplies
+bounded observations of the changing HUD. The existing field reader owns
+ordinary pages. Their workers use the shared timing voice with an X-2
+setting. No game pointer leaves the native owner. See the
+[mission bindings and limits](ffx2-minigames.md#experimental-mission-reader).
+
 The experimental Last Mission build separately reads dungeon floors, browsable objects, player HP and level, shared save/load and scripted dialogue. See the [Last Mission bindings](ffx2-addresses.md#last-mission-dungeon-readers).
 
 Static bytes, provenance and limits: [addresses](ffx2-addresses.md).

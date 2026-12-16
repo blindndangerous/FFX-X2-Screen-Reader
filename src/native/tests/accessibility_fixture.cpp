@@ -605,6 +605,13 @@ int main() {
     setSetting(Setting::Walls,0);selectRow(L"Wall tones:");menuKeyForTest(VK_RIGHT);
     check(setting(Setting::Walls),"wall tones enabled from X-2");
     selectRow(L"Arrival volume:");menuKeyForTest(VK_DOWN);
+#if FFX2_EXPERIMENTAL_FIELD_TEXT
+    check(said.back().find(L"Mission cues: On")==0,"X-2 mission tones default on");
+    menuKeyForTest(VK_LEFT);
+    check(said.back().find(L"Mission cues: Off")==0 && setting(Setting::GagazetCues),
+        "mission tone preference leaves FFX timing cues alone");
+    menuKeyForTest(VK_RIGHT);menuKeyForTest(VK_DOWN);
+#endif
     check(said.back().find(L"Preview beacon")==0,"no FFX activity cues in the X-2 navigation audio menu");
     menuKeyForTest(VK_RETURN);menuKeyForTest(VK_DOWN);menuKeyForTest(VK_RETURN);
     check(previews==priorPreviews+2,"both X-2 previews use shared audio");

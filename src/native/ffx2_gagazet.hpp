@@ -5,6 +5,8 @@
 namespace ffx::x2gagazet {
 void install();
 void observe(bool active);
-bool timerPage(unsigned slot,uintptr_t source);
+bool ownsHud(unsigned slot,uintptr_t source);
+bool jumpPrompt(unsigned slot,uintptr_t source);
+void timingCue(float hz,unsigned epoch,std::uint64_t queuedAt);
 }
 #endif

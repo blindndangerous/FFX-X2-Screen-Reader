@@ -47,6 +47,7 @@ void gagazetChecks() {
     tick();tick();expect(spoken.size()==4 && spoken.back()==L"Mission timer. 5 minutes remaining.","one minute threshold");
     seconds(239);tick();expect(spoken.back()==L"Mission timer. 3 minutes 59 seconds remaining.","missed tick reports current time");
     seconds(60);tick();expect(spoken.back()==L"Mission timer. 1 minute remaining.","singular minute");
+    tones.clear();
     seconds(30);tick();expect(spoken.back()==L"Mission timer. 30 seconds remaining.","half minute");
     seconds(10);tick();expect(spoken.back()==L"Mission timer. 10 seconds remaining.","ten seconds");
     seconds(5);tick();expect(spoken.back()==L"Mission timer. 5 seconds remaining.","five seconds");
@@ -54,6 +55,7 @@ void gagazetChecks() {
     expect(spoken.back()==L"Mission timer. Less than a second remaining.","zero seconds with frames is still running");
     put<int>(Save,0x130,0);tick();tick();
     expect(spoken.size()==11 && spoken.back()==L"Mission timer. Time's up.","zero only after final frame");
+    expect(tones==std::vector<float>({660,880,1100,330}),"one tone per urgent mark, none for T or fractional zero");
     spoken.clear();
     script("mtgz1400",11916,50);seconds(91);tick();
     expect(spoken==std::vector<std::wstring>{L"Mission timer. 1 minute 31 seconds remaining."},"interior resumes at the visible value");
@@ -69,4 +71,17 @@ void gagazetChecks() {
     x2gagazet::observe(false);expect(!timerAvailable() && pending.empty(),"inactive owner");
     x2gagazet::observe(true);++epoch;drain();expect(spoken.size()==1,"retired mission result");
     tick();tick();expect(spoken.size()==2 && spoken.back()==L"Mission complete.","confirmed summit banner once");
+    ++epoch;spoken.clear();tones.clear();script("mtgz1200",96297,107);
+    put<int>(Effect,0,0);iconBindings(false,false,5,51,"X");
+    memory[Window][1]=4;put<unsigned>(Base+Windows,16,Window);
+    memory[Text]={9,0x30,3,0x0b,0x36,0x3a,0x59,0x84,0x7c,0x7f,0};
+    for(char c:std::string("Jump")) memory[Charset][c=='J'?0x29:c-'a'+0x40]=c;
+    memory[Charset][10]=' ';
+    invoke(Open,4);invoke(Ready,Window);invoke(Ready,Window);drain();
+    expect(spoken==std::vector<std::wstring>{L"X Jump"} && tones==std::vector<float>{1320},
+        "the revealed action prompt keeps its binding and gives one jump cue");
+    invoke(Open,4);invoke(Ready,Window);invoke(Open,4);drain();
+    expect(tones.size()==1,"retired jump page is silent");
+    script("mtgz1400",11916,50);invoke(Ready,Window);drain();
+    expect(tones.size()==1,"unrelated slot four cannot cue a jump");
 }
