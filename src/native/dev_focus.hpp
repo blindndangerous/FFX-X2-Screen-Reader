@@ -11,8 +11,8 @@ namespace ffx {
 inline std::atomic<bool> devFocusHoldFlag{false};
 inline bool devFocusHeld() noexcept {return devFocusHoldFlag.load(std::memory_order_acquire);}
 void setDevFocusHold(bool held) noexcept; // utility_context.cpp; clears on map change.
-inline bool gameFocusedOrHeld() {return devFocusHeld() || gameFocused();}
 #else
-inline bool gameFocusedOrHeld() {return gameFocused();}
+inline constexpr bool devFocusHeld() noexcept {return false;}
 #endif
+inline bool gameFocusedOrHeld() {return devFocusHeld() || gameFocused();}
 }

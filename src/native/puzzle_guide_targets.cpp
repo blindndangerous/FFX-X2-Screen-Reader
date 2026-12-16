@@ -6,8 +6,6 @@
 #include "navigation_observations.hpp"
 #include "navigation_intents.hpp"
 #include "puzzle_guide_owned.hpp"
-#include "auto_walk.hpp"
-#include "nav_audio.hpp"
 #include "utility_memory.hpp"
 #include <atomic>
 #include <cstring>
@@ -29,7 +27,7 @@ bool queuePuzzleGuidePoint(Point point,int local,bool talk,const wchar_t* finish
     if(slot==Slots) return false;auto& frame=storage.get()[slot];frame.talk=talk;frame.local=local;frame.position=point;frame.prefix=prefix;
     std::wmemcpy(frame.finish.data(),finish,length);frame.finish[length]=0;frame.length=length;
     frame.epoch=generation();frame.revision=nav::navigationObservationRevision();frame.chunk=script.chunk;frame.serial=script.allocationSerial;
-    nav::invalidateNavigationIntents();cancelPedestal();clearNavRoute();stopAutoWalk();tickets[slot].store(token,std::memory_order_release);
+    nav::cancelNavigationCommand();tickets[slot].store(token,std::memory_order_release);
     if(!nav::submitNavigationQuery(nav::Query::GuideTarget,false,ownedPuzzleGuideRevision(),slot,script.chunk,token)) {release(slot,token);return false;}return true;
 }
 bool takePuzzleGuideTarget(unsigned slot,unsigned token,QueuedPuzzleTarget& result) {

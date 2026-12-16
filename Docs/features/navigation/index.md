@@ -10,7 +10,14 @@ steering for detours. The native owner checks the copied final endpoint and
 pedestal clearance, applies short input pulses and releases movement before
 facing. The worker announces arrival only after the native owner accepts the
 ticket. Changing the ticket cannot restart the three-second stall limit or
-the fifteen-second recovery limit.
+the fifteen-second recovery limit. Cancelling outside the zone returns the
+route to manual tracking. Releasing the ticket cannot confirm arrival.
+
+Pedestal input observes Common 005E first. A verified touch or push takes
+over movement without a generic cancellation. The pedestal reports its own
+outcome. Other control losses go to Auto walk, which preserves the battle
+resume rules. A worker stopping a route reads only the published resume
+phase. The first owner to report a route failure claims its speech.
 
 The worker compares each refreshed contact band against the initial request
 within 0.1 units. This allows a scan to finish through idle animation without

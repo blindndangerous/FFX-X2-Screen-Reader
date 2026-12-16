@@ -128,7 +128,8 @@ void disabled(Event& e) {
         haltWalk();suppress(pedestalInputMask(0xf000));
         recordLog("pedestal contact before the push key: waiting for it");
     }
-    else stop("unrelated player-control disable");
+    // Auto walk's next listener owns an unrelated takeover and battle resume.
+    else endSession("unrelated player-control disable");
 }
 void restored(Event&) {
     if(!armed) return;
@@ -137,7 +138,8 @@ void restored(Event&) {
         active.recovering=true;haltWalk();suppress(pedestalInputMask(0xf000));injected=published=0;
     }
 }
-void text(Event&) { stop("dialogue"); }
+// The Auto walk listener classifies the actual text after the native call.
+void text(Event&) { endSession("dialogue"); }
 void collected(Event&) { published=0; }
 void requestStarted(Event& e) {
     if(!armed || active.epoch!=generation() || read<uintptr_t>(e.args[0]+4)!=active.script.chunk) return;

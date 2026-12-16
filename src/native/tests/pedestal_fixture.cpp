@@ -79,6 +79,7 @@ bool readyAtelWorkerHeader(uintptr_t,unsigned,unsigned&) {return false;}
 bool hook(unsigned rva,Handler before,Handler after) { hooks[rva].push_back({before,after}); return true; }
 void log(const char*,...) {}
 bool output(const std::wstring& text,bool,const char*) { spoken.push_back(text); return true; }
+GameFocusState gameFocusState() {return focused?GameFocusState::Game:GameFocusState::Foreign;}
 bool gameFocused() { return focused; }
 bool inBattle() { return battle; }
 bool modMenuActive() { return menu; }
@@ -116,6 +117,7 @@ bool autoWalkActive() { return walking; }
 bool autoWalkSteeringGoal(Point& goal) {if(!walking || route.empty()) return false;goal=route.back();return true;}
 unsigned autoWalkInputRevision() {return inputRevision;}
 void stopAutoWalk() { walking=false;++inputRevision; }
+void handoffAutoWalkToPedestal() {stopAutoWalk();}
 void startAutoWalk() { walking=true; ++starts; }
 void startAutoWalk(bool) { startAutoWalk(); }
 #endif

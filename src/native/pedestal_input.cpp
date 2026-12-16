@@ -49,7 +49,7 @@ std::atomic<unsigned> cancelRevision{1};
 unsigned observedCancel=1;
 struct {unsigned epoch=0;uintptr_t chunk=0;unsigned allocation=0;int worker=-1;double radius=0;unsigned control=0,local=0,id=0;} remembered;
 void haltWalk() {
-    if(autoWalkActive()) stopAutoWalk();
+    if(autoWalkActive()) handoffAutoWalkToPedestal();
     active.walkInput=autoWalkInputRevision();
 }
 thread_local uintptr_t interpreter=0;
@@ -106,17 +106,21 @@ void watchPushCamera() {
     wchar_t text[80]{};swprintf_s(text,L"Camera changed. Pushing pedestal %s.",bearing);
     output(text,false,"pedestal-push");
 }
-void stop(const char* reason,bool announce=false) {
+void endSession(const char* reason,bool announce=false) {
     pedestalPushOwnsCamera.store(false,std::memory_order_release);
     if(published) suppress(published);
     if(armed || active.epoch) {
         if(active.held) drain|=active.consent;
-        haltWalk(); recordLog("pedestal assistance stopped: %s",reason);
+        recordLog("pedestal assistance stopped: %s",reason);
         if(announce) output(L"Pedestal assistance stopped",false,"pedestal-push");
     }
     armed=false;manual=false;active={};injected=published=0;publishPedestalConsent(0);
     // Only the fixed target/plan and qualified eight-character script carrier
     // remain. Resetting this Native-owned session needs no container retirement.
+}
+void stop(const char* reason,bool announce=false) {
+    if(armed || active.epoch) haltWalk();
+    endSession(reason,announce);
 }
 void finishPush(const char* reason) {
     // Retire the route on the native completion event before a later copied

@@ -156,9 +156,16 @@ const wchar_t* unsafeReason() {
     // Common 005E -> 871980 clears controller bit 2 and controlled actor;
     // Common 005D -> 871A50 restores them. This includes silent cutscenes.
     if(!setting(Setting::AutoWalk)) return L"setting disabled";
-    if(!gameFocusedOrHeld()) return L"focus lost";
-    if(scene || inBattle()) return L"field unavailable";
-    if(modMenuActive() || utilityConsoleActive()) return L"menu opened";
+    switch(devFocusHeld()?GameFocusState::Game:gameFocusState()) {
+    case GameFocusState::Unavailable:return L"game focus unavailable";
+    case GameFocusState::Foreign:return L"focus lost";
+    case GameFocusState::InputDialog:return L"input dialog opened";
+    case GameFocusState::Game:break;
+    }
+    if(inBattle()) return L"battle started";
+    if(scene) return L"field unavailable";
+    if(modMenuActive()) return L"menu opened";
+    if(utilityConsoleActive()) return L"input console opened";
     return nativeFieldControlReason();
 }
 bool safe() {return !unsafeReason();}
@@ -207,16 +214,22 @@ void retireDrivingTicket() {
     const auto ticket=navDrivingArrivalTicket.load(std::memory_order_acquire);
     if(!ticket || navArrivalResult.load(std::memory_order_acquire)/2!=ticket) navDrivingArrivalTicket.store(0,std::memory_order_release);
 }
+const char* stopProducer() {
+    // The mod menu accepts only mod feedback. Keep the ordinary Speech
+    // setting and repeat history for stops outside that modal context.
+    return modMenuActive() && setting(Setting::Speech)?"mod-auto-walk-stop":"auto-walk";
+}
 void announceStop(const wchar_t* spokenReason) {
-    TextPlan announcement;prepareTextPlan(announcement,"auto-walk",false);
+    TextPlan announcement;prepareTextPlan(announcement,stopProducer(),false);
     announcement.headline=planConcat(announcement,planLiteral(announcement,L"Auto walk stopped: "),planLiteral(announcement,spokenReason));
     commitTextPlan(announcement);
 }
-void stop(const char* reason,const wchar_t* spokenReason=nullptr,bool routeFailure=false) {
+bool stop(const char* reason,const wchar_t* spokenReason=nullptr,bool routeFailure=false) {
     const bool was=engaged.exchange(false),cancelled=cancel.exchange(false); mask=0; stamp=0;messageGuard={};arrivalReleased=false;home={};
     retireDrivingTicket();
     if(was) {
-        recordLog("auto walk stopped: %s",reason);
+        if(spokenReason) recordLog("auto walk stopped: %s (%ls)",reason,spokenReason);
+        else recordLog("auto walk stopped: %s",reason);
         const bool controlLost=!std::strcmp(reason,"native player control disabled");
         const bool battleStop=inBattle() && (controlLost || !std::strcmp(reason,"context") ||
             !std::strcmp(reason,"reset") || !std::strcmp(reason,"map changed"));
@@ -225,8 +238,19 @@ void stop(const char* reason,const wchar_t* spokenReason=nullptr,bool routeFailu
             resumeCancel=false;resumeWhere=last;resumeEpoch=epoch;resumePhase=battleStop?ResumeBattle:ResumeCandidate;
         }
         else resumePhase=ResumeNone;
-        if(spokenReason && epoch==generation() && (!routeFailure || claimNavRouteStopSpeech())) announceStop(spokenReason);
+        if(spokenReason && (!routeFailure || claimNavRouteStopSpeech()))
+            announceStop(epoch==generation()?spokenReason:L"map changed");
     }
+    return was;
+}
+// A worker can retire input but cannot read the native route or capture its
+// controls. The caller supplies ready speech only for the owner that stopped it.
+bool requestStop(const char* reason) {
+    manualRevision.fetch_add(1,std::memory_order_acq_rel);
+    if(nativeGameThread()) return stop(reason);
+    const bool was=engaged.exchange(false);
+    cancel=true;mask=0;stamp=0;retireDrivingTicket();
+    return was;
 }
 const wchar_t* const ControlDisabled=L"player control disabled";
 bool retireResumeCandidate() {
@@ -261,13 +285,13 @@ void textOpened(Event& e) {
         messageGuard=fieldControlsForSource(slot,read<uintptr_t>(window+0x94));
         if(messageGuard.candidate) {messageAllowsAssist();return;}
     }
-    stop("dialogue",scene || inBattle()?nullptr:L"dialogue");
+    stop("dialogue",L"dialogue");
 }
 // Common 005E is also used by normal exits and authored events. Its owner
-// cancels immediately and leaves the native transition/message to announce.
+// cancels immediately. Queue the reason without interrupting the native message.
 void controlDisabled(Event&) {
     if(autoWalkActive()) {NavLeg leg;if(navLeg(leg) && leg.target.resetTile) clearNavRoute();}
-    stop("native player control disabled");
+    stop("native player control disabled",ControlDisabled);
 }
 void controlRestored(Event&) {if(resumePhase.load()==ResumeCandidate && !inBattle()) resumePhase=ResumeNone;}
 // Battle completion can run without intervening field-input updates. Confirm
@@ -275,21 +299,35 @@ void controlRestored(Event&) {if(resumePhase.load()==ResumeCandidate && !inBattl
 void battleFinished(Event&) {if(resumePhase.load()==ResumeCandidate && !retireResumeCandidate()) resumePhase=ResumeBattle;}
 // Input before the next field update must still cancel once the native battle
 // flag clears. Battle commands and result confirmation keep the destination.
-void cancelFieldResume() {if(resumePhase.load()!=ResumeNone && !inBattle()) resumeCancel=true;}
+void cancelFieldResume() {
+    const auto phase=resumePhase.load();
+    if(phase==ResumeNone) return;
+    // Route teardown on a worker has only the published battle phase. Native
+    // input can also see the first field frame before serviceResume runs.
+    if(nativeGameThread() ? !inBattle() : phase!=ResumeBattle) resumeCancel=true;
+}
 }
 void setNavigationInputAssist(NavigationKeyboardAssist keyAssist,NavigationControllerAssist padAssist) { keyboardAssist=keyAssist;controllerAssist=padAssist; }
-void suspendAutoWalk() {manualRevision.fetch_add(1,std::memory_order_acq_rel);if(nativeGameThread()) stop("reset");else {engaged=false;cancel=true;mask=0;stamp=0;retireDrivingTicket();}}
+void suspendAutoWalk() {
+    if(requestStop("reset")) output(L"Auto walk stopped: field reset",false,stopProducer());
+}
 void stopAutoWalk() {
     cancelFieldResume();
-    manualRevision.fetch_add(1,std::memory_order_acq_rel);if(nativeGameThread()) stop("cancelled");else {engaged=false;cancel=true;mask=0;stamp=0;retireDrivingTicket();}
+    if(requestStop("cancelled")) output(L"Auto walk stopped: cancelled",false,stopProducer());
+}
+void handoffAutoWalkToPedestal() {
+    cancelFieldResume();
+    requestStop("pedestal handoff");
 }
 void cancelAutoWalkResume() {if(resumePhase.load()!=ResumeNone) resumeCancel=true;}
 bool toggleAutoWalkOff() {
-    if(!autoWalkActive() && resumePhase.load()==ResumeNone) return false;
+    if(!autoWalkActive() && resumePhase.load()==ResumeNone && !pedestalAssistanceActive()) return false;
     cancelAutoWalkResume();
-    stopAutoWalk();output(L"Auto walk stopped",true,"auto-walk");return true;
+    requestStop("cancelled");output(L"Auto walk stopped: cancelled",true,stopProducer());return true;
 }
-void releaseAutoWalk() {manualRevision.fetch_add(1,std::memory_order_acq_rel);if(nativeGameThread()) stop("route lost");else {engaged=false;cancel=true;mask=0;stamp=0;retireDrivingTicket();}}
+void releaseAutoWalk() {
+    if(requestStop("route lost") && claimNavRouteStopSpeech()) output(L"Auto walk stopped: route lost",false,stopProducer());
+}
 bool autoWalkResumePending() {const int phase=resumePhase.load();return phase==ResumeBattle || phase==ResumeAfter;}
 void setAutoWalkResume(AutoWalkResume handler) {resumeHandler=handler;}
 bool autoWalkReroutePending() {return reroutePending;}
@@ -302,7 +340,7 @@ void startAutoWalk(bool announce) {
     resumePhase=ResumeNone;resumeCancel=false;
     rerouted=reroutePending && rerouteInput==manualRevision.load(std::memory_order_acquire);reroutePending=false;
     if(rerouted) announce=false; // The no-progress reroute continues the same walk silently.
-    stop("new route");
+    stop("new route",L"new route");
     NavLeg leg;
     if(!safe() || navRouteObservationPending.load(std::memory_order_acquire) || !navLeg(leg) ||
         leg.pendingObservation || leg.pendingCollision || leg.arrived || leg.target.inactive || leg.target.butterfly) return;
@@ -381,16 +419,13 @@ void serviceResume() {
 }
 void updateAutoWalk() {
     if(!engaged) serviceResume();
-    // The map announcement owns transition speech, including stale dialogue guards.
-    if(engaged && epoch!=generation()) {stop("map changed");return;}
+    if(engaged && epoch!=generation()) {stop("map changed",L"map changed");return;}
     if(!engaged) {retireDrivingTicket();return;}
     if(!messageAllowsAssist()) {mask=0;return;}
     const auto now=nowMs();
-    if(cancel) {stop("player input");return;}
+    if(cancel) {stop("player input",L"player input");return;}
     if(const auto reason=unsafeReason()) {
-        if(std::wcscmp(reason,ControlDisabled)==0) {stop("native player control disabled");return;}
-        const bool explicitStop=scene || inBattle() || !setting(Setting::AutoWalk) || modMenuActive() || utilityConsoleActive();
-        stop("context",explicitStop?nullptr:reason);return;
+        stop(std::wcscmp(reason,ControlDisabled)==0?"native player control disabled":"context",reason);return;
     }
     if(previous && now-previous>600) {stop("field update interrupted",L"game paused");return;}
     const auto frameMs=previous?now-previous:0;previous=now;inputTrace.active=false;
@@ -428,7 +463,7 @@ void updateAutoWalk() {
     if(collisionPendingSince) {collisionPendingSince=0;octant=-1;unstickUntil=0;movingSince=improved=now;best=-1;}
     maskCollisionSerial=leg.collisionSerial;
     if(leg.target.inactive) { stop("destination inactive",L"destination inactive",true); return; }
-    if(!leg.arrived && leg.epoch!=epoch) { stop("map changed"); return; }
+    if(!leg.arrived && leg.epoch!=epoch) { stop("map changed",L"map changed"); return; }
     const auto player=playerPosition();
     if(!std::isfinite(player.x) || !std::isfinite(player.y) || !std::isfinite(player.z)) { stop("unreadable player",L"player position unavailable"); return; }
     const double delta=distanceXZ(player,last);

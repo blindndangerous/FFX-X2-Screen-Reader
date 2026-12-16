@@ -100,16 +100,28 @@ void interactionHomeFixtures() {
             observation.player=player;++observation.observationSerial;
             nativeOwner=false;updateOwnedNavAudio(observation,mesh,{target},header,L"");nativeOwner=true;
         };
-        publish();nativeOwner=false;routeNavAudio({player,{0,0,goal}},target);nativeOwner=true;
-        startAutoWalk(false);speech.clear();
-        player.z=17.1;publish();publish();NavLeg current;
-        check(navLeg(current) && current.arrived && speech.empty(),"transient recess entry waits for native arrival confirmation");
-        player.z=17-outside;std::array<unsigned,2> pending{};std::array<double,4> ramps{};
-        const auto originalTicket=current.arrivalTicket;
-        publish();
-        check(navLeg(current) && current.arrived && current.arrivalTicket==originalTicket &&
-            current.goal.z>=17 && current.goal.z<=17.25,
-            "the worker selects the nearest reachable point inside on the same arrival ticket");
+        const auto startCorrection=[&] {
+            publish();nativeOwner=false;routeNavAudio({player,{0,0,goal}},target);nativeOwner=true;
+            startAutoWalk(false);speech.clear();
+            player.z=17.1;publish();publish();NavLeg current;
+            check(navLeg(current) && current.arrived && speech.empty(),"transient recess entry waits for native arrival confirmation");
+            player.z=17-outside;
+            const auto originalTicket=current.arrivalTicket;
+            publish();
+            check(navLeg(current) && current.arrived && current.arrivalTicket==originalTicket &&
+                current.goal.z>=17 && current.goal.z<=17.25,
+                "the worker selects the nearest reachable point inside on the same arrival ticket");
+        };
+        startCorrection();
+        if(!cases) {
+            clockValue+=frameMs;updateAutoWalk();autoWalkPlayerInput(VK_DOWN);updateAutoWalk();
+            publish();publish();
+            check(!autoWalkActive() && !navDrivingArrivalTicket && speech.size()==1 &&
+                speech.front()==L"Auto walk stopped: player input",
+                "cancelling homing outside the recess cannot turn a retired ticket into an arrival");
+            nativeOwner=false;clearNavRoute();nativeOwner=true;player={0,0,12};startCorrection();
+        }
+        std::array<unsigned,2> pending{};std::array<double,4> ramps{};
         if(warm) {pending.fill(4);ramps[2]=256;}
         const auto began=clockValue;
         for(unsigned frame=0;frame<16000/frameMs && autoWalkActive();++frame) {
@@ -159,8 +171,10 @@ int main() {
         nativeOwner=true;begin();check(autoWalkActive(),"real route starts real Auto walk");speech.clear();
         nativeOwner=nativeClear;clearNavRoute();
         nativeOwner=true;updateAutoWalk();
-        check(speech.empty() && !autoWalkActive(),"clearNavRoute then updateAutoWalk before explicit stop stays silent");
         stopAutoWalk();
+        check(!autoWalkActive() && speech.size()==1 && speech.back()==L"Auto walk stopped: route lost",
+            "route cleared before explicit cancellation still reports one stop");
+        speech.clear();
         nativeOwner=false;auto inactive=target;inactive.inactive=true;inactive.position.x+=10.59;
         updateOwnedNavAudio(observation,mesh,{inactive},header,L"");updateNavTarget(inactive);
         NavLeg retired;check(!navRouteKnown() && !navLeg(retired) && speech.empty(),
@@ -168,6 +182,13 @@ int main() {
     }
     nativeOwner=false;speechq::Header header{};header.generation=epoch;
     updateOwnedNavAudio(observation,mesh,{target},header,L"");
+    routeNavAudio({{},target.position},target);
+    nativeOwner=true;begin();speech.clear();
+    nativeOwner=false;loseNavRoute(L"destination gone");
+    nativeOwner=true;updateAutoWalk();stopAutoWalk();
+    check(!autoWalkActive() && !navDrivingArrivalTicket && speech.size()==1 && speech.back()==L"Route lost: destination gone",
+        "worker route loss releases the ticket and owns the only reason");
+    nativeOwner=false;updateOwnedNavAudio(observation,mesh,{target},header,L"");
     routeNavAudio({{},target.position},target);
     nativeOwner=true;begin();check(keyboard()[0xc8],"fresh route supplies a movement mask");
     nativeOwner=false;updateOwnedNavAudio(observation,mesh,{},header,L"");
@@ -184,7 +205,7 @@ int main() {
     {
         const Point start{-1187.811,-4.279,-227.520},bend{-1335.261,39.736,-174.242},next{-1392.980,37.340,-138.947};
         Entity feather;feather.name=L"Chocobo feather";feather.position=next;
-        Mesh terrain;speechq::Header header{};header.generation=epoch;
+        Mesh terrain;header.generation=epoch;
         stopAutoWalk();nativeOwner=false;clearNavRoute();
         observation.epoch=epoch;observation.allowed=true;observation.collisionSerial=navCollisionSerial();
         const auto observe=[&](Point pose) {
@@ -201,5 +222,5 @@ int main() {
         clearNavRoute();nativeOwner=true;
     }
     VirtualFree(reinterpret_cast<void*>(memory),0,MEM_RELEASE);
-    std::puts("PASS: production route-clear/Auto walk interleaving stays silent for native and worker cancellation.");
+    std::puts("PASS: production navigation and Auto walk report one reason for native and worker route loss.");
 }

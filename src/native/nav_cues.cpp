@@ -275,10 +275,13 @@ void advance() {
     }
     // A later pose can still drift out after the settled handoff. Select the
     // nearest reachable endpoint once and keep it stable while input pulses.
-    const bool lateCoast=s.routeEpoch==s.epoch && s.arrived && !s.corrected && !s.collision.panels.required &&
+    const bool outside=s.routeEpoch==s.epoch && s.arrived && s.target.zone.talk && !s.collision.panels.required &&
         !s.target.swimApproach && (!s.target.pushControl || pedestalSocketTarget(s.target)) &&
-        needsNativeArrival(s) && navArrivalResult.load(std::memory_order_acquire)/2!=s.arrivalTicket &&
-        !inInteractionZone(s.target.zone,s.player);
+        navArrivalResult.load(std::memory_order_acquire)/2!=s.arrivalTicket && !inInteractionZone(s.target.zone,s.player);
+    // A cancelled correction no longer needs native facing. Dropping its
+    // ticket cannot prove arrival. Resume ordinary beacon tracking instead.
+    if(outside && !needsNativeArrival(s)) s.arrived=s.corrected=false;
+    const bool lateCoast=outside && s.arrived && !s.corrected;
     if(s.routeEpoch==s.epoch && s.legs.size()>1 && (!s.arrived || lateCoast)) {
         const bool horizontal=s.collision.fixedHeight && !s.target.swimDepth;
         while(s.nextLeg+1<s.legs.size() && (horizontal || std::abs(s.player.y-s.legs[s.nextLeg].y)<=8)) {
@@ -403,7 +406,9 @@ void prepareNavRetirement() {
     captures.prepare();state.prepare();owned().revision=clearRevision.load(std::memory_order_acquire);
     speechq::registerDomain(Domain,process,reset);speechq::registerDomainMaintenance(Domain,maintenance);installWallCues();
 }
-void clearNavRoute() {navRouteStopReported=true;clearRevision.fetch_add(1,std::memory_order_acq_rel);known=false;pauseNavRouteAudio();stopNavPreview();if(onOwner() && state.ready()) clearOwned();}
+// Retiring a route does not claim speech. A walk can observe the cleared leg
+// before its caller cancels it. Only the actual reporter claims that stop.
+void clearNavRoute() {clearRevision.fetch_add(1,std::memory_order_acq_rel);known=false;pauseNavRouteAudio();stopNavPreview();if(onOwner() && state.ready()) clearOwned();}
 void loseNavRoute(const wchar_t* reason) {
     // A battle-confirmed resume speaks its own outcome ("not found" when the
     // destination is really gone). Unconfirmed control loss still reports it.

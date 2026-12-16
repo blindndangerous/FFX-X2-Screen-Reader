@@ -601,19 +601,14 @@ void maintenance() {
         }
     }
 }
-void cancelNavigationCommand() {nav::invalidateNavigationIntents();cancelPedestal();clearNavRoute();stopAutoWalk();}
 void enqueue(nav::Query query,bool shift=false,bool cancel=false) {
-    if(cancel) {cancelNavigationCommand();}
+    if(cancel) nav::cancelNavigationCommand();
     nav::submitNavigationQuery(query,shift);
 }
 void pathKey(bool shift) {
     // Backslash again during a walk stops it rather than re-reading and restarting the route.
     if(!shift && toggleAutoWalkOff()) {
         nav::invalidateNavigationIntents();cancelPedestal();clearNavRoute();return;
-    }
-    if(!shift && pedestalAssistanceActive()) {
-        cancelNavigationCommand();
-        output(L"Auto walk stopped",true,"auto-walk");return;
     }
     if(inBattle()) output(L"Field navigation is unavailable in battle",true,"navigation-path");
     else if(!interested.load(std::memory_order_acquire) && !nav::navigationDataPending()) output(L"No entity selected",true,"navigation-path");
@@ -689,7 +684,7 @@ void refreshNavigation() {enqueue(nav::Query::Refresh);}
 #ifdef FFX_DEV_UTILITIES
 bool devNavigationSelect(const wchar_t* text,bool walk) {
     if(!nativeGameThread()) return false;
-    if(walk) cancelNavigationCommand();
+    if(walk) nav::cancelNavigationCommand();
     NativeRouteTarget target{};wcsncpy_s(target.name.data(),target.name.size(),text,_TRUNCATE);testTarget.publish(target);interested.store(true,std::memory_order_release);
     return nav::submitNavigationQuery(walk?nav::Query::TestWalk:nav::Query::TestSelect);
 }
@@ -702,10 +697,12 @@ bool devNavigationDump(const wchar_t* name) {
 void refreshSelectedBeacon() {enqueue(nav::Query::Beacon);}
 bool requestNavigationAssistRoute() {return nav::submitNavigationQuery(nav::Query::AssistRoute);}
 void requestNavigationAssistInstruction() {enqueue(nav::Query::AssistInstruction);}
-void resetNavigation() {if(floorPanelChunk.exchange(0)) floorPanelRevision.fetch_add(1);floorPanelScriptActive=false;floorPanelScriptDirty=false;nav::invalidateNavigationIntents();nav::resetNavigationObservations();resetReachability();cancelPedestal();suspendAutoWalk();resetNavigationScripts();resetNavAudio();interested=false;}
+void resetNavigation() {if(floorPanelChunk.exchange(0)) floorPanelRevision.fetch_add(1);floorPanelScriptActive=false;floorPanelScriptDirty=false;nav::invalidateNavigationIntents();nav::resetNavigationObservations();resetReachability();suspendAutoWalk();cancelPedestal();resetNavigationScripts();resetNavAudio();interested=false;}
 void prepareNavigationScriptRetirement();void prepareNavRetirement();
 void installNavigation() {
-    storage.prepare();startPuzzleGuideTargets();prepareNavigationScriptRetirement();prepareNavRetirement();installReachability();installAutoWalk();setAutoWalkResume(resumeAutoWalk);installPedestal();nav::startNavigationIntents();
+    storage.prepare();startPuzzleGuideTargets();prepareNavigationScriptRetirement();prepareNavRetirement();installReachability();
+    // Qualified pedestal contacts own Common 005E before the generic control-loss listener.
+    installPedestal();installAutoWalk();setAutoWalkResume(resumeAutoWalk);nav::startNavigationIntents();
     nav::startNavigationObservations(receiveQuery,receiveScene,resetOwned);speechq::registerDomainMaintenance(12,maintenance);onReachabilityPrepared(speechq::notifyPreparation);
     hotkey('U',[](bool shift) {enqueue(nav::Query::Filter,shift);});hotkey('G',gilKey);hotkey('M',[](bool) {announceCurrentMap();});
     hook(map_transition::EnableControl,nullptr,actorEvent);hook(0x225930,nullptr,capture);

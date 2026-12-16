@@ -10,7 +10,9 @@ in-flight reachability scans through idle contact motion and corrects late
 coast before confirming arrival. The guide owns F9 through F11 while the
 first field snapshot is pending. Macalania's lower treasure recess uses the
 socket value for insertion and a separate flag for the reveal. Esc retains
-Resume across a load only if the same menu and movie survive.
+confirmed Resume focus across a load only if the same menu and movie survive.
+The [FFX follow-ups](Docs/plan.md#ffx-follow-ups) cover password rejection,
+Escape opening and closing, and the shared Auto walk and pedestal stop rules.
 
 The default FFX proxy and launcher built successfully. The full offline x86
 suite passed with 307 PASS lines and zero failures or skips. Both reader
@@ -19,9 +21,6 @@ The 263-byte reference replay was unavailable. Gameplay verification of this
 combination is pending.
 
 ## Upstream review and release history
-
-[FFX follow-ups](Docs/plan.md#ffx-follow-ups) track changes since the local
-1.0.4 package. Gameplay confirmation remains pending.
 
 [PRs #34 through #47 and 1.0.4](Docs/plan.md#december15-hand-merges-and-version-104)
 record thirteen closed hand-merges, including the partial #43 adoption. PR #45

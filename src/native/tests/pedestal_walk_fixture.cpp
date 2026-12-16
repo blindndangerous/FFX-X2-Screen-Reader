@@ -16,12 +16,8 @@ namespace nav {bool settlePanelScripts() {return true;}}
 const char* faceNavigationTargetReason(const NativeRouteTarget& target) {return faceNavigationTarget(target)?nullptr:"unavailable";}
 FieldControlsSnapshot fieldControlsForSource(unsigned,uintptr_t) {return {};}
 FieldControlsClassification classifyFieldControls(const FieldControlsSnapshot&) {return FieldControlsClassification::Blocking;}
-// All starts below are silent. Fail if a test accidentally asks this host to
-// prepare destination speech; pedestal speech uses the existing semantic sink.
-void prepareTextPlan(TextPlan&,const char*,bool) {check(false,"unexpected destination speech preparation");}
-TextRef planLiteral(TextPlan&,const wchar_t*) {return 0;}
-TextRef planConcat(TextPlan&,TextRef,TextRef) {return 0;}
-bool commitTextPlan(const TextPlan&) {return false;}
+// Starts stay silent. Use the walk fixture's sink to check actual stop reasons.
+#include "auto_walk_text_plan.inc"
 }
 namespace {
 std::vector<std::string> inputDiagnostics,approachDiagnostics;
@@ -92,7 +88,8 @@ void precisionLifecycleChecks() {
     tick();input={};autoWalkController(input);
     check(!input.lx && input.ly<0,"replacement pulse uses the new camera basis");
     autoWalkPlayerInput(VK_RIGHT);tick();
-    check(!autoWalkActive(),"manual movement cancels a precision pulse immediately");
+    check(!autoWalkActive() && spoken.size()==1 && spoken.back()==L"Auto walk stopped: player input",
+        "manual movement cancels a precision pulse immediately and owns one reason");
     cancelPedestal();frame(0);stopAutoWalk();fixtureForward={0,0,1};
     beginTrace({5,-10.008,133.4});input={};autoWalkController(input);
     check(!input.lx && !input.ly,"rapid restart cannot reuse the previous pulse");
@@ -203,7 +200,7 @@ void replay(const Point* samples,unsigned count) {
         std::abs(goal.x-.222)<=.9 && goal.z>before.z,
         "progress exposes the same north contact target used by the walker");
     position(playerActor(),{.222,-10.005,137.2});disable(6,4,0x274b);
-    check((read<uint16_t>(address(0xf27080))&0xf000)==0x1000 && pushes()==1,
+    check((read<uint16_t>(address(0xf27080))&0xf000)==0x1000 && pushes()==1 && spoken.size()==1,
         "native south contact retains the original north push and one announcement");
     restore();cancelPedestal();frame(0);stopAutoWalk();delayRoute=false;
 }
@@ -211,11 +208,26 @@ void replay(const Point* samples,unsigned count) {
 int main() {
     base=reinterpret_cast<uintptr_t>(VirtualAlloc(nullptr,0x2100000,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE));
     check(base!=0,"isolated trace memory");installPedestal();installAutoWalk();
+    const Point at{.2215,-10,144.1042};
+    setup(2,6,at);values[0x0c00005a]=2;position(playerActor(),{at.x-5.4,at.y,at.z+1});
+    const Point goal{at.x,at.y,at.z+10};
+    integrationLeg={playerPosition(),goal,goal,{},generation(),false};integrationLeg.target.worker=6;
+    legValid=true;startAutoWalk(false);frame(0);
+    for(unsigned touch=1;touch<=3;++touch) {
+        check(autoWalkActive() && spoken.empty(),"a recoverable pedestal touch resumes without a stop or a second start");
+        strayTouch();check(!autoWalkActive(),"contact immediately releases the walk");
+        restore();frame(0);strayReturn();frame(0);
+    }
+    check(!autoWalkActive() && spoken.size()==1 && spoken.front()==L"Auto walk stopped: pedestal touched",
+        "the pedestal alone explains its third contact without a cancellation or control-loss cue");
     for(const auto warm:{false,true})
     for(const auto heading:{0.0,.392699081698724,1.178097245096172,2.042035224833366,3.543018381548489,5.515240436302081})
     for(const auto speed:{10.0,50.0}) for(const auto frameMs:{17u,33u}) for(const auto keyboardDevice:{false,true})
         rampApproach(speed,frameMs,keyboardDevice?1:2,keyboardDevice,heading,warm);
     inputTraceChecks();precisionLifecycleChecks();
+    beginTrace({5,-10.008,133.4});disable(6,4,0x274b,false);restore();frame(0);
+    check(!autoWalkActive() && spoken.size()==1 && spoken.front()==L"Auto walk stopped: player control disabled",
+        "an unrelated takeover during a pedestal approach still belongs to Auto walk");
     const Point pass[]={{5.285,-10.007,134.055},{-4.449,-10.008,133.456},{-7.682,-10.008,132.661}};
     const Point oscillation[]={{-5.647,-10.008,133.881},{5.822,-10.008,133.467},
         {-5.549,-10.008,133.774},{5.914,-10.008,133.590}};
@@ -231,6 +243,10 @@ int main() {
     for(unsigned i=0;i<18;++i) tick();
     check(routeRequests>missedRequests && !autoWalkActive(),"missed nonradial waypoint queues a replan within 306 ms");
     check(spoken.empty(),"missed-waypoint recovery stays silent");
+    check(toggleAutoWalkOff(),"Backslash can cancel pedestal assistance between approach legs");
+    cancelPedestal();frame(0);
+    check(!pedestalAssistanceActive() && spoken.size()==1 && spoken.front()==L"Auto walk stopped: cancelled",
+        "cancelling a pending pedestal approach speaks exactly one reason");
     cancelPedestal();frame(0);stopAutoWalk();delayRoute=false;
     std::puts("PASS: 96 cold/warm native-ramp approach cases, six camera headings, keyboard/pad latency, 10/50u/s, bounded input trace, live-trace recovery and single speech");
 }

@@ -6,6 +6,8 @@ bool autoWalkSteeringGoal(Point&);
 void startAutoWalk();
 void startAutoWalk(bool announce);
 void stopAutoWalk();
+// A pedestal contact or push takes over movement and owns its outcome.
+void handoffAutoWalkToPedestal();
 void cancelAutoWalkResume();
 // Stops for a lost route. Unlike stopAutoWalk it is not a player command, so a
 // pending battle resume survives; a walk it ends is never resumed.
