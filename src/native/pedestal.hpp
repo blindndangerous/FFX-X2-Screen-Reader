@@ -105,6 +105,7 @@ bool armPedestalOwned(const NativeRouteTarget&,const UtilityScript&,const Pedest
 void updatePedestalOwnedTarget(const NativeRouteTarget&);
 void cancelPedestal();
 bool pedestalAssistanceActive(); // Atomic stop ownership, including pending approach work.
+bool pedestalOwnsMovement(); // Native owner only. Idle push consent leaves manual feedback enabled.
 void updatePedestalInput();
 void installPedestal();
 unsigned pedestalConfirmMask();

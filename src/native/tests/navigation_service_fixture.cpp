@@ -54,6 +54,7 @@ bool autoWalkActive() {return false;}
 void startAutoWalk() {check(nativeOwner,"approved start stays Native");++starts;}
 void cancelPedestal() {}
 bool pedestalAssistanceActive() {return false;}
+bool pedestalOwnsMovement() {return false;}
 bool armPedestalOwned(const NativeRouteTarget&,const UtilityScript&,const PedestalPlan&,bool) {check(nativeOwner,"arming stays Native");++arms;return true;}
 void updatePedestalOwnedTarget(const NativeRouteTarget&) {check(nativeOwner,"POD assistance handback stays Native");}
 bool faceNavigationTarget(const NativeRouteTarget&) {check(nativeOwner,"facing stays Native");++faces;return true;}

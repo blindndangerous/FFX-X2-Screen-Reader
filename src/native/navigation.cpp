@@ -640,13 +640,15 @@ void movementAfter(Event& e) {
     // Only a new blocked pose reads the copied leg. A read on every movement
     // update spent the held copy that the walk's own read relies on.
     const bool walking=autoWalkActive();
-    const bool recovering=navContactHoldWorker.load(std::memory_order_acquire)>=0;
+    // An assisted push can take several refused steps into the pedestal
+    // before handoff. Only stray touches publish a contact hold.
+    const bool pedestal=navContactHoldWorker.load(std::memory_order_acquire)>=0 || pedestalOwnsMovement();
     const bool coasting=!walking && canceledWalkInput.load(std::memory_order_acquire)==autoWalkInputRevision();
     // A single refused step can precede a recoverable pedestal handoff.
     // Confirm it on the next movement only for assisted steering.
-    const bool sustained=obstructed && !recovering && !coasting && (!walking || refusedWalkStep);
-    refusedWalkStep=walking && obstructed && !recovering;
-    if(blocked && (blocked->walking!=walking || recovering || coasting || (walking && !sustained))) blocked.reset();
+    const bool sustained=obstructed && !pedestal && !coasting && (!walking || refusedWalkStep);
+    refusedWalkStep=walking && obstructed && !pedestal;
+    if(blocked && (blocked->walking!=walking || pedestal || coasting || (walking && !sustained))) blocked.reset();
     if(blocked && !walking) {
         // The input revision advances on every held poll. Compare with the
         // first contact so jitter stays quiet and slow progress accumulates.

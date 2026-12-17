@@ -293,6 +293,10 @@ PedestalNavigationState capturePedestalNavigationState() {
 }
 void cancelPedestal() {cancelRevision.fetch_add(1,std::memory_order_acq_rel);if(nativeGameThread()) {observedCancel=cancelRevision.load(std::memory_order_acquire);stop("selection or context changed");}else {armed=false;manual=true;publishPedestalConsent(0);}}
 bool pedestalAssistanceActive() {return armed.load(std::memory_order_acquire);}
+bool pedestalOwnsMovement() {
+    return nativeGameThread() && pedestalAssistanceActive() && !manual.load(std::memory_order_acquire) &&
+        active.epoch==generation() && (active.held || active.recovering || autoWalkActive());
+}
 bool pedestalActiveCrossing(const Entity& target) {
     return armed && active.epoch==generation() && active.crossing && target.pushControl==7 &&
         target.pushLocal==active.target.pushLocal && target.worker==active.target.worker && target.id==active.target.id;

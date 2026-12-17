@@ -124,7 +124,9 @@ void startAutoWalk() { ++autoStarts; }
 void installAutoWalk() {}
 void armPedestal(const Entity&,bool) {}
 unsigned pedestalCancels=0;
-bool pedestalAssistanceActive() {return false;}
+bool fixturePedestalDriving=false;
+bool pedestalAssistanceActive() {return fixturePedestalDriving;}
+bool pedestalOwnsMovement() {return fixturePedestalDriving;}
 void cancelPedestal() {++pedestalCancels;}
 void installPedestal() {}
 
@@ -358,6 +360,25 @@ void navigationFixturePump() {
     for(unsigned i=0;i<3;++i) {if(testStatusOwner && (nav::navigationDataPending() || i>0)) {
         Event e;e.epoch=generation();e.rva=0x225930;for(const auto& listener:listeners[e.rva]) if(listener.leave) listener.leave(e);
     }drainSpeechDomainsForTest();}
+}
+void kilikaPushMovementFixture(unsigned actors) {
+    // Kilika step 15, east leg. After the 8.41-unit rebuild, contact
+    // latched at 17:42:24.509. Replay the two sampled east inputs before
+    // the .710 handoff. The stray touch hold is clear during this push.
+    fixturePedestalDriving=fixtureWalking=fixtureRoute=true;fixtureLeg={};
+    fixtureLeg.target.worker=6;fixtureLeg.target.pushControl=2;
+    fixtureLeg.target.position={33.862,-9.999,169.334};
+    fixtureLeg.goal=fixtureLeg.final={27.512,-9.999,170.050};
+    set<float>(actors+0xc,26.899f);set<float>(actors+0x10,-9.999f);set<float>(actors+0x14,170.050f);
+    const auto count=said.size();
+    event(0x43d3b0,0,[=]{set<float>(actors+0xc,26.898f);set<float>(actors+0x14,170.044f);});
+    event(0x43d3b0,0);
+    check(said.size()==count,"Kilika east re-approach does not report a wall before the owned handoff");
+    handoffAutoWalk("pedestal handoff");++fixtureInputRevision;event(0x43d3b0,0);
+    check(said.size()==count,"pedestal contact keeps movement feedback quiet after Auto walk releases input");
+    fixturePedestalDriving=false;++fixtureInputRevision;event(0x43d3b0,0);
+    check(said.size()==count+1 && said.back().first==L"Movement blocked","manual refusal after the push still speaks immediately");
+    set<float>(actors+0x10,0);set<float>(actors+0x14,0);
 }
 void expect(const wchar_t* text, const char* why) {
     navigationFixturePump();
@@ -1043,6 +1064,7 @@ int main(int argc, char** argv) {
     check(said.size()==count,"both residual refusals after Backslash are silent");
     ++fixtureInputRevision;event(0x43d3b0,0);
     check(said.size()==count+1 && said.back().first==L"Movement blocked","new manual input restores immediate blocked feedback");
+    kilikaPushMovementFixture(actors);
     fixtureWalking=fixtureRoute=false;fixtureLeg={};set<float>(actors+0xc,0);
     keys[VK_OEM_4](true); expect(L"category: Object, 0","previous category wrap");
     keys[VK_OEM_4](true); expect(L"Villager, 10.8 steps unknown, 1 of 1","NPC category selection");
