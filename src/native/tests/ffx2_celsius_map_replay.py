@@ -45,6 +45,11 @@ def check_transitions(exe):
     check(0x20c1f0, bytes.fromhex("a1 e8 fc df 00 c3"))
     check(0x3718c6, bytes.fromhex("e8 25 a9 e9 ff 3d ff c9 9a 3b"))
     check(0x37191f, bytes.fromhex("89 0d 24 ca ac 01 e8 86 bb e9 ff"))
+    # Scan draw guard, full extent, target name and both displayed pairs.
+    check(0x357e69, bytes.fromhex("3c 01 75 09 80 3d 01 82 1b 01 04 75 e9 83 3d e4 7c 1b 01 00 74 e0"))
+    check(0x357f32, bytes.fromhex("66 39 05 02 82 1b 01 75 62 0f bf 05 04 82 1b 01"))
+    check(0x35f3d3, bytes.fromhex("ff 35 0c 82 1b 01 8d 45 bc ff 35 08 82 1b 01"))
+    check(0x35f466, bytes.fromhex("ff 35 14 82 1b 01 8d 45 bc ff 35 10 82 1b 01"))
     # Native Talk passes player facing and target angle to the wrapped strict test.
     check(0x3211da, bytes.fromhex("d9 47 3c d9 5c 24 04 d9 40 34 d9 1c 24"))
     check(0x3211e7, bytes.fromhex("e8 24 88 02 00 83 c4 18 85 c0 74 26"))

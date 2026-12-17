@@ -1,4 +1,29 @@
 // Literal event layouts for the experimental hook fixture.
+void scanChecks() {
+    constexpr uintptr_t panel=0xdb8200,visible=0xdb7ce4,labels=0x2500000,description=0x2600000;
+    const auto tick=[] {call(Ffx2Only::BattleMessageTick);};
+    put(at(Ffx2Only::BattleState),uint8_t{1});
+    put(address(visible),1u);
+    put(address(0xa103b0),labels);put(address(0xa103a8),uint8_t{0});
+    memory[labels]=kernelTable(0x20,8,{{0x11,{"Fire",""}},{0x19,{"Weak",""}}});
+    memory[description]=encode("A guard.");
+    put(address(panel+0x1ac),description);
+    auto& view=memory[address(panel)];
+    view={1,3,0,16,16,0,0,0,120,0,0,0,144,1,0,0,10,0,0,0,20,0,0,0,0,255,255,255,255,255};
+    tick();check(drain().empty(),"Scan opening animation reveals nothing");
+    view[1]=4;put(address(visible),0u);tick();check(drain().empty(),"hidden Scan panel reveals nothing");
+    put(address(visible),1u);queueReady=false;tick();queueReady=true;tick();tick();
+    memory[description]=encode("Later");view[8]=60;
+    check(drain()==L"Scan. Goon: HP 120/400. MP 10/20. Fire: Weak. A guard." && emitted.size()==1,
+        "Scan retries and reads displayed pairs, elements and description from owned bytes exactly once");
+    view[1]=5;tick();view[1]=4;view[8]=120;tick();view[0]=0;tick();
+    check(drain().empty(),"closing Scan retires queued speech");
+    view[0]=1;view[4]=255;tick();check(drain().empty(),"invalid Scan target is silent");
+    view[4]=16;put(at(Ffx2Only::LastMissionFlag),uint8_t{1});tick();
+    check(drain().empty(),"Last Mission cannot publish main-story Scan");
+    put(at(Ffx2Only::LastMissionFlag),uint8_t{0});tick();call(Ffx2Only::BattleStart);
+    check(drain().empty(),"battle start retires Scan");view[0]=0;
+}
 constexpr uintptr_t MessageText=0x610000,PopupBytes=0x620000;
 void putSlot(unsigned slot,const unsigned char (&bytes)[16]) {
     std::memcpy(memory[at(Ffx2Only::BattleMessageQueue)].data()+slot*16,bytes,sizeof bytes);

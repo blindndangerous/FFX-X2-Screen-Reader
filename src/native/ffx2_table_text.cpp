@@ -96,6 +96,9 @@ unsigned captureFfx2TableText(uintptr_t table,unsigned id,unsigned field,std::ui
     return captureTableField(table,id,field,false,out,capacity);
 }
 
+unsigned captureFfx2ShortLabel(uintptr_t table,unsigned id,std::uint8_t* out,unsigned capacity) {
+    return captureTableField(table,id,0,true,out,capacity);
+}
 #if FFX2_EXPERIMENTAL_NAVIGATION
 unsigned captureFfx2LmText(std::uint16_t id,unsigned field,std::uint8_t* out,unsigned capacity) {
     const unsigned tableIndex=id>>12;

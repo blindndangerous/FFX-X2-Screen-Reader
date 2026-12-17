@@ -315,6 +315,7 @@ enum class Ffx2Only : unsigned {
     BattleCharacters, // pointer to battle characters 0..0x1e, 0x17e0 bytes each
     BattleState, BattleHudFrame, BattleHudRow, BattleHudGauge, BattleHudRows,
     BattleMessageTick, BattleMessageQueue,
+    ScanPanel, ScanVisible, BattleLabels, BattleLabelsBusy, ScanClasses,
     BattlePopup, BattleDeath, BattleStart, BattlePhase, BattleOutcome,
     BattleResultsOpen, BattleResultsUpdate, BattleResultsState, BattleRewards,
 #if FFX2_EXPERIMENTAL_BATTLE
@@ -522,6 +523,11 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::BattleHudGauge, 0x3ae110},
     {Ffx2Only::BattleHudRows, 0xdb7860},
     {Ffx2Only::BattleMessageTick, 0x354da0},
+    {Ffx2Only::ScanPanel, 0xdb8200},
+    {Ffx2Only::ScanVisible, 0xdb7ce4},
+    {Ffx2Only::BattleLabels, 0xa103b0},
+    {Ffx2Only::BattleLabelsBusy, 0xa103a8},
+    {Ffx2Only::ScanClasses, 0x9f8194},
     {Ffx2Only::BattleMessageQueue, 0xdb7be0},
     {Ffx2Only::BattlePopup, 0x35d3c0},
     {Ffx2Only::BattleDeath, 0x2424b0},

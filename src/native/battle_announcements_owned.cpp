@@ -1,5 +1,7 @@
 #if FFX2_EXPERIMENTAL_BATTLE
 #include "ffx2_battle_events.hpp"
+#include "ffx2_scan.hpp"
+#include "vitals_text.hpp"
 #include "ffx2_table_text.hpp"
 #include "battle_speech.hpp"
 #include "battle_status_names.hpp"
@@ -34,7 +36,34 @@ void status(const Packet& p,const std::wstring& name,const speechq::Header& head
         recordLog("FFX-2 battle unresolved status actor=%u flags=%x timed=%x",p.actor,changed&~0x21u,unknown);
     if(!changes.empty()) speechq::emitOwned(name+L": "+join(changes),header,"battle-status",false,false);
 }
+void prepareScan(speechq::Header header,const ScanSnapshot& s) {
+    if(s.version!=scanVersion.load() || s.episode!=episode.load()) return;
+    ffx2text::Charset charset;
+    if(!parseFfx2Charset(s.charset,static_cast<unsigned>(s.charset.size()),charset)) return;
+    const auto decode=[&](const auto& bytes,unsigned length) {
+        return length && length<=bytes.size()?ffx2text::menuLine(ffx2text::decode(bytes.data(),length,charset)):std::wstring{};
+    };
+    const auto label=[&](const ScanLabel& l){return decode(l.bytes,l.length);};
+    const auto name=label(s.name);
+    if(name.empty()) return;
+    std::wstring line=L"Scan. "+battleTargetText(name,s.hp,s.maxHp,1)+L". "+resourcePairText(true,s.mp,s.maxMp);
+    const auto type=label(s.classification);
+    if(!type.empty()) line+=L". Classification: "+type;
+    for(unsigned i=0;i<s.elements.size();++i) {
+        const auto element=label(s.elements[i]),effect=label(s.effects[i]);
+        if(!element.empty() && !effect.empty()) line+=L". "+element+L": "+effect;
+    }
+    const auto description=decode(s.description,s.length);
+    if(!description.empty()) line+=L". "+description;
+    header.ticketSource=&scanVersion;header.ticket=s.version;
+    emitBattleMessage(std::move(line),header);
+}
 void prepare(const speechq::Header& header,const std::wstring& owned) {
+    if(owned.size()*sizeof(wchar_t)==sizeof(ScanSnapshot)) {
+        ScanSnapshot scan;
+        if(speechq::ownedSnapshot(header,owned,scan)) prepareScan(header,scan);
+        return;
+    }
     Packet p;
     if(!speechq::ownedSnapshot(header,owned,p) || p.episode!=episode.load() || p.length>p.text.size()) return;
     auto ticket=header;ticket.ticketSource=&episode;ticket.ticket=p.episode;

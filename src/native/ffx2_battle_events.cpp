@@ -1,5 +1,6 @@
 #if FFX2_EXPERIMENTAL_BATTLE
 #include "ffx2_battle_events.hpp"
+#include "ffx2_scan.hpp"
 #include "ffx2_battle.hpp"
 #include "ffx2_config.hpp"
 #include "ffx2_lists.hpp"
@@ -262,6 +263,7 @@ void apAfter(Event& e) {
     sample.last=current;row.count+=current-e.copied[0];
 }
 void messageTick(Event& e) {
+    observeScan(e.epoch,running() && !resultsEpoch);
     if(!ffx2MainStory()) return;
     if(queueEpoch!=e.epoch) {seen={};queueEpoch=e.epoch;}
     for(unsigned i=0;i<seen.size();++i) {
@@ -346,6 +348,7 @@ void observeBattleOutcome(unsigned epoch) {
     if(speechq::captureDomain(speechq::Ffx2BattleEventsDomain,p,epoch)) watchOutcome=false;
 }
 void battleStart(Event&) {
+    closeScan();
     ++episode;result={};seen={};earned={};apEpoch=0;resetMenuFocus();endResults();watchOutcome=true;
 }
 namespace {
@@ -378,6 +381,7 @@ void captureItems(const Event& e,uintptr_t base) {
 }
 }
 void resultsOpen(Event& e) {
+    closeScan();
     endResults();
     if(e.args[1]!=2 || !ffx2MainStory()) return;
     const auto base=at(Ffx2Only::BattleRewards);

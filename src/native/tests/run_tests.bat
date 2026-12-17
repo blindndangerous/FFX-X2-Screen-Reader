@@ -240,11 +240,11 @@ if not "%errorlevel%"=="0" goto failed
 if not "%errorlevel%"=="0" goto failed
 if /I "%~1"=="--ffx2-shop" goto success
 :ffx2battle
-cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_battle_off_fixture.exe "%TEST_SRC%ffx2_battle_fixture.cpp" "%TEST_SRC%..\ffx2_battle_reader.cpp" "%TEST_SRC%..\ffx2_battle_events.cpp" "%TEST_SRC%..\battle_announcements_owned.cpp" "%TEST_SRC%..\ffx2_battle.cpp" "%TEST_SRC%..\battle_review.cpp" "%TEST_SRC%..\ffx2_battle_party.cpp" "%TEST_SRC%..\ffx2_lists.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
+cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /Fe:ffx2_battle_off_fixture.exe "%TEST_SRC%ffx2_battle_fixture.cpp" "%TEST_SRC%..\ffx2_battle_reader.cpp" "%TEST_SRC%..\ffx2_battle_events.cpp" "%TEST_SRC%..\ffx2_scan.cpp" "%TEST_SRC%..\battle_announcements_owned.cpp" "%TEST_SRC%..\ffx2_battle.cpp" "%TEST_SRC%..\battle_review.cpp" "%TEST_SRC%..\ffx2_battle_party.cpp" "%TEST_SRC%..\ffx2_lists.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_battle_off_fixture.exe
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /DFFX2_EXPERIMENTAL_BATTLE=1 /Fe:ffx2_battle_fixture.exe "%TEST_SRC%ffx2_battle_fixture.cpp" "%TEST_SRC%..\ffx2_battle_reader.cpp" "%TEST_SRC%..\ffx2_battle_events.cpp" "%TEST_SRC%..\battle_announcements_owned.cpp" "%TEST_SRC%..\ffx2_battle.cpp" "%TEST_SRC%..\battle_review.cpp" "%TEST_SRC%..\ffx2_battle_party.cpp" "%TEST_SRC%..\ffx2_lists.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\settings.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF user32.lib
+cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /DFFX2_EXPERIMENTAL_BATTLE=1 /Fe:ffx2_battle_fixture.exe "%TEST_SRC%ffx2_battle_fixture.cpp" "%TEST_SRC%..\ffx2_battle_reader.cpp" "%TEST_SRC%..\ffx2_battle_events.cpp" "%TEST_SRC%..\ffx2_scan.cpp" "%TEST_SRC%..\battle_announcements_owned.cpp" "%TEST_SRC%..\ffx2_battle.cpp" "%TEST_SRC%..\battle_review.cpp" "%TEST_SRC%..\ffx2_battle_party.cpp" "%TEST_SRC%..\ffx2_lists.cpp" "%TEST_SRC%..\ffx2_submenus.cpp" "%TEST_SRC%..\ffx2_config.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\settings.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF user32.lib
 if not "%errorlevel%"=="0" goto failed
 .\ffx2_battle_fixture.exe
 if not "%errorlevel%"=="0" goto failed
