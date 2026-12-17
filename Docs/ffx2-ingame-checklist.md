@@ -276,7 +276,8 @@ an injured ally and a Potion. Substitute the current names and numbers.
    `Rikku HP 95 MP 17, Paine HP 200 MP 40` and `Rikku ATB 100%, Paine ATB 33%`.
    Hidden panels must not repeat the previous frame. Shift+T says
    `No turn order displayed`.
-3. Choose Item, then Potion. Move to an ally with the arrow keys. Expect
+3. Choose Item, then Potion. Expect the available count with the name.
+   Move to an ally with the arrow keys. Expect
    `Rikku: HP 95/300`. Cancel and choose Attack. Move to a Goon and expect
    its name without HP. Cancel, finish the fight and check that the review
    keys no longer repeat battle values. Report the key, command owner and
@@ -512,6 +513,92 @@ Report the first unexpected action, words and delay. Include opening,
 reopening, rapid moves, the busiest available hotspot list and any speech
 cut off by a load. Static evidence and replay limits are in
 [Celsius Mission Select](ffx2-addresses.md#celsius-mission-select).
+
+## Round 25
+
+Use the experimental build, English text and NVDA capture. Preserve saves
+and note starting settings. Do not save. Use one Enter per spoken choice.
+Record key, native output and audible times separately.
+
+1. Load the Floating Ruins Upper Tier autosave, slot zero, play time
+   001:56:25. Confirm Yes only for that file. Keep F8 Auto walk off and
+   Mission cues on. Use F7 to enable Autodetail for the button check.
+2. **Before the fight**, press V in the field. Move to Config, Enter.
+   From Spherechanges, Down to ATB Mode. From Active press Right for
+   Wait. Down to ATB Speed. From Normal press Left for Slow. Down to
+   Cursor and keep Default. If settings differ, follow the spoken values
+   with Left and Right. Backspace out. Reopen to check Wait and Slow.
+   Wait protects time in a submenu or target list. ATB still runs on
+   the first command row. An action in progress may finish.
+3. From All use Shift+Right Bracket twice for Event. Use Grave, P and
+   Backslash. Follow Jump point, Climb point and Drop point. Hold X before
+   Up+Right for the diagonal crossings. Follow Paine ledge, Stairs, Foot
+   of stairs, Exit then Elevator room, Event then Elevator controls.
+   Choose “Start the elevator.” Take Base drops 1–5 without X.
+4. Hold X for jumps 6 and 7 and climbs 8–13. Release movement and X after
+   each landing and press Grave. On the small landing expect “Base jump 7”.
+   If already beyond it, expect “Base jump 7 crossed. Base climb 8”.
+   After the climb 9 arrival, expect “Base climb 10” on the new terrace.
+   “To Base climb 10. Finish this climb” means the current edge still needs
+   X and the spoken direction. If already at 11, listen for “Base climb 10
+   crossed” first. Likewise for 11 on a direct move to 12. Follow only the
+   last direction. P repeats the current objective. On a slip press Shift+M
+   before moving, then Grave and Backslash. Check “Return to Base climb 9”.
+   Rescan after any battle. Continue to Eastern passage if necessary.
+
+### Leblanc
+
+The [save and encounter evidence](ffx2-addresses.md#december-16-x-2-round-24)
+supports this plan. A win still needs a live check.
+
+1. **Logos first, Leblanc second, Ormi last.** Logos has 100 HP, no
+   defense and the fastest double shots. Leblanc has 120 HP and uses
+   Sonic Fan on the party. Love Tap can speed up its target. Keep
+   attacking the same enemy until KO or removal from the target list.
+   Ormi has 130 HP and 72 defense. Never assume the cursor starts on
+   the desired enemy. Up and Down cycle targets. Confirm the spoken name.
+2. Act on “Rikku. Attack”. A “ready” cue can belong to someone else.
+   Enter immediately. If the target is Ormi, move to Logos.
+   Confirm once. Open a target or skill list promptly on each turn.
+   Use T to check the command owner and Shift+H for party health
+   inside the list. Avoid long pauses on Attack. Round 24 spent
+   36 seconds on Rikku's first command alone.
+3. On “Paine. Attack”, move Down past Sentinel to Swordplay, Enter.
+   Choose Flametongue, Enter, target the same enemy and Enter. Against
+   Ormi use Swordplay, Power Break first to reduce incoming damage,
+   then Flametongue. Both cost 4 MP. With 22 MP budget five skills
+   total. Use Attack when short or if the skill is unavailable.
+4. On “Yuna. Attack”, Down to Trigger Happy. Expect “Press D repeatedly
+   during allotted time for multiple hits.” Use the announced key if
+   rebound. Enter, choose the focus enemy and confirm once. Immediately
+   tap and release D rapidly during the firing window. Stop at the end
+   of the burst or the next command. Do not repeat Enter. Use Attack
+   if rapid tapping is impractical. A missing button or stale key fails
+   this check. F11 repeats full help with Autodetail off.
+5. Rikku attacks twice or heals. Check Shift+H after Sonic Fan. As a
+   conservative rule, heal Yuna near 90 HP and either other ally near
+   120 HP. Use the next actor if someone is in danger. Backspace out of
+   target selection if needed. From Rikku's Attack, Down through Steal
+   and Flimflam to Item. From Yuna's Attack, Down through Trigger Happy
+   to Item. On Paine's turn move to Item by name. Enter Item, choose
+   “Potion, 41” initially, Enter, move to the injured ally and confirm
+   their name and HP. A Potion restores 200 HP. The next row starts at
+   “Hi-Potion, 1”. For a KO move on to “Phoenix Down, 6”, Enter,
+   select the fallen ally at zero HP and confirm. Follow with a Potion
+   if needed. Counts may decrease. Do not rely on row numbers.
+6. Listen for damage followed by one KO per lethal hit, including a
+   fallen enemy. A KO without a displayed number can stand alone. If
+   defeated, stop all input on “Game over.” Do not advance the title.
+   Record any delay while the target list was open and the last command.
+
+### After victory
+
+Dismiss “Outrun the Leblanc Syndicate!” Listen for “Mission timer” with
+the remaining time. Press T twice several seconds apart while moving.
+Follow Race jump, Race drop, Race climb, Entrance jump and Ruins doorway.
+Continue [Floating Ruins steps 7 onward](#floating-ruins-mission). Record
+urgency cues, Jump prompts, timer retirement and any blocked step. Stop on
+an unknown prompt. Restore starting settings and verify preserved saves.
 
 ## Round 24
 

@@ -1,5 +1,99 @@
 # FFX-2 address evidence
 
+## December 16 X-2 round 24
+
+### Floating Ruins Base
+
+The installed mtgz12 mesh has two group-15 spans. Jump 6 leaves face
+1225 through 1325. Faces 1312 and 1313 are a small, connected landing.
+Jump 7 leaves 1313 through 1327 for the terrace containing 185. There
+is no separate climb 7. Holding the jump key across both spans can leave
+the player at climb 8 before the next scan.
+
+Round 24 reached the approach to 9 at 18:28:49.247. Grave still had
+9 at 0.4 steps north, then 11. The slip returned to the lower terrace
+at X 233.5, Y 689.4, Z 84.3. This position fits face 183 within 0.03
+vertical units. Recovery led to 10 and then 12. The other live faces
+were not logged. The installed-floor replay uses representative faces
+281, 71, 1472 and 65 for the approaches to 9, 10, 11 and 12.
+
+The preparation worker remembers a completed route only for the same
+ledge in the current field visit. At that edge it names the next objective
+and tells the player to finish the move. The reachable rim still owns
+distance and route. On a later terrace the first row names intervening
+steps as crossed, in order. The lower recovery detour is never a numbered
+step. The next review speaks just the active approach. No timer, extra
+scan or assisted input. The new replay covers the 0.4-step repeat,
+a single and multiple crossed steps, the slip, recovery and a new epoch.
+
+### Battle help and inventory
+
+The English command table entry 0x3032 contains icon 0b 33 at file
+offset 0x134ef. The battle command hook copies the saved HD binding
+with the help using the same icon reader as Abilities. Main-story
+action 10 maps to key 31 (D) or pad 16 (RB) on this setup. A missing
+or blank label falls back to the logical right shoulder button.
+Autodetail and F11 use the same owned command line.
+
+Battle callers at RVAs 0x356c95 and 0x3602fa use 0x220ba0. It searches
+68 word IDs at 0x9ffe50 for the first match with a positive byte count
+at 0xa00050. One copy is excluded if the reserved word at 0x9f847c
+matches. The native command hook copies those three bounded fields on
+item focus. The existing worker performs the lookup and uses the list
+reader's quantity format. Unreadable stock leaves the name and help.
+The fixture replays the saved inventory in its actual slot order,
+a changed count before draining, a reserved last copy, the three
+enemy names and the Trigger Happy menu sequence. Enemy target HP
+remains hidden without Scan. Shift+H and ally target HP support triage.
+
+### Leblanc evidence
+
+All fight values here are offline data. The encounter mtgz12_229 has
+IDs 0x10f1, 0x10f7 and 0x10fc at 0xbc18. In the English monster table
+the corresponding records have 200-byte stride. HP and MP are at +8
+and +12. Defense, agility and evasion are at +18, +21 and +23.
+
+- Ormi has 130 HP, 10 MP, 72 defense, 42 agility and 0 evasion.
+- Logos has 100 HP, 25 MP, 0 defense, 72 agility and 36 evasion.
+- Leblanc has 120 HP, 320 MP, 8 defense, 52 agility and 20 evasion.
+
+Love Tap on Ormi occurs three times and once on Logos. There is no
+corresponding HP restoration line. Monster command 0x40f5 has 255 and
+40 at +0x4b and +0x63. Haste (0x3176) uses the same pair with 254 and
+50. Regen uses +0x4a and +0x62. Cure uses +0x28 mode 6. The evidence
+supports a speed buff. It does not establish each successful application.
+Rikku's two hits and Paine's one hit took 5, 7 and 16 HP from Ormi.
+In 36 seconds between Rikku's first prompt and Paine's prompt the
+opponents had already used Sonic Fan and Love Tap.
+
+The preserved Upper Tier autosave (SHA-256 prefix 7007B81E) has the
+room at file offset 0x40. Player records start at 0x81f0, stride 0x80.
+The command AP reader at 0x20c2b0 uses word index class times 0x350
+plus the low 12 bits of the ID, from RVA 0xa01240 (file 0x8d70).
+Compare the saved AP with command record +0x86. The party starts full.
+The later Shift+H sample of 130, 210 and 209 was after incoming hits.
+
+- Yuna, level 2 Gunner, 163 HP and 21 MP. Trigger Happy is 30/30 AP
+  and costs no MP. Potshot is 4/20.
+- Rikku, level 4 Thief, 244 HP and 41 MP. Steal and Pilfer Gil are
+  learned. Borrowed Time is 24/100.
+- Paine, level 3 Warrior, 241 HP and 22 MP. Sentinel, Power Break and
+  Flametongue are learned. The last two share Swordplay category 6 and
+  cost 4 MP each. Armor Break is 0/30 and Ice Brand is 13/20.
+- Item IDs at 0x7980 are 0x2000, 0x2006 and 0x2001. Counts at 0x7b80
+  are 41, 6 and 1. Battle focus went from Potion to Hi-Potion before
+  defeat. Match stock by item ID because menu order differs from save order.
+
+Config starts at Active, Normal and Default (file 0x7810, bits 11 and 1
+clear, speed byte 0x782b is 1). The menu starts at depth minus one,
+opens the command row at depth zero and increments for nested lists
+and targeting (0x35aff9, 0x35e54a, 0x35c642, 0x35c443). At 0x35e5bb
+an active actor and nonzero depth request a pause. 0x234ab0 gates the
+request on Wait via 0x20c600. The ATB update checks 0x9f7817 at
+0x234448. Startup reads speed at 0x20786a. Select Wait and Slow before
+the fight. Check actual battle timing, screen-reader delivery, the win
+and race progression in [round 25](ffx2-ingame-checklist.md#round-25).
+
 ## December 16 X-2 round 23
 
 ### First scan after a jump
@@ -2087,7 +2181,7 @@ the native owner and formats/writes on its worker; there is one line per stop.
 
 ## November 27 shared field pages and menu speech
 
-The captured Creature Creator choice uses 07 31 before each row marker and 07 e8 at its end. The Jumping Tutorial uses 0a 43 and 0a 41 around emphasized text and 0b 36 for the action button. Codes 07 and 0a each consume one operand. The field reader speaks the surrounding text and resolves recognized button icons against the active X-2 HD configuration. Native glyph source 0x3a77cb, initialization 0x10ceb0, icon dispatch 0x10dab0, device selection 0x10dc54, key layout 0x10cdd4 and pad action indexing 0x10cbd1 establish that path. The active device DWORD is at 0x9c59ec, layout byte at 0x9c5570, and the input settings pointer at 0x16bbec0. Bounded keys and controller buttons use label tables 0x9c0600 and 0x9c00a0 through 0x5b40 and 0x5b60. The worker receives owned label bytes. Unknown artwork or a missing binding cannot provide a button name. Menu help uses the same tokens: the Trigger Happy help in command.bin at 0x134f2 is `3a 0b 33 3a` "repeatedly", where 0b 33 is action 10. The list reader copies those labels with the help bytes.
+The captured Creature Creator choice uses 07 31 before each row marker and 07 e8 at its end. The Jumping Tutorial uses 0a 43 and 0a 41 around emphasized text and 0b 36 for the action button. Codes 07 and 0a each consume one operand. The field reader speaks the surrounding text and resolves recognized button icons against the active X-2 HD configuration. Native glyph source 0x3a77cb, initialization 0x10ceb0, icon dispatch 0x10dab0, device selection 0x10dc54, key layout 0x10cdd4 and pad action indexing 0x10cbd1 establish that path. The active device DWORD is at 0x9c59ec, layout byte at 0x9c5570, and the input settings pointer at 0x16bbec0. Bounded keys and controller buttons use label tables 0x9c0600 and 0x9c00a0 through 0x5b40 and 0x5b60. The worker receives owned label bytes. Unknown artwork or a missing binding cannot provide a button name. Menu help uses the same tokens: the Trigger Happy help in command.bin at 0x134ee is `3a 0b 33 3a` "repeatedly", where 0b 33 is action 10. The list reader copies those labels with the help bytes.
 
 The result and question signatures at 0x12b290 and 0x12b2f0 contain a push opcode at +3 and its relocated address at +4. A populated file numbered zero is Autosave. New Save has its own source. In English the top menu texture at draw 0x3760d9 shows Creature and Party Members for IDs 7 and 8. Records 0x104f and 0x1050 use different wording. The help remains the game's current line.
 
