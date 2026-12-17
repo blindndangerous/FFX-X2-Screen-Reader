@@ -32,11 +32,13 @@ feedback after cancellation and contact, and Macalania launch directions.
 A refused walk now releases armed pedestal consent. The original silent
 start did not log the failed guard. Check the cold request in gameplay.
 
-Round 42's [movement feedback](Docs/features/navigation/index.md) keeps one
-manual wall cue until movement resumes or the requested direction changes.
-Pedestal assistance owns feedback through repositioning and handoff.
-The Djose and Kilika regressions have offline coverage. Round 42 supplied
-log evidence only. See the [remaining live checks](Docs/plan.md#ffx-follow-ups).
+Round 43's [movement feedback](Docs/features/navigation/index.md) follows
+held input and measures forward travel at the next refusal. Lateral motion,
+push-back and brief ledge bounce should stay quiet. The two Djose holds
+produced separate accepted cues on the previous build. Their individual
+poses are unknown. Development builds now log the reason for each sampled
+cue. Kilika step 15 and five crossings passed in round 43. See the
+[remaining live checks](Docs/plan.md#ffx-follow-ups).
 
 The default FFX proxy and launcher built successfully. The full offline x86
 suite passed with 317 PASS lines and zero failures or skips, including both

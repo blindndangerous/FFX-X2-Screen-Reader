@@ -45,15 +45,31 @@ approach silently. A new selection invalidates pending actions and ends both
 the walk and pedestal assistance before clearing the route. The selection
 supplies feedback. The explicit Backslash toggle still reports cancellation.
 
-The first refused manual movement queues “Movement blocked”. The native
-movement hook remembers the first contact position and requested direction.
-It accepts a new contact after net horizontal travel exceeds 0.1 world units
-(the existing pose tolerance) or the requested direction turns more than
-half a compass sector (22.5 degrees). A small slide or idle update keeps the
-same contact. Measuring from the first position lets slow movement accumulate.
-The input revision changes on every held poll, so it cannot identify a turn.
-Changing between manual and assisted steering or resetting the field clears
-the contact.
+The first refused manual movement queues “Movement blocked”. On return
+from field input aggregation (`471D10`), navigation samples the high four
+direction bits of the held word (`F27080`) and the controller owner's
+physical left stick. A stick starts at 5,000 on either axis and releases
+below 2,500 on both. This keeps small variations near the takeover threshold
+from faking a new press. A release followed by another press counts even
+when no movement callback ran in between. A turn beyond 22.5 degrees
+uses the held input. Only contacts without observed input use a change in
+the actor's requested direction. The walk cancellation revision advances
+on each held poll and cannot identify a fresh press.
+
+At the next refusal, the movement hook (`43D3B0`) checks net travel along
+the original requested world direction. The minimum is a tenth of one
+spoken step (1.113 world units). Each lateral shift beyond the 0.1-unit
+pose tolerance excludes the forward travel up to that point. A refusal
+below the minimum does the same. Push-back never lowers this baseline.
+A temporary bounce that returns before the refusal contributes no net
+travel. Changing between manual and assisted steering or resetting the
+field clears the contact.
+
+Development builds capture a `producer=navigation-blocked` diagnostic at
+most once per 100 ms. The log worker formats the reason, input, requested
+and accepted motion, displacement since contact, qualifying advance and
+count of skipped diagnostics. The rate limit applies only to diagnostics.
+The existing speech owner still receives each new cue immediately.
 
 After Backslash cancels a walk, residual native movement refusals stay
 quiet until the input revision changes or the field resets. Ordinary Auto

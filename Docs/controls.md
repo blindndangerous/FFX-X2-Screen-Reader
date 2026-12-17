@@ -675,7 +675,9 @@ Beacon guidance follows the selected reachable route immediately when enabled.
 Wall tones also begin on the current map when enabled, even without a selected
 route. They pause outside the focused field; no map reload is needed.
 When you hold a direction against a wall, you hear **Movement blocked**
-once. Moving again or changing direction lets you hear the next obstruction.
+once. Sliding along the wall or bouncing against a ledge stays quiet.
+To check the same direction again, release it and press it again. Turning
+or moving clear also lets you hear the next obstruction.
 
 **G** — read current gil.
 
