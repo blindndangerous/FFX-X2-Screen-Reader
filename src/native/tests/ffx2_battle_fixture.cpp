@@ -64,7 +64,7 @@ void putBytes(uintptr_t at,const unsigned char* bytes,size_t count) {
 }
 }
 namespace ffx {
-uintptr_t address(unsigned rva) {return 0x400000+rva;}
+uintptr_t address(unsigned rva) {return 0x400000+profileRva(rva);}
 unsigned generation(){return epoch;}
 bool copy(uintptr_t source,void* out,size_t count) {
     check(nativeOwner,"worker never reads game memory");
@@ -133,6 +133,10 @@ void pureChecks() {
 }
 
 #if FFX2_EXPERIMENTAL_BATTLE
+// Fixture literals are already X-2 RVAs. Reader callbacks must still pass
+// through the production profile guard when resolving an address.
+uintptr_t address(unsigned rva) {return ffx::address(0)+rva;}
+
 // 74 one-byte glyphs then 118 two-byte glyphs: the measured 310-byte,
 // 192-glyph shape. Encoded byte = 0x30 + glyph index.
 const std::string Ascii=" .:,'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!?-()/&";

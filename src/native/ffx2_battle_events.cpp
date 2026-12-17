@@ -43,11 +43,24 @@ struct ApCapture {
 std::array<ApCapture,9> earned{};
 unsigned apEpoch=0;
 
+// One target per application. The native result calls death at 0x242d29,
+// then the optional popup at 0x242df3. Hold only the confirmed latch and
+// copied name until that result returns, even when it skips the popup.
+struct ResultKo {
+    unsigned epoch=0,target=CharacterSlots,length=0;
+    std::array<uint8_t,NameBytes> name{};
+};
+ResultKo resultKo;
+
 bool post(Packet& packet,unsigned epoch) {
     packet.episode=episode.load();
     if(packet.length && !captureFfx2Charset(packet.charset)) packet.length=0;
     const bool accepted=speechq::captureDomain(speechq::Ffx2BattleEventsDomain,packet,epoch);
     return accepted && packet.length!=0; // A diagnostic cannot consume a retriable queue line.
+}
+void postKo(unsigned epoch,unsigned actor,const void* name,unsigned length) {
+    Packet p;p.kind=Observation::Death;p.actor=actor;p.length=length;
+    std::memcpy(p.text.data(),name,length);post(p,epoch);
 }
 void unresolved(const Event& e,Observation kind,unsigned actor,unsigned id=0) {
     Packet p;p.kind=kind;p.actor=actor;p.id=id;
@@ -152,6 +165,14 @@ void readyAfter(Event& e) {
     Packet p;p.kind=Observation::Ready;postActor(p,e,actor);
 }
 void actionBefore(Event& e) {
+    e.before[0]=episode.load();
+    if(resultKo.epoch==e.epoch && resultKo.target!=CharacterSlots) {
+        // Preserve an enclosing result if another application runs inside it.
+        static_assert(sizeof(resultKo)<=sizeof e.copied);
+        std::memcpy(e.copied.data(),&resultKo,sizeof resultKo);
+        e.copiedCount=sizeof resultKo;
+    }
+    resultKo={};
     // One application per target. 0xff is a periodic effect. Category 5
     // belongs to the job commit below, never the grid selection.
     const auto id=e.args[6];
@@ -288,8 +309,18 @@ void deathAfter(Event& e) {
         unresolved(e,Observation::Death,e.args[1]);return;
     }
     if(latch!=1) return;
-    Packet p;p.kind=Observation::Death;p.length=e.copiedCount;p.actor=e.args[1];
-    std::memcpy(p.text.data(),e.copied.data(),p.length);post(p,e.epoch);
+    if(e.caller==address(0)+0x242d2e && e.parentRva==ffx2HookId(ffx2Rva(Ffx2Only::BattleApplyResult))) {
+        resultKo.epoch=e.epoch;resultKo.target=e.args[1];resultKo.length=e.copiedCount;
+        std::memcpy(resultKo.name.data(),e.copied.data(),e.copiedCount);
+        return;
+    }
+    postKo(e.epoch,e.args[1],e.copied.data(),e.copiedCount);
+}
+void actionAfter(Event& e) {
+    const auto ko=resultKo;resultKo={};
+    if(static_cast<unsigned>(e.before[0])!=episode.load()) return;
+    if(e.copiedCount==sizeof resultKo) std::memcpy(&resultKo,e.copied.data(),sizeof resultKo);
+    if(ko.epoch==e.epoch && ko.target==e.args[2]) postKo(e.epoch,ko.target,ko.name.data(),ko.length);
 }
 // Input continues through the loss animation even after command and HUD
 // callbacks stop. Only a successful BattleStart hook arms this observation.
@@ -305,7 +336,7 @@ void observeBattleOutcome(unsigned epoch) {
     if(speechq::captureDomain(speechq::Ffx2BattleEventsDomain,p,epoch)) watchOutcome=false;
 }
 void battleStart(Event&) {
-    ++episode;seen={};earned={};apEpoch=0;resetMenuFocus();endResults();watchOutcome=true;
+    ++episode;resultKo={};seen={};earned={};apEpoch=0;resetMenuFocus();endResults();watchOutcome=true;
 }
 namespace {
 struct RewardList {

@@ -51,6 +51,49 @@ void actionChecks() {
     put(at(Ffx2Only::LastMissionFlag),uint8_t{0});
     act(1,1,0x2000);++epoch;check(drain().empty(),"stale action stays silent");
 }
+void killingHitChecks() {
+    // The result calls death at 0x242d29, then optionally the numeric popup
+    // at 0x242df3. Drain at the result return, before the next battle update.
+    memory[chr(0x10)+NameOffset]=encode("Logos");
+    memory[chr(0x18)+NameOffset]=encode("Leblanc");
+    const auto hit=[](unsigned who,uint8_t target,uint8_t damage,void(*afterDeath)()=nullptr) {
+        put(chr(target)+0x13,uint8_t{1});put(chr(target)+0x1787,uint8_t{0});
+        Event result;result.args[0]=who;result.args[1]=chr(who);
+        result.args[2]=target;result.args[3]=chr(target);result.args[6]=0x3000;
+        observeEffect(0x2428e0,result,[&] {
+            Event death;death.args[0]=who;death.args[1]=target;
+            death.caller=address(0x242d2e);death.parentRva=ffx2HookId(0x2428e0);
+            observeEffect(0x2424b0,death,[&] {put(chr(target)+0x1787,uint8_t{1});});
+            if(afterDeath) afterDeath();
+            if(!damage) return;
+            const unsigned char bytes[20]={target,0,1,0,0,0x30,1,0,damage};
+            putBytes(PopupBytes,bytes,sizeof bytes);
+            Event popup;popup.args[0]=PopupBytes;popup.caller=address(0x242df8);popup.parentRva=death.parentRva;
+            observeEffect(0x35d3c0,popup,[]{});
+        });
+    };
+    timedEvents("lethal hits",[&]{hit(1,0x10,14);hit(0x18,1,32);hit(0x18,0x14,11);},[&]{
+        memory[chr(0x10)+NameOffset]=encode("Goon");memory[chr(0x18)+NameOffset]=encode("Thug");
+    });
+    check(emitted==std::vector<std::wstring>{
+        L"Rikku: Attack on Logos",L"Logos: 14 damage",L"Logos: KO",
+        L"Leblanc: Attack on Rikku",L"Rikku: 32 damage",L"Rikku: KO",
+        L"Leblanc: Attack on Paine",L"Paine: 11 damage",L"Paine: KO"} && !interrupted,
+        "each lethal action announces damage before its own KO in the same update");
+    hit(1,0x10,0);drain();
+    check(emitted==std::vector<std::wstring>{L"Rikku: Attack on Goon",L"Goon: KO"},
+        "a suppressed popup cannot strand a KO past result return");
+    hit(1,0x10,8,[] {
+        Event nested;nested.args[2]=1;nested.args[6]=0xff;
+        observeEffect(0x2428e0,nested,[]{});
+    });
+    drain();
+    check(emitted==std::vector<std::wstring>{L"Rikku: Attack on Goon",L"Goon: 8 damage",L"Goon: KO"},
+        "a nested periodic result cannot consume the enclosing KO");
+    hit(1,0x10,0,[]{call(Ffx2Only::BattleStart);});
+    check(drain().empty(),"an encounter reset retires the entire lethal result");
+    put(chr(0x10)+0x1787,uint8_t{0});
+}
 void statusChecks() {
     Event e;e.args[0]=1;
     auto& state=memory[chr(1)+0x434];state.assign(28,0);
@@ -94,7 +137,7 @@ void sphereChecks() {
 void effectChecks() {
     put(at(Ffx2Only::BattleState),uint8_t{1});
     logCaptureHandler.store(captureTestLog);
-    readyChecks();actionChecks();statusChecks();sphereChecks();
+    readyChecks();actionChecks();killingHitChecks();statusChecks();sphereChecks();
     logCaptureHandler.store(nullptr);
 }
 void apChecks() {

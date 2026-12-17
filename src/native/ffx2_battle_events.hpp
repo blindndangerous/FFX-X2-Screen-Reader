@@ -36,6 +36,7 @@ uintptr_t commandTable(unsigned id);
 void readyBefore(Event&);
 void readyAfter(Event&);
 void actionBefore(Event&);
+void actionAfter(Event&);
 void statusBefore(Event&);
 void statusAfter(Event&);
 void dressBefore(Event&);

@@ -256,7 +256,7 @@ constexpr uint8_t DressFrame[]={0x55,0x8b,0xec,0x0f,0xb6,0x45,8,0x50,0xe8,0x43,0
 constexpr uint8_t ApFrame[]={0x55,0x8b,0xec,0x51,0x53,0x56,0x57,0x8b,0x7d,8,0x81,0xe7,0xff,0,0,0};
 const BattleHook EventHooks[]={
     {Ffx2Only::BattleEnqueue,EnqueueFrame,sizeof EnqueueFrame,ifInstalled<readyBefore>,ifInstalled<readyAfter>},
-    {Ffx2Only::BattleApplyResult,ActionFrame,sizeof ActionFrame,ifInstalled<actionBefore>,nullptr},
+    {Ffx2Only::BattleApplyResult,ActionFrame,sizeof ActionFrame,ifInstalled<actionBefore>,ifInstalled<actionAfter>},
     {Ffx2Only::BattleRefreshStatus,StatusFrame,sizeof StatusFrame,ifInstalled<statusBefore>,ifInstalled<statusAfter>},
     {Ffx2Only::BattleCommitDress,DressFrame,sizeof DressFrame,ifInstalled<dressBefore>,ifInstalled<dressAfter>},
     {Ffx2Only::BattleGrantAp,ApFrame,sizeof ApFrame,ifInstalled<apBefore>,ifInstalled<apAfter>},
