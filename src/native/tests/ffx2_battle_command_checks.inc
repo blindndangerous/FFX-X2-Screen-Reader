@@ -1,34 +1,34 @@
 void triggerHappyChecks() {
     const auto original=memory[AbilityText];
-    memory[AbilityText]=kernelTable(0x32,0x18,{{0x3000,{"Attack","Attack one enemy."}},
-        {0x3032,{"Trigger Happy","Press \x1c repeatedly during allotted time for multiple hits."}},
-        {0x3001,{"Item","Use an item."}}});
+    memory[AbilityText]=kernelTable(0x32,0x18,{{0x3000,{"Attack","Mark one square."}},
+        {0x3032,{"Trigger Happy","Tap \x1c twice to ring the bell."}},
+        {0x3001,{"Item","Pick a sample."}}});
     constexpr uintptr_t bindings=0x2f00000,label=0x2f10000;
     put(at(Ffx2Only::InputConfig),bindings);
     put(at(Ffx2Only::IconDevice),0u);put(at(Ffx2Only::BindingLayout),uint8_t{0});
     put(bindings+0x1a4+10*4,31u);put(at(Ffx2Only::KeyNames)+31*4,label);
     memory[label]={'D',0};
     call(Ffx2Only::BattleCommandOpen);
-    check(help(0x3000)==L"Yuna. Attack. Attack one enemy.","round 24 Yuna command");
+    check(help(0x3000)==L"Yuna. Attack. Mark one square.","actor and first command");
     call(Ffx2Only::BattleCommandHelp,0x3032);
     memory[label]={'G',0};
-    check(drain()==L"Trigger Happy. Press D repeatedly during allotted time for multiple hits.",
+    check(drain()==L"Trigger Happy. Tap D twice to ring the bell.",
         "battle help owns the key bound to action 10 at focus");
-    check(help(0x3032).empty() && help(0x3001)==L"Item. Use an item.","same focus quiet, next command unaffected");
+    check(help(0x3032).empty() && help(0x3001)==L"Item. Pick a sample.","same focus quiet, next command unaffected");
     setSetting(Setting::AutoDetail,0);
     check(help(0x3032)==L"Trigger Happy" && speechq::repeatLine==
-        L"Trigger Happy. Press G repeatedly during allotted time for multiple hits.","F11 retains the rebound key");
+        L"Trigger Happy. Tap G twice to ring the bell.","F11 retains the rebound key");
     setSetting(Setting::AutoDetail,1);
     put(at(Ffx2Only::IconDevice),1u);
     put(bindings+0x1a4+24*4,16u);put(at(Ffx2Only::PadNames)+16*4,label);
     memory[label]={'R','B',0};
     help(0x3000);
-    check(help(0x3032)==L"Trigger Happy. Press RB repeatedly during allotted time for multiple hits.",
+    check(help(0x3032)==L"Trigger Happy. Tap RB twice to ring the bell.",
         "main story pad layout uses the pad label");
     for(auto missing:{uintptr_t{0},bindings}) {
         memory[label]={' ',0};put(at(Ffx2Only::InputConfig),missing);
         help(0x3000);
-        check(help(0x3032)==L"Trigger Happy. Press the right shoulder button repeatedly during allotted time for multiple hits.",
+        check(help(0x3032)==L"Trigger Happy. Tap the right shoulder button twice to ring the bell.",
             "missing or blank label uses logical button, never an empty instruction");
     }
     memory[AbilityText]=original;
@@ -81,9 +81,9 @@ void skillChecks() {
 void leblancItemChecks() {
     // The saved inventory order differs from the battle menu order.
     const auto items=memory[ItemText];
-    memory[ItemText]=kernelTable(0x43,0xa0,{{0x2000,{"Potion","Restores 200 HP to one character."}},
-        {0x2001,{"Hi-Potion","Restores 1000 HP to one character."}},
-        {0x2006,{"Phoenix Down","Revives one character from KO."}}});
+    memory[ItemText]=kernelTable(0x43,0xa0,{{0x2000,{"Potion","Adds two blue beads."}},
+        {0x2001,{"Hi-Potion","Adds five blue beads."}},
+        {0x2006,{"Phoenix Down","Resets a fallen marker."}}});
     const auto ids=address(0x9ffe50),counts=address(0xa00050),reserved=address(0x9f847c);
     memory[ids]={0,0x20,6,0x20,1,0x20};memory[ids].resize(68*2);
     memory[counts]={41,6,1};memory[counts].resize(68);
@@ -97,11 +97,11 @@ void leblancItemChecks() {
     check(help(0x3001)==L"Item","switch from targeting to Item");
     call(Ffx2Only::BattleCommandHelp,0x2000);
     memory[counts][0]=40;
-    check(drain()==L"Potion, 41. Restores 200 HP to one character.","round 24 first item owns the count at focus");
+    check(drain()==L"Potion, 41. Adds two blue beads.","first item owns the count at focus");
     check(help(0x2000).empty(),"idle item ticks do not repeat");
-    check(help(0x2001)==L"Hi-Potion, 1. Restores 1000 HP to one character.","second item finds stock by ID");
+    check(help(0x2001)==L"Hi-Potion, 1. Adds five blue beads.","second item finds stock by ID");
     setSetting(Setting::AutoDetail,0);
-    check(help(0x2006)==L"Phoenix Down, 6" && speechq::repeatLine==L"Phoenix Down, 6. Revives one character from KO.",
+    check(help(0x2006)==L"Phoenix Down, 6" && speechq::repeatLine==L"Phoenix Down, 6. Resets a fallen marker.",
         "revive count remains in the headline with Autodetail off");
     put(reserved,uint16_t{0x2000});
     check(help(0x2000)==L"Potion, 39","one reserved item is unavailable to the next actor");

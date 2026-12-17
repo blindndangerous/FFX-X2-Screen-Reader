@@ -117,19 +117,20 @@ void iconBindings(bool pad,bool alternate,unsigned action,unsigned nativeIndex,c
 void iconChecks() {
     using namespace ffx;
     spoken.clear();image();macroImage();
-    // Jumping tutorial live bytes. The captured action/name must survive native-memory mutation.
-    iconBindings(false,false,5,51,"X");
-    // Use the captured title and layout operands, followed by an icon instruction.
-    const char* title="Jumping Tutorial";
-    for(const char* c=title;*c;++c) {
-        const auto code=*c==' '?0x3a:(*c>='a'?0x70+*c-'a':0x50+*c-'A');
-        memory[Charset][code-0x30]=*c;
+    // Build a styled heading from a private alphabet. The binding is owned
+    // at capture time, before either the page or the native key name changes.
+    iconBindings(false,false,5,22,"K");
+    auto& heading=memory[Text];
+    heading={9,0x47,3,7,0x4c,10,0x55};
+    uint8_t glyph=0x60;
+    for(const char letter:std::string("Cloud Lab")) {
+        memory[Charset][glyph-0x30]=static_cast<uint8_t>(letter);
+        heading.push_back(glyph++);
     }
-    memory[Text]={0x09,0x30,3,7,0x31,0x0a,0x43,0x59,0x84,0x7c,0x7f,0x78,0x7d,0x76,
-        0x3a,0x63,0x84,0x83,0x7e,0x81,0x78,0x70,0x7b,0x0a,0x41,3,7,0xec,0x0b,0x36,0};
+    heading.insert(heading.end(),{10,0x59,3,7,0xdc,11,0x36,0});
     invoke(Open,0);invoke(Ready,Window);
-    memory[IconName]={'Z',0};drain();
-    expect(spoken==std::vector<std::wstring>{L"Jumping Tutorial X"},"jump tutorial controls skip one operand and use captured live key label");
+    memory[IconName]={'Z',0};heading.clear();drain();
+    expect(spoken==std::vector<std::wstring>{L"Cloud Lab K"},"style operands skipped and focused key retained");
 
     spoken.clear();image();macroImage();iconBindings(true,true,8,12,"D-pad Up");
     memory[Text]={0x0b,0x32,0};invoke(Open,0);invoke(Ready,Window);drain();

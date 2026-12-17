@@ -49,33 +49,38 @@
         std::memset(reinterpret_cast<void*>(code),0,512);
         std::memcpy(reinterpret_cast<void*>(code),message,sizeof message);
     }
-    // Retail hiku2900 worker 6 entry 2 (0x6699) and worker 13 entry 6 (0x96cc).
-    // Keep script bytes exact; memory layout and message text remain fixture-owned.
+    // Synthetic instruction streams. A return-like operand inside a prologue
+    // must not end the entry. The helper's own window outranks a nested call.
     {
-        const auto chunk=ptr(Chunk),helper=chunk+0x180,body=code+0x100;
-        put(chunk+0x34,uint16_t{15});put(chunk+0x38+4*13,0x180u);
-        put(helper,uint8_t{4});put(helper+8,uint16_t{14});put(helper+0x20,0x380u);
-        put(chunk+0x380+4*6,0x100u);
-        const uint8_t entry[]={0xd8,0x5e,0x00,0xae,0x01,0x00,0xae,0x0d,0x00,0xae,0x06,0x00,0x36,0x25,0x3c};
-        const uint8_t helperBytes[]={
-            0xae,0x00,0x00,0xd8,0x9b,0x50,0xae,0x06,0x00,0xae,0x01,0x00,0xd8,0x57,0x50,
-            0xae,0x01,0x00,0xae,0x0e,0x00,0xae,0x0e,0x00,0x36,0x25,0xae,0x00,0x00,0xae,
-            0x00,0x01,0xae,0xc0,0x01,0xae,0x04,0x00,0xd8,0x65,0x00,0xae,0x00,0x00,0xae,
-            0x01,0x00,0xd8,0x66,0x00,0xae,0x00,0x00,0xae,0x04,0x00,0xd8,0x64,0x00,0xae,
-            0x00,0x00,0xae,0x05,0x04,0xd8,0x9d,0x00,0xae,0x00,0x00,0xae,0x00,0x00,0xd8,0x6a,0x00};
+        const auto chunk=ptr(Chunk),body=code+0x100;
+        auto workerEntry=[&](unsigned local,unsigned index,unsigned entryHeader,unsigned table,unsigned pc) {
+            put(chunk+0x38+4*local,entryHeader);
+            put(chunk+entryHeader,uint8_t{4});put(chunk+entryHeader+8,static_cast<uint16_t>(index+1));
+            put(chunk+entryHeader+0x20,table);put(chunk+table+4*index,pc);
+        };
+        workerEntry(8,3,0x180,0x380,0x100);
+        workerEntry(9,1,0x1c0,0x3a0,0x180);
+        std::memcpy(reinterpret_cast<void*>(code+0x180),message,sizeof message);
+        const uint8_t entry[]={0xd8,0x3c,1,0xae,1,0,0xae,8,0,0xae,3,0,0x36,0x25,0x3c};
+        const uint8_t prefix[]={0xae,7,0,0xd8,0x23,1,0xae,1,0,0xae,9,0,0xae,1,0,0x36,0x25};
         std::memcpy(reinterpret_cast<void*>(code),entry,sizeof entry);
-        std::memcpy(reinterpret_cast<void*>(body),helperBytes,sizeof helperBytes);
-        put(body+sizeof helperBytes,uint8_t{0x3c});
-        put(messages,40u);put(messages+32,64u);writeText(messages+40,"Sera",3);
+        std::memcpy(reinterpret_cast<void*>(body),prefix,sizeof prefix);
+        const auto window=body+sizeof prefix;
+        std::memcpy(reinterpret_cast<void*>(window),message,sizeof message);
+        put(window+1,uint16_t{2});put(window+4,uint16_t{3});put(window+10,uint16_t{2});
+        put(messages,40u);put(messages+24,64u);writeText(messages+40,"Sera",3);
         put(messages+64,uint8_t{0x19});put(messages+65,uint8_t{0x30});put(messages+66,uint8_t{3});
         command(VK_OEM_3);
-        check(spoken.find(L"Lian,")!=spoken.npos,"retail prologue and helper select message 4 before nested delegation");
+        check(spoken.find(L"Lian,")!=spoken.npos,"helper opens its own window after a nested call");
+        put(window,uint8_t{0x3c});command(VK_OEM_3);
+        check(spoken.find(L"Sera,")!=spoken.npos,"without a local window the nested helper supplies the heading");
+        put(window,message[0]);
         std::memcpy(reinterpret_cast<void*>(code),message,sizeof message-1);
         std::memcpy(reinterpret_cast<void*>(code+sizeof message-1),entry,sizeof entry);
         command(VK_OEM_3);
         check(spoken.find(L"Sera,")!=spoken.npos,"direct message keeps precedence over a later delegated message");
         std::memset(reinterpret_cast<void*>(code),0,512);
         std::memcpy(reinterpret_cast<void*>(code),message,sizeof message);
-        put(chunk+0x34,uint16_t{13});put(messages,8u);
+        put(messages,8u);
         put(messages+8,uint8_t{0x19});put(messages+9,uint8_t{0x30});put(messages+10,uint8_t{3});
     }

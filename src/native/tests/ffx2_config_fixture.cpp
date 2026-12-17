@@ -1,7 +1,6 @@
 // FFX-2 Config submenu: pure text lookup and speech, then the experimental
 // hook over synthetic memory. Built twice: default (no hook) and with
-// FFX2_EXPERIMENTAL_CONFIG=1. Labels mirror menu_txt.bin; the charset is a
-// synthetic stand-in, never the game's file.
+// FFX2_EXPERIMENTAL_CONFIG=1. Labels, help and glyphs are synthetic.
 #include "../ffx2_config.hpp"
 #include "../x2_boot.hpp"
 #include "../events.hpp"
@@ -145,12 +144,12 @@ void pureChecks() {
     check(configTransition(false,0,a,b)==ConfigChange::None && configTransition(false,5,a,b)==ConfigChange::None,
         "setup and scroll ends stay silent");
     check(configTransition(true,ConfigInputPhase,a,a)==ConfigChange::None,"ready input frame keeps the change rules");
-    check(configSpeech(ConfigChange::Row,"Subtitles","ON","Display subtitles.").full()==L"Subtitles: ON. Display subtitles.","row speech");
-    check(configSpeech(ConfigChange::Value,"Subtitles","OFF","Hide subtitles.").full()==L"OFF. Hide subtitles.","value speech skips the unchanged label");
-    check(configSpeech(ConfigChange::Row,"Guide Map","","").full()==L"Guide Map","row with unreadable value keeps the label");
-    check(configSpeech(ConfigChange::Value,"Guide Map","",
-        "Hide on-screen map.").full().empty(),"value change without a value name is silent");
-    check(configSpeech(ConfigChange::Row,"ATB\nMode","Wait"," ").full()==L"ATB Mode: Wait","line breaks become spaces, blank help dropped");
+    check(configSpeech(ConfigChange::Row,"Lanterns","ON","Light the lanterns.").full()==L"Lanterns: ON. Light the lanterns.","row speech");
+    check(configSpeech(ConfigChange::Value,"Lanterns","OFF","Dim the lanterns.").full()==L"OFF. Dim the lanterns.","value speech skips the unchanged label");
+    check(configSpeech(ConfigChange::Row,"Atlas","","").full()==L"Atlas","row with unreadable value keeps the label");
+    check(configSpeech(ConfigChange::Value,"Atlas","",
+        "Fold the star-chart.").full().empty(),"value change without a value name is silent");
+    check(configSpeech(ConfigChange::Row,"Clock\nmode","Wait"," ").full()==L"Clock mode: Wait","line breaks become spaces, blank help dropped");
     check(configSpeech(ConfigChange::None,"a","b","c").full().empty(),"no change is silent");
     std::uint8_t prefix[16]{};prefix[2]=0xb7;prefix[3]=0x10;prefix[4]=2;prefix[6]=0xb8;prefix[7]=0x10;prefix[8]=0xb9;prefix[9]=0x10;prefix[12]=1;
     ConfigRecordSelection parsed;
@@ -168,7 +167,7 @@ void setupMemory() {
     global(Ffx2Only::ConfigCursor,5);
     std::vector<std::uint32_t> rows(9);for(unsigned i=0;i<9;++i) rows[i]=0x700000+i*0x20;
     auto& table=memory[address(ffx2Rva(Ffx2Only::ConfigMainTable))];table.resize(36);std::memcpy(table.data(),rows.data(),36);
-    // Shipped label/value ids and English strings (menu_txt.bin).
+    // Fixture rows use invented labels and help with the same record structure.
     record(0,0x10c6,{0x10c7,0x10c8,0x10c9},0);
     record(1,0x10cf,{0x10cb,0x10ca},0);
     record(5,0x10c3,{0x10c4,0x10c5},0);
@@ -177,15 +176,15 @@ void setupMemory() {
     record(8,0x10c0,{0x10c1,0x0fff},0);
     for(unsigned r:{2u,3u,4u}) record(r,0x10b4,{0x10b5,0x10b6},0);
     memory[TextTable]=textTable({
-        {0x10c6,{"Spherechanges","UNUSED"}},{0x10c7,{"Normal","Display full spherechange sequences."}},
-        {0x10c8,{"Short","Display shortened spherechange sequences."}},{0x10c9,{"OFF","Skip spherechange sequences."}},
-        {0x10cf,{"ATB Mode","UNUSED"}},{0x10cb,{"Active","Set Active Time Battle mode to {C}Active{A}."}},
-        {0x10ca,{"Wait","Set Active Time Battle mode to {C}Wait{A}."}},
-        {0x10c3,{"Vibration","UNUSED"}},{0x10c4,{"ON","Turn vibration function on."}},{0x10c5,{"OFF","Turn vibration function off."}},
-        {0x10b7,{"Subtitles","UNUSED"}},{0x10b8,{"ON","Display subtitles."}},{0x10b9,{"OFF","Hide subtitles."}},
-        {0x10ba,{"Subtitle Names","UNUSED"}},{0x10bb,{"ON","Display speaker's name in subtitles."}},
-        {0x10c0,{"Guide Map","UNUSED"}},{0x10c1,{"ON","Display on-screen map."}},
-        {0x10b4,{"Cursor","UNUSED"}},{0x10b5,{"Memory","Remember previous cursor position in battle menus."}},
+        {0x10c6,{"Track loops","UNUSED"}},{0x10c7,{"Normal","Run all three loops."}},
+        {0x10c8,{"Short","Run a single loop."}},{0x10c9,{"OFF","Leave the track idle."}},
+        {0x10cf,{"Clock mode","UNUSED"}},{0x10cb,{"Active","Set the pendulum to {C}Active{A}."}},
+        {0x10ca,{"Wait","Set the pendulum to {C}Wait{A}."}},
+        {0x10c3,{"Fan","UNUSED"}},{0x10c4,{"ON","Start the fan."}},{0x10c5,{"OFF","Stop the fan."}},
+        {0x10b7,{"Lanterns","UNUSED"}},{0x10b8,{"ON","Light the lanterns."}},{0x10b9,{"OFF","Dim the lanterns."}},
+        {0x10ba,{"Seat marks","UNUSED"}},{0x10bb,{"ON","Mark the pilot's seat."}},
+        {0x10c0,{"Atlas","UNUSED"}},{0x10c1,{"ON","Show the star-chart."}},
+        {0x10b4,{"Palette","UNUSED"}},{0x10b5,{"Memory","Keep the previous color."}},
     });
     const auto spaces=address(ffx2Rva(Ffx2Only::MenuTextSpaces));
     memory[spaces]=std::vector<unsigned char>(5*12,0);
@@ -201,31 +200,31 @@ void hookChecks() {
     auto& prologue=memory[address(ffx2Rva(Ffx2Only::ConfigInput))];
     prologue[5]=0x20;check(!installFfx2Config() && !enter,"prologue mismatch installs nothing");prologue[5]=0x1c;
     check(installFfx2Config() && enter && leave && receiver,"verified prologue installs hook and worker");
-    check(row(5,6)==L"Subtitles: ON","Autodetail Off keeps the Config label and selected value");
+    check(row(5,6)==L"Lanterns: ON","Autodetail Off keeps the Config label and selected value");
     frame([]{choose(6,1);});drain();
-    check(spoken==L"OFF" && speechq::repeatLine==L"OFF. Hide subtitles.","short adjustment keeps the new value help for repeat");
+    check(spoken==L"OFF" && speechq::repeatLine==L"OFF. Dim the lanterns.","short adjustment keeps the new value help for repeat");
     choose(6,0);setSetting(Setting::AutoDetail,1);
-    check(row(5,6)==L"Subtitles: ON. Display subtitles.","row move speaks label, value and value help");
+    check(row(5,6)==L"Lanterns: ON. Light the lanterns.","row move speaks label, value and value help");
     check(nativeOutputs==0,"hook does not decode or emit speech");
     check(interrupted,"menu navigation interrupts the previous line");
     global(Ffx2Only::ConfigCursor,6);spoken.clear();
     frame([]{choose(6,1);});
     // The worker must use the captured strings even if the table moves now.
     const auto text=memory[TextTable];memory[TextTable].assign(text.size(),0);
-    drain();check(spoken==L"OFF. Hide subtitles.","choice change speaks value and help from the owned snapshot");
+    drain();check(spoken==L"OFF. Dim the lanterns.","choice change speaks value and help from the owned snapshot");
     memory[TextTable]=text;
     spoken.clear();frame([]{});drain();check(spoken.empty(),"idle frame stays silent");
     // Entry: the opening animation (phase 1) ends by setting phase 3 in the same call.
     put(ConfigObject+0x28,1u);spoken.clear();frame([]{});drain();check(spoken.empty(),"opening animation frame stays silent");
     frame([]{put(ConfigObject+0x28,3u);});drain();
-    check(spoken==L"Subtitles: OFF. Hide subtitles.","entering Config speaks the focused row");
+    check(spoken==L"Lanterns: OFF. Dim the lanterns.","entering Config speaks the focused row");
     put(ConfigObject+0x28,5u);spoken.clear();frame([]{put(ConfigObject+0x28,3u);});drain();
     check(spoken.empty(),"scroll end does not repeat the row");
-    check(row(0,1)==L"ATB Mode: Active. Set Active Time Battle mode to Active.","colour controls produce no text");
-    check(row(6,0)==L"Spherechanges: Normal. Display full spherechange sequences.","three-choice row");
-    check(row(1,7)==L"Subtitle Names: ON. Display speaker's name in subtitles.","punctuation kept as the table spells it");
+    check(row(0,1)==L"Clock mode: Active. Set the pendulum to Active.","colour controls produce no text");
+    check(row(6,0)==L"Track loops: Normal. Run all three loops.","three-choice row");
+    check(row(1,7)==L"Seat marks: ON. Mark the pilot's seat.","punctuation kept as the table spells it");
     global(Ffx2Only::ConfigCursor,8);choose(8,1);spoken.clear();frame([]{choose(8,0);});drain();
-    check(spoken==L"ON. Display on-screen map.","value back to a known id");
+    check(spoken==L"ON. Show the star-chart.","value back to a known id");
     spoken.clear();frame([]{choose(8,1);});drain();check(spoken.empty(),"value outside every text range is silent");
     // Gates: every one must keep the reader silent.
     put(ConfigObject+0x28,8u);check(row(5,6).empty(),"confirm/cancel phases stay silent");put(ConfigObject+0x28,3u);
@@ -241,7 +240,7 @@ void hookChecks() {
     global(Ffx2Only::Charset,0);check(row(5,6).empty(),"missing charset stays silent");global(Ffx2Only::Charset,0x600000);
     memory[0x600000].assign(310,'x');memory[0x600000][100]=0xff;check(row(5,6).empty(),"malformed charset stays silent");
     memory[0x600000]=charset();
-    check(row(5,6)==L"Subtitles: OFF. Hide subtitles.","reader recovers after gates clear, with the choice made earlier");
+    check(row(5,6)==L"Lanterns: OFF. Dim the lanterns.","reader recovers after gates clear, with the choice made earlier");
     spoken.clear();queueAccepted=false;row(5,6);check(spoken.empty(),"queue pressure drops without native fallback");queueAccepted=true;
     global(Ffx2Only::ConfigCursor,5);frame([]{global(Ffx2Only::ConfigCursor,6);});++epoch;spoken.clear();drain();
     check(spoken.empty(),"retired observation stays silent");
