@@ -71,6 +71,7 @@ void prepareScan(speechq::Header header,const ScanSnapshot& s) {
     emitBattleMessage(std::move(line),header);
 }
 void prepare(const speechq::Header& header,const std::wstring& owned) {
+    static_assert(sizeof(ScanSnapshot)!=sizeof(Packet),"Battle payloads are dispatched by size");
     if(owned.size()*sizeof(wchar_t)==sizeof(ScanSnapshot)) {
         ScanSnapshot scan;
         if(speechq::ownedSnapshot(header,owned,scan)) prepareScan(header,scan);

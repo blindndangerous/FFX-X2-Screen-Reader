@@ -28,6 +28,9 @@ void scanChecks() {
     tick();check(drain().empty(),"Scan opening animation reveals nothing");
     view[1]=4;put(address(visible),0u);tick();check(drain().empty(),"hidden Scan panel reveals nothing");
     put(address(visible),1u);
+    put(address(0xa103a8),uint8_t{1});tick();tick();
+    check(drain().empty(),"busy labels defer the whole Scan page");
+    put(address(0xa103a8),uint8_t{0});
     timedEvents("first Scan with queue retry",[&]{queueReady=false;tick();queueReady=true;tick();tick();},[&]{
         memory[description]=encode("Later");view[8]=60;memory[poison]=encode("Different");
     });
@@ -269,21 +272,30 @@ void rewardChecks() {
     put(address(0x12bee04),uint16_t{0});update(14);check(drain().empty(),"hidden results prompt stays silent");
     put(address(0x12bee04),uint16_t{1});update(14);update(14);
     check(drain()==L"Next" && emitted.size()==1,"award page does not announce Exit early");
+    update(13);update(14);update(14);
+    check(drain()==L"Next" && emitted.size()==1,"returning to state 14 announces the new prompt once");
+    put(address(0x12bee04),uint16_t{0});update(14);
+    put(address(0x12bee04),uint16_t{1});update(14);update(14);
+    check(drain()==L"Next" && emitted.size()==1,"showing the hidden prompt again announces it once");
     memory[prompt]=encode("Exit");update(19);update(19);memory[prompt]=encode("Later");
     check(drain()==L"Exit" && emitted.size()==1,"visible final prompt is copied once");
     put(at(Ffx2Only::BattleResultsState),0x18u);call(Ffx2Only::BattleResultsUpdate);
     check(reviewCloses==1 && !ffx2BattleRewardsActive(),"terminal results state closes the shared review");
     put(at(Ffx2Only::BattleResultsState),0u);
     reward[0]=0xcd;reward[1]=0xab;std::memcpy(memory[at(Ffx2Only::BattleRewards)].data(),reward.data(),reward.size());
+    put(marker,uint8_t{0xff});
     call(Ffx2Only::BattleResultsOpen,0,2);
     check(presentedRewards.size()==beforeWrongSource+2 && presentedRewards.back().exp==0xabcd,
         "reopened results capture fresh totals");
-    memory[prompt]=encode("Exit");update(14);
+    put(marker,uint8_t{0});update(9);
+    put(marker,uint8_t{15});memory[prompt]=encode("Exit");update(14);
     check(drain()==L"Exit" && emitted==std::vector<std::wstring>{L"Rikku: Level up.",L"Exit"},
         "immediate skip preserves a new level and single-page Exit in order");
+    // Leave the old saturated marker in place across this open.
     acceptRewards=false;call(Ffx2Only::BattleResultsOpen,0,2);
     memory[at(Ffx2Only::BattleRewards)].assign(0x1c8,0);acceptRewards=true;
-    call(Ffx2Only::BattleResultsUpdate);
+    update(9);update(13);update(14);
+    check(drain()==L"Exit" && emitted.size()==1,"a leftover frame 15 cannot announce another level");
     check(presentedRewards.size()==beforeWrongSource+3 && presentedRewards.back().exp==0xabcd,
         "retry keeps opening totals after the native countdown");
     call(Ffx2Only::BattleStart);

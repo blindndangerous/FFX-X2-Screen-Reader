@@ -50,7 +50,6 @@ void details(ScanSnapshot& s,const Panel& panel,uintptr_t base) {
     if(description) s.length=captureFfx2Encoded(description,s.description.data(),static_cast<unsigned>(s.description.size()));
     const auto type=read<unsigned>(base+0x1b0);
     if(type) label(s.classification,read<uintptr_t>(ffx2NativeAddress(Ffx2Only::ScanClasses)),type&0xfff);
-    if(read<uint8_t>(ffx2NativeAddress(Ffx2Only::BattleLabelsBusy),1)) return;
     const auto table=read<uintptr_t>(ffx2NativeAddress(Ffx2Only::BattleLabels));
     for(unsigned i=0;i<s.elements.size();++i) {
         if(panel.effects[i]>=4) continue;
@@ -74,6 +73,7 @@ void observeScan(unsigned epoch,bool running) {
     }
     if(shownEpoch==epoch && shownActor==panel.actor) return;
     closeScan();
+    if(read<uint8_t>(ffx2NativeAddress(Ffx2Only::BattleLabelsBusy),1)) return;
     const auto actor=character(panel.actor);
     if(!actor || !panel.maxHp || panel.hp>panel.maxHp || panel.mp>panel.maxMp ||
        panel.maxHp>INT32_MAX || panel.maxMp>INT32_MAX) return;

@@ -134,7 +134,7 @@ bool copyVariables(const Seen& sample,Packet& packet) {
 void endResults() {
     if(resultsEpoch) closeBattleReview();
     resultsEpoch=0;resultsPending=false;
-    levelMarkers.fill(0xff);promptPhase=0;
+    promptPhase=0;
 }
 }
 uintptr_t character(unsigned index) {
@@ -387,6 +387,10 @@ void resultsOpen(Event& e) {
     closeScan();
     endResults();
     if(e.args[1]!=2 || !ffx2MainStory()) return;
+    // Observe the native reset at 0x371560. A banner already at 15 on
+    // entry belongs to the previous results, even after a queue retry.
+    for(unsigned i=0;i<levelMarkers.size();++i)
+        levelMarkers[i]=read<uint8_t>(at(Ffx2Only::ResultLevelMarkers)+i,0xff);
     const auto base=at(Ffx2Only::BattleRewards);
     rewards={};
     uint16_t grid[2]{},dress[2]{};
@@ -441,7 +445,10 @@ void resultsUpdate(Event& e) {
     if(phase==9 || phase==13 || phase==14) resultLevels(e.epoch);
     // The first prompt may be Next or Exit. Read the same text as the draw
     // routine only while the corresponding Confirm state owns it.
-    if((phase==14 || phase==19) && promptPhase!=phase && read<uint16_t>(at(Ffx2Only::ResultPromptVisible))) {
+    if((phase!=14 && phase!=19) || !read<uint16_t>(at(Ffx2Only::ResultPromptVisible))) {
+        promptPhase=0;return;
+    }
+    if(promptPhase!=phase) {
         Packet p;
         p.length=captureFfx2Encoded(read<uintptr_t>(at(Ffx2Only::ResultPrompt)),p.text.data(),static_cast<unsigned>(p.text.size()));
         if(p.length && post(p,e.epoch)) promptPhase=phase;
