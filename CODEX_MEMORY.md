@@ -1,4 +1,4 @@
-# FFX current memory — December16
+# FFX current memory — December17
 
 The fork uses upstream's [1.0.4 release numbering](Docs/release.md) and
 reviewed FFX behavior. Its additional navigation and field input behavior
@@ -32,15 +32,14 @@ feedback after cancellation and contact, and Macalania launch directions.
 A refused walk now releases armed pedestal consent. The original silent
 start did not log the failed guard. Check the cold request in gameplay.
 
-Round 43's [movement feedback](Docs/features/navigation/index.md) follows
-held input and measures forward travel at the next refusal. Lateral motion,
-push-back and brief ledge bounce should stay quiet. The two Djose holds
-produced separate accepted cues on the previous build. Their individual
-poses are unknown. The input hook remembers turns between refusals and
-distinguishes stick ownership loss from release. Digital Left is `0x8000`.
-Development builds trace cues, input changes and suppressed refusals.
-Kilika step 15 and five crossings passed in round 43. See the
-[remaining live checks](Docs/plan.md#ffx-follow-ups).
+Round 44 confirmed one [movement cue](Docs/features/navigation/index.md)
+per hold at the Djose wall and ledge. A fresh Left press after release
+stayed silent at both. The log lacks those movement samples. The reader
+now checks for two small corrections with no meaningful net travel on a
+fresh push. A blocked digital diagonal settling on one key within two
+input updates gives one cue. Development records identify a fresh press
+and a settled direction. The Temple exit and Kilika step 15 passed before
+these changes. See the [remaining live checks](Docs/plan.md#ffx-follow-ups).
 
 The default FFX proxy and launcher built successfully. The full offline x86
 suite passed with 317 PASS lines and zero failures or skips, including both

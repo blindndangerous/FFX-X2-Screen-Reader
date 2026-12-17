@@ -59,6 +59,20 @@ original direction before the next refusal. That refusal speaks once.
 Only contacts without observed input use an actor request change to infer
 a turn. The walk cancellation revision advances on each held poll.
 
+Two overlapping digital directions can produce a blocked diagonal and
+then a blocked cardinal direction during one turn. The diagonal speaks
+immediately. If one key lifts after one or two diagonal input updates,
+the remaining key takes over the contact silently. The count starts when
+the keys overlap. A longer hold or movement over 0.1 world units ends
+that allowance. Stick turns retain their angle test.
+
+After a release, the next manual push can meet the usual refusal test
+on its first movement. Two small corrections can also cancel out at a
+wall. Both updates must have the native movement flag, a request over
+0.05 world units and at most 0.1 units of movement each. Net X/Z travel
+must fall below both 0.05 units and 2% of the combined request. A release
+or turn breaks the pair. A held key alone cannot establish a refusal.
+
 At the next refusal, the movement hook (`43D3B0`) checks for at least
 0.1 spoken step (1.113 world units) of forward travel and displacement from
 the original contact. A lateral shift over 0.1 world units excludes the
@@ -74,12 +88,15 @@ original contact stays quiet even after two reversals. Changing steering
 ownership or resetting the field clears the contact.
 
 Development builds send bounded `producer=navigation-blocked` packets to
-the log worker. Each cue has `event=cue`. The first turn and release per
-contact have `event=input`. The first suppressed refusal per contact has
-`event=suppressed`. Suppressed assistance without a contact is limited to
-one record per 100 ms. Cue and input records have no time filter. Compare
-`held` and `previous` in input coordinates with `request`, `delta`, `axis`
-and `advance` in world coordinates. The speech owner still handles output.
+the log worker. Each cue has `event=cue`. Records with `event=input` mark
+a turn, release, fresh press or a diagonal settling on one direction. A press
+can precede a refusal or lead to free movement. Only a confirmed refusal
+on a fresh push gives `event=cue reason=new-press`. The first suppressed
+refusal per contact has `event=suppressed`. Suppressed assistance without
+a contact is limited to one record per 100 ms. Cue and input records have
+no time filter. Compare `held` and `previous` in input coordinates with
+`request`, `delta`, `axis` and `advance` in world coordinates. The speech
+owner still handles output.
 
 After Backslash cancels a walk, residual native movement refusals stay
 quiet until the input revision changes or the field resets. Ordinary Auto
