@@ -594,16 +594,19 @@ late lines with the room, command and preceding action.
 2. At the next ordinary spoken field page, press T twice before
    advancing. Expect the current prompt without moving the game.
    Advance one page and repeat. Close it. T must never bring back the
-   closed line. Check T during the race for the HUD and during a turn
-   for the command owner. F11 still repeats the latest game speech.
+   closed line. Try T at a choice or a timing cue when safe. Expect
+   the active HUD if available, never an old line or the cue itself.
+   Check T during the race for the HUD and during a turn for the
+   command owner. F11 still repeats the latest game speech.
 3. Win an encounter. Pause on results. Expect EXP, gil and earned AP.
    Use I on the heading, then Down or period to review each award
    and quantity. Listen for a named level up only if earned, then
-   Next or Exit. Confirm once per prompt. If Next occurs, wait for
-   Exit before confirming again. After field control returns, check
-   G against the original balance plus gil actually awarded. In a later
-   fight, skip the count once. Check for missing or duplicate banners,
-   lost totals and a stale Exit on the next fight.
+   Next or Exit. Confirm once per prompt. After Next, wait for Exit
+   or a new award page. If that page offers Next, expect it once
+   again. After field control returns, check G against the original
+   balance plus gil actually awarded. In a later fight, skip the count
+   once. Check for missing or duplicate banners, lost totals and a
+   stale Exit or level from the previous fight.
 4. At a safe stationary point with a controller, check normal movement
    and native menu navigation first. Tap and release View or Select,
    then tap and release one command. Repeat View before each command.
@@ -622,10 +625,12 @@ late lines with the room, command and preceding action.
    before casting. No Scan values should speak. Cast Scan, wait for
    the panel and listen for one name, HP and MP pairs, then any
    classification, elemental effects, statuses, immunities and
-   description. Leave the panel open through a caption change.
-   It must stay quiet. Close and scan a different enemy. Check that
-   the new line belongs only to that target. Record unavailable or
-   obscured values. Ordinary targeting must still withhold enemy HP.
+   description. Report a partial first line or a second announcement
+   that supplies missing elements. Leave the panel open through a
+   caption change. It must stay quiet. Close and scan a different
+   enemy. Check that the new line belongs only to that target. Record
+   unavailable or obscured values. Ordinary targeting must still
+   withhold enemy HP.
 6. Use a safe, flat field with random encounters. Enable Auto walk
    temporarily, select a fixed reachable target and press Backslash.
    If a battle interrupts movement, finish it and release all controls.

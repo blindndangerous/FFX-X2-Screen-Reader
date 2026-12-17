@@ -12,7 +12,10 @@ for the remaining gameplay, timing and audible checks. All addresses are RVAs.
 The shared dialogue review owner holds the prepared prompt. Plain T
 first checks for a recognized mission or activity HUD. Otherwise the
 field reader requires the same open main-story text slot, window,
-source, page version and load generation. Choices, number entry, Last
+source, page version and load generation. Preparation publishes the
+slot and version together only after remembering an ordinary opening
+prompt. Cues, choices even without focus, and later captures of the
+same page leave T free for other readers. Number entry, Last
 Mission and battle do not qualify. This leaves battle T and Shift+T
 with their existing owner. F11 remains repeat with available detail.
 Native voice detection is still unresolved.
@@ -47,11 +50,12 @@ pending Scan speech.
   MP at +8 through +0x14. Draw sites 0x35f3d3 and 0x35f466 read
   those pairs. Selecting an enemy alone never supplies this information.
 - 0x35f795 through 0x35f855 use the six effects at +0x18. Labels
-  come from 0xa103b0 when 0xa103a8 is clear. Element IDs start at
-  0x3011 and effect IDs at 0x3019. Values outside 0 through 3 have
-  no spoken effect. The class ID at +0x1b0 uses table 0x9f8194.
-  The description at +0x1ac reaches 0x35fa69. Missing optional text
-  is omitted.
+  come from 0xa103b0 when 0xa103a8 is clear. While labels are busy,
+  the reader defers the whole page and retries on the next message tick.
+  Element IDs start at 0x3011 and effect IDs at 0x3019. Values outside
+  0 through 3 have no spoken effect. The class ID at +0x1b0 uses
+  table 0x9f8194. The description at +0x1ac reaches 0x35fa69.
+  Missing optional text is omitted.
 - The loops at 0x35f570 and 0x35f8f0 draw every occupied icon in two
   24-slot strips at +0x28 and +0xec. Byte 0xff means empty. The
   captions at +0x24 and +0xe9 rotate independently of those icons.
@@ -77,12 +81,15 @@ Keep its original totals, AP and loot through the countdown. After
   The skip path at 0x3706d2 advances active markers to frame 15.
   The reader checks up to three displayed members using count
   0x12bdb0c and the existing roster. States 9, 13 and 14 cover
-  counting and skip. An unchanged banner speaks once.
+  counting and skip. The reader samples the markers on open so a
+  leftover frame 15 cannot announce a new level. An unchanged banner
+  speaks once.
 - State 14 can offer Next or Exit, selected at 0x37071d and
   0x37072a. State 19 offers Exit at 0x370b3b. The draw path at
   0x372c66 and 0x372c82 checks the visible word at 0x12bee04 and
   uses encoded text through 0x18ce9b0. Read that prompt once per
-  visible confirmation state. State 0x18 ends review.
+  visible confirmation state. Leaving the state or hiding the prompt
+  allows the next appearance to speak. State 0x18 ends review.
 
 ### Controller
 
@@ -97,9 +104,12 @@ and 0x74e7c0.
 
 The bridge needs both imports and all three pad hooks. View arms
 one mod command. Ordinary play keeps directions and the right stick.
-X-2 uses its own `Controller X-2` settings section. Its commands use
-the existing keyboard handlers. The physical gamepad, native device
-selection, rumble and gameplay timing still need live verification.
+Only the experimental navigation build includes the `Controller X-2`
+settings section and binding rows. FFX starts the SDL owner before
+installing input hooks. X-2 publishes bridge readiness first. Its
+commands use the existing keyboard handlers. The physical gamepad,
+native device selection, rumble and gameplay timing still need live
+verification.
 
 ### Offline timing
 
