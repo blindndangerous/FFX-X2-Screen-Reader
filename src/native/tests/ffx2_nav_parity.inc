@@ -25,6 +25,22 @@ void parityChecks() {
     }
     put(target(Key::BattlePhase),uint8_t{1});check(!guards.at('G')(),"battle releases G");
     put(target(Key::BattlePhase),uint8_t{0});
+    check(guards.count('U') && guards.at('U')(),"U is bound in a controlled field");
+    const auto root=ptr(Root),tri=root+0x80,vtx=root+0xc0;
+    put(root+0xa,int16_t{6});put(root+0x38,int16_t{2});put(target(Key::FloorCount),2);
+    put(tri+16,RawNavigationTriangle{{3,4,5},{-1,-1,-1},0});
+    put(vtx+24,RawNavigationVertex{{150,0,-100,0}});put(vtx+32,RawNavigationVertex{{350,0,-100,0}});
+    put(vtx+40,RawNavigationVertex{{250,0,100,0}});
+    put(ptr(Workers)+0x558,250.f);put(ptr(Actors)+0x910+0xc,250.f);
+    command(VK_OEM_3);command(VK_OEM_6);check(spoken.find(L"Person 1,")!=spoken.npos,"disconnected NPC starts listed");
+    command('U');
+    check(hideUnreachable && speechCalls.size()==2 && speechCalls[0].text.find(L"Hide unreachable destinations: On")==0 &&
+        !speechCalls[1].interrupt && spoken.find(L"Exit 1")!=spoken.npos,"U hides disconnected NPC and announces the remaining row");
+    command(VK_OEM_6);check(spoken.find(L"Exit 1")!=spoken.npos,"browsing respects filter");
+    put(target(Key::FloorCount),0);command(VK_OEM_3);command(VK_OEM_6);
+    check(spoken.find(L"Person 1,")!=spoken.npos,"missing floor keeps every destination");
+    command('U');check(!hideUnreachable && spoken.find(L"Person 1,")!=spoken.npos,"turning off retains the selected identity");
+    sceneData();move();
     command(VK_OEM_3);
     check(lastAudio.active && lastAudio.beacon && lastAudio.front>.99f && lastAudio.steps>0,
         "scan starts the forward route beacon");

@@ -4,7 +4,7 @@
 #include <optional>
 
 namespace ffx::nav {
-enum class BrowseAction { List, Next, Previous, CategoryNext, CategoryPrevious, Distance, Route, Position };
+enum class BrowseAction { List, Next, Previous, CategoryNext, CategoryPrevious, Distance, Route, Position, Filter };
 
 inline constexpr double UnitsPerStep=11.13;
 inline constexpr wchar_t NoDestinations[]=L"Field destinations unavailable.";

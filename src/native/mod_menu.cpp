@@ -91,7 +91,7 @@ bool visible(unsigned item) {
         item==option(Setting::WallVolume) || item==option(Setting::WallRange) ||
         item==option(Setting::Arrival) || item==option(Setting::ArrivalVolume) ||
         item==NavigationMenu || item==option(Setting::AutoWalk) ||
-        item==option(Setting::AutoWalkPath) || item==option(Setting::PartialSteps) ||
+        item==option(Setting::AutoWalkPath) || item==option(Setting::HideUnreachable) || item==option(Setting::PartialSteps) ||
         item==option(Setting::ClockDirections))) return true;
     if(ffx2()) return item==option(Setting::Speech) || item==SpeechOptionsMenu ||
         item==option(Setting::SpeakPunctuationNames) || item==Back || item==Close;
@@ -224,7 +224,6 @@ void description() {
         else if(item==SpeechBackendMenu) emitReady(L"Choose Automatic or an available Prism speech backend. Voice and speed remain controlled by that backend.");
         else if(item==SpeechOptionsMenu) emitReady(L"Open speech settings for naming glyphs.");
         else if(item==AudioMenu && ffx2()) emitReady(L"Open beacon, wall and arrival sounds, volumes, wall range and sound previews.");
-        else if(item==NavigationMenu && ffx2()) emitReady(L"Open Auto walk, path announcements, Partial steps and Clock directions.");
         else if(item==AudioMenu) emitReady(L"Open beacon, wall and arrival sounds, volumes, wall range, race pickup cues, lightning warnings and sound previews.");
         else if(item==NavigationMenu) emitReady(L"Open Auto walk, path announcements, the unreachable destination filter, Partial steps and Clock directions.");
         else if(item==MiscMenu && ffx2()) emitReady(L"Open Autodetail settings.");

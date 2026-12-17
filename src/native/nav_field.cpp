@@ -3,6 +3,7 @@
 #include "camera_direction.hpp"
 #include "ffx2_gagazet_route.hpp"
 #include "nav_format.hpp"
+#include "nav_filter.hpp"
 #ifdef FFX_DEV_UTILITIES
 #include "log_capture.hpp"
 #endif
@@ -149,7 +150,19 @@ void browseField(const FieldRequest& f,const speechq::Header& h) {
         [](const Entity& e){return std::make_pair(e.worker,e.id);},
         sameRevision && b.identity.kind && f.query!=BrowseAction::List);
     b.revision=f.revision;
-    const auto visible=[&](const Entity& e){return b.inCategory(e);};
+    const bool filter=f.query==BrowseAction::Filter;
+    if(filter) toggleFilter();
+    const bool hide=setting(Setting::HideUnreachable)!=0;
+    const auto visible=[&](const Entity& e){return b.inCategory(e) && !hiddenAsUnreachable(e,hide);};
+    if(hide) {
+        const auto mesh=decodeFloor(f.floor,f.pose.floor,f.pose.player);
+        if(!mesh.triangles.empty()) for(auto& row:b.entities) {
+            // Manual crossings and guide steps can require a jump off this floor.
+            if(row.category!=L"Event" && !interactionRow(row))
+                row.unreachable=destinationUnreachable(mesh,f.pose.player,row);
+        }
+        if(filter) say(f,h,filterAnnouncement(b.rows(visible).size(),false,!mesh.triangles.empty()));
+    } else if(filter) say(f,h,filterAnnouncement(b.rows(visible).size(),false,false));
     const auto matches=[&](const Entity& e){return e.worker==worker;};
     const auto forward=f.pose.forward;
     CameraScope camera(forward,{forward.z,0,-forward.x},f.pose.camera);
@@ -174,7 +187,7 @@ void browseField(const FieldRequest& f,const speechq::Header& h) {
             const auto previous=b.identity;
             remember(e);
             say(f,h,ruins::crossed(previous,b.identity,f.targets.rows[0])+
-                b.rowLine(e,f.pose.player,count,indexed,[]{return true;},L"",L""),interrupt);
+                b.rowLine(e,f.pose.player,count,indexed,[]{return true;},L"",L""),interrupt && !filter);
             if(f.query==BrowseAction::Distance) return;
             b.walk=0;
             if(setting(Setting::Beacon)) route(f,h,false);

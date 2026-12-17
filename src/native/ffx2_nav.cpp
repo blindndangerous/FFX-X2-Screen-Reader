@@ -78,7 +78,8 @@ void submit(Query q,bool refresh=false,unsigned resume=0) {
             tickets[slot].store(0);output(nav::NoDestinations,false,"ffx2-navigation");return;
         }
         f.view=q==Query::Route?captureTalkView():TalkView{};
-        if(q==Query::Route || (setting(Setting::Beacon) && q!=Query::Position && q!=Query::Distance)) {
+        if(q==Query::Route || q==Query::Filter || (q!=Query::Position &&
+           (setting(Setting::HideUnreachable) || (setting(Setting::Beacon) && q!=Query::Distance)))) {
             captureFloor(f.floor,pose.actor);
             if(q==Query::Route && !refresh && setting(Setting::AutoWalk)) f.walk=requestWalk();
         }
@@ -188,6 +189,7 @@ bool installFfx2Navigation() {
     speechq::registerDomainMaintenance(speechq::Ffx2NavigationDomain,retire);
     hotkeyWhen('M',[](bool shift){if(shift) submit(Query::Position);else {Pose p;if(fieldPose(p)) observeFfx2Location(generation(),p.room,true);}},available);
     hotkeyWhen('G',gilKey,available);
+    hotkeyWhen('U',[](bool){submit(Query::Filter);},available);
     hotkeyWhen(VK_OEM_3,[](bool){submit(Query::List);},scanAvailable);
     hotkeyWhen(VK_OEM_4,[](bool shift){submit(shift?Query::CategoryPrevious:Query::Previous);},browseAvailable);
     hotkeyWhen(VK_OEM_6,[](bool shift){submit(shift?Query::CategoryNext:Query::Next);},browseAvailable);

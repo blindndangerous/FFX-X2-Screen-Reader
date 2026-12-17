@@ -26,6 +26,7 @@
 #include "map_transition.hpp"
 #include "wall_cues.hpp"
 #include "nav_gil.hpp"
+#include "nav_filter.hpp"
 #include "puzzle_guide_owned.hpp"
 #include "puzzle_guide_targets.hpp"
 #include "utilities.hpp"
@@ -357,7 +358,7 @@ void execute(const Pending& event) {
         s.selected=row;pathfindTarget(event,rows[row]);break;
     }
     case nav::Query::Filter:
-        adjustSetting(Setting::HideUnreachable,1);requestOwnedReachability(s.observation,s.entities);
+        nav::toggleFilter();requestOwnedReachability(s.observation,s.entities);
         // The row index counts visible rows only; find the selected destination again so "N of M"
         // and the locked selection follow it rather than whatever row now has its old number.
         if(s.selection.valid) {
@@ -365,7 +366,7 @@ void execute(const Pending& event) {
             if(row<0) row=nav::rowAfterLoss(s.entities,s.selection,ffxEntityKey,visible,s.step);
             s.selected=row<0?0u:static_cast<unsigned>(row);
         }else if(s.selected>=filtered().size()) s.selected=0;
-        emit(event,L"Hide unreachable destinations: "+settingValue(Setting::HideUnreachable)+(setting(Setting::HideUnreachable)?(ownedReachabilityChecking()?L". Checking reachability":L". Reachability unavailable; destinations remain listed"):L". "+std::to_wstring(filtered().size())+L" destinations"),"navigation-filter");
+        emit(event,nav::filterAnnouncement(filtered().size(),ownedReachabilityChecking(),false),"navigation-filter");
         if(!filtered().empty()) {announce(event,false);lockSelected();}break;
     case nav::Query::Beacon:beacon(event);break;
     case nav::Query::AssistRoute: {

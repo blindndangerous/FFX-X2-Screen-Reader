@@ -25,7 +25,7 @@ using namespace ffx;
 std::vector<uint8_t> memory(0x1960000);
 unsigned epoch=1,arrivals=0,checks=0;
 bool owner=true,automatic=false,focused=true,menuOpen=false;
-bool beacon=false,walls=false,arrivalSound=true;
+bool beacon=false,walls=false,arrivalSound=true,hideUnreachable=false;
 NavAudioState lastAudio;
 unsigned chimes=0;
 bool navigationCaptureAllowed=true;
@@ -469,12 +469,18 @@ bool nativeReaderResourcesReady() noexcept{return true;}
 bool gameFocused(){return focused;}
 bool modMenuActive(){return menuOpen;}
 int setting(Setting s){
+    if(s==Setting::HideUnreachable) return hideUnreachable;
     if(s==Setting::Beacon) return beacon;
     if(s==Setting::Walls) return walls;
     if(s==Setting::WallRange) return 2;
     if(s==Setting::Arrival) return arrivalSound;
     return (s==Setting::AutoWalk && automatic) || s==Setting::AutoWalkPath;
 }
+void adjustSetting(Setting s,int delta) {
+    check(!owner && s==Setting::HideUnreachable && delta==1,"U updates the shared setting on preparation");
+    hideUnreachable=!hideUnreachable;
+}
+std::wstring settingValue(Setting s){return setting(s)?L"On":L"Off";}
 void publishNavAudio(const NavAudioState& state) {
     check(!owner,"only preparation sends audio");
     if(state.contextSerial==navAudioContextSerial()) lastAudio=state;
