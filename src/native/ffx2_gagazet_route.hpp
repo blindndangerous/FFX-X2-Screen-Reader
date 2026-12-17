@@ -35,7 +35,14 @@ constexpr Stop stops[]={
 inline unsigned nextBase(unsigned leg) {
     return leg==Base8?static_cast<unsigned>(Base9):leg+1;
 }
-inline std::wstring crossedBase(const Target& previous,const Target& current) {
+inline std::wstring crossed(const Target& previous,const Target& current,const Target& guide) {
+    // Doorway and interior are native lines, not the synthetic ledge worker.
+    // A held climb can already land beyond the group-15 entrance span.
+    if(previous.kind==RuinsGuide && previous.entry==RaceClimb && guide.kind==RuinsGuide &&
+       previous.actor==guide.actor && previous.chunk==guide.chunk && current.chunk==guide.chunk &&
+       ((guide.entry==DoorScene && current.kind==5 && current.local==65) ||
+        (guide.entry==Interior && current.kind==2 && current.local==49)))
+        return L"Entrance jump crossed. ";
     std::wstring text;
     if(previous.kind!=RuinsGuide || current.kind!=RuinsGuide || previous.entry<Base6 || previous.entry>=Base13 ||
        current.entry>Base13 || current.entry==BaseReturn || previous.actor!=current.actor ||
@@ -67,6 +74,10 @@ template<size_t N> constexpr auto terraces() {
         put(Base3,{{89,90},{97,98},{151,157}});
         put(Base4,{{146,150},{162}});
         put(Base5,{{91,96},{99,102},{115,117}});
+        put(LowerLedge,{{199,200}});
+        put(Recovery1,{{108,112},{197,198}});
+        put(Recovery2,{{107},{195,196}});
+        put(Recovery3,{{104,106},{135,136},{193,194},{1216,1220},{1311}});
         put(Base6,{{103},{204,206},{1221,1228}});
         put(Base7,{{1312,1313}});
         put(Base8,{{118,123},{129,134},{184,191},{1213,1215}});

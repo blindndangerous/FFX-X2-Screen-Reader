@@ -35,6 +35,10 @@ UPPER = [
     (1013, 0x56aff, "Summit climb 5"), (1018, 0x56aff, "Summit climb 6"),
     (986, 0x56aff, "Summit climb 7"), (983, 0x56aff, "Summit path", 52),
     (983, 0x26aff, "Summit approach", 69),
+    (200, 15, "Fall. Lower ledge climb"),
+    (108, 15, "Fall. Return to Base climb 8, first climb"),
+    (107, 15, "Return to Base climb 8, second climb"),
+    (106, 15, "Return to Base climb 8, third climb"),
     *[(face, 15, "Return to Base climb 9") for face in (113, 179, 183, 213)],
 ]
 INTERIOR = [
@@ -191,6 +195,8 @@ def replay_floor(read, room, cases, counts, fixture):
         start = next(i for i, case in enumerate(cases) if case[2] == label)
         if label in ("Passage return climb", "Return climb"):
             next_case = next(case for case in cases if case[0] == (361 if name == "mtgz14" else 478))
+        elif label == "Return to Base climb 8, third climb":
+            next_case = next(case for case in cases if case[0] == 185)
         elif label == "Return to Base climb 9":
             next_case = next(case for case in cases if case[0] == 127)
             if connected(113, False) != {113, *range(169, 184), 192, 201, 202, 203, 211, 212, 213}:
@@ -269,6 +275,7 @@ def replay_floor(read, room, cases, counts, fixture):
         # Shift+M rounded X 7.1 just beyond the boundary. Replay the exact
         # spoken values separately in C++ and use in-face samples here.
         # Round 22 Shift+M to one decimal. Check both sides of the random battle.
+        starts[108] = [251.2, 765.9, 40.2]
         starts[179] = [258.6, 694.1, 75.6]
         starts[183] = [229.3, 688.6, 85.5]
         starts[113] = [224.3, 687.6, 85.8]
@@ -292,7 +299,7 @@ def replay_floor(read, room, cases, counts, fixture):
         v = ((c[2]-a[2])*(x-c[0]) + (a[0]-c[0])*(z-c[2])) / det
         delta = abs(y - (u*a[1] + v*b[1] + (1-u-v)*c[1]))
         tolerance = 2.5 if face == 4 else .5 if face in (292, 1451, 1093) else .03
-        if name == "mtgz12" and face in (113, 179, 183):
+        if name == "mtgz12" and face in (108, 113, 179, 183):
             tolerance = .08
         if min(u, v, 1-u-v) < -.003 or delta > tolerance:
             raise ValueError(f"placement no longer over face {face}")

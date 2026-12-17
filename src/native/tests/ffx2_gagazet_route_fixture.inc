@@ -56,6 +56,10 @@ void ruinsLandings() {
     check(scan(1204,15).empty(),"no invented eastern crossing when line 64 is disabled");
     check(scan(983,0x562ff).empty(),"no invented summit path when exit 52 is disabled");
     check(scan(267,15).size()==1,"Base route after elevator");
+    rows=scan(108,15);
+    check(rows.size()==1 && rows.front().name==L"Fall. Return to Base climb 8, first climb. Hold Z on approach",
+        "lower shelf at the round 25 fall gives a recovery route");
+    check(scan(108,1).empty() && scan(229,15).empty(),"no recovery before the elevator or on a vertical wall");
     for(auto face:std::array<uint16_t,4>{113,179,183,213}) {
         rows=scan(face,15);
         check(rows.size()==1 && rows[0].category==L"Event" &&
@@ -228,6 +232,29 @@ void replayBaseProgress() {
     put(ptr(Camera)+0x60,0.f);put(ptr(Camera)+0x68,1.f);
 }
 
+void replayRaceLanding() {
+    const auto move=[](uint16_t face,float x,float y,float z) {
+        ruinsScene(false,face,0x7f);
+        put(ptr(Actors)+0xc,x);put(ptr(Actors)+0x10,y);put(ptr(Actors)+0x14,z);
+        Event e;e.epoch=epoch;sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldMovement))).after(e);
+    };
+    ++epoch;move(37,29.19f,535.89f,166.10f);command(VK_OEM_3);
+    headingAndRow(L"1 All",L"Race climb.","race climb selected");
+    move(1451,88.5f,509.9f,128.6f);
+    const auto ctrl=target(Ffx2Only::FieldController),line=ptr(Workers)+0xb98,c=ptr(Chunk);
+    put(ctrl+0xc,uint16_t{2});put(ctrl+0x18,uint16_t{1});
+    put(c+0x38+4*65,0x2c0u);put(c+0x2c0,uint16_t{5});put(c+0x2c8,uint16_t{8});
+    put(line,c+0x2c0);put(line+4,c);put(line+0x2e,uint16_t{65});
+    put(line+0x34,uint16_t{0x80});put(line+0xab,uint8_t{0x10});
+    put(line+0x284+0x28,uint16_t{0xffff});put(line+0x284,85.f);put(line+0x284+0x30,95.f);
+    command(VK_OEM_3);
+    headingAndRow(L"1 All",L"Entrance jump crossed. Ruins doorway,","one motion passed the entrance terrace");
+    command(VK_OEM_3);headingAndRow(L"1 All",L"Ruins doorway,","no duplicate crossing");
+    move(312,29.19f,509.97f,166.10f);command(VK_OEM_3);
+    headingAndRow(L"1 All",L"Entrance jump. Hold Z","normal landing still announces the jump");
+    ++epoch;
+}
+
 void replayRuins(const char* filename) {
     using namespace x2nav;
     std::ifstream file(filename,std::ios::binary);
@@ -243,7 +270,7 @@ void replayRuins(const char* filename) {
     put(data+0xc,tri);put(ptr(Root)+0x18,vtx);put(target(Ffx2Only::FloorTriangles),tri);
     put(target(Ffx2Only::FloorVertices),vtx);
     take(reinterpret_cast<void*>(tri),16*faces);take(reinterpret_cast<void*>(vtx),8*vertices);
-    if(!interior && !path) {replayChestRecess();replayBaseProgress();}
+    if(!interior && !path) {replayChestRecess();replayBaseProgress();replayRaceLanding();}
     double cold[3]{},warm[3]{};
     for(unsigned i=0;i<count;++i) {
         uint16_t face,local,kind,isExit;

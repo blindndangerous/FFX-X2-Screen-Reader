@@ -16,6 +16,10 @@ STOP(Base2,Release,L"Base drop 2",0,{74.60,585.03,5.91},-0.000,-1.000) // 145 / 
 STOP(Base3,Release,L"Base drop 3",0,{96.17,611.49,-21.44},0.990,0.139) // 89 / 161
 STOP(Base4,Release,L"Base drop 4",0,{112.43,642.08,-14.03},-0.008,1.000) // 150 / 164
 STOP(Base5,Release,L"Base drop 5",0,{128.16,661.57,25.40},0.999,0.045) // 102 / 168
+STOP(LowerLedge,Hold,L"Fall. Lower ledge climb",0,{253.42,786.37,44.89},-0.933,-0.359) // 200 / 234
+STOP(Recovery1,Hold,L"Fall. Return to Base climb 8, first climb",0,{239.71,761.86,38.52},-0.576,0.818) // 111 / 229
+STOP(Recovery2,Hold,L"Return to Base climb 8, second climb",0,{232.82,734.90,44.05},-0.965,0.262) // 196 / 228
+STOP(Recovery3,Hold,L"Return to Base climb 8, third climb",0,{217.14,709.42,42.54},-0.266,0.964) // 1217 / 224
 STOP(Base6,Hold,L"Base jump 6",0,{154.04,677.75,34.58},0.997,0.079) // 1225 / 1325
 STOP(Base7,Hold,L"Base jump 7",0,{182.53,679.08,40.94},0.813,0.583) // 1313 / 1327
 STOP(Base8,Hold,L"Base climb 8",0,{204.03,677.11,67.95},-0.510,0.860) // 1214 / 208

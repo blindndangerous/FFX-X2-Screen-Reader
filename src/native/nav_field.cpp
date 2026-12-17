@@ -134,7 +134,7 @@ void browseField(const FieldRequest& f,const speechq::Header& h) {
         [&](const Entity& e,unsigned count,bool interrupt,bool indexed){
             const auto previous=b.identity;
             remember(e);
-            say(f,h,ruins::crossedBase(previous,b.identity)+
+            say(f,h,ruins::crossed(previous,b.identity,f.targets.rows[0])+
                 b.rowLine(e,f.pose.player,count,indexed,[]{return true;},L"",L""),interrupt);
             if(f.query==BrowseAction::Distance) return;
             b.walk=0;
