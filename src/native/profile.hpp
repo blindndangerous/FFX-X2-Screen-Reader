@@ -319,6 +319,7 @@ enum class Ffx2Only : unsigned {
 #if FFX2_EXPERIMENTAL_BATTLE
     BattleEnqueue, BattleReadyQueue, BattleApplyResult, BattleRefreshStatus,
     BattleCommitDress, BattleGrantAp,
+    BattleItemIds, BattleItemCounts, BattleReservedItem,
 #endif
 #if FFX2_EXPERIMENTAL_BATTLE || FFX2_EXPERIMENTAL_LISTS
     KernelMonsterCommandText,
@@ -528,6 +529,9 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::BattleResultsState, 0x12bed90},
     {Ffx2Only::BattleRewards, 0x16cca20},
 #if FFX2_EXPERIMENTAL_BATTLE
+    {Ffx2Only::BattleItemIds, 0x9ffe50},
+    {Ffx2Only::BattleItemCounts, 0xa00050},
+    {Ffx2Only::BattleReservedItem, 0x9f847c},
     {Ffx2Only::BattleEnqueue, 0x35d000},
     {Ffx2Only::BattleReadyQueue, 0xdb63c0},
     {Ffx2Only::BattleApplyResult, 0x2428e0},

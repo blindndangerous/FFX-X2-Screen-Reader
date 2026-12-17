@@ -276,41 +276,7 @@ void commandChecks() {
     call(Ffx2Only::BattleCommandHelp,0x2000);++epoch;check(drain().empty(),"retired observation stays silent");
 }
 
-void triggerHappyChecks() {
-    const auto original=memory[AbilityText];
-    memory[AbilityText]=kernelTable(0x32,0x18,{{0x3000,{"Attack","Attack one enemy."}},
-        {0x3032,{"Trigger Happy","Press \x1c repeatedly during allotted time for multiple hits."}},
-        {0x3001,{"Item","Use an item."}}});
-    constexpr uintptr_t bindings=0x2f00000,label=0x2f10000;
-    put(at(Ffx2Only::InputConfig),bindings);
-    put(at(Ffx2Only::IconDevice),0u);put(at(Ffx2Only::BindingLayout),uint8_t{0});
-    put(bindings+0x1a4+10*4,31u);put(at(Ffx2Only::KeyNames)+31*4,label);
-    memory[label]={'D',0};
-    call(Ffx2Only::BattleCommandOpen);
-    check(help(0x3000)==L"Yuna. Attack. Attack one enemy.","round 24 Yuna command");
-    call(Ffx2Only::BattleCommandHelp,0x3032);
-    memory[label]={'G',0};
-    check(drain()==L"Trigger Happy. Press D repeatedly during allotted time for multiple hits.",
-        "battle help owns the key bound to action 10 at focus");
-    check(help(0x3032).empty() && help(0x3001)==L"Item. Use an item.","same focus quiet, next command unaffected");
-    setSetting(Setting::AutoDetail,0);
-    check(help(0x3032)==L"Trigger Happy" && speechq::repeatLine==
-        L"Trigger Happy. Press G repeatedly during allotted time for multiple hits.","F11 retains the rebound key");
-    setSetting(Setting::AutoDetail,1);
-    put(at(Ffx2Only::IconDevice),1u);
-    put(bindings+0x1a4+24*4,16u);put(at(Ffx2Only::PadNames)+16*4,label);
-    memory[label]={'R','B',0};
-    help(0x3000);
-    check(help(0x3032)==L"Trigger Happy. Press RB repeatedly during allotted time for multiple hits.",
-        "main story pad layout uses the pad label");
-    for(auto missing:{uintptr_t{0},bindings}) {
-        memory[label]={' ',0};put(at(Ffx2Only::InputConfig),missing);
-        help(0x3000);
-        check(help(0x3032)==L"Trigger Happy. Press the right shoulder button repeatedly during allotted time for multiple hits.",
-            "missing or blank label uses logical button, never an empty instruction");
-    }
-    memory[AbilityText]=original;
-}
+#include "ffx2_battle_command_checks.inc"
 
 void targetChecks() {
     help(0x3000);
@@ -466,6 +432,7 @@ void hookChecks() {
     check(reviewControls==1,"battle installation registers shared results review controls");
     commandChecks();
     triggerHappyChecks();
+    leblancItemChecks();
     targetChecks();
     potionChecks();
     partyChecks();

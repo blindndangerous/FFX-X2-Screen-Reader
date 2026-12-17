@@ -67,7 +67,8 @@ void prepareBattle(const speechq::Header& original,const std::wstring& owned) {
         if(shoulder.back() || !shoulder[std::strspn(shoulder.data()," \t\r\n")])
             strcpy_s(shoulder.data(),shoulder.size(),"the right shoulder button");
         const auto command=commandSpeech(ffx2text::decode(s.actor.data(),s.actorBytes,charset),
-            ffx2text::decode(s.name.data(),s.nameBytes,charset),ffx2text::decode(s.help.data(),s.helpBytes,charset,s.icons));
+            ffx2text::decode(s.name.data(),s.nameBytes,charset),ffx2text::decode(s.help.data(),s.helpBytes,charset,s.icons),
+            s.stock.available());
         ffx2menu::emitFocus(command,s.automatic,header,"ffx2-battle");
         return;
     }
@@ -130,6 +131,12 @@ void helpBefore(Event& e) {
         s.nameBytes=captureFfx2TableText(table,id,ffx2menu::TextNameField,s.name.data(),static_cast<unsigned>(s.name.size()));
         if(s.nameBytes) s.helpBytes=captureFfx2TableText(table,id,ffx2menu::TextHelpField,s.help.data(),static_cast<unsigned>(s.help.size()));
         captureFfx2Icons(s.help.data(),s.helpBytes,s.icons);
+        auto& stock=s.stock;
+        if(s.nameBytes && (id>>12)==2 &&
+           copy(ffx2Address(Ffx2Only::BattleItemIds),stock.ids.data(),sizeof stock.ids) &&
+           copy(ffx2Address(Ffx2Only::BattleItemCounts),stock.counts.data(),sizeof stock.counts) &&
+           copy(ffx2Address(Ffx2Only::BattleReservedItem),&stock.reserved,sizeof stock.reserved))
+            stock.item=static_cast<uint16_t>(id);
     } else s.unboundCommand=id;
     if(s.actorBytes || s.nameBytes || s.unboundCommand!=~0u) capture(s,e.epoch);
 }
