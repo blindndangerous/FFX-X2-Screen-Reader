@@ -1,6 +1,7 @@
 #include "nav_field.hpp"
 #if FFX2_EXPERIMENTAL_NAVIGATION
 #include "camera_direction.hpp"
+#include "ffx2_gagazet_route.hpp"
 #include "nav_format.hpp"
 #include "nonblocking_snapshots.hpp"
 #include "process_storage.hpp"
@@ -16,6 +17,7 @@ struct FieldBrowser : Browser {
     unsigned epoch=0,room=0,visit=0,revision=0,walk=0;
     Target identity{};
     Entity destination;
+    bool finishBase=false;
 };
 ProcessStorage<FieldBrowser> browser;
 async::AtomicSnapshot<FieldTrack> tracking;
@@ -100,10 +102,13 @@ void browseField(const FieldRequest& f,const speechq::Header& h) {
     }
     b.epoch=f.epoch;b.room=f.pose.room;b.visit=f.visit;
     const bool sameRevision=!returning && b.revision==f.revision;
-    b.refresh([&]{return fieldEntities(f.pose,f.targets);},
+    const int worker=reidentifiedWorker(f.targets,b.identity,sameRevision);
+    b.finishBase=worker==0 && b.identity.kind==RuinsGuide && b.identity.actor==f.pose.actor &&
+        b.identity.chunk==f.targets.rows[0].chunk &&
+        (b.finishBase || fieldApproachReached(b.destination));
+    b.refresh([&]{return fieldEntities(f.pose,f.targets,b.finishBase);},
         [](const Entity& e){return std::make_pair(e.worker,e.id);},
         sameRevision && b.identity.kind && f.query!=BrowseAction::List);
-    const int worker=reidentifiedWorker(f.targets,b.identity,sameRevision);
     b.revision=f.revision;
     const auto visible=[&](const Entity& e){return b.inCategory(e);};
     const auto matches=[&](const Entity& e){return e.worker==worker;};
@@ -127,8 +132,10 @@ void browseField(const FieldRequest& f,const speechq::Header& h) {
     const bool selected=b.browse(f.query,visible,matches,
         [&](std::wstring heading){say(f,h,std::move(heading));},
         [&](const Entity& e,unsigned count,bool interrupt,bool indexed){
+            const auto previous=b.identity;
             remember(e);
-            say(f,h,b.rowLine(e,f.pose.player,count,indexed,[]{return true;},L"",L""),interrupt);
+            say(f,h,ruins::crossedBase(previous,b.identity)+
+                b.rowLine(e,f.pose.player,count,indexed,[]{return true;},L"",L""),interrupt);
             if(f.query==BrowseAction::Distance) return;
             b.walk=0;
             if(setting(Setting::Beacon)) route(f,h,false);

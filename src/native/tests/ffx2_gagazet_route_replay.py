@@ -210,6 +210,11 @@ def replay_floor(read, room, cases, counts, fixture):
                 raise ValueError(f"{label} has the wrong climb/drop direction")
         elif action != "Hold":
             raise ValueError(f"{label} must jump over group 15")
+        if label == "Base jump 6":
+            if landing != {1312, 1313} or triangle(b)[6] & 127 != 15 or 1327 not in triangle(1313)[3:6]:
+                raise ValueError("Base jump 7 requires its own two-face landing and takeoff")
+        if label == "Base jump 7" and (triangle(b)[6] & 127 != 15 or 185 not in landing):
+            raise ValueError("Base jump 7 must cross a second span to climb 8")
         if label == "Gap jump":
             # No group-15 bridge here. Holding jumps at the high drop.
             # The optional low landing has only two walls. Chest 18
@@ -278,7 +283,9 @@ def replay_floor(read, room, cases, counts, fixture):
     entrances = {"mtgz12": [(4, 3)], "mtgz14": [(52, 0), (577, 3)], "mtgz17": [(45, 0)]}
     for face, entry in entrances[name]:
         starts[face] = [room["entrances"][entry][k] for k in "xyz"]
-    for face, (x, y, z) in starts.items():
+    # A second rounded position on the same face from the round 24 slip.
+    extra = [(183, (233.5, 689.4, 84.3))] if name == "mtgz12" else []
+    for face, (x, y, z) in [*starts.items(), *extra]:
         a, b, c = (point(k) for k in triangle(face)[:3])
         det = (b[2]-c[2])*(a[0]-c[0]) + (c[0]-b[0])*(a[2]-c[2])
         u = ((b[2]-c[2])*(x-c[0]) + (c[0]-b[0])*(z-c[2])) / det
@@ -292,6 +299,7 @@ def replay_floor(read, room, cases, counts, fixture):
     replays = [(case, starts.get(case[0], center(case[0]))) for case in cases] + arrivals
     if name == "mtgz12":
         replays.append(((113, 15, "Return to Base climb 9"), (211.2, 684.6, 84.4)))
+        replays.extend(((face, 15, "Return to Base climb 9"), pos) for face, pos in extra)
     result = bytearray(struct.pack("<IIfI", faces, vertices, scale, len(replays)) + mesh)
     for (face, flags, label, *trigger), position in replays:
         action = stops[label]

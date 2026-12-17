@@ -381,6 +381,9 @@ bool applyFieldSample(const FieldCueSample& sample,const speechq::Header& header
     return true;
 }
 }
+bool fieldApproachReached(const Entity& target) {
+    return current() && owned().arrived && !owned().routeEpoch && sameTarget(owned().target,target);
+}
 void beginFieldCues(const FieldCueSample& sample,const speechq::Header& header,const Entity& target,Mesh&& mesh,
                     const std::vector<Point>& points,bool assisted) {
     if(!applyFieldSample(sample,header)) return;

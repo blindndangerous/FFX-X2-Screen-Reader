@@ -438,7 +438,7 @@ static void chestApproach(Entity& e,const Pose& pose,const Targets& targets,cons
     else e.name+=L" on approach";
 }
 #endif
-std::vector<Entity> fieldEntities(const Pose& s,const Targets& targets) {
+std::vector<Entity> fieldEntities(const Pose& s,const Targets& targets,[[maybe_unused]] bool finishBase) {
     std::vector<Entity> rows;
     ffx2text::Charset charset;
     if(targets.charsetBytes) parseFfx2Charset(targets.charset,targets.charsetBytes,charset);
@@ -460,6 +460,10 @@ std::vector<Entity> fieldEntities(const Pose& s,const Targets& targets) {
             if(stop->action==ruins::Walk) e.zone.range=.5;
             else if(t.entry==ruins::GapJump || t.entry==ruins::ChestReturn) chestApproach(e,s,targets,*stop);
             else {
+                if(finishBase && t.entry>=ruins::Base6 && t.entry<ruins::Base13 && t.entry!=ruins::BaseReturn) {
+                    e.name=std::wstring(L"To ")+ruins::stops[ruins::nextBase(t.entry)].name;
+                    e.name+=t.entry<=ruins::Base7?L". Finish this jump":L". Finish this climb";
+                }
                 approachKey(e,targets,stop->action==ruins::Release);
                 e.position.x+=2*stop->dx;e.position.z+=2*stop->dz;
             }

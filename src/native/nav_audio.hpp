@@ -71,6 +71,7 @@ struct FieldCueSample {
 };
 // The provider owns field sampling and assisted arrival. Both paths use the
 // same worker for waypoints, bearings, remembered camera targets and sound.
+bool fieldApproachReached(const Entity&);
 void beginFieldCues(const FieldCueSample&,const speechq::Header&,const Entity&,Mesh&&,const std::vector<Point>&,bool assisted);
 void followFieldCues(const FieldCueSample&,const speechq::Header&,Point position,Point center,bool assisted,bool confirmed);
 void updateOwnedNavAudio(const nav::Scene&,const Mesh&,const std::vector<Entity>&,const speechq::Header&,const std::wstring& pedestal);

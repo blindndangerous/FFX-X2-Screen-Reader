@@ -75,5 +75,5 @@ struct TalkView {
 enum class Facing { Unknown, Away, Toward };
 TalkView captureTalkView();
 Facing talkFacing(const TalkView&,const Target&);
-std::vector<Entity> fieldEntities(const Pose&,const Targets&);
+std::vector<Entity> fieldEntities(const Pose&,const Targets&,bool finishBase=false);
 }

@@ -174,6 +174,60 @@ void checkRuinsWalk(const x2nav::Pose& pose,const Entity& entity,const std::vect
     owner=true;
 }
 
+// Round 24, with the installed floor. Only the slip had a coordinate
+// reading. Use points inside the connected terraces for the other scans.
+void replayBaseProgress() {
+    Event event;event.epoch=++epoch;
+    const auto tick=sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldMovement))).after;
+    const auto move=[&](uint16_t face,float x,float y,float z) {
+        ruinsScene(false,face,15);put(ptr(0x441000),'X');
+        put(ptr(Actors)+0xc,x);put(ptr(Actors)+0x10,y);put(ptr(Actors)+0x14,z);
+        spoken.clear();speechCalls.clear();packet.clear();tick(event);
+        if(!packet.empty()) {owner=false;prepare(header,packet);owner=true;}
+    };
+    const auto scan=[&](const wchar_t* prefix) {
+        command(VK_OEM_3);std::printf("Base scan: %ls\n",spoken.c_str());std::fflush(stdout);
+        headingAndRow(L"1 All",prefix,"Base scan names every move and directs only the current one");
+        check(!x2nav::currentWalk(),"manual approaches never steer");
+    };
+    put(ptr(Camera)+0x60,-1.f);put(ptr(Camera)+0x68,0.f);
+    move(103,131.75f,673.07f,23.92f);scan(L"Base jump 6.");
+    move(185,195.63f,679.62f,52.97f);scan(L"Base jump 7 crossed. Base climb 8.");
+    command('P');check(spoken.find(L"Base climb 8.")==0,"no stale jump on distance review");
+    move(103,131.75f,673.07f,23.92f);scan(L"Base jump 6.");
+    move(1312,173.62f,679.08f,39.08f);scan(L"Base jump 7. Hold X on approach");
+    move(1313,178.86f,679.08f,38.7f);scan(L"Base jump 7. Hold X on approach");
+    move(185,195.63f,679.62f,52.97f);scan(L"Base climb 8.");
+    move(127,203.44f,656.34f,67.97f);scan(L"Base climb 9.");
+    scan(L"Base climb 9."); // A repeated scan is not evidence of arrival.
+    command(VK_OEM_5);
+    move(281,205.44f,658.35f,86.15f);
+    check(spoken==L"Base climb 9. Hold X on approach: route destination reached","approach to 9 reached");
+    move(281,209.f,659.8f,87.3f);
+    scan(L"To Base climb 10. Finish this climb. Hold X on approach, 0.4 steps north");
+    command(VK_OEM_5);
+    check(spoken.find(L"To Base climb 10.")==0 && spoken.find(L"No connected")==spoken.npos,
+        "route still leads to the reachable edge, never across a wall");
+    move(1472,193.29f,602.07f,86.91f);scan(L"Base climb 10 crossed. Base climb 11.");
+    scan(L"Base climb 11.");
+    move(65,183.37f,589.83f,92.19f);scan(L"Base climb 12.");
+    move(183,233.5f,689.4f,84.3f);scan(L"Return to Base climb 9.");
+    move(71,204.37f,631.94f,86.07f);scan(L"Base climb 9 crossed. Base climb 10.");
+    command(VK_OEM_5);move(1468,193.89f,628.84f,88.12f);
+    check(spoken.find(L"route destination reached")!=spoken.npos,"second approach to 10 reached");
+    move(65,183.37f,589.83f,92.19f);scan(L"Base climb 11 crossed. Base climb 12.");
+    move(74,211.29f,559.43f,114.23f);scan(L"Base climb 13.");
+    move(127,203.44f,656.34f,67.97f);scan(L"Base climb 9.");
+    move(71,204.37f,631.94f,86.07f);scan(L"Base climb 10.");
+    move(1472,193.29f,602.07f,86.91f);scan(L"Base climb 11.");
+    move(103,131.75f,673.07f,23.92f);scan(L"Base jump 6.");
+    move(71,204.37f,631.94f,86.07f);
+    scan(L"Base jump 7 crossed. Base climb 8 crossed. Base climb 9 crossed. Base climb 10.");
+    event.epoch=++epoch;
+    move(74,211.29f,559.43f,114.23f);scan(L"Base climb 13.");
+    put(ptr(Camera)+0x60,0.f);put(ptr(Camera)+0x68,1.f);
+}
+
 void replayRuins(const char* filename) {
     using namespace x2nav;
     std::ifstream file(filename,std::ios::binary);
@@ -189,7 +243,7 @@ void replayRuins(const char* filename) {
     put(data+0xc,tri);put(ptr(Root)+0x18,vtx);put(target(Ffx2Only::FloorTriangles),tri);
     put(target(Ffx2Only::FloorVertices),vtx);
     take(reinterpret_cast<void*>(tri),16*faces);take(reinterpret_cast<void*>(vtx),8*vertices);
-    if(!interior && !path) replayChestRecess();
+    if(!interior && !path) {replayChestRecess();replayBaseProgress();}
     double cold[3]{},warm[3]{};
     for(unsigned i=0;i<count;++i) {
         uint16_t face,local,kind,isExit;

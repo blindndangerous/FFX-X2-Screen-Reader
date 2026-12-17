@@ -29,6 +29,24 @@ constexpr Stop stops[]={
 #undef STOP
 };
 
+// BaseReturn is a detour below 9, never a numbered step between 8 and 9.
+// The next instruction may be previewed at a rim. Its route must still
+// come from the floor under the actor, even after the arrival chime.
+inline unsigned nextBase(unsigned leg) {
+    return leg==Base8?static_cast<unsigned>(Base9):leg+1;
+}
+inline std::wstring crossedBase(const Target& previous,const Target& current) {
+    std::wstring text;
+    if(previous.kind!=RuinsGuide || current.kind!=RuinsGuide || previous.entry<Base6 || previous.entry>=Base13 ||
+       current.entry>Base13 || current.entry==BaseReturn || previous.actor!=current.actor ||
+       previous.chunk!=current.chunk) return text;
+    for(auto step=nextBase(previous.entry);step<current.entry;step=nextBase(step)) {
+        text+=stops[step].name;
+        text+=L" crossed. ";
+    }
+    return text;
+}
+
 // Connected walkable faces between vertical walls and group-15 spans.
 // Do not advance mid-move. Only a face on the next terrace selects its leg.
 struct Range {unsigned first,last=0;};
