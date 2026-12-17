@@ -53,7 +53,7 @@ std::array<unsigned,SlotLimit> pageSerial{};
 std::array<Number,SlotLimit> lastNumber{};
 std::array<std::atomic<unsigned>,SlotLimit> versions{};
 struct Review {unsigned slot=SlotLimit,version=0;};
-Review current;
+Review currentDialogue;
 ProcessStorage<DialogueReview<Review>> dialogue;
 // Preparation owner only. A superseded first capture cannot lose the prompt.
 std::array<unsigned,SlotLimit> promptPages{};
@@ -200,23 +200,23 @@ void capturePage(unsigned slot,uintptr_t window,unsigned epoch,bool choice) {
     p.captureMs=GetTickCount64()-started;
     if(speechq::captureDomain(speechq::Ffx2FieldTextDomain,p,epoch)) {
         lastQueued[slot]={window,source,epoch,lifetimes[slot],row,p.page};
-        current=focus?Review{}:Review{slot,p.version};
+        currentDialogue=focus?Review{}:Review{slot,p.version};
     }
 }
 bool openDialogue() {
-    if(!nativeGameThread() || !nativeReaderResourcesReady() || current.slot>=SlotLimit ||
-       current.version!=versions[current.slot].load() || !ffx2MainStory() ||
+    if(!nativeGameThread() || !nativeReaderResourcesReady() || currentDialogue.slot>=SlotLimit ||
+       currentDialogue.version!=versions[currentDialogue.slot].load() || !ffx2MainStory() ||
        read<uint8_t>(target(Ffx2Only::BattlePhase),1)) return false;
-    const auto& page=lastQueued[current.slot];
+    const auto& page=lastQueued[currentDialogue.slot];
     if(page.epoch!=generation() || !page.window || !page.source ||
-       read<uintptr_t>(target(Ffx2Only::FieldTextWindows)+4*current.slot)!=page.window) return false;
-    return read<uint8_t>(page.window)==1 && read<uint8_t>(page.window+1,255)==current.slot &&
+       read<uintptr_t>(target(Ffx2Only::FieldTextWindows)+4*currentDialogue.slot)!=page.window) return false;
+    return read<uint8_t>(page.window)==1 && read<uint8_t>(page.window+1,255)==currentDialogue.slot &&
         read<uintptr_t>(page.window+PageOffset)==page.source && !read<uint8_t>(page.window+CursorEnabled,1) &&
         read<uintptr_t>(page.window+InputCallback)!=target(Ffx2Only::FieldNumberInput);
 }
 void reviewField(bool) {
     if(!x2gagazet::reviewHud() && openDialogue())
-        speechq::captureDomain(speechq::Ffx2FieldTextDomain,current,generation());
+        speechq::captureDomain(speechq::Ffx2FieldTextDomain,currentDialogue,generation());
 }
 void pageReady(Event& e) {
     const auto window=e.args[0];
