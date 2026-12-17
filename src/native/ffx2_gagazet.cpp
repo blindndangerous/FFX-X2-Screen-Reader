@@ -189,14 +189,15 @@ bool submit(const State& s,bool requested,bool opening=false) {
     }
     return speechq::captureDomain(speechq::Ffx2MissionDomain,n,s.epoch);
 }
-bool available() {
+}
+bool reviewAvailable() {
     State s;
     return field() && hud(s);
 }
-void query(bool) {
+bool reviewHud() {
     State s;s.epoch=generation();
-    if(field() && hud(s)) submit(s,true);
-}
+    if(!field() || !hud(s)) return false;
+    submit(s,true);return true;
 }
 bool ownsHud(unsigned slot,uintptr_t source) {
     if(slot>=8 || !field()) return false;
@@ -294,9 +295,7 @@ void prepare(const speechq::Header& header,const std::wstring& owned) {
        n.kind==Kind::Time && !n.requested) timer={n.scene,header.generation,n.seconds,n.fraction};
 }
 void install() {
-    // Scoped chord leaves the normal battle turn binding in place.
     speechq::registerDomain(speechq::Ffx2MissionDomain,prepare,nullptr);
-    hotkeyChordWhen('T',false,query,available);
     installed=true;
 }
 }

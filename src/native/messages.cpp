@@ -1,4 +1,5 @@
 #include "message_speech.hpp"
+#include "dialogue_review.hpp"
 #include "events.hpp"
 #include "settings.hpp"
 #include "dialogue_voice.hpp"
@@ -26,7 +27,7 @@ struct Announced {uintptr_t window=0,text=0;};
 struct PendingPage {speechq::Header header;Context context;MessagePage page;SelectionDetailToken detail;
     unsigned command=0;bool automatic=false;};
 struct PendingCaption {speechq::Header header;JechtCaption token;std::wstring text;};
-struct State {unsigned revision=0;std::wstring lastDialogue,reviewText;Review review;std::array<Announced,8> announced{};
+struct State {unsigned revision=0;std::wstring lastDialogue;DialogueReview<Review> review;std::array<Announced,8> announced{};
     std::deque<PendingPage> pending;std::deque<PendingCaption> captions;unsigned captionCharacters=0;};
 ProcessStorage<State> storage;
 std::atomic<unsigned> stateRevision{1},reviewRevision{1};
@@ -47,7 +48,8 @@ void processPage(const PendingPage&);
 void maintain() {
     auto& s=storage.get();const auto revision=stateRevision.load(std::memory_order_acquire);
     if(s.revision!=revision) {for(const auto& item:s.pending) releaseBlitzSnapshot(item.context.blitz);s={};s.revision=revision;}
-    if(s.review.epoch && (s.review.epoch!=generation() || s.review.revision!=reviewRevision.load(std::memory_order_acquire))) {s.review={};s.reviewText.clear();}
+    const auto& page=s.review.page;
+    if(page.epoch && (page.epoch!=generation() || page.revision!=reviewRevision.load(std::memory_order_acquire))) s.review={};
     for(auto it=s.captions.begin();it!=s.captions.end();) {
         const auto state=jechtCaptionState(it->token);
         if(!state.ready) {++it;continue;}
@@ -66,7 +68,7 @@ void maintain() {
 void remember(const std::wstring& text,const Review& review,bool tutorial) {
     Review latest;
     if(review.revision!=reviewRevision.load(std::memory_order_acquire) || !currentReview.tryRead(latest) || !sameReview(latest,review)) return;
-    auto& s=storage.get();s.review=review;s.reviewText=text;
+    auto& s=storage.get();s.review.remember(review,text);
     if(tutorial) protectTutorialSpeech(true);
 }
 void jechtSubtitle(const std::wstring& text,const speechq::Header& header,const JechtCaption& token) {
@@ -78,7 +80,7 @@ void jechtSubtitle(const std::wstring& text,const speechq::Header& header,const 
 void selector(const speechq::Header& header,SelectionDetailToken detail,bool automatic,const Context& c,const MessagePage& page) {
     if(c.tk.visible!=1 || !c.tk.window || (!c.opening && !c.changed && !c.moved)) return;
     auto& state=storage.get();
-    if(page.selector && state.review.window==c.tk.window) clearDialogueReviewOwned();
+    if(page.selector && state.review.page.window==c.tk.window) clearDialogueReviewOwned();
     std::wstring focus;
     if(c.title) {static const wchar_t* labels[]={L"New Game",L"Load"};focus=c.tk.row<2?labels[c.tk.row]:L"?";}
     else if(c.tk.row>=0 && c.tk.row<static_cast<int>(page.choices.size())) focus=page.choices[c.tk.row];
@@ -110,7 +112,7 @@ void processPage(const PendingPage& item) {
         state.announced[c.slot]={c.tk.window,c.tk.text};return;
     }
     if(item.command==Selector || (item.command==Npc && c.tk.visible==1)) {selector(header,item.detail,item.automatic,c,page);return;}
-    if(page.selector && state.review.window==c.tk.window) clearDialogueReviewOwned();
+    if(page.selector && state.review.page.window==c.tk.window) clearDialogueReviewOwned();
     if(page.prompt.empty()) return;
     if(!page.selector) remember(page.prompt,c.review,c.tutorial);
     if(page.selector) emitMessageLine(page.prompt,header,"window-prompt");
@@ -123,7 +125,7 @@ void processPage(const PendingPage& item) {
 void receive(const speechq::Header& header,const TextPlan& p,std::wstring line,std::wstring) {
     if(p.batch!=stateRevision.load(std::memory_order_acquire)) return;
     maintain();auto& state=storage.get();Context c;static_assert(sizeof(c)<=sizeof(p.context));std::memcpy(&c,p.context.data(),sizeof(c));
-    if(p.command==Repeat) {if(sameReview(c.review,state.review)) emitMessageLine(state.reviewText,header,"dialogue-repeat",true);return;}
+    if(p.command==Repeat) {state.review.repeat(c.review,header,sameReview);return;}
     if(p.command==Subtitle) {
         if(!line.empty() && line!=state.lastDialogue) {
             if(c.eventActive) remember(line,c.review,false);
@@ -211,7 +213,7 @@ void subtitleAfter(Event& e) {
 }
 }
 void installHelp();void installButtonGlyphs();void resetHelp();
-void clearDialogueReviewOwned() {auto& s=storage.get();s.review={};s.reviewText.clear();protectTutorialSpeech(false);}
+void clearDialogueReviewOwned() {storage.get().review={};protectTutorialSpeech(false);}
 void resetDialogueReview() {reviewRevision.fetch_add(1,std::memory_order_acq_rel);protectTutorialSpeech(false);}
 void resetMessageViews() {resetDialogueReview();stateRevision.fetch_add(1,std::memory_order_release);resetFieldControls();resetBlitzReview();resetHelp();}
 void resetMessages() {resetMessageViews();resetDialogueVoice();resetMovieDialogue();}
@@ -231,6 +233,6 @@ void installMessages() {
     hook(0x4de350,pageBefore,pageAfter);hook(0x4de5b0,pageBefore,pageAfter);
     hook(0x4b5f60,tkBefore,tkAfter);hook(0x4b6260,tkBefore,tkAfter);hook(0x4b6490,tkBefore,tkAfter);
     hook(0x4b8510,nullptr,closed);hook(0x471a50,nullptr,eventEnded);
-    hotkeyChordWhen('T',false,repeatDialogue,reviewAvailable);installHelp();
+    installDialogueReview(repeatDialogue,reviewAvailable);installHelp();
 }
 }

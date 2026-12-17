@@ -2,6 +2,8 @@
 #include "ffx2_gagazet.hpp"
 #include "ffx2_encoded_copy.hpp"
 #include "message_speech.hpp"
+#include "dialogue_review.hpp"
+#include "process_storage.hpp"
 #include "ffx2_celsius_lift.hpp"
 #include "ffx2_config.hpp"
 #include "ffx2_table_text.hpp"
@@ -50,6 +52,9 @@ std::array<unsigned,SlotLimit> lifetimes{};
 std::array<unsigned,SlotLimit> pageSerial{};
 std::array<Number,SlotLimit> lastNumber{};
 std::array<std::atomic<unsigned>,SlotLimit> versions{};
+struct Review {unsigned slot=SlotLimit,version=0;};
+Review current;
+ProcessStorage<DialogueReview<Review>> dialogue;
 // Preparation owner only. A superseded first capture cannot lose the prompt.
 std::array<unsigned,SlotLimit> promptPages{};
 unsigned workerEpoch=0;
@@ -193,8 +198,25 @@ void capturePage(unsigned slot,uintptr_t window,unsigned epoch,bool choice) {
     p.charsetLength=captureFfx2Charset(p.charset.data(),static_cast<unsigned>(p.charset.size()),CharsetExtent::Terminated);
     if(!p.textLength || !p.charsetLength) return;
     p.captureMs=GetTickCount64()-started;
-    if(speechq::captureDomain(speechq::Ffx2FieldTextDomain,p,epoch))
+    if(speechq::captureDomain(speechq::Ffx2FieldTextDomain,p,epoch)) {
         lastQueued[slot]={window,source,epoch,lifetimes[slot],row,p.page};
+        current=focus?Review{}:Review{slot,p.version};
+    }
+}
+bool openDialogue() {
+    if(!nativeGameThread() || !nativeReaderResourcesReady() || current.slot>=SlotLimit ||
+       current.version!=versions[current.slot].load() || !ffx2MainStory() ||
+       read<uint8_t>(target(Ffx2Only::BattlePhase),1)) return false;
+    const auto& page=lastQueued[current.slot];
+    if(page.epoch!=generation() || !page.window || !page.source ||
+       read<uintptr_t>(target(Ffx2Only::FieldTextWindows)+4*current.slot)!=page.window) return false;
+    return read<uint8_t>(page.window)==1 && read<uint8_t>(page.window+1,255)==current.slot &&
+        read<uintptr_t>(page.window+PageOffset)==page.source && !read<uint8_t>(page.window+CursorEnabled,1) &&
+        read<uintptr_t>(page.window+InputCallback)!=target(Ffx2Only::FieldNumberInput);
+}
+void reviewField(bool) {
+    if(!x2gagazet::reviewHud() && openDialogue())
+        speechq::captureDomain(speechq::Ffx2FieldTextDomain,current,generation());
 }
 void pageReady(Event& e) {
     const auto window=e.args[0];
@@ -295,6 +317,13 @@ std::wstring numberSpeech(const Packet& p) {
     return result+L"Digit "+std::to_wstring(p.cursor+1)+L" of 4. "+digits[p.cursor]+L".";
 }
 void process(const speechq::Header& header,const std::wstring& owned) {
+    Review request;
+    if(speechq::ownedSnapshot(header,owned,request)) {
+        if(request.slot>=SlotLimit || request.version!=versions[request.slot].load()) return;
+        auto output=header;output.ticketSource=&versions[request.slot];output.ticket=request.version;
+        dialogue.get().repeat(request,output,[](Review a,Review b){return a.slot==b.slot && a.version==b.version;});
+        return;
+    }
     Packet p;
     if(!speechq::ownedSnapshot(header,owned,p)) return;
     if(p.slot>=SlotLimit || p.version!=versions[p.slot].load()) return;
@@ -317,6 +346,7 @@ void process(const speechq::Header& header,const std::wstring& owned) {
         const auto cue=storyPrompt(p,prompt);
         if((p.room==96 || p.room==98) && cue==1320 && GetTickCount64()-p.copiedAt>100) return;
         x2gagazet::timingCue(cue,header.generation,p.copiedAt);
+        if(!page.selector && !p.focus && !cue) dialogue.get().remember({p.slot,p.version},prompt);
         emitMessageLine(prompt,header,"ffx2-field-prompt");
     }
     promptPages[p.slot]=p.page;
@@ -345,10 +375,13 @@ bool installFfx2FieldText() {
         uint8_t bytes[9]{};
         if(!copy(target(site.name),bytes,site.size) || std::memcmp(bytes,site.signature,site.size)) return false;
     }
+    dialogue.prepare();
     speechq::registerDomain(speechq::Ffx2FieldTextDomain,process,nullptr);
     for(const auto& site:sites) if(!hookAddress(target(site.name),ffx2HookId(ffx2Rva(site.name)),site.before,site.after)) return false;
     if(!celsius::installReader()) recordLog("FFX-2 elevator sprite reader unavailable");
     x2gagazet::install();
+    // Scoped chord leaves the normal battle turn binding in place.
+    installDialogueReview(reviewField,[]{return x2gagazet::reviewAvailable() || openDialogue();});
     return true;
 #else
     return false;

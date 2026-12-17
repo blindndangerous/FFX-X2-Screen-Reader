@@ -78,7 +78,7 @@ void navAudioTimingBeep(float hz,unsigned sampleEpoch,Setting gate) {
 void navAudioCancelGagazetBeep() {}
 #endif
 void hotkeyChordWhen(unsigned key,bool shift,void(*action)(bool),bool(*available)(),bool) {
-    expect(key=='T' && !shift,"plain T only for an active mission HUD");
+    expect(key=='T' && !shift && !readTimer,"one plain T binding for field review");
     readTimer=action;timerAvailable=available;
 }
 bool hookAddress(uintptr_t target,unsigned id,Handler before,Handler after) {
@@ -99,6 +99,28 @@ bool emitOwned(std::wstring text,const Header&,const char*,bool,bool interrupt) 
 }
 }
 #if FFX2_EXPERIMENTAL_FIELD_TEXT
+void reviewChecks() {
+    image();memory[Base+0x9f68a0]={0};memory[Base+0x9c5570]={0};
+    invoke(Open,0);invoke(Ready,Window);drain();spoken.clear();
+    expect(timerAvailable(),"T reviews the open dialogue");
+    memory[Text][0]=0x32;
+    if(timerAvailable()) readTimer(false);
+    expect(spoken.empty(),"T defers speech to preparation");
+    drain();
+    expect(spoken==std::vector<std::wstring>{L"A"} && interruptions.back(),"T repeats only the owned revealed prompt");
+    spoken.clear();
+    memory[Window][0]=0;expect(!timerAvailable(),"closed window releases T");memory[Window][0]=1;
+    memory[Base+0x9f68a0]={1};expect(!timerAvailable(),"battle retains T");memory[Base+0x9f68a0]={0};
+    put<uint32_t>(Window,0xf4,Text+2);expect(!timerAvailable(),"unprepared page cannot review old text");
+    put<uint32_t>(Window,0xf4,Text);
+    if(timerAvailable()) readTimer(false);
+    invoke(SetText,0);drain();expect(spoken.empty() && !timerAvailable(),"replacement retires a queued review");
+    memory[Text]={0x31,0x10,0x30,0x32,0};memory[Window][0x146]=1;put<uint16_t>(Window,0x144,1);
+    invoke(Ready,Window);drain();expect(!timerAvailable(),"choice focus is not a dialogue review");
+    image();memory[Base+0x9f68a0]={0};memory[Base+0x9c5570]={0};invoke(Open,0);invoke(Ready,Window);drain();
+    ++epoch;expect(!timerAvailable(),"load retires the current page");
+    spoken.clear();image();
+}
 // Name tokens: character records 0xa04ffc, item text 0x9f8170, text bank 0x12d6200.
 constexpr uintptr_t ItemTable=0x23000000,Bank=0x24000000,BankTable=0x25000000,AltNames=0x26000000;
 constexpr uintptr_t IconConfig=0x2c000000,IconName=0x2f000000,SecondIconName=0x2f001000;
@@ -312,6 +334,7 @@ int main() {
     image();expect(installFfx2FieldText() && hooks.size()==6 && receiver,"explicit X-2 experiment installs six verified-role hooks");
     if(hooks.size()!=6 || !receiver) return 1;
     expect(readTimer && timerAvailable && !timerAvailable(),"Gagazet time command waits for a visible mission timer");
+    reviewChecks();
     invoke(Open,0);invoke(Ready,Window);
     expect(pending.size()==1,"ready page captured once");
     if(pending.size()!=1) return 1;
