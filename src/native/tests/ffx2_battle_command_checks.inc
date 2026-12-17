@@ -34,6 +34,50 @@ void triggerHappyChecks() {
     memory[AbilityText]=original;
 }
 
+void skillChecks() {
+    const auto original=memory[AbilityText];
+    auto& table=memory[AbilityText];
+    table=kernelTable(0x69,0x8c,{{0x3065,{"Power Break","Lower Strength."}},{0x3069,{"Flametongue","Deal fire damage."}}});
+    constexpr unsigned skill=32+0x65*0x8c;
+    table[skill+0x26]=4;table[32+0x69*0x8c+0x26]=4;
+    const auto paine=chr(0x14);
+    put(at(Ffx2Only::BattleActor),uint16_t{0x14});put(at(Ffx2Only::BattleState),uint8_t{1});
+    put(paine+0x3b8,2u);put(paine+0x434,0u);put(paine+0x650,uint8_t{0});
+    put(paine+0x654,uint16_t{0});put(address(0x9f68c5),uint8_t{0});
+    check(help(0xff)==L"Empty" && help(0xff).empty(),"empty Item cell speaks once");
+    setSetting(Setting::AutoDetail,0);
+    call(Ffx2Only::BattleCommandHelp,0x3065);table[skill+0x26]=9;
+    check(drain()==L"Power Break, 4 MP" && speechq::repeatLine==L"Power Break, 4 MP. Lower Strength.",
+        "skill owns the MP cost on focus and F11 includes help");
+    table[skill+0x26]=4;
+    setSetting(Setting::AutoDetail,1);
+    check(help(0xff)==L"Empty","empty Swordplay cell clears the skill");
+    check(help(0x3069)==L"Flametongue, 4 MP. Deal fire damage.","Autodetail adds help after MP");
+    const auto confirm=[&](unsigned caller,unsigned accepted) {
+        const auto found=installed.find(address(0x359b90));
+        if(found!=installed.end()) {
+            Event e;e.epoch=epoch;e.caller=address(caller);e.args[0]=0x14;e.args[1]=0x3065;e.result=accepted;
+            if(found->second.first) found->second.first(e);
+            if(found->second.second) found->second.second(e);
+        }
+        return drain();
+    };
+    check(confirm(0x351d8b,0).empty() && confirm(0x351dd7,1).empty(),"passive validation and successful confirm stay silent");
+    check(confirm(0x351dd7,0)==L"Not enough MP." && interrupted,"rejected ability with two MP");
+    check(confirm(0x351dd7,0)==L"Not enough MP.","another native refusal gets feedback");
+    put(paine+0x654,uint16_t{4});
+    check(help(0x3065)==L"Power Break, 2 MP. Lower Strength.","half MP follows battle cost");
+    check(confirm(0x3514c6,0)==L"Unavailable.","enough MP never blames MP for another refusal");
+    put(paine+0x654,uint16_t{8});
+    check(help(0x3069)==L"Flametongue, 1 MP. Deal fire damage.","one MP modifier");
+    table[skill+0x17]=0x10;
+    check(help(0x3065)==L"Power Break. Lower Strength.","HP based cost is not MP");
+    put(paine+0x434,0x2000u);
+    check(help(0x3069)==L"Flametongue. Deal fire damage.","free casting omits MP");
+    put(at(Ffx2Only::BattleActor),uint16_t{0});put(at(Ffx2Only::BattleState),uint8_t{0});
+    table=original;
+}
+
 void leblancItemChecks() {
     // The saved inventory order differs from the battle menu order.
     const auto items=memory[ItemText];

@@ -16,7 +16,7 @@ namespace ffx::ffx2battle {
 constexpr unsigned CharacterSlots=0x1f,CharacterStride=0x17e0;
 // Name +0x358 (0x625bf0), maximum HP +0x384 (0x625b00), HP +0x3b4 (0x625ae0).
 constexpr unsigned NameOffset=0x358,MaxHpOffset=0x384,HpOffset=0x3b4,NameBytes=40;
-constexpr unsigned MaxTargets=8;
+constexpr unsigned MpOffset=0x3b8,MaxTargets=8;
 #if FFX2_EXPERIMENTAL_BATTLE
 void observeBattleOutcome(unsigned epoch);
 #endif
@@ -25,7 +25,7 @@ void observeBattleOutcome(unsigned epoch);
 // 0x10 and 0x11. (0x610470, idx <= 0x16, is not a side test.)
 constexpr unsigned IdOffset=0xe;
 
-enum class Kind : std::uint32_t {Command=1,Target=2,Grid=3};
+enum class Kind : std::uint32_t {Command=1,Target=2,Grid=3,Refused};
 struct Target {std::uint32_t hp=0,maxHp=0,ally=0,nameBytes=0;std::array<std::uint8_t,NameBytes> name{};};
 // 0x220ba0 supplies the battle list count. Keep the inventory search on
 // preparation. A partial capture leaves the ordinary name and help intact.
@@ -35,8 +35,16 @@ struct ItemStock {
     std::uint16_t item=0,reserved=0;
     int available() const;
 };
+struct SkillCost {
+    unsigned status=0,mp=~0u;
+    uint16_t passives=0;
+    uint8_t base=0,category=0,abilities=0;
+    unsigned amount() const;
+};
 struct Snapshot {
     ItemStock stock{};
+    SkillCost cost{};
+    unsigned command=0;
     std::uint32_t kind=0,actorBytes=0,nameBytes=0,helpBytes=0,targetCount=0,charsetBytes=0;
     unsigned episode=0,unboundCommand=~0u,gridVisit=0,gridVersion=0,node=32;
     bool locked=false,automatic=false;
@@ -67,7 +75,7 @@ unsigned targetIndices(std::uint32_t mask,std::array<unsigned,MaxTargets>& indic
 // "Yuna. Attack. Attacks one enemy." The actor only when the menu just
 // opened (the turn cue); the help only when the game has one. The actor
 // alone when the command has no readable name; silent without either.
-ffx2text::MenuSpeech commandSpeech(const std::string& actor,const std::string& name,const std::string& help,int quantity=-1);
+ffx2text::MenuSpeech commandSpeech(const std::string& actor,const std::string& name,const std::string& help,int quantity=-1,unsigned mp=0);
 
 // One target: "Yuna: HP 120/340" for an ally, the name alone for an enemy
 // (the battle screen draws no enemy HP without Scan). Several targets are

@@ -57,6 +57,18 @@ void prepareBattle(const speechq::Header& original,const std::wstring& owned) {
     if(!speechq::ownedSnapshot(original,owned,s) || s.episode!=episode.load()) return;
     auto header=original;header.ticketSource=&episode;header.ticket=s.episode;
     if(s.actorBytes>s.actor.size() || s.nameBytes>s.name.size() || s.helpBytes>s.help.size() || s.targetCount>MaxTargets) return;
+    if(s.kind==static_cast<unsigned>(Kind::Refused)) {
+        const auto cost=s.cost.amount();
+#ifdef FFX_DEV_UTILITIES
+        static unsigned remaining=16;
+        if(remaining) {
+            --remaining;
+            recordLog("FFX-2 refused command=%x MP=%u cost=%u",s.command,s.cost.mp,cost);
+        }
+#endif
+        speechq::emitOwned(s.cost.mp<cost?L"Not enough MP.":L"Unavailable.",header,"ffx2-battle",false,true);
+        return;
+    }
     ffx2text::Charset charset;
     if(!parseFfx2Charset(s.charset,s.charsetBytes,charset)) return;
     if(s.unboundCommand!=~0u) recordLog("FFX-2 battle command id=%x has no kernel text",s.unboundCommand);
@@ -67,8 +79,8 @@ void prepareBattle(const speechq::Header& original,const std::wstring& owned) {
         if(shoulder.back() || !shoulder[std::strspn(shoulder.data()," \t\r\n")])
             strcpy_s(shoulder.data(),shoulder.size(),"the right shoulder button");
         const auto command=commandSpeech(ffx2text::decode(s.actor.data(),s.actorBytes,charset),
-            ffx2text::decode(s.name.data(),s.nameBytes,charset),ffx2text::decode(s.help.data(),s.helpBytes,charset,s.icons),
-            s.stock.available());
+            s.command==0xff?"Empty":ffx2text::decode(s.name.data(),s.nameBytes,charset),
+            ffx2text::decode(s.help.data(),s.helpBytes,charset,s.icons),s.stock.available(),s.cost.amount());
         ffx2menu::emitFocus(command,s.automatic,header,"ffx2-battle");
         return;
     }
@@ -119,15 +131,48 @@ bool capture(Snapshot& s,unsigned epoch) {
 
 void openBefore(Event&) {turnPending=true;focus.reset();}
 
+void captureCost(Snapshot& s,uintptr_t table,unsigned index) {
+    uintptr_t record=0,strings=0;
+    if((s.command>>12)!=3 || !ffx2TableRecord(table,s.command,0x27,record,strings)) return;
+    // +0x14 bit 28 selects HP instead. Keep unreadable costs out of speech.
+    const auto actor=character(index);
+    SkillCost cost;
+    if(!actor || (read<unsigned>(record+0x14,~0u)&0x10000000) ||
+       !copy(record+0x26,&cost.base,1) || !cost.base || !copy(record+0xe,&cost.category,1) ||
+       !copy(actor+0x434,&cost.status,4) || !copy(actor+0x650,&cost.abilities,1) ||
+       !copy(actor+0x654,&cost.passives,2)) return;
+    if(s.kind==static_cast<unsigned>(Kind::Refused) && !read<uint8_t>(ffx2Address(Ffx2Only::BattleFreeCost),1))
+        cost.mp=read<unsigned>(actor+MpOffset,~0u);
+    s.cost=cost;
+}
+
+void checkAfter(Event& e) {
+    // The native validator also runs for automatic selection. Only these
+    // confirm branches play the refusal sound (3) when validation fails.
+    if(e.result || !ffx2MainStory()) return;
+    switch(e.caller-address(0)) {
+    case 0x35091a:case 0x3514c6:case 0x351dd7:case 0x351e8d:case 0x351f00:break;
+    default:return;
+    }
+    if(e.args[0]!=read<uint16_t>(ffx2Address(Ffx2Only::BattleActor),0xffff) ||
+       e.args[0]>=CharacterSlots || (e.args[1]>>12)!=3) return;
+    Snapshot s;s.kind=static_cast<unsigned>(Kind::Refused);s.command=e.args[1];s.episode=episode.load();
+    captureCost(s,commandTable(s.command),e.args[0]);
+    speechq::captureDomain(speechq::Ffx2BattleDomain,s,e.epoch);
+}
+
 void helpBefore(Event& e) {
     if(!ffx2MainStory()) return;
     const unsigned id=static_cast<unsigned>(e.args[0]&0xffff);
     const bool turn=turnPending,moved=focus.changed(id);
     if(!moved && !turn) return;
     turnPending=false;
-    Snapshot s;s.kind=static_cast<std::uint32_t>(Kind::Command);
-    if(turn) s.actorBytes=characterName(read<std::uint16_t>(ffx2Address(Ffx2Only::BattleActor),0xffff),s.actor.data());
+    Snapshot s;s.kind=static_cast<std::uint32_t>(Kind::Command);s.command=id;
+    const auto actor=read<uint16_t>(ffx2Address(Ffx2Only::BattleActor),0xffff);
+    if(turn) s.actorBytes=characterName(actor,s.actor.data());
+    if(id==0xff) {capture(s,e.epoch);return;}
     if(const auto table=commandTable(id)) {
+        captureCost(s,table,actor);
         s.nameBytes=captureFfx2TableText(table,id,ffx2menu::TextNameField,s.name.data(),static_cast<unsigned>(s.name.size()));
         if(s.nameBytes) s.helpBytes=captureFfx2TableText(table,id,ffx2menu::TextHelpField,s.help.data(),static_cast<unsigned>(s.help.size()));
         captureFfx2Icons(s.help.data(),s.helpBytes,s.icons);
@@ -234,6 +279,7 @@ void gridTitleBefore(Event& e) {
 bool battleInstalled=false;
 template<Handler reader> constexpr Handler ifInstalled=installedHandler<battleInstalled,reader>;
 struct BattleHook {Ffx2Only site;const std::uint8_t* prologue;std::size_t size;Handler before,after;};
+constexpr uint8_t CheckPrologue[]={0x55,0x8b,0xec,0x51,0x56,0x8b,0x75,0x0c,0x81,0xfe,0xff,0,0,0};
 constexpr std::uint8_t OpenPrologue[]={0x55,0x8b,0xec,0x56,0x8b,0x75,0x08};
 constexpr std::uint8_t HelpPrologue[]={0x55,0x8b,0xec,0x51,0x56,0x68,0x00,0x01,0x00,0x00};
 constexpr std::uint8_t TargetInitPrologue[]={0x55,0x8b,0xec,0x66,0x8b,0x45,0x08};
@@ -250,6 +296,7 @@ const BattleHook Hooks[]={
     {Ffx2Only::BattleHudGauge,HudGauge,sizeof HudGauge,ifInstalled<hudGauge>,nullptr},
     {Ffx2Only::BattleGridTitle,GridTitlePrologue,sizeof GridTitlePrologue,ifInstalled<gridTitleBefore>,nullptr},
     {Ffx2Only::BattleGridTick,GridTickOpcode,sizeof GridTickOpcode,nullptr,ifInstalled<gridTickAfter>},
+    {Ffx2Only::BattleCommandCheck,CheckPrologue,sizeof CheckPrologue,nullptr,ifInstalled<checkAfter>},
     {Ffx2Only::BattleCommandOpen,OpenPrologue,sizeof OpenPrologue,ifInstalled<openBefore>,nullptr},
     {Ffx2Only::BattleCommandHelp,HelpPrologue,sizeof HelpPrologue,ifInstalled<helpBefore>,nullptr},
     {Ffx2Only::BattleTargetInit,TargetInitPrologue,sizeof TargetInitPrologue,ifInstalled<targetInitBefore>,nullptr},

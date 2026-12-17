@@ -305,6 +305,7 @@ enum class Ffx2Only : unsigned {
     KernelAutoAbilityText,// a_ability name table for value type 0x36 (0x9f8174)
     BattleGridTitle, BattleGridTick, BattleGridActive, BattleGridPhase, BattleGridCharacter,
     BattleGridDress, BattleGridPanel, BattleGridSpecial, BattleGridOverride,
+    BattleCommandCheck, BattleFreeCost,
     BattleCommandOpen,// opens the top battle command menu for the current actor
     BattleCommandHelp,// copies the focused command's help to the info bar, every input tick
     BattleTargetInit, // (actor, command) builds the target groups, clears the mask
@@ -505,6 +506,8 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::BattleGridPanel, 0x16c9ac0},
     {Ffx2Only::BattleGridSpecial, 0x9f5ea9},
     {Ffx2Only::BattleGridOverride, 0x9f5eab},
+    {Ffx2Only::BattleCommandCheck, 0x359b90},
+    {Ffx2Only::BattleFreeCost, 0x9f68c5},
     {Ffx2Only::BattleCommandOpen, 0x350fe0},
     {Ffx2Only::BattleCommandHelp, 0x35d100},
     {Ffx2Only::BattleTargetInit, 0x35cc10},

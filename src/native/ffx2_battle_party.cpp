@@ -12,7 +12,7 @@
 
 namespace ffx::ffx2battle {
 namespace {
-constexpr unsigned MpOffset=0x3b8,StatusOffset=0x450,RowStride=0x11c;
+constexpr unsigned StatusOffset=0x450,RowStride=0x11c;
 constexpr unsigned HpPair=3,MpPair=12,CurrentHpMp=5;
 struct Hud {
     unsigned epoch=0,episode=0;

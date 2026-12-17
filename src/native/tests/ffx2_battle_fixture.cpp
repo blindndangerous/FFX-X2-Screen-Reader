@@ -182,6 +182,7 @@ void setupMemory() {
     memory[address(0x236c70)]={0x55,0x8b,0xec,0x83,0xec,0x20,0x53,0x8b,0x5d,8,0x56,0x57};
     memory[address(0x221ed0)]={0x55,0x8b,0xec,0x0f,0xb6,0x45,8,0x50,0xe8,0x43,0xf5,0xfe,0xff};
     memory[address(0x235590)]={0x55,0x8b,0xec,0x51,0x53,0x56,0x57,0x8b,0x7d,8,0x81,0xe7,0xff,0,0,0};
+    memory[address(0x359b90)]={0x55,0x8b,0xec,0x51,0x56,0x8b,0x75,0x0c,0x81,0xfe,0xff,0,0,0};
     memory[at(Ffx2Only::BattleCommandOpen)]={0x55,0x8b,0xec,0x56,0x8b,0x75,0x08};
     memory[at(Ffx2Only::BattleCommandHelp)]={0x55,0x8b,0xec,0x51,0x56,0x68,0x00,0x01,0x00,0x00};
     memory[at(Ffx2Only::BattleTargetInit)]={0x55,0x8b,0xec,0x66,0x8b,0x45,0x08};
@@ -414,7 +415,7 @@ void hookChecks() {
     auto& gauge=memory[at(Ffx2Only::BattleHudGauge)];gauge[5]=0x10;
     check(!installFfx2Battle() && !hooks && reviewKeys.empty(),"gauge signature mismatch disables the entire group");
     gauge[5]=0x1c;
-    for(unsigned rva:{0x35d000u,0x2428e0u,0x236c70u,0x221ed0u,0x235590u}) {
+    for(unsigned rva:{0x359b90u,0x35d000u,0x2428e0u,0x236c70u,0x221ed0u,0x235590u}) {
         memory[address(rva)][0]^=1;
         check(!installFfx2Battle() && !hooks && !registered(),"bad event signature refuses the whole battle reader");
         memory[address(rva)][0]^=1;
@@ -425,14 +426,15 @@ void hookChecks() {
     check(presentedRewards.empty(),"queued callbacks from a partial install stay inert");
     installed.clear();hooks=0;refuseHook=0;
     prologue[7]=0x00;
-    const bool ready=installFfx2Battle() && hooks==20 && registered();
-    check(ready,"twenty guarded battle hooks install");
+    const bool ready=installFfx2Battle() && hooks==21 && registered();
+    check(ready,"twenty-one guarded battle hooks install");
     if(!ready) return;
     check(reviewKeys.size()==6,"both forms of T, H and O are bound only after complete attachment");
     check(reviewControls==1,"battle installation registers shared results review controls");
     commandChecks();
     triggerHappyChecks();
     leblancItemChecks();
+    skillChecks();
     targetChecks();
     potionChecks();
     partyChecks();
