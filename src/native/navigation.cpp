@@ -145,6 +145,10 @@ struct MovementBlock {
     HeldDirection held;
     bool walking,released=false,turned=false;
     double excludedForward=0,lateralOrigin=0;
+#ifdef FFX_DEV_UTILITIES
+    bool tracedRefusal=false;
+    double advance=0;
+#endif
 };
 std::optional<MovementBlock> blocked;
 bool refusedWalkStep=false;
@@ -639,6 +643,12 @@ void capture(Event&) {
 }
 bool observationNeeded() {return interested.load(std::memory_order_acquire) || nav::navigationDataPending() || navRouteKnown() || ownedGuideRefreshDeferred();}
 void actorEvent(Event&) {finishMapArrival();if(observationNeeded()) nav::requestNavigationScene();}
+#ifdef FFX_DEV_UTILITIES
+void traceMovementInput(const char* reason) {
+    recordLog("producer=navigation-blocked mode=manual event=input reason=%s held=%d,%d previous=%d,%d",
+        reason,heldDirection.x,heldDirection.y,blocked->held.x,blocked->held.y);
+}
+#endif
 constexpr double halfOctantCos=.9238795325112867; // 22.5 degrees
 // The native aggregate sees both keyboard bindings and the D-pad. Observe
 // releases here even when there is no movement call between two presses.
@@ -654,12 +664,21 @@ void fieldMovementInput(Event&) {
     if(std::abs(x)>=threshold || std::abs(y)>=threshold) heldDirection={x,y,true};
     else heldDirection={int((bits>>1)&1)-int((bits>>3)&1),int(bits&1)-int((bits>>2)&1)};
     if(!blocked || blocked->walking || !blocked->held.active() || blocked->released) return;
-    if(!heldDirection.active()) {blocked->released=true;return;}
+    if(!heldDirection.active()) {
+        blocked->released=true;
+#ifdef FFX_DEV_UTILITIES
+        traceMovementInput("release");
+#endif
+        return;
+    }
     // A player can probe along a wall and turn back before the next refusal.
     const auto& prior=blocked->held;
     if(blocked->turned || (prior.x==heldDirection.x && prior.y==heldDirection.y)) return;
     const double dot=double(prior.x)*heldDirection.x+double(prior.y)*heldDirection.y;
     blocked->turned=dot<std::hypot(prior.x,prior.y)*std::hypot(heldDirection.x,heldDirection.y)*halfOctantCos;
+#ifdef FFX_DEV_UTILITIES
+    if(blocked->turned) traceMovementInput("turn");
+#endif
 }
 enum class Contact {Same,First,Press,Turn,RequestedTurn,Forward};
 Contact manualContact(MovementBlock& block,Point player,const Event& e,double requested,bool refused) {
@@ -688,6 +707,9 @@ Contact manualContact(MovementBlock& block,Point player,const Event& e,double re
         block.excludedForward=std::max(block.excludedForward,forward);
     }
     if(!refused) return Contact::Same;
+#ifdef FFX_DEV_UTILITIES
+    block.advance=forward-block.excludedForward;
+#endif
     if(heldDirection.active()) {
         if(block.released || !block.held.active()) return Contact::Press;
         if(block.turned) return Contact::Turn;
@@ -703,14 +725,22 @@ Contact manualContact(MovementBlock& block,Point player,const Event& e,double re
     return Contact::Same;
 }
 #ifdef FFX_DEV_UTILITIES
-void traceMovementBlock(Contact contact,bool walking,Point player,const Event& e,double accepted) {
+void traceMovementBlock(Contact contact,bool walking,Point player,const Event& e,double accepted,const char* suppressed=nullptr) {
     // Only the diagnostic is throttled. recordLog copies a bounded packet
     // for the log worker, which handles formatting and file access.
-    static ULONGLONG last=0;
-    static unsigned skipped=0;
-    const auto now=GetTickCount64();
-    if(last && now-last<100) {++skipped;return;}
-    last=now;
+    // Keep every cue and input edge. Sample one repeated refusal per
+    // contact. Unlatched assistance has no contact to carry that limit.
+    if(suppressed) {
+        if(blocked) {
+            if(blocked->tracedRefusal) return;
+            blocked->tracedRefusal=true;
+        } else {
+            static ULONGLONG last=0;
+            const auto now=GetTickCount64();
+            if(last && now-last<100) return;
+            last=now;
+        }
+    }
     const char* reason=walking?"consecutive-refusals":"first";
     if(contact==Contact::Press) reason="new-press";
     if(contact==Contact::Turn) reason="turn";
@@ -718,11 +748,10 @@ void traceMovementBlock(Contact contact,bool walking,Point player,const Event& e
     if(contact==Contact::Forward) reason="forward";
     const auto prior=blocked.value_or(MovementBlock{player});
     const double dx=player.x-prior.position.x,dz=player.z-prior.position.z;
-    const double advance=dx*prior.direction.x+dz*prior.direction.z-prior.excludedForward;
-    recordLog("producer=navigation-blocked mode=%s reason=%s held=%d,%d previous=%d,%d request=%.3f,%.3f accepted=%.3f delta=%.3f,%.3f advance=%.3f skipped=%u",
-        walking?"auto":"manual",reason,heldDirection.x,heldDirection.y,prior.held.x,prior.held.y,
-        e.values[3],e.values[4],accepted,dx,dz,advance,skipped);
-    skipped=0;
+    recordLog("producer=navigation-blocked mode=%s event=%s reason=%s held=%d,%d previous=%d,%d request=%.3f,%.3f accepted=%.3f delta=%.3f,%.3f advance=%.3f axis=%.3f,%.3f",
+        walking?"auto":"manual",suppressed?"suppressed":"cue",suppressed?suppressed:reason,
+        heldDirection.x,heldDirection.y,prior.held.x,prior.held.y,e.values[3],e.values[4],
+        accepted,dx,dz,prior.advance,prior.direction.x,prior.direction.z);
 }
 #endif
 void movementBefore(Event& e) {
@@ -755,6 +784,13 @@ void movementAfter(Event& e) {
 #endif
         blocked=MovementBlock{player,{e.values[3]/requested,0,e.values[4]/requested},heldDirection,walking};
         if(!settling) output(L"Movement blocked",false,"navigation-blocked");
+#ifdef FFX_DEV_UTILITIES
+        else traceMovementBlock(contact,walking,player,e,accepted,"arrival");
+    } else if(obstructed) {
+        const char* reason=pedestal?"pedestal":coasting?"canceled-walk":!sustained?"first-assisted-refusal":
+            blocked && blocked->released?"released":"same-contact";
+        traceMovementBlock(contact,walking,player,e,accepted,reason);
+#endif
     }
     if(observationNeeded()) nav::requestNavigationScene();captureWallCues();
 }
