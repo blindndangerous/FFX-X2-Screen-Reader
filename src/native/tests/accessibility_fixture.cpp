@@ -636,8 +636,13 @@ int main() {
     check(said.back().find(L"Scan navigation targets: South face")!=std::wstring::npos,"X-2 exposes its own binding defaults");
     selectRow(L"Dialogue, mission or turn: Left shoulder");
     menuKeyForTest(VK_RETURN);check(learningControllerBinding(),"X-2 binds the selected command");
-    menuKeyForTest(VK_ESCAPE);menuKeyForTest(VK_END);menuKeyForTest(VK_UP);
+    menuKeyForTest(VK_ESCAPE);check(!learningControllerBinding(),"cancel preserves X-2 binding");
+    menuKeyForTest(VK_RETURN);captureControllerBinding(pad::bit(pad::South));
+    check(controllerBinding(pad::Turn)==pad::South && controllerBinding(pad::Scan)==pad::LB,"X-2 swaps bindings in its own layout");
+    menuKeyForTest(VK_END);menuKeyForTest(VK_UP);
     check(said.back().find(L"Restore controller defaults")==0,"X-2 binding row count includes reset and Back");
+    menuKeyForTest(VK_RETURN);
+    check(controllerBinding(pad::Turn)==pad::LB && controllerBinding(pad::Scan)==pad::South,"X-2 restores its own layout");
     menuKeyForTest(VK_F8);ffx2ControllerReady=false;
     puts("PASS: modifier ownership, focus/neutral drain, gestures, spoken menu, settings persistence, reel-choice routing, bindings and scoped Zanarkand glyph review.");
 }

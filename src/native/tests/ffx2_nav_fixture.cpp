@@ -247,7 +247,7 @@ void unnamedPeople() {
     std::swap(targets.rows[0],targets.rows[1]);
     check(x2nav::fieldEntities({},targets).front().name==L"Person 4","names survive enumeration and distance order");
 }
-void timeNamedRows(Event event) {
+void timeNamedRows(Event event,bool filtered=false) {
     const auto ctrl=target(Ffx2Only::FieldController),chunk=ptr(0x690000);
     const auto actors=ptr(0x700000),workers=ptr(0x800000),headerAddress=chunk+0x900;
     sceneData();put(ctrl+0x14,0u);put(ctrl+0x18,uint16_t{0});put(ctrl+0x1c,workers);
@@ -270,6 +270,10 @@ void timeNamedRows(Event event) {
         headingAndRow(std::to_wstring(expectedCount)+L" All",L"Rikku, ","named list includes all current talk actors");
         return std::chrono::duration<double,std::milli>(Clock::now()-start).count();
     };
+    if(filtered) {
+        put(ctrl+0xc,uint16_t{1});
+        command('U');check(hideUnreachable,"busy list measures the active filter");
+    }
     const auto cold=timed(1,1),warm=timed(1,1);
     const auto busy=timed(500,127);
     std::array<std::wstring,4> batch;
@@ -283,10 +287,11 @@ void timeNamedRows(Event event) {
         if(!first) first=std::chrono::duration<double,std::milli>(Clock::now()-start).count();
     }
     owner=true;
-    std::printf("Named list request to prepared speech (ms): first %.3f, warm %.3f, 500 slots/127 actors %.3f. "
-        "Four busy requests: capture %.3f, first output %.3f, last output %.3f.\n",cold,warm,busy,
+    std::printf("%s list request to prepared speech (ms): first %.3f, warm %.3f, 500 slots/127 actors %.3f. "
+        "Four busy requests: capture %.3f, first output %.3f, last output %.3f.\n",filtered?"Filtered":"Named",cold,warm,busy,
         std::chrono::duration<double,std::milli>(queued-start).count(),first,
         std::chrono::duration<double,std::milli>(Clock::now()-start).count());
+    if(filtered) {command('U');check(!hideUnreachable,"busy list restores the filter setting");}
 }
 void dockDoorways() {
     using namespace x2nav;
@@ -684,6 +689,7 @@ int main(int argc,char** argv) {
     owner=false;for(const auto& request:burst) prepare(header,request);owner=true;
     command('M',true);check(spoken.find(L"Field heading")!=spoken.npos,"slots reusable after a burst");
     timeNamedRows(event);
+    timeNamedRows(event,true);
     movingTargets();
     boundedTalkHoming();
     controlStopLogs();

@@ -122,6 +122,12 @@ int main(int argc,char** argv) {
               "X-2 pad parents and common dispatcher");
         button(pad::Right,true);
         check(!actions && (readGame()&XINPUT_GAMEPAD_DPAD_RIGHT),"X-2 native directions pass through");
+        std::array<uint8_t,0x3a8> decoder{};
+        Event padEvent{};padEvent.ecx=reinterpret_cast<uintptr_t>(decoder.data());
+        for(unsigned parent:{0x22db80u,0x22dd50u,0x22d770u}) {
+            decoder.fill(0);padEvent.parentRva=parent;nativeListeners.at(0x22d700)(padEvent);
+            check(decoder[0x3a5]==(parent!=0x22d770),"X-2 passes directions only to verified pad parents");
+        }
         button(pad::Right,false);
         auto arm=[&] { button(pad::View,true);check(!readGame(),"X-2 modifier consumed");button(pad::View,false); };
         auto invoke=[&](int control,unsigned key) {
@@ -132,9 +138,18 @@ int main(int argc,char** argv) {
         };
         invoke(pad::Right,VK_OEM_6);invoke(pad::South,VK_OEM_3);invoke(pad::East,'P');
         invoke(pad::R3,'U');invoke(pad::West,'G');invoke(pad::LB,'T');invoke(pad::North,'M');
+        auto stick=[&](Sint16 y) {
+            SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_RIGHTY,y);Sleep(20);pumpController();readGame();
+        };
+        arm();stick(-32767);check(lastVk==VK_F11 && !game.Gamepad.sThumbRY,"X-2 repeat uses F11");stick(0);
         arm();button(pad::RB,true);check(readGame()==XINPUT_GAMEPAD_BACK,"X-2 forwards requested Select once");
         button(pad::RB,false);check(!readGame(),"X-2 releases forwarded Select");
         x2Battle=1;invoke(pad::West,'H');invoke(pad::LB,'T');invoke(pad::North,'O');
+        const auto beforeStick=actions;stick(32767);
+        check(actions==beforeStick && game.Gamepad.sThumbRY,"unarmed X-2 battle stick remains native");stick(0);
+        arm();stick(32767);
+        check(actions==beforeStick+1 && lastVk=='H' && lastShift && !game.Gamepad.sThumbRY,"armed X-2 party review consumes stick");
+        stick(0);
         arm();button(pad::Menu,true);check(fixtureMenu && !readGame(),"X-2 settings");
         button(pad::Menu,false);button(pad::Down,true);
         check(lastMenuVk==VK_DOWN && !readGame() && !physicalReads,"X-2 settings exclusive, no FFX pedestal");
