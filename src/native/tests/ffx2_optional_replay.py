@@ -1,8 +1,10 @@
 """Verify optional HUD producers and US page contracts directly in the installed VBF."""
+import argparse
+from pathlib import Path
 import re
 import struct
 
-from ffx2_chapter1_replay import NATIVE, parse_event, u32
+from ffx2_chapter1_replay import NATIVE, Vbf, parse_event, u32
 
 
 def require(ok, where):
@@ -29,6 +31,30 @@ def setter(slot, index, kind, expr):
 def fields(slot, first, kinds, variables):
     return b"".join(setter(slot, n, kind, var(index))
                     for n, (kind, index) in enumerate(zip(kinds, variables, strict=True), first))
+
+
+def activity_inputs(path):
+    archive = Vbf(path)
+    entries = {entry.name: entry for entry in archive.entries}
+
+    def read(name):
+        return archive.read(entries["ffx_ps2/ffx2/master/" + name])
+
+    def call(event, pc, opcode, *args):
+        code = bytes.fromhex(event["code"])
+        stack = b"".join(struct.pack("<BH", 0xae, arg) for arg in args)
+        if code[pc - len(stack):pc + 3] != stack + struct.pack("<BH", 0xd8, opcode):
+            raise ValueError(f"{event['script']} unexpected CALL at {pc:#x}")
+
+    def message(event, index):
+        name = event["script"]
+        bank = read(f"new_uspc/event/obj_ps3/{name[:2]}/{name}/{name}.bin")
+        packed = u32(bank, 8 * index)
+        offset = (packed & 0xffff) | ((packed >> 4) & 0x30000)
+        return bank[offset:bank.index(b"\0", offset)]
+
+    rooms = archive.read(entries["ffx_ps2/ffx2/proj/event/jp/header/eventid.bin"])
+    return read, call, message, rooms
 
 
 def check_optional(read, call, message, rooms):
@@ -195,3 +221,9 @@ def check_optional(read, call, message, rooms):
     page(100, 4, 420, 22, (9, 0), (20, 1))
     at(100, 0x39922, fields(4, 0, [44, 44], [270, 272]))
     print("PASS: X-2 Calm Lands wagers, countdown, tally, monkey weights, Gull Force hits and misses")
+
+
+if __name__ == "__main__":
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("archive", type=Path)
+    check_optional(*activity_inputs(parser.parse_args().archive))

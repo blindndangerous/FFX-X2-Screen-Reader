@@ -9,10 +9,9 @@ import tempfile
 sys.dont_write_bytecode = True
 sys.path.insert(0, str(Path(__file__).resolve().parents[3] / "Docs/Scripts/Offline"))
 from extract_maps import parse_event, u16, u32
-from vbf import Vbf
 from ffx2_gagazet_route_replay import check_mission
 from ffx2_story_replay import check_story
-from ffx2_optional_replay import check_optional
+from ffx2_optional_replay import activity_inputs, check_optional
 
 
 def check_duty(read, call, message, rooms):
@@ -60,11 +59,7 @@ def check_duty(read, call, message, rooms):
 
 
 def replay(path, fixture):
-    archive = Vbf(path)
-    entries = {entry.name: entry for entry in archive.entries}
-
-    def read(name):
-        return archive.read(entries["ffx_ps2/ffx2/master/" + name])
+    read, call, message, rooms = activity_inputs(path)
 
     def script(name, length, count):
         event = parse_event(read(f"jppc/event/obj/mt/{name}/{name}.ebp"))
@@ -72,20 +67,6 @@ def replay(path, fixture):
             raise ValueError(f"unexpected script identity for {name}")
         return event
 
-    def call(event, pc, opcode, *args):
-        code = bytes.fromhex(event["code"])
-        stack = b"".join(struct.pack("<BH", 0xae, arg) for arg in args)
-        if code[pc - len(stack):pc + 3] != stack + struct.pack("<BH", 0xd8, opcode):
-            raise ValueError(f"{event['script']} unexpected CALL at {pc:#x}")
-
-    def message(event, index):
-        name = event["script"]
-        bank = read(f"new_uspc/event/obj_ps3/{name[:2]}/{name}/{name}.bin")
-        packed = u32(bank, 8 * index)
-        offset = (packed & 0xffff) | ((packed >> 4) & 0x30000)
-        return bank[offset:bank.index(b"\0", offset)]
-
-    rooms = archive.read(entries["ffx_ps2/ffx2/proj/event/jp/header/eventid.bin"])
     check_duty(read, call, message, rooms)
     check_story(read, call, message, rooms)
     check_optional(read, call, message, rooms)
