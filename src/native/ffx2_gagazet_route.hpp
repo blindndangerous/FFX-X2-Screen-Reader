@@ -29,6 +29,11 @@ constexpr Stop stops[]={
 #undef STOP
 };
 
+inline unsigned switchLocal(const Target& t) {
+    if(t.kind!=RuinsGuide) return 0;
+    return t.entry==Switch1?17:t.entry==Switch2?18:0;
+}
+
 // BaseReturn is a detour below 9, never a numbered step between 8 and 9.
 // The next instruction may be previewed at a rim. Its route must still
 // come from the floor under the actor, even after the arrival chime.

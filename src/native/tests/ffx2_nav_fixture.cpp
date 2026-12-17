@@ -680,6 +680,7 @@ int main(int argc,char** argv) {
     parityChecks();
     pilotPadChecks();
     jumpScanChecks();
+    switchChecks();
     std::printf("FFX-2 navigation: %u checks passed\n",checks);return 0;
 }
 #else

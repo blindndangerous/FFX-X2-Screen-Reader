@@ -81,6 +81,32 @@ void ruinsLandings() {
     sceneData();
 }
 
+void switchChecks() {
+    std::fill(memory.begin(),memory.end(),uint8_t{});sceneData();
+    ruinsScene(true,311,0xff);
+    const auto ctrl=target(Ffx2Only::FieldController),c=ptr(Chunk),w=ptr(Workers);
+    put(ctrl+0xc,uint16_t{3});put(ctrl+0x14,uint16_t{2});
+    for(uint16_t local:{uint16_t{17},uint16_t{18}}) {
+        const auto box=w+0xb98+(local-17)*0x5b8,g=box+0x558;
+        const unsigned off=local==17?0x2c0:0x300;
+        put(c+0x38+local*4,off);put(c+off,uint16_t{3});put(c+off+8,uint16_t{8});
+        put(box,c+off);put(box+4,c);put(box+0x2e,local);put(box+0x34,uint16_t{0x80});put(box+0xab,uint8_t{1});
+        put(g,local==17?-82.02f:81.43f);put(g+4,local==17?-39.97f:-29.98f);put(g+8,138.2f);
+        put(g+0x30,2.f);put(g+0x38,3.f);put(g+0x1c,5.f);put(g+0x40,10.5f);put(g+0x3c,.8f);
+    }
+    for(auto p:{ctrl+0x218,ptr(Actors)+0xc}) {put(p,-72.f);put(p+4,-39.98f);put(p+8,138.2f);}
+    Event e;e.epoch=++epoch;sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldMovement))).after(e);
+    command(VK_OEM_3);
+    headingAndRow(L"1 Events",L"Mysterious switch 1,","only the current switch, no duplicate A/B events");
+    command(VK_OEM_5);
+    oneSpeech(L"Mysterious switch 1 is nearby. Turn west to interact.","use the box center for facing, not the approach point");
+    put(w+0x558+0x34,3.14f);command(VK_OEM_5);
+    oneSpeech(L"Mysterious switch 1. Press Confirm.","correct facing gives a manual prompt");
+    put(ptr(0x490000)+0x99,0x20ffu);command(VK_OEM_3);
+    headingAndRow(L"1 Events",L"First switch drop.","progress retires the prompt");
+    ++epoch;std::fill(memory.begin(),memory.end(),uint8_t{});sceneData();
+}
+
 void jumpScanChecks() {
     using namespace x2nav;
     std::fill(memory.begin(),memory.end(),uint8_t{});sceneData();

@@ -3,6 +3,9 @@
 #include "camera_direction.hpp"
 #include "ffx2_gagazet_route.hpp"
 #include "nav_format.hpp"
+#ifdef FFX_DEV_UTILITIES
+#include "log_capture.hpp"
+#endif
 #include "nonblocking_snapshots.hpp"
 #include "process_storage.hpp"
 #include "settings.hpp"
@@ -51,6 +54,31 @@ void route(const FieldRequest& f,const speechq::Header& h,bool announce) {
     auto& b=browser.get();auto& target=b.destination;
     const auto fail=[&](const std::wstring& message){if(announce) say(f,h,message);};
     if(!f.pose.camera) {fail(L"Camera direction unavailable.");return;}
+    if(const auto local=ruins::switchLocal(b.identity);local && announce) {
+        // 0x321648..0x321767 evaluates the talk candidate on Confirm only.
+        // Use the inscribed radius, not the outer corners of the control.
+        const auto& t=b.identity;
+        const auto& p=f.view.player;
+        const bool inRange=f.view.valid && std::isfinite(t.talkRange) && t.talkRange>0 &&
+            distanceXZ(p,t.talkCenter)<t.talkRange &&
+            (t.talkHeight<=0 || std::abs(p.y-t.talkCenter.y)<t.talkHeight);
+        const auto facing=talkFacing(f.view,t);
+#ifdef FFX_DEV_UTILITIES
+        static unsigned remaining=16; // Preparation owner, explicit route requests only.
+        if(remaining) {
+            --remaining;
+            recordLog("FFX-2 ruins switch local=%u floor=%d view=%d player=%.2f,%.2f,%.2f center=%.2f,%.2f,%.2f "
+                "range=%.2f height=%.2f yaw=%.3f angle=%.3f inside=%d facing=%u",local,f.pose.floor,
+                int(f.view.valid),p.x,p.y,p.z,t.talkCenter.x,t.talkCenter.y,t.talkCenter.z,
+                t.talkRange,t.talkHeight,f.view.facing,t.talkAngle,int(inRange),static_cast<unsigned>(facing));
+        }
+#endif
+        if(inRange && facing==Facing::Toward) {fail(target.name+L". Press Confirm.");return;}
+        if(inRange && facing==Facing::Away) {
+            const auto bearing=destinationDirection(p,t.talkCenter,false);
+            if(bearing!=L"here") {fail(target.name+L" is nearby. Turn "+bearing+L" to interact.");return;}
+        }
+    }
     auto mesh=decodeFloor(f.floor,f.pose.floor,f.pose.player);
     if(mesh.triangles.empty()) {fail(L"Collision data unavailable.");return;}
     auto& zone=target.zone;

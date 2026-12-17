@@ -85,6 +85,20 @@ def check_mission(read, event, interior, path, call, message, fixture):
         sets_bit(event, pc, 12, 0, mask)
     sets_bit(interior, 0xf9a, 3, 1, 32)
     sets_bit(interior, 0x10f2, 3, 1, 64)
+    # Talk entry 2 dispatches the unpressed switch to controller 7.
+    code = bytes.fromhex(interior["code"])
+    for local, mask, entry in ((17, 32, 3), (18, 64, 4)):
+        pc = interior["workers"][local]["entries"][2]
+        if (code[pc:pc+10] != struct.pack("<BHBHBHB", 0xae, 1, 0xa2, 3, 0xae, mask, 5) or
+                code[pc+19:pc+29] != struct.pack("<BHBHBHB", 0xae, 1, 0xae, 7, 0xae, entry, 0x36)):
+            raise ValueError(f"switch {local} talk dispatch changed")
+    if interior["workers"][7]["entries"][3] != 0xf04:
+        raise ValueError("switch 1 prompt controller changed")
+    call(interior, 0xf22, 0x64, 2, 0)
+    call(interior, 0xf34, 0x6a, 2, 0)
+    call(interior, 0xf4c, 0x13b, 4, 1, 0, 1, 256, 224, 4)
+    if re.findall(rb"\x10(.)", message(interior, 1)) != [b"0", b"1"]:
+        raise ValueError("switch 1 choice rows changed")
     for pc, index in ((0x1149a, 38), (0x11b36, 47), (0x1169b, 41)):
         call(event, pc, 0x64, 0, index)
         if message(event, index) != b"\x03":

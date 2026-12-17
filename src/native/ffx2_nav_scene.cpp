@@ -258,6 +258,21 @@ bool fieldTargets(const Pose& s,Targets& out) {
             row.lineHeight=read<float>(g+0x1c,NAN);
             if(!row.scriptLength || !playerTrigger(row) || !std::isfinite(row.lineHeight) ||
                !point(g,row.position) || !point(g+0x30,row.end)) continue;
+#if FFX2_EXPERIMENTAL_NAVIGATION
+            // The chapter-one route already owns these names and the reachable
+            // approach. Copy the enabled control's actual center for Confirm.
+            if(first && row.chunk==guide.chunk && row.kind==3 && row.entry==2 &&
+               (row.local==17 || row.local==18) && scriptIs(row,"mtgz1400",11916,50)) {
+                if(row.local==ruins::switchLocal(guide)) {
+                    auto& marker=out.rows[0];
+                    marker.talkCenter=row.position;
+                    marker.talkHeight=row.lineHeight;
+                    marker.talkAngle=read<float>(g+0x3c,NAN);
+                    marker.talkRange=talkReach(g);
+                }
+                continue;
+            }
+#endif
             // Rectangles overlay the second endpoint with half width, rotation and half depth.
             if(rectangle(row.kind)) {
                 if(row.end.x<=0 || row.end.z<=0) continue;
@@ -375,7 +390,8 @@ TalkView captureTalkView() {
     return view;
 }
 Facing talkFacing(const TalkView& view,const Target& row) {
-    if(!view.valid || row.kind!=1 || !(row.talkAngle>0)) return Facing::Unknown;
+    if(!view.valid || (row.kind!=1 && row.kind!=RuinsGuide) ||
+       !std::isfinite(row.talkAngle) || !(row.talkAngle>0)) return Facing::Unknown;
     const auto delta=std::atan2(row.talkCenter.z-view.player.z,row.talkCenter.x-view.player.x)-view.facing;
     const auto angle=std::abs(std::remainder(delta,2*3.14159265358979323846));
     return angle<row.talkAngle?Facing::Toward:Facing::Away;
