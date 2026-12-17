@@ -61,8 +61,13 @@ void prepareBattle(const speechq::Header& original,const std::wstring& owned) {
     if(!parseFfx2Charset(s.charset,s.charsetBytes,charset)) return;
     if(s.unboundCommand!=~0u) recordLog("FFX-2 battle command id=%x has no kernel text",s.unboundCommand);
     if(s.kind==static_cast<std::uint32_t>(Kind::Command)) {
+        // Trigger Happy uses 0b 33. If HD has no usable label, name the
+        // logical control without guessing a keyboard binding.
+        auto& shoulder=s.icons[ffx2text::fieldIconAction(0x33)];
+        if(shoulder.back() || !shoulder[std::strspn(shoulder.data()," \t\r\n")])
+            strcpy_s(shoulder.data(),shoulder.size(),"the right shoulder button");
         const auto command=commandSpeech(ffx2text::decode(s.actor.data(),s.actorBytes,charset),
-            ffx2text::decode(s.name.data(),s.nameBytes,charset),ffx2text::decode(s.help.data(),s.helpBytes,charset));
+            ffx2text::decode(s.name.data(),s.nameBytes,charset),ffx2text::decode(s.help.data(),s.helpBytes,charset,s.icons));
         ffx2menu::emitFocus(command,s.automatic,header,"ffx2-battle");
         return;
     }
@@ -124,6 +129,7 @@ void helpBefore(Event& e) {
     if(const auto table=commandTable(id)) {
         s.nameBytes=captureFfx2TableText(table,id,ffx2menu::TextNameField,s.name.data(),static_cast<unsigned>(s.name.size()));
         if(s.nameBytes) s.helpBytes=captureFfx2TableText(table,id,ffx2menu::TextHelpField,s.help.data(),static_cast<unsigned>(s.help.size()));
+        captureFfx2Icons(s.help.data(),s.helpBytes,s.icons);
     } else s.unboundCommand=id;
     if(s.actorBytes || s.nameBytes || s.unboundCommand!=~0u) capture(s,e.epoch);
 }
