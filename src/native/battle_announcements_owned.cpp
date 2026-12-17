@@ -93,6 +93,14 @@ void prepare(const speechq::Header& header,const std::wstring& owned) {
             const auto gain=p.afterHp-p.beforeHp;
             const bool actual=!mp && value<0 && p.beforeHp!=~0u && p.afterHp>=p.beforeHp &&
                 gain<=-static_cast<int64_t>(value);
+#ifdef FFX_DEV_UTILITIES
+            static unsigned remaining=8;
+            if(remaining && !mp && value<0) {
+                --remaining;
+                recordLog("FFX-2 healing target=%u command=%x popup=%d before=%u after=%u paired=%d",
+                    p.target,p.id,value,p.beforeHp,p.afterHp,int(actual));
+            }
+#endif
             speechq::emitOwned(battleDamageText(name,actual?static_cast<int>(gain):value,mp!=0,value<0),
                 ticket,"battle-damage",false,false);
         }

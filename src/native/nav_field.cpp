@@ -131,6 +131,17 @@ void browseField(const FieldRequest& f,const speechq::Header& h) {
     b.epoch=f.epoch;b.room=f.pose.room;b.visit=f.visit;
     const bool sameRevision=!returning && b.revision==f.revision;
     const int worker=reidentifiedWorker(f.targets,b.identity,sameRevision);
+#ifdef FFX_DEV_UTILITIES
+    static unsigned remaining=16;
+    if(remaining && f.query==BrowseAction::List && f.pose.room==179 && b.identity.kind==RuinsGuide &&
+       (b.identity.entry==ruins::Base6 || b.identity.entry==ruins::RaceClimb ||
+        (b.identity.entry>=ruins::LowerLedge && b.identity.entry<=ruins::Recovery3))) {
+        --remaining;
+        recordLog("FFX-2 ruins landing previous=%u floor=%d player=%.2f,%.2f,%.2f guide=%u",
+            b.identity.entry,f.pose.floor,f.pose.player.x,f.pose.player.y,f.pose.player.z,
+            f.targets.count && f.targets.rows[0].kind==RuinsGuide?f.targets.rows[0].entry:0u);
+    }
+#endif
     b.finishBase=worker==0 && b.identity.kind==RuinsGuide && b.identity.actor==f.pose.actor &&
         b.identity.chunk==f.targets.rows[0].chunk &&
         (b.finishBase || fieldApproachReached(b.destination));

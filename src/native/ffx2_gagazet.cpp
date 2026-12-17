@@ -8,6 +8,9 @@
 #include "ffx2_story.hpp"
 #include "ffx2_optional_speech.hpp"
 #include "nav_audio.hpp"
+#ifdef FFX_DEV_UTILITIES
+#include "log_capture.hpp"
+#endif
 #include "settings.hpp"
 #include <atomic>
 #include <cstring>
@@ -122,7 +125,19 @@ bool hud(State& s,bool observing=false) {
     struct Clock {int32_t seconds,frames,mode;} value;
     if(!copy(target(Ffx2Only::FieldSave)+0x12c,&value,sizeof value) ||
        value.seconds<0 || value.seconds>360 || value.frames<0 || value.frames>=90) return false;
-    if(!clockText(activePage(TimerSlot))) return false;
+    if(value.mode!=6 && last.kind!=Kind::Time) return false;
+    const bool visible=clockText(activePage(TimerSlot));
+#ifdef FFX_DEV_UTILITIES
+    // Copy only terminal transitions. The log worker formats this packet.
+    static unsigned remaining=8;
+    if(observing && remaining && last.kind==Kind::Time && last.seconds<=5 &&
+       (last.seconds || last.fraction) && (!visible || value.mode!=6 || (!value.seconds && !value.frames))) {
+        --remaining;
+        recordLog("FFX-2 mission clock room=%u epoch=%u mode=%d seconds=%d frames=%d visible=%d",
+            unsigned(room),s.epoch,value.mode,value.seconds,value.frames,int(visible));
+    }
+#endif
+    if(!visible) return false;
     s.scene=scene();
     if(s.scene!=Scene::Ruins && s.scene!=Scene::Interior) return false;
     // 0x3272df clears mode on the final frame. Only the same visible
