@@ -514,6 +514,66 @@ reopening, rapid moves, the busiest available hotspot list and any speech
 cut off by a load. Static evidence and replay limits are in
 [Celsius Mission Select](ffx2-addresses.md#celsius-mission-select).
 
+## Round 26
+
+Use the experimental build, English text and NVDA capture. Preserve saves
+and starting settings. Do not save. Record key, native and audible times
+separately. Use one Enter per spoken choice. Stop on an unknown prompt.
+
+1. Load only slot zero, Floating Ruins Upper Tier, play time 001:56:25.
+   Confirm Yes. In F8 keep Auto walk off and Mission cues on. Check
+   Autodetail before toggling F7. After **each** load press V, Config,
+   Enter. From Spherechanges move Down to ATB Mode, Right from Active
+   to Wait. Down to ATB Speed, Left from Normal to Slow. Keep Cursor
+   Default. Backspace out and reopen to verify. Wait protects submenus
+   and target selection. The top command row still runs in real time.
+2. From All press Shift+Right Bracket twice for Event. Grave scans,
+   P checks distance and Backslash routes. Follow Jump point, Climb
+   point and Drop point. Hold X before Up+Right on the diagonal.
+   Follow Paine ledge, Stairs and Foot of stairs. Shift+Left Bracket
+   for Exit, Elevator room. Return to Event, Elevator controls, “Start
+   the elevator.” Take Base drops 1–5 without X.
+3. At Base jump 6 hold X before moving east (Right in round 25).
+   Release both on landing and rescan. Follow the last named step
+   through climb 13. Do not force a fall. If one occurs, release both,
+   press Shift+M, Grave, P and Backslash. Expect “Fall. Return to Base
+   climb 8, first climb” on the recorded shelf. Hold X before moving
+   as directed. Rescan for second and third climbs, then Base climb 8
+   or the current later step. Follow Eastern passage if offered.
+4. Use the [Leblanc plan](#leblanc). Target Logos, Leblanc, then Ormi.
+   Confirm the spoken target. Attack twice with Rikku or heal. As Yuna
+   confirm Trigger Happy's target once, then immediately tap and release
+   D repeatedly during the burst. Use the announced binding if different.
+   Check Shift+H in a list. Heal before danger and use Phoenix Down on
+   a KO. For Hi-Potion compare the ally's HP immediately before and after.
+   At 1/241 expect “healed for 240”. Listen for “[target] Miss” on a miss.
+5. In Item or Swordplay move to a blank cell and back. Expect “Empty”
+   once per visit. Check Power Break and Flametongue at 4 MP. With F7
+   Autodetail off keep the cost and use F11 for full help. Restore F7.
+   If five 4 MP casts leave Paine at 2 of 22 MP, try the skill once.
+   Expect “Not enough MP.” and no target list. Backspace and use Attack.
+   Prioritize winning. Record any unavailable checks for a later fight.
+6. Dismiss “Outrun the Leblanc Syndicate!” Check T twice while moving.
+   Listen for automatic minute marks and 30, 10 and 5 seconds if reached.
+   Follow Race jump with X, Race drop without X and Race climb with X.
+   Release and scan. Expect “Entrance jump” or “Entrance jump crossed”
+   followed by Ruins doorway. Use Exit for Ruins interior. Listen for
+   one automatic time if unchanged across the room change. T still works.
+   Do not spend the run waiting. At natural expiry expect one “Mission
+   timer. Time's up.” Try T while zero remains displayed.
+7. In Passage switch back to Event. Follow Hall climb, First switch
+   climb and Mysterious switch 1. Check for one current step without
+   A/B duplicates. At the approach release movement and press Backslash.
+   If told to turn, tap that direction and press Backslash again. On
+   “Press Confirm” use Enter once. Listen for “Mysterious Switch” and
+   confirm “Touch it.” If blocked, record Shift+M, P, Backslash and the
+   exact response to Enter. Stop before guessing or repeating Enter.
+8. Rescan for First switch drop. Release X for drops. Repeat with Second
+   switch climb, Mysterious switch 2 and Second switch drop. Continue
+   [Floating Ruins step 9 onward](#floating-ruins-mission) through Passage
+   jump and the summit. Record where control or speech stops. Restore
+   starting settings and verify preserved saves.
+
 ## Round 25
 
 Use the experimental build, English text and NVDA capture. Preserve saves

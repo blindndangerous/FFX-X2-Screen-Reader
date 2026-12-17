@@ -1,5 +1,100 @@
 # FFX-2 address evidence
 
+## December 16 X-2 round 25
+
+Round 25 used the Upper Tier autosave at 001:56:25. The second run won
+the Leblanc fight on Wait and Slow. It reached the first switch after
+the clock expired. The changes below need [round 26](ffx2-ingame-checklist.md#round-26)
+with the experimental build. Addresses are RVAs in the pinned X-2 image.
+
+### Battle commands and popups
+
+Session B recorded 13 label-1 popups without a spoken outcome. The
+target byte and label are independent of the numeric flags. Capture
+the target's name even without HP or MP and say “Miss” for label 1.
+Label 2 uses sprite 0x29. Neither the sprite number nor these sessions
+establish Guard or Immune. Keep its numeric log. Development builds
+record up to 12 unresolved popup contexts with target, command, flags
+and hit count.
+
+At 20:36:07 the Hi-Potion line reported 1000 for Paine at 1/241.
+The result at 0x2428e0 calls the HP update at 0x242b6c. The update
+at 0x21b750 clamps to maximum HP (+0x384) before the popup call at
+0x242df3. Pair the party member's HP (+0x3b4) at entry and popup
+only for the same actor, target, command, generation and parent call.
+A nested application restores the enclosing state. Only the native
+owner retains the actor address. The worker reports the gain from
+zero through the nominal amount. Unpaired popups keep their amount.
+Development builds record up to eight HP restore samples with the
+native amount, paired values and whether the comparison succeeded.
+
+The command help reader saw 0xff at 20:32:00 and 20:40:54. This is
+an empty cell with no kernel row. Focus now says “Empty” once.
+In the installed 0x8c-byte command records, +0x26 gives 4 for Power
+Break (0x3065) and Flametongue (0x3069), zero for Trigger Happy
+(0x3032) and Swordplay (0x301f). List draw 0x356d2b and validation
+0x21a8bb use 0x21acd0. Exclude HP costs (+0x14 bit 28). Account for
+free casting (+0x434 mask 0x2000), half and one MP (+0x654 masks 4
+and 8) and double cost (+0x650 mask 0x20, categories 1 and 2).
+Positive MP belongs to the name. Autodetail adds help and F11 repeats
+the full line.
+
+The grouped hook at 0x359b90 observes failed main-story command checks.
+Only the Confirm returns at 0x35091a, 0x3514c6, 0x351dd7, 0x351e8d
+and 0x351f00 qualify. The native branches play error sound 3. Ignore
+automatic selection, successful checks and other actors. Compare MP
+(+0x3b8) with the effective cost unless the bypass at 0x9f68c5 is set.
+Speak “Not enough MP.” for a shortfall and “Unavailable.” for other
+rejected skills. Development builds record up to 16 such decisions.
+
+### Mission clock
+
+At 20:51:12.853 and 20:51:14.904 the outgoing map request and incoming
+resource load spoke the same 122 seconds in generations 4 and 5.
+The preparation worker suppresses the same accepted automatic time
+in the opposite room on the next generation. Plain T remains explicit.
+At 0x3272a4 through 0x3272df the last tick clears both counters and
+mode. Accept stopped zero only for an already tracked clock with the
+same visible timer page, scene and generation. A cold zero cannot
+start the timer. Development builds record up to
+eight final transitions with the room, epoch, mode, seconds, frames and
+page visibility. Live page lifetime at expiry still needs confirmation.
+
+### Base recovery, entrance and switches
+
+The recorded fall at X 251.2, Y 765.9, Z 40.2 fits mtgz12 face 108
+within 0.04 vertical units. Its lower shelf connects to the Base climb
+8 terrace through three climb edges. The installed replay checks
+111/229 to 107, 196/228 to 193 and 1217/224 to 120. An extra lower
+ledge uses 200/234 to 198. The Event row says “Fall” on the lower
+shelf. Rescan on each landing. No automatic movement crosses the gaps.
+
+At X 88.5, Y 509.9, Z 128.6 the race position fits face 1451, beyond
+the entrance jump. A scan on face 312 still names the jump. From Race
+climb directly to the enabled doorway (65) or interior line (49),
+the worker prefixes “Entrance jump crossed.” once for that transition.
+Development builds log up to 16 rescans from jump 6, the lower route
+or Race climb, including the floor, player position and next guide.
+
+The Passage script mtgz1400 has 11916 code bytes and 50 workers.
+Local 17 entry 2 at 0x1df9 tests byte 0x9a mask 0x20. The unpressed
+branch calls worker 7 entry 3 at 0xf04. Calls at 0xf22 and 0xf34 open
+“Mysterious Switch” in slot 2. The choice at 0xf4c offers “Touch it.”
+and “Never mind.” The first choice sets the bit at 0xf9a. Local 18
+uses mask 0x40 and worker 7 entry 4. The archive replay pins both
+dispatches, the first prompt, choice rows and both progress writes.
+
+Native evaluation at 0x321648 through 0x321767 considers enabled Talk
+on Confirm. It uses reach +0x40 plus controller +0x1f0, controller
+position +0x218, player facing +0x34 and angle +0x3c. Selection
++0x1e8 is transient. Retain the reachable walk marker. Use the enabled
+control's center and a conservative radius for the turn or Confirm cue
+on Backslash. Hide the two redundant A/B events only while the chapter
+one guide owns this script. Missing geometry or facing never authorizes
+a Confirm cue. Up to 16 explicit switch routes per development run
+log floor, pose, center, reach, height, angle and facing. The cue does
+not issue input or claim that the game accepted it.
+
 ## December 16 X-2 round 24
 
 ### Floating Ruins Base
@@ -2742,7 +2837,7 @@ Here, **proven** means directly present in the disassembly; **inferred** means
 interpretation from code shape. Neither word means live-confirmed.
 
 - Message tick `0x354da0`: `8A 15 ?? ?? ?? ?? 84 D2 74 1F`. **Proven:** it walks all eight queue slots, tests byte +0 (active), decrements the frame word at +0xc, and clears +0 when the countdown expires. Tick code does not inspect slot +1; draw code builds actor totals by testing +0 and reading actor word +2. Queue `0xdb7be0` has eight 0x10-byte slots: +0 active, +1 flag, +2 actor, +4 text pointer, +0xc frames. Window N uses the pointer at `0x12ef5b0 + 4*N`, with N equal to slot + 8. Variable records are 0x10 bytes each. Type byte +1 selects string pointer (0) or number (1) at +4. **Open:** whether +1 affects a separate draw path remains untraced.
-- Popup `0x35d3c0`: `55 8B EC 83 EC 2C A1 ?? ?? ?? ??`. **Proven:** static callers are action result `0x2428e0` and regen `0x20b670`; the 0x14-byte popup holds target byte +0, label byte +1, hit count +2, command word +4, display flags word +6 (bit 0 HP, bit 1 MP), signed HP at +8 and signed MP at +0xc. Negative amounts restore. Labels 1 and 2 draw sprites 0x28 and 0x29. **Open:** popup label meanings require live reads. Status transitions have a separate owner below.
+- Popup `0x35d3c0`: `55 8B EC 83 EC 2C A1 ?? ?? ?? ??`. **Proven:** static callers are action result `0x2428e0` and regen `0x20b670`; the 0x14-byte popup holds target byte +0, label byte +1, hit count +2, command word +4, display flags word +6 (bit 0 HP, bit 1 MP), signed HP at +8 and signed MP at +0xc. Negative amounts restore. Labels 1 and 2 draw sprites 0x28 and 0x29. [Round 25](#december-16-x-2-round-25) identifies label 1 as Miss. Label 2 remains open. Status transitions have a separate owner below.
 - Death `0x2424b0`: `55 8B EC 83 EC 10 53 56 57 FF 75 08 33 DB`. **Proven:** it checks actor-used state, sets latch at actor +0x1787, and writes KO flags when HP is zero. **Open:** caller scenario behavior is not live-checked.
 - Battle start `0x2076c0`: `55 8B EC 83 EC 08 53 8B 5D 08 56 57 85 DB 75 0E`. **Proven:** it loads an encounter, sets loading state, clears encounter bytes and calls message/HUD reset. **Open:** actual intro and formation behavior is unverified.
 - Results open `0x3712c0`: `55 8B EC 83 EC 14 C6 05 ?? ?? ?? ?? 00`. **Proven:** it initializes result text and state at `0x12bed90`; battle source is 2. Reward data at `0x16cca20` spans 0x1c8 bytes. Dwords +0 and +4 are EXP and gil. Dressphere and grid count/ID word pairs start at +0x182 and +0x1a4 respectively. The reader copies opening totals before their countdown.
@@ -2801,7 +2896,7 @@ other statuses, enemy vitals, Scan and Last Mission stay outside this reader.
 ### Experimental battle speech and review
 
 - The tick observes the displayed line, including action names. A changed text pointer, actor, variable type or raw value starts a new line. A renewed countdown also starts a line. Inactive slots and encounter starts clear the history. The next tick can retry a refused capture. Changes that leave no observable difference between ticks cannot be distinguished.
-- Popup and KO packets retain the target name. The worker uses the shared FFX damage, healing and KO wording. It logs numeric popup labels without assigning words. A new encounter invalidates old messages, menu observations, KO transitions and result announcements.
+- Popup and KO packets retain the target name. The worker uses the shared FFX damage, healing and KO wording. It says Miss for label 1 and logs unknown labels. A new encounter invalidates old messages, menu observations, KO transitions and result announcements.
 - Only source 2 opens battle review. EXP and gil retain their opening values through countdown and capture retries. A single category-6 grid or category-5 dressphere can add a named row. An unresolved row stays silent and logs the ID and count. End-kind meanings remain unbound. See [battle events](#main-story-battle-events-and-rewards) for AP, items, status and ready evidence.
 - F7 toggles Autodetail for optional rewards. The same setting appears under Miscellaneous in F8. Earned totals always accompany the heading. Use arrows or comma and period to review. I on the heading reads the full page. Fast Confirm keeps accepted totals, as in FFX. State 0x18 releases review keys, pending live confirmation of departure.
 
@@ -2811,7 +2906,7 @@ Gameplay, NVDA delivery and timing remain unverified.
 
 Static analysis of the same pinned image. All addresses are RVAs.
 `FFX2_EXPERIMENTAL_BATTLE` and the main-story check apply throughout.
-All twenty battle sites must pass signature checks and attach before any
+All 21 battle sites must pass signature checks and attach before any
 callback acts. The five additional sites use the existing event worker and
 shared results review. Native callbacks keep only bounded samples. The
 preparation worker owns decoding, status comparisons, diagnostics and speech.
