@@ -53,6 +53,18 @@ void prepareScan(speechq::Header header,const ScanSnapshot& s) {
         const auto element=label(s.elements[i]),effect=label(s.effects[i]);
         if(!element.empty() && !effect.empty()) line+=L". "+element+L": "+effect;
     }
+    const auto strip=[&](const ScanStrip& icons,const wchar_t* heading) {
+        bool first=true;
+        for(const auto& icon:icons) {
+            const auto text=label(icon.name);
+            if(text.empty()) continue;
+            line+=first?heading:L", ";first=false;
+            line+=text;
+            if(icon.magnitude) line+=L" "+std::to_wstring(icon.magnitude);
+        }
+    };
+    strip(s.status,L". Status: ");
+    strip(s.immune,L". Immune: ");
     const auto description=decode(s.description,s.length);
     if(!description.empty()) line+=L". "+description;
     header.ticketSource=&scanVersion;header.ticket=s.version;

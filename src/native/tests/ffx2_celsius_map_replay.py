@@ -50,6 +50,15 @@ def check_transitions(exe):
     check(0x357f32, bytes.fromhex("66 39 05 02 82 1b 01 75 62 0f bf 05 04 82 1b 01"))
     check(0x35f3d3, bytes.fromhex("ff 35 0c 82 1b 01 8d 45 bc ff 35 08 82 1b 01"))
     check(0x35f466, bytes.fromhex("ff 35 14 82 1b 01 8d 45 bc ff 35 10 82 1b 01"))
+    # Scan status and immunity rows. Status checks skip empty icons, while
+    # 0xff resistance both clears an applied bit and populates the second strip.
+    check(0x35f570, bytes.fromhex("8a 1c f5 28 82 1b 01 80 fb ff"))
+    check(0x35f5b6, bytes.fromhex("66 83 3c f5 2a 82 1b 01 01"))
+    check(0x35f8f0, bytes.fromhex("8a 04 fd ec 82 1b 01 88 45 a7 3c ff"))
+    check(0x35b810, bytes.fromhex("3d ff 00 00 00 75 58 0f b6 74 7d 91"))
+    check(0x224d16, bytes.fromhex("80 bc 07 04 04 00 00 ff 75 0d"))
+    check(0x35b68c, bytes.fromhex("e8 af 21 ec ff 83 c4 0c 89 04 f5 2c 82 1b 01 fe 05 25 82 1b 01"))
+    check(0x35b85a, bytes.fromhex("e8 e1 1f ec ff 89 04 f5 f0 82 1b 01 83 c4 0c fe 05 e8 82 1b 01"))
     # Battle results initialize, trigger and fast-forward the level banners.
     check(0x371560, bytes.fromhex("c6 86 c8 ee 6b 01 ff"))
     check(0x3717c4, bytes.fromhex("c6 80 c8 ee 6b 01 00"))

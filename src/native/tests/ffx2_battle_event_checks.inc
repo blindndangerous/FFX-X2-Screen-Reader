@@ -1,4 +1,6 @@
 // Literal event layouts for the experimental hook fixture.
+template<class Capture,class BeforeDrain>
+void timedEvents(const char* scenario,Capture capture,BeforeDrain beforeDrain);
 void scanChecks() {
     constexpr uintptr_t panel=0xdb8200,visible=0xdb7ce4,labels=0x2500000,description=0x2600000;
     const auto tick=[] {call(Ffx2Only::BattleMessageTick);};
@@ -8,14 +10,42 @@ void scanChecks() {
     memory[labels]=kernelTable(0x20,8,{{0x11,{"Fire",""}},{0x19,{"Weak",""}}});
     memory[description]=encode("A guard.");
     put(address(panel+0x1ac),description);
+    // The two 24-icon strips are sparse. Both captions rotate while every
+    // occupied icon remains visible. A stale pointer in a blank cell is inert.
+    constexpr uintptr_t poison=description+0x100,power=poison+0x100,sleep=power+0x100;
+    memory[poison]=encode("Poison");memory[power]=encode("Power down");memory[sleep]=encode("Sleep");
+    auto strip=[](uintptr_t at,unsigned slot,uint8_t id,int16_t amount,uintptr_t text) {
+        auto& cells=memory[at];cells.resize(24*8,0xff);
+        auto p=cells.data()+slot*8;p[0]=id;std::memcpy(p+2,&amount,2);std::memcpy(p+4,&text,4);
+    };
+    put(address(panel+0x25),uint8_t{2});put(address(panel+0xe8),uint8_t{1});
+    strip(address(panel+0x28),0,0xff,0,sleep);
+    strip(address(panel+0x28),3,2,1,poison);
+    strip(address(panel+0x28),23,0x14,-2,power);
+    strip(address(panel+0xec),7,5,1,sleep);
     auto& view=memory[address(panel)];
     view={1,3,0,16,16,0,0,0,120,0,0,0,144,1,0,0,10,0,0,0,20,0,0,0,0,255,255,255,255,255};
     tick();check(drain().empty(),"Scan opening animation reveals nothing");
     view[1]=4;put(address(visible),0u);tick();check(drain().empty(),"hidden Scan panel reveals nothing");
-    put(address(visible),1u);queueReady=false;tick();queueReady=true;tick();tick();
-    memory[description]=encode("Later");view[8]=60;
-    check(drain()==L"Scan. Goon: HP 120/400. MP 10/20. Fire: Weak. A guard." && emitted.size()==1,
-        "Scan retries and reads displayed pairs, elements and description from owned bytes exactly once");
+    put(address(visible),1u);
+    timedEvents("first Scan with queue retry",[&]{queueReady=false;tick();queueReady=true;tick();tick();},[&]{
+        memory[description]=encode("Later");view[8]=60;memory[poison]=encode("Different");
+    });
+    check(spoken==L"Scan. Goon: HP 120/400. MP 10/20. Fire: Weak. Status: Poison, Power down 2. Immune: Sleep. A guard." && emitted.size()==1,
+        "Scan retries and copies name, pairs, elements, both sparse status strips and description once");
+    put(address(panel+0x24),uint8_t{23});tick();
+    check(drain().empty(),"rotating icon caption does not repeat Scan");
+    view[1]=5;tick();view[1]=4;put(address(panel+0x25),uint8_t{});put(address(panel+0xe8),uint8_t{25});
+    timedEvents("warm Scan",tick,[]{});
+    check(spoken==L"Scan. Goon: HP 60/400. MP 10/20. Fire: Weak. Later","empty and malformed strips cannot leak old names");
+    put(address(panel+0x25),uint8_t{24});put(address(panel+0xe8),uint8_t{24});
+    for(unsigned i=0;i<24;++i) {
+        strip(address(panel+0x28),i,2,1,poison);strip(address(panel+0xec),i,5,1,sleep);
+    }
+    timedEvents("four rapid Scan pages with 48 icons",[&]{
+        for(unsigned i=0;i<4;++i) {view[1]=5;tick();view[1]=4;tick();}
+    },[]{});
+    check(emitted.size()==1 && spoken.find(L"Immune: Sleep")!=spoken.npos,"only the latest full Scan page survives");
     view[1]=5;tick();view[1]=4;view[8]=120;tick();view[0]=0;tick();
     check(drain().empty(),"closing Scan retires queued speech");
     view[0]=1;view[4]=255;tick();check(drain().empty(),"invalid Scan target is silent");

@@ -20,7 +20,32 @@ unsigned shownEpoch=0,shownActor=CharacterSlots;
 void label(ScanLabel& out,uintptr_t table,unsigned id) {
     out.length=captureFfx2ShortLabel(table,id,out.bytes.data(),static_cast<unsigned>(out.bytes.size()));
 }
+void captureStrip(ScanStrip& out,uintptr_t base,bool immune) {
+    // 0x35f570 and 0x35f8f0 draw all occupied slots. Only the caption
+    // index rotates. Never carry the native label pointers to preparation.
+    struct Cell {uint8_t icon,padding;int16_t value;uintptr_t text;};
+    static_assert(sizeof(Cell)==8);
+    const unsigned count=read<uint8_t>(base+(immune?0xe8:0x25));
+    if(!count || count>out.size()) return;
+    std::array<Cell,24> cells;
+    if(!copy(base+(immune?0xec:0x28),cells.data(),sizeof cells)) return;
+    unsigned occupied=0;
+    for(const auto& cell:cells) if(cell.icon!=0xff) ++occupied;
+    if(occupied!=count) return;
+    for(unsigned i=0;i<cells.size();++i) {
+        const auto& cell=cells[i];
+        if(cell.icon==0xff || !cell.text) continue;
+        auto& name=out[i].name;
+        name.length=captureFfx2Encoded(cell.text,name.bytes.data(),static_cast<unsigned>(name.bytes.size()));
+        // Stat icons select the sign-specific label at construction and
+        // draw the absolute value separately at 0x35f5e2.
+        if(!immune && cell.icon>=0x14 && cell.icon<=0x1a)
+            out[i].magnitude=cell.value<0?-cell.value:cell.value;
+    }
+}
 void details(ScanSnapshot& s,const Panel& panel,uintptr_t base) {
+    captureStrip(s.status,base,false);
+    captureStrip(s.immune,base,true);
     const auto description=read<uintptr_t>(base+0x1ac);
     if(description) s.length=captureFfx2Encoded(description,s.description.data(),static_cast<unsigned>(s.description.size()));
     const auto type=read<unsigned>(base+0x1b0);
