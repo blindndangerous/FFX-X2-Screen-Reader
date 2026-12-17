@@ -446,10 +446,10 @@ void pumpController() {
     publish(result.exclusive || modMenuActive() || utilityConsoleActive());
 }
 bool controllerOwned() { XINPUT_STATE state{};return currentState(state); }
-void fieldMovementStick(int& x,int& y) {
+bool fieldMovementStick(int& x,int& y) {
     // pumpController has already checked the frame and device on this thread.
-    if(!owned.load(std::memory_order_acquire)) {x=y=0;return;}
-    x=physicalState.lx;y=physicalState.ly;
+    if(!owned.load(std::memory_order_acquire)) return false;
+    x=physicalState.lx;y=physicalState.ly;return true;
 }
 void resetControllerInput(unsigned previousEpoch) {
     owned=false;

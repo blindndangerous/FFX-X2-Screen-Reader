@@ -143,7 +143,7 @@ HeldDirection heldDirection;
 struct MovementBlock {
     Point position,direction;
     HeldDirection held;
-    bool walking,released=false;
+    bool walking,released=false,turned=false;
     double excludedForward=0,lateralOrigin=0;
 };
 std::optional<MovementBlock> blocked;
@@ -639,24 +639,45 @@ void capture(Event&) {
 }
 bool observationNeeded() {return interested.load(std::memory_order_acquire) || nav::navigationDataPending() || navRouteKnown() || ownedGuideRefreshDeferred();}
 void actorEvent(Event&) {finishMapArrival();if(observationNeeded()) nav::requestNavigationScene();}
+constexpr double halfOctantCos=.9238795325112867; // 22.5 degrees
 // The native aggregate sees both keyboard bindings and the D-pad. Observe
 // releases here even when there is no movement call between two presses.
 void fieldMovementInput(Event&) {
     if(!nativeGameThread()) return;
     uint16_t held=0;
     if(!copy(address(pedestal_rva::Held),&held,sizeof(held))) return;
-    const unsigned bits=held>>12; // Up, Left, Down, Right.
-    int x=0,y=0;fieldMovementStick(x,y);
+    const unsigned bits=held>>12; // Up, Right, Down, Left.
+    int x=0,y=0;
+    if(!fieldMovementStick(x,y) && !bits && heldDirection.stick) return;
     // Use the manual takeover threshold to start, half for a clear release.
     const int threshold=heldDirection.stick?2500:5000;
     if(std::abs(x)>=threshold || std::abs(y)>=threshold) heldDirection={x,y,true};
-    else heldDirection={int((bits>>3)&1)-int((bits>>1)&1),int(bits&1)-int((bits>>2)&1)};
-    if(blocked && !blocked->walking && blocked->held.active() && !heldDirection.active()) blocked->released=true;
+    else heldDirection={int((bits>>1)&1)-int((bits>>3)&1),int(bits&1)-int((bits>>2)&1)};
+    if(!blocked || blocked->walking || !blocked->held.active() || blocked->released) return;
+    if(!heldDirection.active()) {blocked->released=true;return;}
+    // A player can probe along a wall and turn back before the next refusal.
+    const auto& prior=blocked->held;
+    if(blocked->turned || (prior.x==heldDirection.x && prior.y==heldDirection.y)) return;
+    const double dot=double(prior.x)*heldDirection.x+double(prior.y)*heldDirection.y;
+    blocked->turned=dot<std::hypot(prior.x,prior.y)*std::hypot(heldDirection.x,heldDirection.y)*halfOctantCos;
 }
 enum class Contact {Same,First,Press,Turn,RequestedTurn,Forward};
 Contact manualContact(MovementBlock& block,Point player,const Event& e,double requested,bool refused) {
-    constexpr double halfOctantCos=.9238795325112867; // 22.5 degrees
-    const auto& axis=block.direction;
+    auto& axis=block.direction;
+    const double rx=e.values[3],rz=e.values[4];
+    // A camera-relative hold can acquire a new world axis. Count the first
+    // free stride, but never infer a cut from a refused or deflected request.
+    if(!refused && block.held.active() && !block.released && !block.turned && requested>.05 &&
+        axis.x*rx+axis.z*rz<requested*halfOctantCos) {
+        const double mx=player.x-e.values[0],mz=player.z-e.values[2];
+        const double along=(mx*rx+mz*rz)/requested;
+        if(along>=requested*.5 && along>=std::hypot(mx,mz)*halfOctantCos) {
+            axis={rx/requested,0,rz/requested};
+            const double x=e.values[0]-block.position.x,z=e.values[2]-block.position.z;
+            block.excludedForward=x*axis.x+z*axis.z;
+            block.lateralOrigin=x*axis.z-z*axis.x;
+        }
+    }
     const double dx=player.x-block.position.x,dz=player.z-block.position.z;
     const double forward=dx*axis.x+dz*axis.z,lateral=dx*axis.z-dz*axis.x;
     // Even a shallow slide can travel far along the requested axis.
@@ -669,14 +690,15 @@ Contact manualContact(MovementBlock& block,Point player,const Event& e,double re
     if(!refused) return Contact::Same;
     if(heldDirection.active()) {
         if(block.released || !block.held.active()) return Contact::Press;
-        const auto& held=block.held;
-        const double dot=double(held.x)*heldDirection.x+double(held.y)*heldDirection.y;
-        if(dot<std::hypot(held.x,held.y)*std::hypot(heldDirection.x,heldDirection.y)*halfOctantCos) return Contact::Turn;
+        if(block.turned) return Contact::Turn;
     } else if(block.held.active()) return Contact::Same; // Coasting after a release.
     else if(axis.x*e.values[3]+axis.z*e.values[4]<requested*halfOctantCos) return Contact::RequestedTurn;
     // Test at the next refusal, after a ledge bounce can return to its
     // starting point. Require at least a tenth of a spoken step in free travel.
-    if(forward-block.excludedForward>=UnitsPerStep*.1) return Contact::Forward;
+    // A reversal may change the axis twice in one bounce. The original
+    // contact still has to be behind us by a meaningful distance.
+    constexpr double travel=UnitsPerStep*.1;
+    if(forward-block.excludedForward>=travel && distanceXZ(player,block.position)>=travel) return Contact::Forward;
     block.excludedForward=std::max(block.excludedForward,forward);
     return Contact::Same;
 }

@@ -7,7 +7,8 @@ void initializeControllerBindings(); // Bootstrap load before hook publication.
 void pumpController();
 bool controllerOwned();
 // Native field owner only. Read the player's left stick before assistance.
-void fieldMovementStick(int& x,int& y);
+// A missing sample cannot establish that the player centered the stick.
+bool fieldMovementStick(int& x,int& y);
 void drainController();
 int controllerBinding(int command);
 const wchar_t* controllerControlNameLiteral(int control); // Immutable ready label, no formatting.

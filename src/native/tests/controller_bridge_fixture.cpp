@@ -198,11 +198,10 @@ int main() {
     button(pad::Left,false); button(pad::Up,true); check(lastVk==VK_OEM_4 && lastShift && !readGame(),"field up selects previous category"); button(pad::Up,false);
     SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_LEFTX,25000); pumpController();
     button(pad::Right,true); readGame(); check(lastVk==VK_OEM_6 && game.Gamepad.sThumbLX>20000 && !game.Gamepad.wButtons,"field navigation preserves analog movement and masks only command");
-    int stickX=0,stickY=0;fieldMovementStick(stickX,stickY);
-    check(stickX==game.Gamepad.sThumbLX && !stickY,"field contact sees the physical left stick alongside a consumed command");
+    int stickX=0,stickY=0;
+    check(fieldMovementStick(stickX,stickY) && stickX==game.Gamepad.sThumbLX && !stickY,"field contact sees the physical left stick alongside a consumed command");
     button(pad::Right,false); SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_LEFTX,0); pumpController();
-    fieldMovementStick(stickX,stickY);
-    check(!stickX && !stickY,"field contact sees the centered stick without a movement callback");
+    check(fieldMovementStick(stickX,stickY) && !stickX && !stickY,"field contact sees the centered stick without a movement callback");
     SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_RIGHT_TRIGGER,32767); pumpController(); readGame();
     check(lastVk==VK_OEM_5 && !game.Gamepad.bRightTrigger,"field right trigger reads route without game trigger leakage");
     SDL_SetJoystickVirtualAxis(joystick,SDL_GAMEPAD_AXIS_RIGHT_TRIGGER,-32768); pumpController();
@@ -366,6 +365,7 @@ int main() {
     check(lastVk==VK_RIGHT && lastControl && !readGame(),"View then Right reviews Sensor information without moving the target");
     button(pad::Right,false); sensorReview=false;
     SDL_DetachVirtualJoystick(id); pumpController(); check(!controllerOwned(),"disconnect releases ownership");
+    check(!fieldMovementStick(stickX,stickY),"an unowned controller cannot report a centered stick");
     SDL_CloseJoystick(joystick);
     const auto replacement=SDL_AttachVirtualJoystick(&descriptor);
     check(replacement!=0,"reconnected virtual gamepad");
