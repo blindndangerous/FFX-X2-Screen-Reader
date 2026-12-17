@@ -998,10 +998,30 @@ int main(int argc, char** argv) {
     check(navUpdates==fieldUpdates && targetUpdates==fieldTargets && workerReads==fieldWorkers,"battle animation callbacks do no field-navigation work");
     set<uint8_t>(0xd2a8e0,0); scene=4; event(0x43d3b0,0);
     check(navUpdates==fieldUpdates && targetUpdates==fieldTargets && workerReads==fieldWorkers,"native menus do no field-navigation work");
-    scene=0; event(0x43d3b0,0); expect(L"Movement blocked","collision refusal gives concrete movement feedback");
+    scene=0; count=said.size();event(0x43d3b0,0);
+    check(said.size()==count+1 && said.back().first==L"Movement blocked","collision refusal gives concrete movement feedback");
     count=said.size(); event(0x43d3b0,0); check(said.size()==count,"held obstruction is one event edge");
+    // Djose Temple: the same held Left spoke again 401 ms later. The log
+    // lacks individual poses. Model a small accepted slide just before
+    // the second refusal, twelve field updates after the first cue.
+    for(int frame=2;frame<=12;++frame) {
+        ++fixtureInputRevision; // A physical hold advances the revision every poll.
+        event(0x43d3b0,0,[=]{if(frame==11) set<float>(actors+0x14,.04f);});
+    }
+    check(said.size()==count,"Djose held wall contact survives a tiny slide without repeating");
+    set<float>(actors+0x4c,0);event(0x43d3b0,0,[=]{set<float>(actors+0x14,0);});
+    set<float>(actors+0x4c,1);event(0x43d3b0,0);
+    check(said.size()==count,"one idle update and return at the wall do not start a new contact");
+    set<float>(actors+0x54,1);event(0x43d3b0,0);event(0x43d3b0,0);
+    check(said.size()==count+1 && said.back().first==L"Movement blocked","turning diagonally at the wall starts one new contact");
+    set<float>(actors+0x54,0);event(0x43d3b0,0);
+    check(said.size()==count+2 && said.back().first==L"Movement blocked","turning back restores the original direction immediately");
+    for(int frame=1;frame<=5;++frame) event(0x43d3b0,0,[=]{set<float>(actors+0xc,.04f*frame);});
+    event(0x43d3b0,0);
+    check(said.size()==count+3 && said.back().first==L"Movement blocked","slow net movement re-arms the next wall");
     event(0x43d3b0,0,[=]{set<float>(actors+0xc,2);});
-    event(0x43d3b0,0); expect(L"Movement blocked","new collision refusal after movement is spoken again");
+    event(0x43d3b0,0);
+    check(said.size()==count+4 && said.back().first==L"Movement blocked","new collision refusal after movement is spoken again");
     set<float>(actors+0xc,0);
     event(0x43d3b0,0,[=]{set<float>(actors+0xc,2);});
     fixtureWalking=fixtureRoute=true;fixtureLeg={};fixtureLeg.arrived=true;

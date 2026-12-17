@@ -132,7 +132,12 @@ struct Owned {
 };
 ProcessStorage<Owned> storage;
 std::atomic<bool> interested{false};
-bool blocked=false,refusedWalkStep=false;
+struct MovementBlock {
+    Point position,direction;
+    bool walking;
+};
+std::optional<MovementBlock> blocked;
+bool refusedWalkStep=false;
 std::atomic<unsigned> canceledWalkInput{~0u};
 Owned& owned() {return storage.get();}
 bool visible(const Entity& e) {
@@ -631,7 +636,7 @@ void movementBefore(Event& e) {
 void movementAfter(Event& e) {
     if(inBattle() || scene || airshipNavigationUiActive() || !e.before[0] || static_cast<uintptr_t>(e.before[0])!=playerActor()) return;
     const auto player=playerPosition();const double requested=std::hypot(e.values[3],e.values[4]),accepted=distanceXZ(player,{e.values[0],e.values[1],e.values[2]});
-    const bool obstructed=e.before[1] && requested>.05 && accepted<std::min(.05,requested*.02);NavLeg leg;
+    const bool obstructed=e.before[1] && requested>.05 && accepted<std::min(.05,requested*.02);
     // Only a new blocked pose reads the copied leg. A read on every movement
     // update spent the held copy that the walk's own read relies on.
     const bool walking=autoWalkActive();
@@ -641,8 +646,20 @@ void movementAfter(Event& e) {
     // Confirm it on the next movement only for assisted steering.
     const bool sustained=obstructed && !recovering && !coasting && (!walking || refusedWalkStep);
     refusedWalkStep=walking && obstructed && !recovering;
-    const bool settling=sustained && !blocked && walking && navLeg(leg) && (leg.arrived || leg.pendingObservation) && inInteractionZone(leg.target.zone,player);
-    if(sustained && !blocked && !settling) output(L"Movement blocked",false,"navigation-blocked");blocked=sustained;
+    if(blocked && (blocked->walking!=walking || recovering || coasting || (walking && !sustained))) blocked.reset();
+    if(blocked && !walking) {
+        // The input revision advances on every held poll. Compare with the
+        // first contact so jitter stays quiet and slow progress accumulates.
+        constexpr double halfOctantCos=.9238795325112867; // 22.5 degrees
+        const auto along=blocked->direction.x*e.values[3]+blocked->direction.z*e.values[4];
+        if(distanceXZ(player,blocked->position)>.1 || (requested>.05 && along<requested*halfOctantCos)) blocked.reset();
+    }
+    if(sustained && !blocked) {
+        blocked=MovementBlock{player,{e.values[3]/requested,0,e.values[4]/requested},walking};
+        NavLeg leg;
+        const bool settling=walking && navLeg(leg) && (leg.arrived || leg.pendingObservation) && inInteractionZone(leg.target.zone,player);
+        if(!settling) output(L"Movement blocked",false,"navigation-blocked");
+    }
     if(observationNeeded()) nav::requestNavigationScene();captureWallCues();
 }
 void wallBefore(Event& e) {if(e.args[0]>64) return;using Getter=unsigned(__cdecl*)(unsigned);e.before[0]=reinterpret_cast<Getter>(address(0x43e960))(static_cast<unsigned>(e.args[0]));e.before[1]=1;}
@@ -699,7 +716,7 @@ bool devNavigationDump(const wchar_t* name) {
 void refreshSelectedBeacon() {enqueue(nav::Query::Beacon);}
 bool requestNavigationAssistRoute() {return nav::submitNavigationQuery(nav::Query::AssistRoute);}
 void requestNavigationAssistInstruction() {enqueue(nav::Query::AssistInstruction);}
-void resetNavigation() {canceledWalkInput=~0u;if(floorPanelChunk.exchange(0)) floorPanelRevision.fetch_add(1);floorPanelScriptActive=false;floorPanelScriptDirty=false;nav::invalidateNavigationIntents();nav::resetNavigationObservations();resetReachability();suspendAutoWalk();cancelPedestal();resetNavigationScripts();resetNavAudio();interested=false;}
+void resetNavigation() {blocked.reset();refusedWalkStep=false;canceledWalkInput=~0u;if(floorPanelChunk.exchange(0)) floorPanelRevision.fetch_add(1);floorPanelScriptActive=false;floorPanelScriptDirty=false;nav::invalidateNavigationIntents();nav::resetNavigationObservations();resetReachability();suspendAutoWalk();cancelPedestal();resetNavigationScripts();resetNavAudio();interested=false;}
 void prepareNavigationScriptRetirement();void prepareNavRetirement();
 void installNavigation() {
     storage.prepare();startPuzzleGuideTargets();prepareNavigationScriptRetirement();prepareNavRetirement();installReachability();
