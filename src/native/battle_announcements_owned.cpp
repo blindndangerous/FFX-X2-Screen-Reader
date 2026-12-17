@@ -103,6 +103,7 @@ void prepare(const speechq::Header& header,const std::wstring& owned) {
     auto name=ffx2text::menuLine(ffx2text::decode(p.text.data(),p.length,charset));
     if(name.empty()) {unavailable(p);return;}
     if(p.kind==Observation::Ready) speechq::emitOwned(name+L" ready",ticket,"battle-ready",false,false);
+    else if(p.kind==Observation::LevelUp) emitBattleMessage(name+L": Level up.",ticket);
     else if(p.kind==Observation::Status) status(p,name,ticket);
     else if(p.kind==Observation::Action || p.kind==Observation::Spherechange) {
         const auto label=[&](const Variable& v) {

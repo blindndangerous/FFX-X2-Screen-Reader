@@ -2,7 +2,7 @@
 #include "events.hpp"
 #include "ffx2_menu_snapshot.hpp"
 namespace ffx::ffx2battle {
-enum class Observation : unsigned {Message,Popup,Death,Ready,Action,Status,Spherechange,Ap,Reward,GameOver};
+enum class Observation : unsigned {Message,Popup,Death,Ready,Action,Status,Spherechange,Ap,Reward,GameOver,LevelUp};
 struct EffectiveStatus {
     uint32_t flags;
     std::array<uint8_t,24> timed;

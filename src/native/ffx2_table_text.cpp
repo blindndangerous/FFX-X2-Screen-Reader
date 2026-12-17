@@ -137,6 +137,10 @@ uintptr_t ffx2MenuTextTable(unsigned space) {
     return read<uintptr_t>(entry+8,0);
 }
 
+unsigned ffx2RosterId(uintptr_t rows,unsigned index) {
+    const auto record=read<uintptr_t>(rows+4*index);
+    return record>=0x10000?read<uint8_t>(record,0xff):0xff;
+}
 unsigned captureFfx2CharacterName(unsigned index,std::uint8_t* out,unsigned capacity) {
     if(index>0x16) return 0;
     const auto selection=read<int>(address(0)+ffx2Rva(Ffx2Only::NameTableIndex),-1);

@@ -318,6 +318,7 @@ enum class Ffx2Only : unsigned {
     ScanPanel, ScanVisible, BattleLabels, BattleLabelsBusy, ScanClasses,
     BattlePopup, BattleDeath, BattleStart, BattlePhase, BattleOutcome,
     BattleResultsOpen, BattleResultsUpdate, BattleResultsState, BattleRewards,
+    ResultMemberCount, ResultLevelMarkers, ResultPromptVisible, ResultPrompt,
 #if FFX2_EXPERIMENTAL_BATTLE
     BattleEnqueue, BattleReadyQueue, BattleApplyResult, BattleRefreshStatus,
     BattleCommitDress, BattleGrantAp,
@@ -537,6 +538,10 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::BattleResultsOpen, 0x3712c0},
     {Ffx2Only::BattleResultsUpdate, 0x370390},
     {Ffx2Only::BattleResultsState, 0x12bed90},
+    {Ffx2Only::ResultMemberCount, 0x12bdb0c},
+    {Ffx2Only::ResultLevelMarkers, 0x12beec8},
+    {Ffx2Only::ResultPromptVisible, 0x12bee04},
+    {Ffx2Only::ResultPrompt, 0x18ce9b0},
     {Ffx2Only::BattleRewards, 0x16cca20},
 #if FFX2_EXPERIMENTAL_BATTLE
     {Ffx2Only::BattleItemIds, 0x9ffe50},

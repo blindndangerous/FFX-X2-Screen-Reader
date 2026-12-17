@@ -41,9 +41,7 @@ inline bool selectedCharacter(uintptr_t window,CharacterFocus& focus) {
         focus.id=0x1035;
         return focus.extra;
     }
-    const auto record=read<uintptr_t>(ffx2NativeAddress(rows)+4*focus.index);
-    if(record<0x10000) return false;
-    focus.id=read<std::uint8_t>(record,0xff);
+    focus.id=ffx2RosterId(ffx2NativeAddress(rows),focus.index);
     return focus.id<=0x16;
 }
 

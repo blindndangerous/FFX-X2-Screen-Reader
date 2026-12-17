@@ -50,6 +50,13 @@ def check_transitions(exe):
     check(0x357f32, bytes.fromhex("66 39 05 02 82 1b 01 75 62 0f bf 05 04 82 1b 01"))
     check(0x35f3d3, bytes.fromhex("ff 35 0c 82 1b 01 8d 45 bc ff 35 08 82 1b 01"))
     check(0x35f466, bytes.fromhex("ff 35 14 82 1b 01 8d 45 bc ff 35 10 82 1b 01"))
+    # Battle results initialize, trigger and fast-forward the level banners.
+    check(0x371560, bytes.fromhex("c6 86 c8 ee 6b 01 ff"))
+    check(0x3717c4, bytes.fromhex("c6 80 c8 ee 6b 01 00"))
+    check(0x3706d2, bytes.fromhex("80 b8 c8 ee 6b 01 ff 74 07 c6 80 c8 ee 6b 01 0f"))
+    check(0x370b3b, bytes.fromhex("68 01 40 00 00 e8 2b cc ea ff 83 c4 08 a3 b0 e9 cc 01"))
+    check(0x372c66, bytes.fromhex("66 83 3d 04 ee 6b 01 00 0f 84"))
+    check(0x372c82, bytes.fromhex("ff 35 b0 e9 cc 01"))
     # Native Talk passes player facing and target angle to the wrapped strict test.
     check(0x3211da, bytes.fromhex("d9 47 3c d9 5c 24 04 d9 40 34 d9 1c 24"))
     check(0x3211e7, bytes.fromhex("e8 24 88 02 00 83 c4 18 85 c0 74 26"))

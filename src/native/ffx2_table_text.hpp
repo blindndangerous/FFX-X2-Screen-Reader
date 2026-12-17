@@ -29,6 +29,7 @@ bool ffx2TableRecord(uintptr_t table,unsigned id,unsigned requiredBytes,uintptr_
 unsigned captureFfx2TableText(uintptr_t table,unsigned id,unsigned field,std::uint8_t* out,unsigned capacity);
 // Single-label records can have only a two-byte string offset.
 unsigned captureFfx2ShortLabel(uintptr_t table,unsigned id,std::uint8_t* out,unsigned capacity);
+unsigned ffx2RosterId(uintptr_t rows,unsigned index);
 // Last Mission command record byte offsets (static table evidence).
 inline constexpr unsigned LmCommandName=0x00;
 inline constexpr unsigned LmCommandSecondLabel=0x08;

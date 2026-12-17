@@ -224,6 +224,23 @@ void rewardChecks() {
         check(!got.ap[0].count && got.ap[1].size && got.ap[1].count==7,"only continuous AP increases survive through results");
     }
     call(Ffx2Only::BattleResultsUpdate);check(presentedRewards.size()==beforeWrongSource+1,"ready review does not resubmit unchanged totals");
+    constexpr uintptr_t member=0x2700000,prompt=0x2800000;
+    put(address(0x12bdb0c),1u);put(at(Ffx2Only::CharacterRosterCount),1u);
+    put(at(Ffx2Only::CharacterRoster),member);put(member,uint8_t{1});
+    put(at(Ffx2Only::NameTableIndex),0);memory[at(Ffx2Only::CharacterNames)+40]=encode("Rikku");
+    auto update=[](unsigned phase) {put(at(Ffx2Only::BattleResultsState),phase);call(Ffx2Only::BattleResultsUpdate);};
+    const auto marker=address(0x12beec8);
+    put(marker,uint8_t{255});update(9);check(drain().empty(),"no level inferred from earned EXP");
+    put(marker,uint8_t{0});queueReady=false;update(9);queueReady=true;
+    put(marker,uint8_t{1});update(9);update(9);
+    check(drain()==L"Rikku: Level up." && emitted.size()==1,"level banner retries and speaks once");
+    put(marker,uint8_t{15});update(13);check(drain().empty(),"fast forward keeps the same banner");
+    put(address(0x18ce9b0),prompt);memory[prompt]=encode("Next");
+    put(address(0x12bee04),uint16_t{0});update(14);check(drain().empty(),"hidden results prompt stays silent");
+    put(address(0x12bee04),uint16_t{1});update(14);update(14);
+    check(drain()==L"Next" && emitted.size()==1,"award page does not announce Exit early");
+    memory[prompt]=encode("Exit");update(19);update(19);memory[prompt]=encode("Later");
+    check(drain()==L"Exit" && emitted.size()==1,"visible final prompt is copied once");
     put(at(Ffx2Only::BattleResultsState),0x18u);call(Ffx2Only::BattleResultsUpdate);
     check(reviewCloses==1 && !ffx2BattleRewardsActive(),"terminal results state closes the shared review");
     put(at(Ffx2Only::BattleResultsState),0u);
@@ -231,6 +248,9 @@ void rewardChecks() {
     call(Ffx2Only::BattleResultsOpen,0,2);
     check(presentedRewards.size()==beforeWrongSource+2 && presentedRewards.back().exp==0xabcd,
         "reopened results capture fresh totals");
+    memory[prompt]=encode("Exit");update(14);
+    check(drain()==L"Exit" && emitted==std::vector<std::wstring>{L"Rikku: Level up.",L"Exit"},
+        "immediate skip preserves a new level and single-page Exit in order");
     acceptRewards=false;call(Ffx2Only::BattleResultsOpen,0,2);
     memory[at(Ffx2Only::BattleRewards)].assign(0x1c8,0);acceptRewards=true;
     call(Ffx2Only::BattleResultsUpdate);

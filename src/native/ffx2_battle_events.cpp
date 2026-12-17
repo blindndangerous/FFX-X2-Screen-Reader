@@ -35,6 +35,8 @@ std::array<Seen,8> seen{};
 unsigned queueEpoch=0;
 unsigned resultsEpoch=0;
 bool resultsPending=false,watchOutcome=false;
+std::array<uint8_t,3> levelMarkers{};
+unsigned promptPhase=0;
 BattleRewardSnapshot rewards;
 struct ApCapture {
     BattleRewardRow row;
@@ -132,6 +134,7 @@ bool copyVariables(const Seen& sample,Packet& packet) {
 void endResults() {
     if(resultsEpoch) closeBattleReview();
     resultsEpoch=0;resultsPending=false;
+    levelMarkers.fill(0xff);promptPhase=0;
 }
 }
 uintptr_t character(unsigned index) {
@@ -408,14 +411,41 @@ void resultsOpen(Event& e) {
     watchOutcome=false;
     resultsEpoch=e.epoch;resultsPending=!presentBattleRewards(rewards);
 }
+// The result renderer indexes the first three roster entries. A marker
+// starts at FF, resets to zero on level gain and saturates at 15 on skip.
+static void resultLevels(unsigned epoch) {
+    const unsigned count=read<unsigned>(at(Ffx2Only::ResultMemberCount));
+    if(!count || count>levelMarkers.size() || count>read<unsigned>(at(Ffx2Only::CharacterRosterCount))) return;
+    for(unsigned i=0;i<count;++i) {
+        const auto frame=read<uint8_t>(at(Ffx2Only::ResultLevelMarkers)+i,0xff);
+        if(frame>15) continue;
+        if(levelMarkers[i]==0xff || (!frame && levelMarkers[i])) {
+            const auto id=ffx2RosterId(at(Ffx2Only::CharacterRoster),i);
+            Packet p;p.kind=Observation::LevelUp;
+            p.length=captureFfx2CharacterName(id,p.text.data(),NameBytes);
+            if(!p.length || !post(p,epoch)) continue;
+        }
+        levelMarkers[i]=frame;
+    }
+}
 void resultsUpdate(Event& e) {
     if(!resultsEpoch) return;
     // State 0x18 dispatches the terminal close callback. It can remain in the
     // state word after the update function stops running.
-    if(resultsEpoch!=e.epoch || !ffx2MainStory() || read<unsigned>(at(Ffx2Only::BattleResultsState),~0u)>=0x18) {
+    const auto phase=read<unsigned>(at(Ffx2Only::BattleResultsState),~0u);
+    if(resultsEpoch!=e.epoch || !ffx2MainStory() || phase>=0x18) {
         endResults();return;
     }
     if(resultsPending) resultsPending=!presentBattleRewards(rewards);
+    if(resultsPending) return;
+    if(phase==9 || phase==13 || phase==14) resultLevels(e.epoch);
+    // The first prompt may be Next or Exit. Read the same text as the draw
+    // routine only while the corresponding Confirm state owns it.
+    if((phase==14 || phase==19) && promptPhase!=phase && read<uint16_t>(at(Ffx2Only::ResultPromptVisible))) {
+        Packet p;
+        p.length=captureFfx2Encoded(read<uintptr_t>(at(Ffx2Only::ResultPrompt)),p.text.data(),static_cast<unsigned>(p.text.size()));
+        if(p.length && post(p,e.epoch)) promptPhase=phase;
+    }
 }
 void installEventOwners() {
     installBattleEventSpeech();
