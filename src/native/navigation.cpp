@@ -680,6 +680,29 @@ Contact manualContact(MovementBlock& block,Point player,const Event& e,double re
     block.excludedForward=std::max(block.excludedForward,forward);
     return Contact::Same;
 }
+#ifdef FFX_DEV_UTILITIES
+void traceMovementBlock(Contact contact,bool walking,Point player,const Event& e,double accepted) {
+    // Only the diagnostic is throttled. recordLog copies a bounded packet
+    // for the log worker, which handles formatting and file access.
+    static ULONGLONG last=0;
+    static unsigned skipped=0;
+    const auto now=GetTickCount64();
+    if(last && now-last<100) {++skipped;return;}
+    last=now;
+    const char* reason=walking?"consecutive-refusals":"first";
+    if(contact==Contact::Press) reason="new-press";
+    if(contact==Contact::Turn) reason="turn";
+    if(contact==Contact::RequestedTurn) reason="requested-turn";
+    if(contact==Contact::Forward) reason="forward";
+    const auto prior=blocked.value_or(MovementBlock{player});
+    const double dx=player.x-prior.position.x,dz=player.z-prior.position.z;
+    const double advance=dx*prior.direction.x+dz*prior.direction.z-prior.excludedForward;
+    recordLog("producer=navigation-blocked mode=%s reason=%s held=%d,%d previous=%d,%d request=%.3f,%.3f accepted=%.3f delta=%.3f,%.3f advance=%.3f skipped=%u",
+        walking?"auto":"manual",reason,heldDirection.x,heldDirection.y,prior.held.x,prior.held.y,
+        e.values[3],e.values[4],accepted,dx,dz,advance,skipped);
+    skipped=0;
+}
+#endif
 void movementBefore(Event& e) {
     if(inBattle() || scene || airshipNavigationUiActive()) return;const auto player=playerActor();if(!player || !read<uint16_t>(player+2)) return;
     e.before[0]=player;e.values[0]=read<float>(player+0xc);e.values[1]=read<float>(player+0x10);e.values[2]=read<float>(player+0x14);e.values[3]=read<float>(player+0x4c);e.values[4]=read<float>(player+0x54);e.before[1]=(read<unsigned>(player+0x194)&0x200)!=0;
@@ -703,9 +726,12 @@ void movementAfter(Event& e) {
     auto contact=blocked?Contact::Same:Contact::First;
     if(blocked && !walking) contact=manualContact(*blocked,player,e,requested,sustained);
     if(sustained && contact!=Contact::Same) {
-        blocked=MovementBlock{player,{e.values[3]/requested,0,e.values[4]/requested},heldDirection,walking};
         NavLeg leg;
         const bool settling=walking && navLeg(leg) && (leg.arrived || leg.pendingObservation) && inInteractionZone(leg.target.zone,player);
+#ifdef FFX_DEV_UTILITIES
+        if(!settling) traceMovementBlock(contact,walking,player,e,accepted);
+#endif
+        blocked=MovementBlock{player,{e.values[3]/requested,0,e.values[4]/requested},heldDirection,walking};
         if(!settling) output(L"Movement blocked",false,"navigation-blocked");
     }
     if(observationNeeded()) nav::requestNavigationScene();captureWallCues();
