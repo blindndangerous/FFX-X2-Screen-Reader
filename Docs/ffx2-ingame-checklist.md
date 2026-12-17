@@ -513,6 +513,41 @@ reopening, rapid moves, the busiest available hotspot list and any speech
 cut off by a load. Static evidence and replay limits are in
 [Celsius Mission Select](ffx2-addresses.md#celsius-mission-select).
 
+## Round 24
+
+Use the experimental build with English speech. Preserve saves and the
+starting settings. Record key times, native output and screen-reader
+speech separately. Use one Confirm per spoken choice. Do not save.
+
+1. Load the preserved Floating Ruins Upper Tier autosave. Leave Auto walk
+   off. In F8, Navigation audio, check Mission cues. Select Event with
+   Shift and the bracket keys. Follow P and Backslash to Jump point.
+   Dismiss Jumping Tutorial. Hold X before moving Up and Right on the
+   round 23 approach. Release movement and X on landing.
+2. Press Grave once about two to three seconds after landing. Expect the
+   Event count and Climb point, “Field navigation unavailable.” or
+   “Field changed. Scan again.” Record silence or an old Jump point.
+   After a refusal, try Backslash once. It may ask for a selection.
+   Rescan after control returns and check Climb point with P.
+3. Follow [Floating Ruins](#floating-ruins-mission) through the elevator
+   and Base. On a slip, use Shift+M before moving. Record the position,
+   Grave and Backslash. Release movement after each climb and rescan,
+   especially after 10. Follow the current landing if it already says 12.
+   Repeat after a random battle if one occurs.
+4. At Leblanc, listen for the command owner or press T. Round 23 lost
+   with Attack alone. Focus one enemy at a time. Use Shift+H to check the
+   party and Item, Potion on an injured ally when available. Use Phoenix
+   Down for a fallen ally if stocked. Confirm only the intended target.
+   On a lethal hit, expect the target's damage then one KO for that
+   target. Check both sides when possible. A KO without a number can
+   stand alone. Stop input immediately on defeat. Check “Game over.”
+   once and leave the title alone.
+5. Only after victory, dismiss the race objective. Listen for the timer,
+   check T twice while moving and follow the race steps in
+   [Floating Ruins](#floating-ruins-mission). Record Mission cues,
+   contextual Jump prompts and timer retirement. Stop on an unknown
+   prompt. Restore the starting settings after the check.
+
 ## Round 23
 
 Use the experimental build and record key times, native output and screen-reader

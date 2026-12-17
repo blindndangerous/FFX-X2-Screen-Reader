@@ -1,5 +1,45 @@
 # FFX-2 address evidence
 
+## December 16 X-2 round 23
+
+### First scan after a jump
+
+In Floating Ruins the route reached Jump point at 16:41:10.504.
+The reported Grave press at 16:41:14.875 produced only an input stop.
+Backslash at 16:41:16.712 said “Select a destination first.” The next
+scan found Climb point. A non-function key requests a speech stop even
+when the input guard declines it. The log identifies neither the key nor
+the live floor, controller flags or last movement time at that stop.
+
+Two silent paths reproduce offline. Control withdrawal without an active
+walk clears the last movement sample. A sample older than 250 ms also
+fails the ordinary field check. Grave used that check before dispatch,
+so it could never reach the unavailable response. Grave now shares
+Backslash's field guard. Capture still requires a fresh controlled pose.
+If control changes after capture, preparation replaces a same-generation
+scan with “Field changed. Scan again.” once. A new generation still
+retires the request. The fixture changes from face 1348 to 549 before
+the first fresh movement callback and checks refusal, Backslash and
+rescan. These faces are replay inputs. The specific live cause is inferred.
+
+### Damage and KO order
+
+All five logged KOs preceded the killing damage, including Logos (14),
+Rikku (32) and Paine (11). Each pair had consecutive speech sequences.
+In the installed executable the per-target result at RVA `0x2428e0`
+passes target argument 2 to death at `0x242d29` (return `0x242d2e`).
+It can then skip the popup or call it at `0x242df3` before returning
+at `0x242e0b`. For that caller and parent hook only, keep the confirmed
+latch edge and copied name on the native owner until result return.
+The popup keeps its original capture point. A KO without a popup still
+goes to the battle speech owner on that return. Other death callers report
+immediately. Nested results preserve the enclosing observation. Encounter
+changes retire it. No timer or extra update is required.
+
+The fixtures check prepared lines and their order. Actual landings,
+screen-reader delivery and the race after Leblanc need the
+[round 24 checks](ffx2-ingame-checklist.md#round-24).
+
 ## December 16 X-2 round 22
 
 ### Bridge and field navigation
