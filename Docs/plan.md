@@ -44,8 +44,10 @@ Round 43 recorded two cues at the Djose Temple wall and nine at the
 courtyard ledge during separate Left holds. Each was a distinct accepted
 speech request. The log has no per-update positions or input vectors.
 The [movement fixtures](features/navigation/index.md) model slides, bounce,
-stick noise and renewed input. Check both holds, a slide and a release
-followed by another press with the development diagnostics enabled.
+turning along a wall and back, changes in world direction, mixed digital
+and stick input, and unavailable controller samples. Check both holds,
+a slide, a turn and return, and a release followed by another press.
+Capture the development cue, input and suppressed-refusal records.
 Recheck Kilika step 15 and one exit walk. The push and all five tested
 crossings succeeded in round 43. A genuine pedestal stall, retry after
 refusal and unrelated scripted takeover remain unobserved.

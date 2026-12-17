@@ -36,8 +36,10 @@ Round 43's [movement feedback](Docs/features/navigation/index.md) follows
 held input and measures forward travel at the next refusal. Lateral motion,
 push-back and brief ledge bounce should stay quiet. The two Djose holds
 produced separate accepted cues on the previous build. Their individual
-poses are unknown. Development builds now log the reason for each sampled
-cue. Kilika step 15 and five crossings passed in round 43. See the
+poses are unknown. The input hook remembers turns between refusals and
+distinguishes stick ownership loss from release. Digital Left is `0x8000`.
+Development builds trace cues, input changes and suppressed refusals.
+Kilika step 15 and five crossings passed in round 43. See the
 [remaining live checks](Docs/plan.md#ffx-follow-ups).
 
 The default FFX proxy and launcher built successfully. The full offline x86
