@@ -633,8 +633,9 @@ For a trial pedestal, Backslash gives the push direction and remaining distance,
 or says to push once for an animation. Selection and P announce your current
 side. The guide and arrival announce the required side. **Confirm** handles
 spheres. In Besaid and Kilika, walk into the pedestal from the announced
-side. With **Auto walk On**, **Backslash** starts those pushes. If the
-approach stalls, listen for the reason and the side to use manually.
+side. With **Auto walk On**, **Backslash** starts those pushes. You won't
+hear “Movement blocked” as the mod moves you into position. If the approach
+stalls, listen for the reason and the side to use manually.
 
 For held pushes in Djose and Macalania, use the announced keyboard key or
 controller button. The saved keyboard bindings are **X** and **Backspace**.
@@ -673,6 +674,8 @@ least two steps higher or lower. Route directions keep compass words.
 Beacon guidance follows the selected reachable route immediately when enabled.
 Wall tones also begin on the current map when enabled, even without a selected
 route. They pause outside the focused field; no map reload is needed.
+When you hold a direction against a wall, you hear **Movement blocked**
+once. Moving again or changing direction lets you hear the next obstruction.
 
 **G** — read current gil.
 

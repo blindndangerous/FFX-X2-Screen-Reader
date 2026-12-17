@@ -45,11 +45,23 @@ approach silently. A new selection invalidates pending actions and ends both
 the walk and pedestal assistance before clearing the route. The selection
 supplies feedback. The explicit Backslash toggle still reports cancellation.
 
+The first refused manual movement queues “Movement blocked”. The native
+movement hook remembers the first contact position and requested direction.
+It accepts a new contact after net horizontal travel exceeds 0.1 world units
+(the existing pose tolerance) or the requested direction turns more than
+half a compass sector (22.5 degrees). A small slide or idle update keeps the
+same contact. Measuring from the first position lets slow movement accumulate.
+The input revision changes on every held poll, so it cannot identify a turn.
+Changing between manual and assisted steering or resetting the field clears
+the contact.
+
 After Backslash cancels a walk, residual native movement refusals stay
-quiet until the input revision changes or the field resets. During Auto
-walk, two consecutive refused movement updates establish a block. A pending
-pedestal contact recovery clears this sequence. Manual collision feedback
-still starts on the first refused movement.
+quiet until the input revision changes or the field resets. Ordinary Auto
+walk still requires two consecutive refusals. Both a pending stray touch
+and a pedestal session driving movement clear this sequence. The native
+pedestal owner covers the approach, held push and recovery across handoff.
+Idle consent leaves manual feedback available. A manual override releases
+ownership immediately. The pedestal still reports a genuine stall itself.
 
 An explicit walk rechecks field safety and the published leg after arming
 pedestal consent. A failed start releases consent and reports the reason.

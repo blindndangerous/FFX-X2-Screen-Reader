@@ -40,6 +40,14 @@ first request after a fresh load in gameplay. No live record identifies
 the exact failed start check. Verify the Kilika exit list before crossing
 into the Antechamber and again after arrival.
 
+Round 42 logged clean exit transfers, cancellation and Kilika door lists.
+The first Macalania request started after a fresh warp. The speech log
+also recorded two wall cues during one held direction in Djose and one
+during the Kilika step 15 eastward approach. The [movement fixtures](features/navigation/index.md)
+exercise both sequences. Confirm audible feedback in gameplay. A genuine
+pedestal stall, retry after refusal and unrelated scripted takeover remain
+unobserved.
+
 Round 40's Kilika step 12 interruption remains unexplained. The quoted
 13:05:44.586 stop has no input source. Backslash followed by fresh neutral
 keyboard and controller samples keeps the walk active in the fixture.
