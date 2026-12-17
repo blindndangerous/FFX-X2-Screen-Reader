@@ -9,6 +9,7 @@ void pumpController();
 bool controllerOwned();
 void drainController();
 int controllerBinding(int command);
+const wchar_t* controllerBindingName(int command);
 const wchar_t* controllerControlNameLiteral(int control); // Immutable ready label, no formatting.
 std::wstring controllerControlName(int control);
 void learnControllerBinding(int command);

@@ -1,5 +1,7 @@
 #include "controller.hpp"
+#if FFX2_EXPERIMENTAL_NAVIGATION
 #include "profile.hpp"
+#endif
 #include "settings.hpp"
 #include "nonblocking_snapshots.hpp"
 #include "hotkey_names.hpp"
@@ -17,9 +19,18 @@ std::atomic<bool(*)(const std::wstring&,const int*,size_t)> testWrite{nullptr};
 #endif
 int learning=-1;
 bool loaded=false; // Bootstrap only; runtime never performs lazy disk access.
-const wchar_t* section() {return nativeProfile==NativeProfile::Ffx2?L"Controller X-2":L"Controller";}
+const wchar_t* section() {
+#if FFX2_EXPERIMENTAL_NAVIGATION
+    if(nativeProfile==NativeProfile::Ffx2) return L"Controller X-2";
+#endif
+    return L"Controller";
+}
 void restoreDefaults() {
+#if FFX2_EXPERIMENTAL_NAVIGATION
     for(int i=0;i<pad::CountCommands;++i) bindings[i]=pad::defaultControl(i,nativeProfile==NativeProfile::Ffx2);
+#else
+    std::copy(std::begin(pad::defaults),std::end(pad::defaults),bindings.begin());
+#endif
 }
 void loadBindings(const std::wstring& path) {
     if(loaded) return;
@@ -68,6 +79,12 @@ void initializeControllerBindings() {
 int controllerBinding(int command) {
     return command>=0 && command<pad::CountCommands?bindings[command]:-1;
 }
+const wchar_t* controllerBindingName(int command) {
+#if FFX2_EXPERIMENTAL_NAVIGATION
+    if(nativeProfile==NativeProfile::Ffx2 && command==pad::Turn) return L"Dialogue, mission or turn";
+#endif
+    return pad::names[command];
+}
 #ifdef FFX_READER_TEST
 void setControllerWriteSinkForTest(bool(*sink)(const std::wstring&,const int*,size_t)) {testWrite=sink;}
 #endif
@@ -79,7 +96,7 @@ void learnControllerBinding(int command) {
     if(command<0 || command>=pad::CountCommands) return;
     learning=command;
     drainController();
-    output(L"Press a controller button or move a stick for "+std::wstring(pad::bindingName(command,nativeProfile==NativeProfile::Ffx2))+L". View or Menu cancels. Existing assignments swap.",true,"mod-binding");
+    output(L"Press a controller button or move a stick for "+std::wstring(controllerBindingName(command))+L". View or Menu cancels. Existing assignments swap.",true,"mod-binding");
 }
 bool learningControllerBinding() { return learning>=0; }
 void cancelControllerBinding() {
@@ -92,7 +109,7 @@ bool captureControllerBinding(uint64_t edges) {
     }
     for(int control=0;control<pad::Count;++control) if((edges&pad::bit(control)) && pad::allowed(control)) {
         pad::assign(bindings,learning,control); persist();
-        output(std::wstring(pad::bindingName(learning,nativeProfile==NativeProfile::Ffx2))+L": "+controllerControlName(control),true,"mod-binding");
+        output(std::wstring(controllerBindingName(learning))+L": "+controllerControlName(control),true,"mod-binding");
         learning=-1; drainController(); break;
     }
     return true;

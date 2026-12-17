@@ -632,6 +632,7 @@ int main() {
     menuKeyForTest(VK_F8);
     ffx2ControllerReady=true;resetControllerBindings();
     pressForTest(VK_F8);selectRow(L"Miscellaneous, submenu");menuKeyForTest(VK_RETURN);
+#if FFX2_EXPERIMENTAL_NAVIGATION
     selectRow(L"Controller bindings, submenu");menuKeyForTest(VK_RETURN);
     check(said.back().find(L"Scan navigation targets: South face")!=std::wstring::npos,"X-2 exposes its own binding defaults");
     selectRow(L"Dialogue, mission or turn: Left shoulder");
@@ -643,6 +644,11 @@ int main() {
     check(said.back().find(L"Restore controller defaults")==0,"X-2 binding row count includes reset and Back");
     menuKeyForTest(VK_RETURN);
     check(controllerBinding(pad::Turn)==pad::LB && controllerBinding(pad::Scan)==pad::South,"X-2 restores its own layout");
+#else
+    menuKeyForTest(VK_DOWN);
+    check(said.back().find(L"Back")==0,"without navigation, a ready flag cannot expose X-2 bindings");
+    check(controllerBinding(pad::Turn)==-1 && controllerBinding(pad::Scan)==-1,"without navigation, bindings retain FFX defaults");
+#endif
     menuKeyForTest(VK_F8);ffx2ControllerReady=false;
     puts("PASS: modifier ownership, focus/neutral drain, gestures, spoken menu, settings persistence, reel-choice routing, bindings and scoped Zanarkand glyph review.");
 }

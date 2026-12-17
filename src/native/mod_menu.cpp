@@ -81,14 +81,21 @@ void captureSpeechStatus() {
 }
 // Only expose field settings after the whole provider has registered.
 bool ffx2() { return nativeProfile==NativeProfile::Ffx2; }
+#if FFX2_EXPERIMENTAL_NAVIGATION
 unsigned bindingCount() {return ffx2()?pad::X2BindingCount:pad::BindingCount;}
 int bindingCommand() {return ffx2()?pad::x2Commands[row]:pad::bindingCommands[row];}
+#else
+unsigned bindingCount() {return pad::BindingCount;}
+int bindingCommand() {return pad::bindingCommands[row];}
+#endif
 bool visible(unsigned item) {
 #if FFX2_EXPERIMENTAL_FIELD_TEXT
     if(item==option(Setting::MissionCues)) return ffx2() && ffx2NavigationReady;
 #endif
     if(ffx2() && (item==MiscMenu || item==option(Setting::AutoDetail))) return true;
+#if FFX2_EXPERIMENTAL_NAVIGATION
     if(ffx2() && item==BindingsMenu) return ffx2ControllerReady;
+#endif
     if(ffx2() && ffx2NavigationReady && (item==AudioMenu || item==BeaconPreview || item==WallPreview ||
         item==option(Setting::Beacon) || item==option(Setting::BeaconVolume) || item==option(Setting::Walls) ||
         item==option(Setting::WallVolume) || item==option(Setting::WallRange) ||
@@ -135,7 +142,7 @@ TextRef recipeRow(TextPlan& p) {
         if(row>=bindingCount()) return planLiteral(p,row==bindingCount()?L"Restore controller defaults":L"Back");
         const auto command=bindingCommand();
         const auto control=controllerBinding(command);
-        return planConcat(p,planConcat(p,planLiteral(p,pad::bindingName(command,ffx2())),planLiteral(p,L": ")),planLiteral(p,controllerControlNameLiteral(control)));
+        return planConcat(p,planConcat(p,planLiteral(p,controllerBindingName(command)),planLiteral(p,L": ")),planLiteral(p,controllerControlNameLiteral(control)));
     }
     if(page==Page::Puzzle) {
         if(context.zanarkand && row>=6) return planLiteral(p,row==6?L"Review displayed glyph sequence":L"Back");
@@ -230,7 +237,10 @@ void description() {
         else if(item==AudioMenu && ffx2()) emitReady(L"Open beacon, wall and arrival sounds, volumes, wall range and sound previews.");
         else if(item==AudioMenu) emitReady(L"Open beacon, wall and arrival sounds, volumes, wall range, race pickup cues, lightning warnings and sound previews.");
         else if(item==NavigationMenu) emitReady(L"Open Auto walk, path announcements, the unreachable destination filter, Partial steps and Clock directions.");
-        else if(item==MiscMenu && ffx2()) emitReady(ffx2ControllerReady?L"Open Autodetail and controller bindings.":L"Open Autodetail settings.");
+#if FFX2_EXPERIMENTAL_NAVIGATION
+        else if(item==MiscMenu && ffx2() && ffx2ControllerReady) emitReady(L"Open Autodetail and controller bindings.");
+#endif
+        else if(item==MiscMenu && ffx2()) emitReady(L"Open Autodetail settings.");
         else if(item==MiscMenu) emitReady(L"Open speech detail, voiced dialogue, menu indexing, translation text, timing assistance, Chocobo and Remiem races, butterfly hunts and Blitzball when available, controller bindings, trial controls, Gagazet cave puzzles and Sin object collection when available.");
         else if(item==Back) emitReady(L"Return to the parent menu and its selected submenu entry. Settings remain open.");
         else if(nativeInputUsesController()) emitReady(L"D-pad up and down select. D-pad left and right change a value. D-pad right or South face opens a submenu. South face activates. West face reads the description. East face returns. Left and Right shoulder go to the first and last row.");

@@ -277,6 +277,8 @@ void publish(bool exclusive) {
 }
 void installController() {
     initializeControllerBindings();
+    const bool x2=nativeProfile==NativeProfile::Ffx2;
+    if(!x2) physical::startOwner();
 #ifdef FFX_SDL_OWNER_TEST
     extern DWORD WINAPI controllerNativeStateForTest(DWORD,XINPUT_STATE*);
     extern DWORD WINAPI controllerNativeRumbleForTest(DWORD,XINPUT_VIBRATION*);
@@ -286,12 +288,15 @@ void installController() {
     const bool input=replaceImport("XInputGetState",reinterpret_cast<void*>(&getState),reinterpret_cast<void**>(&nativeGet));
     const bool rumble=replaceImport("XInputSetState",reinterpret_cast<void*>(&setState),reinterpret_cast<void**>(&nativeSet));
 #endif
+    if(!x2) importsReady=input && rumble;
     const bool dispatch=hook(0x22d700,nativePad,nullptr);
     const bool direct=hook(0x22db80,padRead,nullptr),xinput=hook(0x22dd50,padRead,nullptr);
     const bool parents=dispatch && direct && xinput;
-    importsReady=input && rumble && (nativeProfile!=NativeProfile::Ffx2 || parents);
-    ffx2ControllerReady=nativeProfile==NativeProfile::Ffx2 && importsReady.load();
-    physical::startOwner();
+    if(x2) {
+        importsReady=input && rumble && parents;
+        ffx2ControllerReady=importsReady.load();
+        physical::startOwner();
+    }
     recordLog("SDL game input imports state=%d vibration=%d pad hooks=%d",input,rumble,parents);
 }
 void pumpController() {

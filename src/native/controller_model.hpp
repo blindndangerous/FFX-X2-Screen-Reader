@@ -61,6 +61,7 @@ inline constexpr const wchar_t* names[]={L"Scan navigation targets",L"Previous t
 inline constexpr const wchar_t* controlNames[Count]={L"South face",L"East face",L"West face",L"North face",L"View or Select",L"Guide",L"Menu or Start",L"Left stick click",L"Right stick click",L"Left shoulder",L"Right shoulder",L"D-pad up",L"D-pad down",L"D-pad left",L"D-pad right",L"Miscellaneous one",L"Right paddle one",L"Left paddle one",L"Right paddle two",L"Left paddle two",L"Touchpad",L"Miscellaneous two",L"Miscellaneous three",L"Miscellaneous four",L"Miscellaneous five",L"Miscellaneous six",L"Left trigger",L"Right trigger",L"Right stick up",L"Right stick down",L"Right stick left",L"Right stick right",L"Left stick up",L"Left stick down",L"Left stick left",L"Left stick right"};
 inline constexpr int bindingCommands[]={PreviousTarget,NextTarget,PreviousCategory,NextCategory,Route,Beacon,Filter,Gil,Map,PuzzleStep,PuzzlePath,Description};
 inline constexpr unsigned BindingCount=sizeof(bindingCommands)/sizeof(bindingCommands[0]);
+#if FFX2_EXPERIMENTAL_NAVIGATION
 inline constexpr int x2Commands[]={Scan,PreviousTarget,NextTarget,PreviousCategory,NextCategory,Distance,
     Route,Beacon,Filter,Gil,Map,Turn,Repeat,GameSelect};
 inline constexpr unsigned X2BindingCount=sizeof(x2Commands)/sizeof(x2Commands[0]);
@@ -75,9 +76,7 @@ inline constexpr int defaultControl(int command,bool x2) {
     }
     return defaults[command];
 }
-inline const wchar_t* bindingName(int command,bool x2) {
-    return x2 && command==Turn?L"Dialogue, mission or turn":names[command];
-}
+#endif
 inline bool context(int command,bool mod,bool battle,bool menu) {
     if(mod) return command==Gil || (!battle && (command==Map || command==PuzzleStep || command==PuzzlePath));
     if(command==Description) return menu;

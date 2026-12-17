@@ -407,7 +407,7 @@ cl /nologo /W4 /EHsc /std:c++17 /MT /DFFX_READER_TEST /Fe:accessibility_fixture.
 if not "%errorlevel%"=="0" goto failed
 accessibility_fixture.exe
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /W4 /EHsc /std:c++17 /MT /DFFX_READER_TEST /DFFX2_EXPERIMENTAL_BATTLE=1 /DFFX_FIXTURE_SUPPLIES_JOIN /Gy /DFFX2_EXPERIMENTAL_FIELD_TEXT=1 /Fe:ffx2_accessibility_fixture.exe "%TEST_SRC%accessibility_fixture.cpp" "%TEST_SRC%..\mod_menu.cpp" "%TEST_SRC%..\text_plan.cpp" "%TEST_SRC%..\settings.cpp" "%TEST_SRC%..\controller_bindings.cpp" "%TEST_SRC%..\utility_text.cpp" "%TEST_SRC%..\utility_text_plans.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_config.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF user32.lib
+cl /nologo /W4 /EHsc /std:c++17 /MT /DFFX_READER_TEST /DFFX2_EXPERIMENTAL_BATTLE=1 /DFFX_FIXTURE_SUPPLIES_JOIN /Gy /DFFX2_EXPERIMENTAL_FIELD_TEXT=1 /DFFX2_EXPERIMENTAL_NAVIGATION=1 /Fe:ffx2_accessibility_fixture.exe "%TEST_SRC%accessibility_fixture.cpp" "%TEST_SRC%..\mod_menu.cpp" "%TEST_SRC%..\text_plan.cpp" "%TEST_SRC%..\settings.cpp" "%TEST_SRC%..\controller_bindings.cpp" "%TEST_SRC%..\utility_text.cpp" "%TEST_SRC%..\utility_text_plans.cpp" "%TEST_SRC%..\ffx2_table_text.cpp" "%TEST_SRC%..\ffx2_config.cpp" %FFX2_TEXT_SOURCES% /link /OPT:REF user32.lib
 if errorlevel 1 goto failed
 ffx2_accessibility_fixture.exe
 if errorlevel 1 goto failed
@@ -421,11 +421,14 @@ if /I "%~1"=="--sphere" goto success
 :controller
 copy /Y "%REPO_ROOT%\install\native\SDL3.dll" SDL3.dll >nul
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /W4 /EHa /std:c++17 /MT /DFFX_READER_TEST /I"%SDL3_SOURCE%\include" /DFFX2_EXPERIMENTAL_NAVIGATION=1 /Fe:controller_bridge_fixture.exe "%TEST_SRC%controller_bridge_fixture.cpp" "%TEST_SRC%..\controller.cpp" "%TEST_SRC%..\controller_bindings.cpp" "%TEST_SRC%..\sdl_runtime.cpp" "%TEST_SRC%..\physical_gamepad.cpp" "%TEST_SRC%..\settings.cpp" /link "%REPO_ROOT%\install\sdl3-x86\SDL3.lib" xinput.lib user32.lib
+set CONTROLLER_FIXTURE="%TEST_SRC%controller_bridge_fixture.cpp" "%TEST_SRC%..\controller.cpp" "%TEST_SRC%..\controller_bindings.cpp" "%TEST_SRC%..\sdl_runtime.cpp" "%TEST_SRC%..\physical_gamepad.cpp" "%TEST_SRC%..\settings.cpp" /link "%REPO_ROOT%\install\sdl3-x86\SDL3.lib" xinput.lib user32.lib
+cl /nologo /W4 /EHa /std:c++17 /MT /DFFX_READER_TEST /I"%SDL3_SOURCE%\include" /Fe:controller_bridge_fixture.exe %CONTROLLER_FIXTURE%
 if not "%errorlevel%"=="0" goto failed
 controller_bridge_fixture.exe
 if not "%errorlevel%"=="0" goto failed
-controller_bridge_fixture.exe --ffx2
+cl /nologo /W4 /EHa /std:c++17 /MT /DFFX_READER_TEST /I"%SDL3_SOURCE%\include" /DFFX2_EXPERIMENTAL_NAVIGATION=1 /Fe:ffx2_controller_bridge_fixture.exe %CONTROLLER_FIXTURE%
+if not "%errorlevel%"=="0" goto failed
+ffx2_controller_bridge_fixture.exe --ffx2
 if not "%errorlevel%"=="0" goto failed
 if /I "%~1"=="--controller" goto success
 :navigationservice
