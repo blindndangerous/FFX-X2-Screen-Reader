@@ -53,7 +53,10 @@ std::array<unsigned,SlotLimit> pageSerial{};
 std::array<Number,SlotLimit> lastNumber{};
 std::array<std::atomic<unsigned>,SlotLimit> versions{};
 struct Review {unsigned slot=SlotLimit,version=0;};
+bool sameReview(Review a,Review b) {return a.slot==b.slot && a.version==b.version;}
 Review currentDialogue;
+std::atomic<Review> rememberedDialogue{Review{}};
+static_assert(std::atomic<Review>::is_always_lock_free);
 ProcessStorage<DialogueReview<Review>> dialogue;
 // Preparation owner only. A superseded first capture cannot lose the prompt.
 std::array<unsigned,SlotLimit> promptPages{};
@@ -205,6 +208,7 @@ void capturePage(unsigned slot,uintptr_t window,unsigned epoch,bool choice) {
 }
 bool openDialogue() {
     if(!nativeGameThread() || !nativeReaderResourcesReady() || currentDialogue.slot>=SlotLimit ||
+       !sameReview(currentDialogue,rememberedDialogue.load()) ||
        currentDialogue.version!=versions[currentDialogue.slot].load() || !ffx2MainStory() ||
        read<uint8_t>(target(Ffx2Only::BattlePhase),1)) return false;
     const auto& page=lastQueued[currentDialogue.slot];
@@ -321,7 +325,7 @@ void process(const speechq::Header& header,const std::wstring& owned) {
     if(speechq::ownedSnapshot(header,owned,request)) {
         if(request.slot>=SlotLimit || request.version!=versions[request.slot].load()) return;
         auto output=header;output.ticketSource=&versions[request.slot];output.ticket=request.version;
-        dialogue.get().repeat(request,output,[](Review a,Review b){return a.slot==b.slot && a.version==b.version;});
+        dialogue.get().repeat(request,output,sameReview);
         return;
     }
     Packet p;
@@ -346,7 +350,11 @@ void process(const speechq::Header& header,const std::wstring& owned) {
         const auto cue=storyPrompt(p,prompt);
         if((p.room==96 || p.room==98) && cue==1320 && GetTickCount64()-p.copiedAt>100) return;
         x2gagazet::timingCue(cue,header.generation,p.copiedAt);
-        if(!page.selector && !p.focus && !cue) dialogue.get().remember({p.slot,p.version},prompt);
+        if(!page.selector && !p.focus && !cue) {
+            const Review pageId{p.slot,p.version};
+            dialogue.get().remember(pageId,prompt);
+            rememberedDialogue.store(pageId);
+        }
         emitMessageLine(prompt,header,"ffx2-field-prompt");
     }
     promptPages[p.slot]=p.page;

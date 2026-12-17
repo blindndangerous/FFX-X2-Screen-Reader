@@ -101,7 +101,9 @@ bool emitOwned(std::wstring text,const Header&,const char*,bool,bool interrupt) 
 #if FFX2_EXPERIMENTAL_FIELD_TEXT
 void reviewChecks() {
     image();memory[Base+0x9f68a0]={0};memory[Base+0x9c5570]={0};
-    invoke(Open,0);invoke(Ready,Window);drain();spoken.clear();
+    invoke(Open,0);invoke(Ready,Window);
+    expect(!timerAvailable(),"T waits for the worker to remember the prompt");
+    drain();spoken.clear();
     expect(timerAvailable(),"T reviews the open dialogue");
     memory[Text][0]=0x32;
     if(timerAvailable()) readTimer(false);
@@ -115,9 +117,18 @@ void reviewChecks() {
     put<uint32_t>(Window,0xf4,Text);
     if(timerAvailable()) readTimer(false);
     invoke(SetText,0);drain();expect(spoken.empty() && !timerAvailable(),"replacement retires a queued review");
-    memory[Text]={0x31,0x10,0x30,0x32,0};memory[Window][0x146]=1;put<uint16_t>(Window,0x144,1);
+    memory[Text]={0x31,0x10,0x30,0x32,0};
+    invoke(Ready,Window);drain();
+    expect(spoken==std::vector<std::wstring>{L"A"} && !timerAvailable(),"selector without focus speaks its prompt but releases T");
+    memory[Window][0x146]=1;put<uint16_t>(Window,0x144,1);
     invoke(Ready,Window);drain();expect(!timerAvailable(),"choice focus is not a dialogue review");
     image();memory[Base+0x9f68a0]={0};memory[Base+0x9c5570]={0};invoke(Open,0);invoke(Ready,Window);drain();
+    expect(timerAvailable(),"a new dialogue can reclaim T after a choice");
+    memory[Window][0x146]=1;put<uint16_t>(Window,0x144,1);invoke(Ready,Window);drain();
+    memory[Window][0x146]=0;invoke(Ready,Window);
+    expect(pending.size()==1,"losing focus recaptures the same page serial");
+    drain();expect(!timerAvailable(),"a recapture cannot review the earlier version of the same page");
+    invoke(Open,0);invoke(Ready,Window);drain();
     ++epoch;expect(!timerAvailable(),"load retires the current page");
     spoken.clear();image();
 }

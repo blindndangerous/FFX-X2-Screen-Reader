@@ -74,6 +74,7 @@ void fieldPages() {
     }
     expect(spoken.size()==2 && spoken.back().find(L"Y")!=std::wstring::npos &&
            tones==std::vector<float>({880,1320}),"Bevelle signal and stop retain their bound action and cue once");
+    expect(!timerAvailable(),"the Bevelle stop cue leaves T available to other readers");
     start(245,"wegn0000",220184,325,0x4888,0x3d3f8);
     slot(2,0);memory[Text]={9,0x30,3,0x91,0x3a,0x5c,0x78,0xec,0x3a,0x91,0};
     memory[Charset][0x2c]='M';memory[Charset][0x48]='i';
