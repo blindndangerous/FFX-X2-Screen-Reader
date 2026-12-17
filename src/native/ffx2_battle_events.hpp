@@ -26,6 +26,7 @@ struct Packet {
     std::array<uint8_t,ffx2menu::EnglishCharsetBytes> charset{};
     Variable variables[2]{};
     Popup popup{};
+    unsigned beforeHp=~0u,afterHp=0;
     EffectiveStatus oldStatus{},newStatus{};
     unsigned actor=0,target=0,id=0;
 };

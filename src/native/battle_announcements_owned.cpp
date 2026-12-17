@@ -42,8 +42,17 @@ void prepare(const speechq::Header& header,const std::wstring& owned) {
         speechq::emitOwned(L"Game over.",ticket,"ffx2-game-over",false,true);
         return;
     }
-    if(p.kind==Observation::Popup && p.popup.label)
+    if(p.kind==Observation::Popup && p.popup.label && (p.popup.label!=1 || !p.length)) {
         recordLog("FFX-2 battle popup label=%u",static_cast<unsigned>(p.popup.label));
+#ifdef FFX_DEV_UTILITIES
+        static unsigned remaining=12;
+        if(remaining) {
+            --remaining;
+            recordLog("FFX-2 unresolved popup target=%u command=%x flags=%x hits=%u",
+                p.target,p.id,unsigned(p.popup.flags),unsigned(p.popup.hits));
+        }
+#endif
+    }
     if(!p.length) {if(!p.popup.label) unavailable(p);return;}
     ffx2text::Charset charset;
     if(!parseFfx2Charset(p.charset,static_cast<unsigned>(p.charset.size()),charset)) {unavailable(p);return;}
@@ -78,9 +87,14 @@ void prepare(const speechq::Header& header,const std::wstring& owned) {
     }
     else if(p.kind==Observation::Death) speechq::emitOwned(name+battleKoSuffix,ticket,"battle-ko",false,false);
     else if(p.kind==Observation::Popup) {
+        if(p.popup.label==1) speechq::emitOwned(name+L": Miss",ticket,"battle-damage",false,false);
         for(unsigned mp=0;mp<=1;++mp) if(p.popup.flags&(1u<<mp)) {
             const auto value=mp?p.popup.mp:p.popup.hp;
-            speechq::emitOwned(battleDamageText(name,value,mp!=0,value<0),ticket,"battle-damage",false,false);
+            const auto gain=p.afterHp-p.beforeHp;
+            const bool actual=!mp && value<0 && p.beforeHp!=~0u && p.afterHp>=p.beforeHp &&
+                gain<=-static_cast<int64_t>(value);
+            speechq::emitOwned(battleDamageText(name,actual?static_cast<int>(gain):value,mp!=0,value<0),
+                ticket,"battle-damage",false,false);
         }
     }
 }

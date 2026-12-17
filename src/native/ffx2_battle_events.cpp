@@ -46,11 +46,13 @@ unsigned apEpoch=0;
 // One target per application. The native result calls death at 0x242d29,
 // then the optional popup at 0x242df3. Hold only the confirmed latch and
 // copied name until that result returns, even when it skips the popup.
-struct ResultKo {
+struct ResultState {
     unsigned epoch=0,target=CharacterSlots,length=0;
+    unsigned ally=CharacterSlots,command=0,hp=0;
+    uintptr_t actor=0;
     std::array<uint8_t,NameBytes> name{};
 };
-ResultKo resultKo;
+ResultState result;
 
 bool post(Packet& packet,unsigned epoch) {
     packet.episode=episode.load();
@@ -166,13 +168,13 @@ void readyAfter(Event& e) {
 }
 void actionBefore(Event& e) {
     e.before[0]=episode.load();
-    if(resultKo.epoch==e.epoch && resultKo.target!=CharacterSlots) {
+    if(result.epoch==e.epoch && (result.target!=CharacterSlots || result.actor)) {
         // Preserve an enclosing result if another application runs inside it.
-        static_assert(sizeof(resultKo)<=sizeof e.copied);
-        std::memcpy(e.copied.data(),&resultKo,sizeof resultKo);
-        e.copiedCount=sizeof resultKo;
+        static_assert(sizeof(result)<=sizeof e.copied);
+        std::memcpy(e.copied.data(),&result,sizeof result);
+        e.copiedCount=sizeof result;
     }
-    resultKo={};
+    result={};
     // One application per target. 0xff is a periodic effect. Category 5
     // belongs to the job commit below, never the grid selection.
     const auto id=e.args[6];
@@ -181,6 +183,11 @@ void actionBefore(Event& e) {
     Packet p;p.kind=Observation::Action;p.id=id;p.target=e.args[2];
     if(!actor || !target || actor!=e.args[1] || target!=e.args[3]) {
         postActor(p,e,0);return;
+    }
+    // The item popup can contain nominal healing. Pair the ally's HP
+    // with the popup inside this application only, never an earlier HUD.
+    if(read<uint16_t>(target+IdOffset,0xffff)<0x1000 && copy(target+HpOffset,&result.hp,4)) {
+        result.epoch=e.epoch;result.ally=p.target;result.command=id;result.actor=target;
     }
     captureLabel(p.variables[0],commandTable(id),id);
     auto& name=p.variables[1];
@@ -284,11 +291,14 @@ void popup(Event& e) {
     if(e.args[0]<0x10000 || e.args[0]>UINTPTR_MAX-sizeof(p.popup) ||
        !copy(e.args[0],&p.popup,sizeof(p.popup))) {unresolved(e,Observation::Popup,0xff);return;}
     p.target=p.popup.target;p.id=p.popup.command;
-    if(p.popup.flags&3) {
-        const auto actor=character(p.popup.target);
-        if(actor) p.length=captureFfx2Encoded(actor+NameOffset,p.text.data(),NameBytes);
-    }
-    if((p.popup.flags&3) || p.popup.label) post(p,e.epoch);
+    if(!(p.popup.flags&3) && !p.popup.label) return;
+    const auto actor=character(p.target);
+    if(actor) p.length=captureFfx2Encoded(actor+NameOffset,p.text.data(),NameBytes);
+    if((p.popup.flags&1) && p.popup.hp<0 && actor && actor==result.actor &&
+       result.epoch==e.epoch && result.ally==p.target && result.command==p.id &&
+       e.caller==address(0)+0x242df8 && e.parentRva==ffx2HookId(ffx2Rva(Ffx2Only::BattleApplyResult)) &&
+       copy(actor+HpOffset,&p.afterHp,4)) p.beforeHp=result.hp;
+    post(p,e.epoch);
 }
 void deathBefore(Event& e) {
     if(!ffx2MainStory()) return;
@@ -310,16 +320,16 @@ void deathAfter(Event& e) {
     }
     if(latch!=1) return;
     if(e.caller==address(0)+0x242d2e && e.parentRva==ffx2HookId(ffx2Rva(Ffx2Only::BattleApplyResult))) {
-        resultKo.epoch=e.epoch;resultKo.target=e.args[1];resultKo.length=e.copiedCount;
-        std::memcpy(resultKo.name.data(),e.copied.data(),e.copiedCount);
+        result.epoch=e.epoch;result.target=e.args[1];result.length=e.copiedCount;
+        std::memcpy(result.name.data(),e.copied.data(),e.copiedCount);
         return;
     }
     postKo(e.epoch,e.args[1],e.copied.data(),e.copiedCount);
 }
 void actionAfter(Event& e) {
-    const auto ko=resultKo;resultKo={};
+    const auto ko=result;result={};
     if(static_cast<unsigned>(e.before[0])!=episode.load()) return;
-    if(e.copiedCount==sizeof resultKo) std::memcpy(&resultKo,e.copied.data(),sizeof resultKo);
+    if(e.copiedCount==sizeof result) std::memcpy(&result,e.copied.data(),sizeof result);
     if(ko.epoch==e.epoch && ko.target==e.args[2]) postKo(e.epoch,ko.target,ko.name.data(),ko.length);
 }
 // Input continues through the loss animation even after command and HUD
@@ -330,13 +340,13 @@ void observeBattleOutcome(unsigned epoch) {
     if(phase<0x1c || phase>0x26 || !ffx2MainStory()) return;
     // 0x21e898 stores the result. Only defeat (1) with the ordinary
     // game-over path enabled commits the flag at 0x21e960.
-    const auto result=at(Ffx2Only::BattleOutcome);
-    if(read<uint8_t>(result)!=1 || read<uint8_t>(result+2)!=1) return;
+    const auto outcome=at(Ffx2Only::BattleOutcome);
+    if(read<uint8_t>(outcome)!=1 || read<uint8_t>(outcome+2)!=1) return;
     Packet p;p.kind=Observation::GameOver;p.episode=episode.load();
     if(speechq::captureDomain(speechq::Ffx2BattleEventsDomain,p,epoch)) watchOutcome=false;
 }
 void battleStart(Event&) {
-    ++episode;resultKo={};seen={};earned={};apEpoch=0;resetMenuFocus();endResults();watchOutcome=true;
+    ++episode;result={};seen={};earned={};apEpoch=0;resetMenuFocus();endResults();watchOutcome=true;
 }
 namespace {
 struct RewardList {

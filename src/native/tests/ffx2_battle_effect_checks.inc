@@ -51,6 +51,27 @@ void actionChecks() {
     put(at(Ffx2Only::LastMissionFlag),uint8_t{0});
     act(1,1,0x2000);++epoch;check(drain().empty(),"stale action stays silent");
 }
+void healingChecks() {
+    const auto heal=[](unsigned before,unsigned after) {
+        Event result;result.args[0]=1;result.args[1]=chr(1);
+        result.args[2]=1;result.args[3]=chr(1);result.args[6]=0x2000;
+        put(chr(1)+0x3b4,before);
+        observeEffect(0x2428e0,result,[&] {
+            put(chr(1)+0x3b4,after);
+            Event nested;nested.args[6]=0xff;observeEffect(0x2428e0,nested,[]{});
+            const unsigned char bytes[20]={1,0,1,0,0,0x20,1,0,0x18,0xfc,0xff,0xff};
+            putBytes(PopupBytes,bytes,sizeof bytes);
+            Event popup;popup.args[0]=PopupBytes;popup.caller=address(0x242df8);popup.parentRva=ffx2HookId(0x2428e0);
+            observeEffect(0x35d3c0,popup,[]{});
+        });
+        put(chr(1)+0x3b4,0u);
+        return drain();
+    };
+    put(chr(1)+0x384,241u);
+    check(heal(1,241)==L"Rikku: healed for 240","1000 HP popup reports committed gain after a nested result");
+    check(heal(241,241)==L"Rikku: healed for 0","capped healing never claims a gain or speaks damage");
+    check(heal(0,40)==L"Rikku: healed for 40","revival reports the HP gained");
+}
 void killingHitChecks() {
     // The result calls death at 0x242d29, then optionally the numeric popup
     // at 0x242df3. Drain at the result return, before the next battle update.
@@ -137,7 +158,7 @@ void sphereChecks() {
 void effectChecks() {
     put(at(Ffx2Only::BattleState),uint8_t{1});
     logCaptureHandler.store(captureTestLog);
-    readyChecks();actionChecks();killingHitChecks();statusChecks();sphereChecks();
+    readyChecks();actionChecks();healingChecks();killingHitChecks();statusChecks();sphereChecks();
     logCaptureHandler.store(nullptr);
 }
 void apChecks() {

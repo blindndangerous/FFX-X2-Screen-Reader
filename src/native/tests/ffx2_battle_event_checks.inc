@@ -112,13 +112,19 @@ void popupChecks() {
     check(drain()==L"Goon: 7 MP damage","positive MP popup uses shared damage wording");
     const unsigned char silentLabel[20]={0x10,1,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
     putBytes(PopupBytes,silentLabel,sizeof silentLabel);call(Ffx2Only::BattlePopup,PopupBytes);
-    check(drain().empty() && popupLogs==1 && lastPopupLog==1,"unknown label stays silent and logs its value");
+    check(drain()==L"Goon: Miss" && !interrupted,"enemy miss names the target without a numeric flag");
+    auto miss=std::array<unsigned char,20>{1,1};
+    putBytes(PopupBytes,miss.data(),miss.size());call(Ffx2Only::BattlePopup,PopupBytes);
+    memory[chr(1)+NameOffset]=encode("Other");
+    check(drain()==L"Rikku: Miss","party miss owns its name at popup time");
+    memory[chr(1)+NameOffset]=encode("Rikku");
+    const auto logged=popupLogs;
     auto silentLabelTwo=std::array<unsigned char,20>{0x10,2,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0};
     putBytes(PopupBytes,silentLabelTwo.data(),silentLabelTwo.size());call(Ffx2Only::BattlePopup,PopupBytes);
-    check(drain().empty() && popupLogs==2 && lastPopupLog==2,"second unresolved label also stays silent and logs its value");
+    check(drain().empty() && popupLogs==logged+1 && lastPopupLog==2,"second unresolved label also stays silent and logs its value");
     auto unknown=silentLabelTwo;unknown[1]=9;
     putBytes(PopupBytes,unknown.data(),unknown.size());call(Ffx2Only::BattlePopup,PopupBytes);
-    check(drain().empty() && popupLogs==3 && lastPopupLog==9,"other unbound labels log without guessed words");
+    check(drain().empty() && popupLogs==logged+2 && lastPopupLog==9,"other unbound labels log without guessed words");
     logCaptureHandler.store(nullptr);
 
     putBytes(PopupBytes,both,sizeof both);
