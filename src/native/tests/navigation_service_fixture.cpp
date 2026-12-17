@@ -51,6 +51,7 @@ bool autoWalkResumePending() {return false;}
 bool nativeResourceLoading() noexcept {return false;}
 std::wstring nativeButtonMaskName(unsigned short) {return L"Confirm";}
 bool autoWalkActive() {return false;}
+void fieldMovementStick(int& x,int& y) {x=y=0;}
 void startAutoWalk() {check(nativeOwner,"approved start stays Native");++starts;}
 void cancelPedestal() {}
 bool pedestalAssistanceActive() {return false;}

@@ -73,6 +73,8 @@ bool readerResourceLoading=false;
 bool nativeResourceLoading() noexcept {return readerResourceLoading;}
 bool outputAt(const std::wstring& text,bool interrupt,const char* producer,unsigned epoch) { return epoch==generation() && output(text,interrupt,producer); }
 bool controllerOwned() { return testPad; }
+pad::State fixtureStick;
+void fieldMovementStick(int& x,int& y) {x=fixtureStick.lx;y=fixtureStick.ly;}
 NavigationKeyboardAssist searchKeyboard=nullptr;NavigationControllerAssist searchController=nullptr;
 void setNavigationInputAssist(NavigationKeyboardAssist k,NavigationControllerAssist c) {searchKeyboard=k;searchController=c;}
 void openHiddenAirshipMenu() {}
@@ -360,6 +362,51 @@ void navigationFixturePump() {
     for(unsigned i=0;i<3;++i) {if(testStatusOwner && (nav::navigationDataPending() || i>0)) {
         Event e;e.epoch=generation();e.rva=0x225930;for(const auto& listener:listeners[e.rva]) if(listener.leave) listener.leave(e);
     }drainSpeechDomainsForTest();}
+}
+void djoseMovementFixture(unsigned actors) {
+    // Round 43 logged separate requests 599 ms apart and a nine-cue ledge
+    // hold. The positions below exercise reset paths, not captured poses.
+    const auto held=[&](unsigned bits) {
+        set<uint16_t>(0xf27080,static_cast<uint16_t>(bits));
+        event(0x471d10,0);
+        if(bits) ++fixtureInputRevision;
+    };
+    const auto move=[&](float x,float z,float requestX=1,float requestZ=0) {
+        set<float>(actors+0x4c,requestX);set<float>(actors+0x54,requestZ);
+        event(0x43d3b0,0,[=]{set<float>(actors+0xc,x);set<float>(actors+0x14,z);});
+    };
+    held(0x2000);
+    const auto count=said.size();
+    move(2,0);
+    check(said.size()==count+1 && said.back().first==L"Movement blocked","first held Left refusal speaks immediately");
+    for(int i=1;i<=18;++i) {held(0x2000);move(2+.08f*i,.4f*i);}
+    move(3.44f,7.2f);
+    check(said.size()==count+1,"sliding across an angled wall does not renew the held contact");
+    for(int i=1;i<=12;++i) move(3.44f+.25f*i,7.2f+.06f*i);
+    move(6.44f,7.92f);
+    check(said.size()==count+1,"a shallow slide along the same wall is still deflected travel");
+    for(int i=0;i<9;++i) {
+        held(0x2000);move(4.5f,7.92f);move(6.9f,7.91f);
+        move(6.44f,7.92f);move(6.445f,7.916f);
+    }
+    check(said.size()==count+1,"ledge push-back, bounce and jitter stay one contact");
+    held(0x2000);move(6.445f,7.916f,0,-1);move(6.445f,7.916f);
+    check(said.size()==count+1,"deflected actor requests cannot turn a held Left key");
+    held(0);held(0x2000);move(6.445f,7.916f);move(6.445f,7.916f);
+    check(said.size()==count+2,"release and re-press between movement callbacks renews contact once");
+    held(0x3000);move(6.445f,7.916f);
+    check(said.size()==count+3,"a physical diagonal turn counts even before the actor vector turns");
+    held(0);fixtureStick.lx=-24000;held(0);move(6.445f,7.916f);
+    for(int i=0;i<80;++i) {
+        fixtureStick.ly=i%2?2800:-2800;held(0);move(6.445f,7.916f);
+    }
+    fixtureStick.ly=0;fixtureStick.lx=-4950;held(0);fixtureStick.lx=-5100;held(0);move(6.445f,7.916f);
+    check(said.size()==count+4,"one left-stick contact survives direction and deadzone noise");
+    fixtureStick={};held(0);fixtureStick.lx=-24000;held(0);move(6.445f,7.916f);
+    check(said.size()==count+5,"re-centering and pressing the stick renews the cue");
+    move(7.445f,7.916f);move(8.445f,7.916f);move(8.445f,7.916f);
+    check(said.size()==count+6,"actual held-direction travel reaches the next obstruction");
+    fixtureStick={};held(0);move(2,0);
 }
 void kilikaPushMovementFixture(unsigned actors) {
     // Kilika step 15, east leg. After the 8.41-unit rebuild, contact
@@ -1039,12 +1086,16 @@ int main(int argc, char** argv) {
     check(said.size()==count+2 && said.back().first==L"Movement blocked","turning back restores the original direction immediately");
     for(int frame=1;frame<=5;++frame) event(0x43d3b0,0,[=]{set<float>(actors+0xc,.04f*frame);});
     event(0x43d3b0,0);
+    check(said.size()==count+2,"a short forward ledge bounce does not reach a new wall");
+    for(int frame=6;frame<=35;++frame) event(0x43d3b0,0,[=]{set<float>(actors+0xc,.04f*frame);});
+    event(0x43d3b0,0);
     check(said.size()==count+3 && said.back().first==L"Movement blocked","slow net movement re-arms the next wall");
-    event(0x43d3b0,0,[=]{set<float>(actors+0xc,2);});
+    event(0x43d3b0,0,[=]{set<float>(actors+0xc,3);});
     event(0x43d3b0,0);
     check(said.size()==count+4 && said.back().first==L"Movement blocked","new collision refusal after movement is spoken again");
     set<float>(actors+0xc,0);
     event(0x43d3b0,0,[=]{set<float>(actors+0xc,2);});
+    djoseMovementFixture(actors);
     fixtureWalking=fixtureRoute=true;fixtureLeg={};fixtureLeg.arrived=true;
     auto& arrivalZone=fixtureLeg.target.zone;arrivalZone.valid=arrivalZone.talk=true;arrivalZone.shape=1;
     arrivalZone.center=playerPosition();arrivalZone.range=3;arrivalZone.height=5;
