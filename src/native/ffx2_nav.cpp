@@ -41,14 +41,16 @@ void prepare(const speechq::Header& h,const std::wstring& bytes) {
     struct Release {unsigned slot;~Release(){tickets[slot].store(0);}} release{t.slot};
     nav::prepareFieldRequest(frames.get()[t.slot],h);
 }
-bool routeAvailable() {
-    // Keep the route key dispatchable across a cut. submit still requires a
+bool fieldKeyAvailable() {
+    // Keep scan and route dispatchable across a cut. submit still requires a
     // fresh controlled pose before it can capture a destination or arm a walk.
     return ffx2NavigationReady && nativeGameThread() && fieldRoomVisit() && ffx2MainStory() &&
         battleState()==BattleState::Field && !modMenuActive() && gameFocused();
 }
-bool available() {return routeAvailable() && recentField(generation());}
-bool browseAvailable() {return available() || (lmBrowserAvailable() && gameFocused() && !modMenuActive());}
+bool available() {return fieldKeyAvailable() && recentField(generation());}
+bool dungeonAvailable() {return lmBrowserAvailable() && gameFocused() && !modMenuActive();}
+bool scanAvailable() {return fieldKeyAvailable() || dungeonAvailable();}
+bool browseAvailable() {return available() || dungeonAvailable();}
 void submit(Query q,bool refresh=false,unsigned resume=0) {
     if(lmBrowserAvailable()) {if(!refresh && !resume) submitLmBrowser(q);return;}
     if(!refresh) {
@@ -177,11 +179,11 @@ bool installFfx2Navigation() {
     speechq::registerDomain(speechq::Ffx2NavigationDomain,prepare,[](unsigned){retire();});
     speechq::registerDomainMaintenance(speechq::Ffx2NavigationDomain,retire);
     hotkeyWhen('M',[](bool shift){if(shift) submit(Query::Position);else {Pose p;if(fieldPose(p)) observeFfx2Location(generation(),p.room,true);}},available);
-    hotkeyWhen(VK_OEM_3,[](bool){submit(Query::List);},browseAvailable);
+    hotkeyWhen(VK_OEM_3,[](bool){submit(Query::List);},scanAvailable);
     hotkeyWhen(VK_OEM_4,[](bool shift){submit(shift?Query::CategoryPrevious:Query::Previous);},browseAvailable);
     hotkeyWhen(VK_OEM_6,[](bool shift){submit(shift?Query::CategoryNext:Query::Next);},browseAvailable);
     hotkeyWhen('P',[](bool){submit(Query::Distance);},browseAvailable);
-    hotkeyWhen(VK_OEM_5,[](bool){submit(Query::Route);},routeAvailable);
+    hotkeyWhen(VK_OEM_5,[](bool){submit(Query::Route);},fieldKeyAvailable);
     startWallCueWorker();ffx2NavigationReady=true;return true;
 }
 }

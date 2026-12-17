@@ -664,8 +664,8 @@ int main(int argc,char** argv) {
     keys.at(VK_OEM_3)(false);
     const auto pending=packet;const auto oldHeader=header;
     sites.at(ffx2HookId(ffx2Rva(Ffx2Only::DisableFieldControl))).before(event);
-    spoken.clear();owner=false;prepare(oldHeader,pending);owner=true;
-    check(spoken.empty(),"stale field result discarded within unchanged generation");
+    speechCalls.clear();spoken.clear();owner=false;prepare(oldHeader,pending);owner=true;
+    oneSpeech(L"Field changed. Scan again.","an invalidated scan answers once without the stale destination");
     tick(event);
     std::array<std::wstring,4> burst;
     for(auto& request:burst) {keys.at('M')(true);request=packet;}
@@ -679,6 +679,7 @@ int main(int argc,char** argv) {
     bridgeReturnChecks();
     parityChecks();
     pilotPadChecks();
+    jumpScanChecks();
     std::printf("FFX-2 navigation: %u checks passed\n",checks);return 0;
 }
 #else

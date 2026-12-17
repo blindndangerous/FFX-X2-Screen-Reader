@@ -29,8 +29,10 @@ bool current(const FieldRequest& f) {
 void say(const FieldRequest& f,const speechq::Header& h,std::wstring text,bool interrupt=true) {
     if(h.generation!=f.epoch || generation()!=f.epoch) return;
     if(f.revision!=fieldRevision()) {
-        if(f.query!=BrowseAction::Route || f.refresh || f.resume) return;
-        text=L"Field changed. Request the route again.";
+        if(f.refresh || f.resume) return;
+        if(f.query==BrowseAction::Route) text=L"Field changed. Request the route again.";
+        else if(f.query==BrowseAction::List && interrupt) text=L"Field changed. Scan again.";
+        else return; // Never repeat a scan refusal for its queued row.
     }
     speechq::emitOwned(std::move(text),h,"ffx2-navigation",false,interrupt);
 }
@@ -142,7 +144,7 @@ void browseField(const FieldRequest& f,const speechq::Header& h) {
 void prepareFieldRequest(const FieldRequest& f,const speechq::Header& h) {
     if(h.generation!=f.epoch || !current(f)) {
         x2nav::rejectWalk(f.walk);
-        say(f,h,{}); // Only an explicit same-generation route gets a refusal.
+        say(f,h,{}); // Only an explicit same-generation scan or route gets a refusal.
         return;
     }
     if(f.query==BrowseAction::Position) {

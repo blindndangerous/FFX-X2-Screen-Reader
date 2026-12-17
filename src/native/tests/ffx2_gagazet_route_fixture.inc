@@ -77,6 +77,30 @@ void ruinsLandings() {
     sceneData();
 }
 
+void jumpScanChecks() {
+    using namespace x2nav;
+    std::fill(memory.begin(),memory.end(),uint8_t{});sceneData();
+    automatic=beacon=walls=false;
+    Event event;event.epoch=++epoch;
+    const auto move=sites.at(ffx2HookId(ffx2Rva(Ffx2Only::FieldMovement))).after;
+    const auto disable=sites.at(ffx2HookId(ffx2Rva(Ffx2Only::DisableFieldControl))).before;
+    ruinsScene(false,1348,1);put(ptr(0x441000),'X');move(event);
+    command(VK_OEM_6,true);command(VK_OEM_6,true);
+    headingAndRow(L"category: Event, 1",L"Jump point. Hold X on approach","jump selected before control withdrawal");
+    disable(event);
+    // The floor can already be the landing while no movement tick has
+    // established control. Exercise the registered key guard, too.
+    ruinsScene(false,549,1);put(ptr(0x441000),'X');
+    check(!recentField(epoch) && guards.at(VK_OEM_3)(),"Grave must dispatch before the first fresh landing tick");
+    command(VK_OEM_3);
+    check(spoken==L"Field navigation unavailable." && speechCalls.size()==1 && packet.empty() && !currentWalk(),
+        "a landing without a fresh pose gives one reason and cannot select or steer");
+    move(event);command(VK_OEM_5);
+    check(spoken==L"Select a destination first.","the jump selection cannot become the climb after landing");
+    command(VK_OEM_3);
+    headingAndRow(L"1 Events",L"Climb point. Hold X on approach","first fresh scan identifies the new ledge");
+}
+
 // Round 20 supplied rounded coordinates, no face or camera capture. Use the
 // nearest same-height faces and a camera where +Z is right, then rotate it.
 void replayChestRecess() {
