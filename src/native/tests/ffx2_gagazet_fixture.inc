@@ -46,6 +46,15 @@ void gagazetChecks() {
     expect(spoken.back()==L"Mission timer. 5 minutes 1 second remaining." && interruptions.back(),"T owns the sampled time");
     tick();tick();expect(spoken.size()==4 && spoken.back()==L"Mission timer. 5 minutes remaining.","one minute threshold");
     seconds(239);tick();expect(spoken.back()==L"Mission timer. 3 minutes 59 seconds remaining.","missed tick reports current time");
+    seconds(122);tick();++epoch;tick(); // Map request, still on the outgoing script.
+    const auto beforeLoad=spoken;
+    memory[Window][0]=0;++epoch;tick();
+    script("mtgz1400",11916,50);memory[Window][0]=1;tick();
+    expect(spoken==beforeLoad && spoken.back()==L"Mission timer. 2 minutes 2 seconds remaining.",
+        "restored Passage timer cannot repeat the outgoing map request");
+    readTimer(false);drain();
+    expect(spoken.size()==beforeLoad.size()+1 && interruptions.back(),"T still repeats the same time");
+    seconds(120);tick();expect(spoken.back()==L"Mission timer. 2 minutes remaining.","next crossing survives room deduplication");
     seconds(60);tick();expect(spoken.back()==L"Mission timer. 1 minute remaining.","singular minute");
     tones.clear();
     seconds(30);tick();expect(spoken.back()==L"Mission timer. 30 seconds remaining.","half minute");
@@ -53,8 +62,16 @@ void gagazetChecks() {
     seconds(5);tick();expect(spoken.back()==L"Mission timer. 5 seconds remaining.","five seconds");
     seconds(0);put<int>(Save,0x130,12);tick();readTimer(false);drain();
     expect(spoken.back()==L"Mission timer. Less than a second remaining.","zero seconds with frames is still running");
-    put<int>(Save,0x130,0);tick();tick();
-    expect(spoken.size()==11 && spoken.back()==L"Mission timer. Time's up.","zero only after final frame");
+    const auto beforeExpiry=spoken.size();
+    put<int>(Save,0x130,0);put<int>(Save,0x134,0);tick();tick();
+    expect(spoken.size()==beforeExpiry+1 && spoken.back()==L"Mission timer. Time's up.","final frame clears countdown mode");
+    expect(timerAvailable(),"visible expired timer still owns T");
+    readTimer(false);drain();
+    expect(spoken.size()==beforeExpiry+2 && interruptions.back() && spoken.back()==L"Mission timer. Time's up.",
+        "T repeats expiry while the clock page remains");
+    memory[Window][0]=0;tick();memory[Window][0]=1;tick();
+    expect(!timerAvailable() && spoken.size()==beforeExpiry+2,"an unarmed stopped clock is silent");
+    put<int>(Save,0x134,6);
     expect(tones==std::vector<float>({660,880,1100,330}),"one tone per urgent mark, none for T or fractional zero");
     spoken.clear();
     script("mtgz1400",11916,50);seconds(91);tick();

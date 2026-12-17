@@ -26,6 +26,7 @@ struct Notice {
     story::Frame story{},previous{};
     activity::Frame activity{},before{};
     unsigned revision=0;
+    Scene scene=Scene::None;
 };
 struct State {
     Scene scene=Scene::None;
@@ -119,11 +120,15 @@ bool hud(State& s,bool observing=false) {
     }
     // CALL 0262 initializes this clock. CALL 0264(4) sets countdown mode 6.
     struct Clock {int32_t seconds,frames,mode;} value;
-    if(!copy(target(Ffx2Only::FieldSave)+0x12c,&value,sizeof value) || value.mode!=6 ||
+    if(!copy(target(Ffx2Only::FieldSave)+0x12c,&value,sizeof value) ||
        value.seconds<0 || value.seconds>360 || value.frames<0 || value.frames>=90) return false;
     if(!clockText(activePage(TimerSlot))) return false;
     s.scene=scene();
     if(s.scene!=Scene::Ruins && s.scene!=Scene::Interior) return false;
+    // 0x3272df clears mode on the final frame. Only the same visible
+    // countdown may become a stopped zero. A cold zero is not a timer.
+    if(value.mode!=6 && (value.mode!=0 || value.seconds || value.frames ||
+       last.kind!=Kind::Time || last.scene!=s.scene || last.epoch!=generation())) return false;
     s.kind=Kind::Time;s.seconds=static_cast<unsigned>(value.seconds);s.fraction=value.frames>0;
     return true;
 }
@@ -143,6 +148,7 @@ bool crossed(const State& s) {
 }
 bool submit(const State& s,bool requested,bool opening=false) {
     Notice n{s.kind,s.seconds,serial.load(),s.fraction,requested};
+    n.scene=s.scene;
     if(s.kind==Kind::Activity) {
         if(!requested && !activity::changed(s.activity,last.activity,opening)) return true;
         n.activity=s.activity;
@@ -232,6 +238,9 @@ void prepare(const speechq::Header& header,const std::wstring& owned) {
     std::wstring text;
     float tone=0;
     bool interrupt=n.requested;
+    // The map request can announce the frozen value before the new room
+    // restores it. Remember only accepted automatic speech on this worker.
+    static struct {Scene scene;unsigned epoch,seconds;bool fraction;} timer{};
     switch(n.kind) {
     case Kind::Activity:
         if(n.revision!=focusSerial.load()) return;
@@ -246,9 +255,12 @@ void prepare(const speechq::Header& header,const std::wstring& owned) {
         text=story::describe(n.story,n.previous,n.requested,tone);
         interrupt=interrupt || (n.story.queryable() && n.story.mode==n.previous.mode && !n.story.played);
         break;
-    case Kind::Start:text=L"Mission time.";break;
+    case Kind::Start:timer={};text=L"Mission time.";break;
     case Kind::Complete:text=L"Mission complete.";break;
     case Kind::Time:
+        if(!n.requested && timer.scene!=Scene::None && timer.scene!=n.scene &&
+           timer.epoch+1==header.generation && timer.seconds==n.seconds &&
+           (n.seconds || timer.fraction==n.fraction)) return;
         text=L"Mission timer. "+activity::remaining(n.seconds,n.fraction);
         tone=activity::urgency(n.seconds,n.fraction);
         break;
@@ -263,7 +275,8 @@ void prepare(const speechq::Header& header,const std::wstring& owned) {
         n.kind==Kind::Story?"ffx2-story":n.kind==Kind::Duty?"ffx2-duty-calls":"ffx2-gagazet";
     auto output=header;
     if(n.revision) {output.ticketSource=&focusSerial;output.ticket=n.revision;}
-    if(!text.empty()) speechq::emitOwned(std::move(text),output,producer,false,interrupt);
+    if(!text.empty() && speechq::emitOwned(std::move(text),output,producer,false,interrupt) &&
+       n.kind==Kind::Time && !n.requested) timer={n.scene,header.generation,n.seconds,n.fraction};
 }
 void install() {
     // Scoped chord leaves the normal battle turn binding in place.
