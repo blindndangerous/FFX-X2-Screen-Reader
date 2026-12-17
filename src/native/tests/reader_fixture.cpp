@@ -436,6 +436,47 @@ void djoseMovementFixture(unsigned actors) {
     before=said.size();
     move(x-2,z+2.2f,0,-2);move(x-2,z+4.2f,0,2);move(x-2,z+4.2f,0,1);
     check(said.size()==before,"a reversing request that bounces back to the same point stays quiet");
+
+    // Round 44 recorded a release, then no refusal until a later turn.
+    // Model a stationary probe with corrections above the single-step limit.
+    held(0);move(x,0,0);before=said.size();
+    for(int i=0;i<90;++i) {held(Left);move(x,0,-1.902f);}
+    check(said.size()==before+1,"a held Temple wall still gives only its first cue");
+    before=said.size();
+    held(0);move(x,0,0);held(0);move(x,0,-1.902f);
+    check(said.size()==before,"a released direction cannot speak for residual motion");
+    for(int i=0;i<90;++i) {held(Left);move(x+(i%2?0.f:.045f),0,-1.902f);}
+    check(said.size()==before+1 && said.back().first==L"Movement blocked",
+        "a fresh Left press with no net travel renews the wall once despite collision jitter");
+    before=said.size();held(0);held(Left);move(x,0,0);
+    for(int i=1;i<=12;++i) {held(Left);move(x,.045f*i,-1.902f);}
+    check(said.size()==before,"a fresh press with idle startup then a slow continuous slide stays quiet");
+    move(x,.54f,-1.902f);move(x,.54f,-1.902f);
+    check(said.size()==before+1,"the first actual refusal after the slide speaks once");
+    before=said.size();
+    held(0);held(Left);move(x-.045f,.54f,-1.902f);
+    held(Right);move(x,.54f,1.902f);
+    held(0);held(Left);move(x-.045f,.54f,-1.902f);
+    check(said.size()==before,"neither a reversal nor a release joins two different movement attempts");
+    move(x,.54f,-1.902f);move(x,.54f,-1.902f);
+    check(said.size()==before+1,"a stationary ledge re-press and later refusal give one cue together");
+
+    // Two refused diagonal updates 33 ms apart, then Left at 66 ms.
+    held(Up);move(x,.54f,0,1);before=said.size();
+    held(Up|Left);move(x-.009f,.57f,-1.353f,1.337f);
+    held(Up|Left);move(x-.026f,.558f,-1.504f,1.165f);
+    held(Left);move(x-.032f,.523f,-1.590f,.867f);
+    for(int i=0;i<90;++i) {held(Left);move(x-.032f,.523f,-1.902f);}
+    check(said.size()==before+1,"Up through a two-update diagonal to blocked Left gives one turn cue");
+    before=said.size();
+    for(int i=0;i<3;++i) {held(Left|Up);move(x-.032f,.523f);}
+    check(said.size()==before+1,"a sustained blocked diagonal still speaks once");
+    held(Up);move(x-.032f,.523f,0,1);move(x-.032f,.523f,0,1);
+    check(said.size()==before+2,"a new blocked direction after a settled diagonal speaks once");
+    before=said.size();
+    for(int i=0;i<3;++i) {held(Up|Left);move(x-i,0,-1,1);}
+    move(x-2,0,-1,1);held(Left);move(x-2,0);
+    check(said.size()==before+2,"a long diagonal approach stays distinct even when Left follows the refusal immediately");
     held(0);move(2,0,1);
 }
 void kilikaPushMovementFixture(unsigned actors) {

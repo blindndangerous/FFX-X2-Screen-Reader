@@ -137,6 +137,7 @@ std::atomic<bool> interested{false};
 struct HeldDirection {
     int x=0,y=0;
     bool stick=false;
+    unsigned overlap=0;
     bool active() const {return x || y;}
 };
 HeldDirection heldDirection;
@@ -145,6 +146,8 @@ struct MovementBlock {
     HeldDirection held;
     bool walking,released=false,turned=false;
     double excludedForward=0,lateralOrigin=0;
+    Point probeStart{};
+    double probeRequest=0;
 #ifdef FFX_DEV_UTILITIES
     bool tracedRefusal=false;
     double advance=0;
@@ -650,6 +653,11 @@ void traceMovementInput(const char* reason) {
 }
 #endif
 constexpr double halfOctantCos=.9238795325112867; // 22.5 degrees
+bool turnedFrom(const HeldDirection& prior) {
+    if(prior.x==heldDirection.x && prior.y==heldDirection.y) return false;
+    const double dot=double(prior.x)*heldDirection.x+double(prior.y)*heldDirection.y;
+    return dot<std::hypot(prior.x,prior.y)*std::hypot(heldDirection.x,heldDirection.y)*halfOctantCos;
+}
 // The native aggregate sees both keyboard bindings and the D-pad. Observe
 // releases here even when there is no movement call between two presses.
 void fieldMovementInput(Event&) {
@@ -659,28 +667,63 @@ void fieldMovementInput(Event&) {
     const unsigned bits=held>>12; // Up, Right, Down, Left.
     int x=0,y=0;
     if(!fieldMovementStick(x,y) && !bits && heldDirection.stick) return;
+    const auto previous=heldDirection;
     // Use the manual takeover threshold to start, half for a clear release.
     const int threshold=heldDirection.stick?2500:5000;
     if(std::abs(x)>=threshold || std::abs(y)>=threshold) heldDirection={x,y,true};
     else heldDirection={int((bits>>1)&1)-int((bits>>3)&1),int(bits&1)-int((bits>>2)&1)};
-    if(!blocked || blocked->walking || !blocked->held.active() || blocked->released) return;
+    // Count from the key change, not from an eventual collision. A long
+    // diagonal approach must allow a new turn immediately on reaching a wall.
+    if(!heldDirection.stick && heldDirection.x && heldDirection.y) {
+        if(previous.x!=heldDirection.x || previous.y!=heldDirection.y) heldDirection.overlap=2;
+        else if(previous.overlap) heldDirection.overlap=previous.overlap-1;
+    }
+    if(!blocked || blocked->walking || !blocked->held.active()) return;
     if(!heldDirection.active()) {
+        if(!previous.active()) return;
         blocked->released=true;
+        blocked->probeRequest=0;
 #ifdef FFX_DEV_UTILITIES
         traceMovementInput("release");
 #endif
         return;
     }
+    if(blocked->released) {
+        if(blocked->probeRequest && turnedFrom(previous)) blocked->probeRequest=0;
+#ifdef FFX_DEV_UTILITIES
+        if(!previous.active()) traceMovementInput("press");
+#endif
+        return;
+    }
+    if(blocked->turned) return;
+    // Overlapping keys can give two diagonal field updates before one
+    // key lifts. The diagonal already spoke for this turn.
+    if(previous.overlap && !heldDirection.stick && (!heldDirection.x || !heldDirection.y) &&
+        (heldDirection.x==previous.x || heldDirection.y==previous.y)) {
+#ifdef FFX_DEV_UTILITIES
+        traceMovementInput("settled");
+#endif
+        blocked->held=heldDirection;
+        return;
+    }
     // A player can probe along a wall and turn back before the next refusal.
-    const auto& prior=blocked->held;
-    if(blocked->turned || (prior.x==heldDirection.x && prior.y==heldDirection.y)) return;
-    const double dot=double(prior.x)*heldDirection.x+double(prior.y)*heldDirection.y;
-    blocked->turned=dot<std::hypot(prior.x,prior.y)*std::hypot(heldDirection.x,heldDirection.y)*halfOctantCos;
+    blocked->turned=turnedFrom(blocked->held);
 #ifdef FFX_DEV_UTILITIES
     if(blocked->turned) traceMovementInput("turn");
 #endif
 }
 enum class Contact {Same,First,Press,Turn,RequestedTurn,Forward};
+// A fresh push can rock against the same wall without a single still frame.
+// Compare two consecutive small corrections against the same refusal limit.
+bool refusedProbe(MovementBlock& block,const Event& e,Point player,double requested,double accepted) {
+    const double previous=block.probeRequest;
+    block.probeRequest=0;
+    if(!heldDirection.active() || !e.before[1] || !(requested>.05 && accepted<=.1)) return false;
+    const bool stuck=previous>0 && distanceXZ(player,block.probeStart)<std::min(.05,(previous+requested)*.02);
+    block.probeStart={e.values[0],e.values[1],e.values[2]};
+    block.probeRequest=requested;
+    return stuck;
+}
 Contact manualContact(MovementBlock& block,Point player,const Event& e,double requested,bool refused) {
     auto& axis=block.direction;
     const double rx=e.values[3],rz=e.values[4];
@@ -761,10 +804,11 @@ void movementBefore(Event& e) {
 void movementAfter(Event& e) {
     if(inBattle() || scene || airshipNavigationUiActive() || !e.before[0] || static_cast<uintptr_t>(e.before[0])!=playerActor()) return;
     const auto player=playerPosition();const double requested=std::hypot(e.values[3],e.values[4]),accepted=distanceXZ(player,{e.values[0],e.values[1],e.values[2]});
-    const bool obstructed=e.before[1] && requested>.05 && accepted<std::min(.05,requested*.02);
     // Only a new blocked pose reads the copied leg. A read on every movement
     // update spent the held copy that the walk's own read relies on.
     const bool walking=autoWalkActive();
+    const bool obstructed=(e.before[1] && requested>.05 && accepted<std::min(.05,requested*.02)) ||
+        (!walking && blocked && blocked->released && refusedProbe(*blocked,e,player,requested,accepted));
     // An assisted push can take several refused steps into the pedestal
     // before handoff. Only stray touches publish a contact hold.
     const bool pedestal=navContactHoldWorker.load(std::memory_order_acquire)>=0 || pedestalOwnsMovement();
@@ -774,6 +818,7 @@ void movementAfter(Event& e) {
     const bool sustained=obstructed && !pedestal && !coasting && (!walking || refusedWalkStep);
     refusedWalkStep=walking && obstructed && !pedestal;
     if(blocked && (blocked->walking!=walking || pedestal || coasting || (walking && !sustained))) blocked.reset();
+    if(accepted>.1) heldDirection.overlap=0;
     auto contact=blocked?Contact::Same:Contact::First;
     if(blocked && !walking) contact=manualContact(*blocked,player,e,requested,sustained);
     if(sustained && contact!=Contact::Same) {
