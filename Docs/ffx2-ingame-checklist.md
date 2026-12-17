@@ -574,6 +574,71 @@ separately. Use one Enter per spoken choice. Stop on an unknown prompt.
    jump and the summit. Record where control or speech stops. Restore
    starting settings and verify preserved saves.
 
+## Round 26 additions
+
+Use the experimental build, English text and screen reader capture.
+Follow [Round 26](#round-26) for the protected Upper Tier autosave
+and Wait and Slow setup after each load. Preserve saves. Do not save
+or confirm an unknown prompt. Note input, first native output and
+first audible word separately. Record missed, repeated, wrong or
+late lines with the room, command and preceding action.
+
+1. Before moving, press G twice. Expect the same wallet balance each
+   time. Press Grave, then Right Bracket to choose a different target.
+   Use P, open the main menu with V, back out and press P again.
+   Expect the same target if the visit and actor are unchanged.
+   Press U once, wait for the setting and remaining selection, then
+   check F8, Navigation, Hide unreachable. Keep manual Event steps,
+   chests and Save Spheres. Toggle back and rescan. With an unavailable
+   floor expect the full list. Leave Auto walk off for the race.
+2. At the next ordinary spoken field page, press T twice before
+   advancing. Expect the current prompt without moving the game.
+   Advance one page and repeat. Close it. T must never bring back the
+   closed line. Check T during the race for the HUD and during a turn
+   for the command owner. F11 still repeats the latest game speech.
+3. Win an encounter. Pause on results. Expect EXP, gil and earned AP.
+   Use I on the heading, then Down or period to review each award
+   and quantity. Listen for a named level up only if earned, then
+   Next or Exit. Confirm once per prompt. If Next occurs, wait for
+   Exit before confirming again. After field control returns, check
+   G against the original balance plus gil actually awarded. In a later
+   fight, skip the count once. Check for missing or duplicate banners,
+   lost totals and a stale Exit on the next fight.
+4. At a safe stationary point with a controller, check normal movement
+   and native menu navigation first. Tap and release View or Select,
+   then tap and release one command. Repeat View before each command.
+   South scans, D-pad Left and Right browse, Up and Down change
+   category, East checks distance, right trigger routes, left stick
+   click toggles the beacon, right stick click toggles the filter,
+   West reads gil, North reads the map, left shoulder reviews T and
+   right stick up repeats F11. Restore settings. A held command must
+   fire once without moving or confirming in the game. View then
+   right shoulder sends one native Select. View then Menu opens F8.
+   In Miscellaneous, Controller bindings, start learning with South,
+   cancel with View and verify the old assignment. Back out with East.
+   In battle, View then West, left shoulder and North should match
+   H, T and O with default bindings. Verify normal input after each.
+5. Use a later save with Scan available. Target an enemy and cancel
+   before casting. No Scan values should speak. Cast Scan, wait for
+   the panel and listen for one name, HP and MP pairs, then any
+   classification, elemental effects, statuses, immunities and
+   description. Leave the panel open through a caption change.
+   It must stay quiet. Close and scan a different enemy. Check that
+   the new line belongs only to that target. Record unavailable or
+   obscured values. Ordinary targeting must still withhold enemy HP.
+6. Use a safe, flat field with random encounters. Enable Auto walk
+   temporarily, select a fixed reachable target and press Backslash.
+   If a battle interrupts movement, finish it and release all controls.
+   Expect no assisted movement in battle or results. Once stable in
+   the same field, the same target may resume. Press Backslash to
+   stop. Repeat with manual movement on return or Auto walk disabled.
+   Neither case should restart. A new room or lost target must also
+   cancel. Restore all original settings.
+
+A fight without the required reward, ability, level gain or interrupted
+route leaves that check open. Do not risk the race or change progression
+to force these cases.
+
 ## Round 25
 
 Use the experimental build, English text and NVDA capture. Preserve saves

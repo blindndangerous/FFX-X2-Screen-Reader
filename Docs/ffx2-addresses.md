@@ -1,5 +1,129 @@
 # FFX-2 address evidence
 
+## December 17 X-2 offline parity
+
+These changes require `--ffx2-experimental`. The plain X-2 build retains
+keyboard input. The pinned executable and synthetic callbacks establish
+the offsets and reader behavior below. See the [Round 26 additions](ffx2-ingame-checklist.md#round-26-additions)
+for the remaining gameplay, timing and audible checks. All addresses are RVAs.
+
+### Field review, gil and routing
+
+The shared dialogue review owner holds the prepared prompt. Plain T
+first checks for a recognized mission or activity HUD. Otherwise the
+field reader requires the same open main-story text slot, window,
+source, page version and load generation. Choices, number entry, Last
+Mission and battle do not qualify. This leaves battle T and Shift+T
+with their existing owner. F11 remains repeat with available detail.
+Native voice detection is still unresolved.
+
+The wallet getter at 0x20c1f0 reads 0x9ffce8. The reward path at
+0x3718c6 checks the 999999999 limit. At 0x37191f the remaining gil
+countdown is written separately before the wallet adjustment. G uses
+the controlled field gate and the shared gil announcement.
+
+U and F8, Navigation share Hide unreachable. The field worker uses
+the captured floor, the existing route proof and category filter.
+Missing floor data leaves destinations listed. Keep manual Event
+crossings, treasure chests and Save Spheres browsable. Selection
+already follows the same visit's target identity. Battle return
+reuses the shared resume decision, then rechecks the destination
+against the visible rows. A room round trip does not restore a stale
+target.
+
+### Main-story Scan
+
+The earlier steal and gil observation did not cover all callers of
+0x35f210. The Scan path at 0x35c150 calls 0x35b430 to populate the
+display at 0xdb8200. The draw code at 0x357e40 checks active byte 1,
+phase 4 and the visibility word at 0xdb7ce4. At 0x357f32 the extent
+at +2 must equal 0x1000 before the name lookup for actor +4.
+The existing battle message tick at 0x354da0 observes this state.
+It copies the name and displayed data on the native owner. Closing
+the panel, changing the actor or starting another battle invalidates
+pending Scan speech.
+
+- 0x35b508 through 0x35b548 populate HP, maximum HP, MP and maximum
+  MP at +8 through +0x14. Draw sites 0x35f3d3 and 0x35f466 read
+  those pairs. Selecting an enemy alone never supplies this information.
+- 0x35f795 through 0x35f855 use the six effects at +0x18. Labels
+  come from 0xa103b0 when 0xa103a8 is clear. Element IDs start at
+  0x3011 and effect IDs at 0x3019. Values outside 0 through 3 have
+  no spoken effect. The class ID at +0x1b0 uses table 0x9f8194.
+  The description at +0x1ac reaches 0x35fa69. Missing optional text
+  is omitted.
+- The loops at 0x35f570 and 0x35f8f0 draw every occupied icon in two
+  24-slot strips at +0x28 and +0xec. Byte 0xff means empty. The
+  captions at +0x24 and +0xe9 rotate independently of those icons.
+  Each eight-byte cell stores a signed value at +2 and a localized
+  label pointer at +4. Capture only when the occupied count matches
+  +0x25 or +0xe8. Stat icons 0x14 through 0x1a show the absolute
+  count at 0x35f5e2 alongside the sign-specific label.
+- The first strip uses active effects (0x35b61c and 0x21d620).
+  The second uses the resistance getter (0x35b7fe and 0x21d6e0)
+  with the 0xff condition at 0x35b810. The status path clears
+  affected bits for this value at 0x224d16 and 0x224d40. This
+  establishes the immunity strip independently of popup label 2.
+  The worker decodes copied labels once per Scan page.
+
+### Battle results
+
+The existing result opener at 0x3712c0 accepts reward source 2.
+Keep its original totals, AP and loot through the countdown. After
+0x370390, the state at 0x12bed90 determines which changes to read.
+
+- 0x371560 initializes level markers at 0x12beec8 to 0xff.
+  0x3717c4 starts the banner at frame zero after the EXP threshold.
+  The skip path at 0x3706d2 advances active markers to frame 15.
+  The reader checks up to three displayed members using count
+  0x12bdb0c and the existing roster. States 9, 13 and 14 cover
+  counting and skip. An unchanged banner speaks once.
+- State 14 can offer Next or Exit, selected at 0x37071d and
+  0x37072a. State 19 offers Exit at 0x370b3b. The draw path at
+  0x372c66 and 0x372c82 checks the visible word at 0x12bee04 and
+  uses encoded text through 0x18ce9b0. Read that prompt once per
+  visible confirmation state. State 0x18 ends review.
+
+### Controller
+
+The shared SDL thread, command router, binding writer and XInput
+bridge handle experimental X-2. The DirectInput and XInput decoders
+at 0x6bd2b0 and 0x6bd480 call 0x6bce30 at 0x6bd45d and 0x6bd71c.
+The keyboard and mouse callers cannot receive pad writes. The XInput
+decoder writes the four axes at +0x370, +0x37c, +0x374 and +0x380,
+then button bytes +0x398 through +0x3a7. Calls at 0x6bd4ab and
+0x6bd6f1 reach the GetState and SetState import thunks at 0x74e7ba
+and 0x74e7c0.
+
+The bridge needs both imports and all three pad hooks. View arms
+one mod command. Ordinary play keeps directions and the right stick.
+X-2 uses its own `Controller X-2` settings section. Its commands use
+the existing keyboard handlers. The physical gamepad, native device
+selection, rumble and gameplay timing still need live verification.
+
+### Offline timing
+
+The native fixtures time input or callback entry through the prepared
+speech sink. On this host, filtered lists took 0.239 ms on the first
+single-row request, 0.206 ms warm and 2.360 ms for 127 actors in
+500 slots. Four busy requests took 1.854 ms to capture. The first
+prepared output came at 3.424 ms and the last at 9.531 ms.
+The comparable unfiltered burst finished at 6.258 ms.
+
+The first Scan with a rejected queue claim took 0.235 ms in capture
+and 0.320 ms through first prepared output. A warm page took 0.142 ms
+through preparation. Four rapid replacements with 48 icons each took
+2.534 ms in capture and 2.674 ms through first prepared output.
+Only the current page spoke. The 38-row reward case took 0.452 ms
+in capture and 5.399 ms through first prepared output.
+
+Use one 60 Hz update (16.7 ms) as a local regression budget for these
+bounded synthetic cases, including the four-request burst. The fixtures
+drain a controlled queue. Elapsed time through preparation bounds the
+age of data copied during the request. It excludes earlier native
+readiness, live scheduling delays and the screen reader. Check those
+separately during gameplay.
+
 ## December 16 X-2 round 25
 
 Round 25 used the Upper Tier autosave at 001:56:25. The second run won
@@ -1918,7 +2042,7 @@ The shared input at 0x37e100 uses window mode +0x46. Alternate arrays contain 25
 
 Target input 0x3604c0 publishes the selected mask at 0x360614..0x36061d. Potion uses the ordinary target selection. Read the character name, the side from ID +0xe, and current/maximum HP for allies. A missing character, HP field or charset, or a rejected queue packet, must allow the same still-focused ally to be retried. Group builder 0x35cc10 also runs from internal paths 0x3548da and 0x35493d. It cannot establish that the target selector is on screen.
 
-Scan still lacks a main-story result display binding. Routine 0x35f210 processes steal/gil. A Libra reference at 0x1ffcc1 names a Last Mission debug path. Neither proves a revealed Scan page or permission to read enemy HP. For Spherechange, 0x3521df..0x3521f7 updates grid cursor help and 0x20c920 looks up dress information from multiple contexts, including near 0x35efc1 and 0x3608e9. The `%menu_dressup` asset at 0x8303b0 identifies the presentation. For the subsequent job commit evidence see [main-story battle events](#main-story-battle-events-and-rewards).
+The [December Scan trace](#main-story-scan) supersedes the earlier interpretation of 0x35f210. A Libra reference at 0x1ffcc1 names a Last Mission debug path. It cannot establish main-story visibility. For Spherechange, 0x3521df..0x3521f7 updates grid cursor help and 0x20c920 looks up dress information from multiple contexts, including near 0x35efc1 and 0x3608e9. The `%menu_dressup` asset at 0x8303b0 identifies the presentation. For the subsequent job commit evidence see [main-story battle events](#main-story-battle-events-and-rewards).
 
 ## November 26 tutorial pages and movie subtitles
 
