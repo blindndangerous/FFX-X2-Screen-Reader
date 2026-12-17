@@ -1,4 +1,5 @@
 #include "controller.hpp"
+#include "profile.hpp"
 #include "settings.hpp"
 #include "nonblocking_snapshots.hpp"
 #include "hotkey_names.hpp"
@@ -16,15 +17,20 @@ std::atomic<bool(*)(const std::wstring&,const int*,size_t)> testWrite{nullptr};
 #endif
 int learning=-1;
 bool loaded=false; // Bootstrap only; runtime never performs lazy disk access.
+const wchar_t* section() {return nativeProfile==NativeProfile::Ffx2?L"Controller X-2":L"Controller";}
+void restoreDefaults() {
+    for(int i=0;i<pad::CountCommands;++i) bindings[i]=pad::defaultControl(i,nativeProfile==NativeProfile::Ffx2);
+}
 void loadBindings(const std::wstring& path) {
     if(loaded) return;
     loaded=true;
-    if(GetPrivateProfileIntW(L"Controller",L"layout",0,path.c_str())!=2) return;
+    restoreDefaults();
+    if(GetPrivateProfileIntW(section(),L"layout",0,path.c_str())!=2) return;
     std::array<int,pad::CountCommands> candidate=bindings;
     uint64_t used=0;
     for(int i=0;i<pad::CountCommands;++i) {
         const auto key=L"command_"+std::to_wstring(i);
-        const int control=GetPrivateProfileIntW(L"Controller",key.c_str(),pad::defaults[i],path.c_str());
+        const int control=GetPrivateProfileIntW(section(),key.c_str(),bindings[i],path.c_str());
         if(control==-1) { candidate[i]=-1; continue; }
         if(!pad::allowed(control) || (used&pad::bit(control))) return;
         used|=pad::bit(control); candidate[i]=control;
@@ -41,10 +47,10 @@ bool persistOwned(const std::wstring& path) {
         persistedRevision=snapshot.revision;return true;
     }
 #endif
-    bool success=WritePrivateProfileStringW(L"Controller",L"layout",L"2",path.c_str())!=0;
+    bool success=WritePrivateProfileStringW(section(),L"layout",L"2",path.c_str())!=0;
     for(int i=0;i<pad::CountCommands;++i) {
         const auto key=L"command_"+std::to_wstring(i),value=std::to_wstring(snapshot.values[i]);
-        if(!WritePrivateProfileStringW(L"Controller",key.c_str(),value.c_str(),path.c_str())) success=false;
+        if(!WritePrivateProfileStringW(section(),key.c_str(),value.c_str(),path.c_str())) success=false;
     }
     if(success) persistedRevision=snapshot.revision;
     else recordLog("controller binding write failed error=%lu",GetLastError());
@@ -73,7 +79,7 @@ void learnControllerBinding(int command) {
     if(command<0 || command>=pad::CountCommands) return;
     learning=command;
     drainController();
-    output(L"Press a controller button or move a stick for "+std::wstring(pad::names[command])+L". View or Menu cancels. Existing assignments swap.",true,"mod-binding");
+    output(L"Press a controller button or move a stick for "+std::wstring(pad::bindingName(command,nativeProfile==NativeProfile::Ffx2))+L". View or Menu cancels. Existing assignments swap.",true,"mod-binding");
 }
 bool learningControllerBinding() { return learning>=0; }
 void cancelControllerBinding() {
@@ -86,14 +92,14 @@ bool captureControllerBinding(uint64_t edges) {
     }
     for(int control=0;control<pad::Count;++control) if((edges&pad::bit(control)) && pad::allowed(control)) {
         pad::assign(bindings,learning,control); persist();
-        output(std::wstring(pad::names[learning])+L": "+controllerControlName(control),true,"mod-binding");
+        output(std::wstring(pad::bindingName(learning,nativeProfile==NativeProfile::Ffx2))+L": "+controllerControlName(control),true,"mod-binding");
         learning=-1; drainController(); break;
     }
     return true;
 }
 void resetControllerBindings() {
     loaded=true; learning=-1;
-    std::copy(std::begin(pad::defaults),std::end(pad::defaults),bindings.begin()); persist();
+    restoreDefaults(); persist();
     output(L"Controller bindings restored",true,"mod-binding");
 }
 }

@@ -1,5 +1,6 @@
 // Windows adapter: one exclusive process-lifetime SDL owner, primitive handoff.
 #include "physical_gamepad.hpp"
+#include "controller.hpp"
 #include "sdl_runtime.hpp"
 #include "nonblocking_snapshots.hpp"
 #include "runtime.hpp"
@@ -43,7 +44,7 @@ void initializeOwner() {
     if(!sdl::load()) {completeAudio(false);return;}
     sdl::SDL_SetHint(SDL_HINT_JOYSTICK_ALLOW_BACKGROUND_EVENTS,"1");
     eventReady=sdl::SDL_InitSubSystem(SDL_INIT_EVENTS);
-    if(nativeProfile!=NativeProfile::Ffx2) {
+    if(nativeProfile!=NativeProfile::Ffx2 || ffx2ControllerReady) {
         padsReady=eventReady && sdl::SDL_InitSubSystem(SDL_INIT_GAMEPAD);
         if(!padsReady) recordLog("SDL owner gamepad unavailable: %s",sdl::SDL_GetError());
     }
@@ -187,7 +188,7 @@ void startOwner() {
     beginEvent.store(begin,std::memory_order_release);audioEvent.store(ready,std::memory_order_release);
     const auto thread=CreateThread(nullptr,0,owner,nullptr,0,nullptr);
     if(thread) CloseHandle(thread);else completeAudio(false);
-    // X-2 uses native input. No pumpController() will release its audio owner.
+    // X-2 also needs audio when the experimental controller bridge is unavailable.
     if(nativeProfile==NativeProfile::Ffx2) requestReady();
 #endif
 }

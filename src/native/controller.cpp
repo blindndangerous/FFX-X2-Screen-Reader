@@ -2,6 +2,7 @@
 #include "input_device.hpp"
 #include "mod_state.hpp"
 #include "controller.hpp"
+#include "profile.hpp"
 #include "blitz_review.hpp"
 #include "field_controls.hpp"
 #include "battle_sensor.hpp"
@@ -195,13 +196,13 @@ void menuEdges(uint64_t edges) {
     else if(edge(pad::LB)) modMenuKey(VK_HOME);
     else if(edge(pad::RB)) modMenuKey(VK_END);
 }
-void command(int id) {
+void command(int id,bool battle) {
     if(id==pad::GameSelect) { gameSelect=true; return; }
     struct Key { unsigned vk; bool shift; };
     static constexpr Key keys[]={{VK_OEM_3,false},{VK_OEM_4,false},{VK_OEM_6,false},{VK_OEM_4,true},{VK_OEM_6,true},
         {'P',false},{VK_OEM_5,false},{VK_F6,false},{'T',false},{'H',false},{'I',false},{VK_OEM_COMMA,false},{VK_OEM_PERIOD,false},
         {'S',false},{VK_F9,false},{VK_F10,false},{VK_F11,false}};
-    if(id==pad::Gil) { dispatchHotkey(inBattle()?'H':'G'); return; }
+    if(id==pad::Gil) { dispatchHotkey(battle?'H':'G'); return; }
     if(id==pad::Map) { dispatchHotkey('M'); return; }
     if(id==pad::Filter) { dispatchHotkey('U'); return; }
     dispatchHotkey(keys[id].vk,keys[id].shift);
@@ -212,11 +213,19 @@ bool puzzleCommandContext() {
     // still own an actual field guide at the native return, never those fallbacks.
     return !inBattle() && !nativeMenuActive(false) && puzzleGuidanceAvailable();
 }
+bool commandActive(int id,bool mod,bool battle,bool nativeMenu) {
+    if(nativeProfile!=NativeProfile::Ffx2) return pad::context(id,mod,battle,nativeMenu);
+    // X-2 menus and field movement retain every ordinary gameplay control.
+    // Only an explicitly armed command reaches the existing key availability checks.
+    if(!mod) return false;
+    if(id==pad::Gil || id==pad::Turn || id==pad::Repeat || id==pad::GameSelect) return true;
+    return !battle && (id==pad::Map || id==pad::Scan || id==pad::Distance || pad::context(id,false,false,false));
+}
 bool modControlAssigned(int control,bool battle,bool nativeMenu) {
     // This fixed default chord fills a free mod control; existing saved mod
     // assignments retain priority. No command IDs or INI schema are changed.
     for(int id=0;id<pad::CountCommands;++id)
-        if(pad::context(id,true,battle,nativeMenu) && controllerBinding(id)==control) return true;
+        if(commandActive(id,true,battle,nativeMenu) && controllerBinding(id)==control) return true;
     return false;
 }
 uint64_t freeBattleFaceMask(bool nativeMenu) {
@@ -225,7 +234,7 @@ uint64_t freeBattleFaceMask(bool nativeMenu) {
     for(const int face:{pad::North,pad::South,pad::East,pad::West}) {
         bool used=false;
         for(int id=0;id<pad::CountCommands;++id)
-            if(pad::context(id,true,true,nativeMenu) && controllerBinding(id)==face) {used=true;break;}
+            if(commandActive(id,true,true,nativeMenu) && controllerBinding(id)==face) {used=true;break;}
         if(!used)return pad::bit(face);
     }
     return 0;
@@ -251,7 +260,7 @@ void publish(bool exclusive) {
         (exclusive && (physicalState.rx || physicalState.ry))) mask|=MaskRightStick;
     if(exclusive && (physicalState.lx || physicalState.ly)) mask|=MaskLeftStick;
     consumedMask.store(mask,std::memory_order_release);
-    if(!exclusive) autoWalkController(visible);
+    if(!exclusive && nativeProfile!=NativeProfile::Ffx2) autoWalkController(visible);
     if(gameSelect) { game.wButtons=XINPUT_GAMEPAD_BACK; gameSelect=false; }
     if(!exclusive) {
         for(unsigned i=0;i<_countof(controls);++i) if(visible.held&pad::bit(controls[i])) game.wButtons|=buttons[i];
@@ -268,7 +277,6 @@ void publish(bool exclusive) {
 }
 void installController() {
     initializeControllerBindings();
-    physical::startOwner();
 #ifdef FFX_SDL_OWNER_TEST
     extern DWORD WINAPI controllerNativeStateForTest(DWORD,XINPUT_STATE*);
     extern DWORD WINAPI controllerNativeRumbleForTest(DWORD,XINPUT_VIBRATION*);
@@ -278,10 +286,13 @@ void installController() {
     const bool input=replaceImport("XInputGetState",reinterpret_cast<void*>(&getState),reinterpret_cast<void**>(&nativeGet));
     const bool rumble=replaceImport("XInputSetState",reinterpret_cast<void*>(&setState),reinterpret_cast<void**>(&nativeSet));
 #endif
-    importsReady=input && rumble;
-    hook(0x22d700,nativePad,nullptr);
-    hook(0x22db80,padRead,nullptr); hook(0x22dd50,padRead,nullptr);
-    recordLog("SDL game input imports state=%d vibration=%d",input,rumble);
+    const bool dispatch=hook(0x22d700,nativePad,nullptr);
+    const bool direct=hook(0x22db80,padRead,nullptr),xinput=hook(0x22dd50,padRead,nullptr);
+    const bool parents=dispatch && direct && xinput;
+    importsReady=input && rumble && (nativeProfile!=NativeProfile::Ffx2 || parents);
+    ffx2ControllerReady=nativeProfile==NativeProfile::Ffx2 && importsReady.load();
+    physical::startOwner();
+    recordLog("SDL game input imports state=%d vibration=%d pad hooks=%d",input,rumble,parents);
 }
 void pumpController() {
     if(!modEnabled.load()) return;
@@ -293,8 +304,10 @@ void pumpController() {
     if(!importsReady.load()) return;
     if(!nativeReaderResourcesReady()) {reservedContext.store(0,std::memory_order_release);owned.store(false,std::memory_order_release);drain=true;return;}
     const auto nextEpoch=generation();
-    const bool battleNow=inBattle(),gridNow=!battleNow && sphereGridOpen();
-    reservedContext.store((uint64_t{nextEpoch}<<32)|(battleNow?1u:0u)|(gridNow?2u:0u),std::memory_order_release);
+    const bool x2=nativeProfile==NativeProfile::Ffx2;
+    const bool battleNow=x2?read<uint8_t>(ffx2NativeAddress(Ffx2Only::BattleState))==1:inBattle();
+    const bool gridNow=!x2 && !battleNow && sphereGridOpen();
+    reservedContext.store((uint64_t{nextEpoch}<<32)|(battleNow && !x2?1u:0u)|(gridNow?2u:0u),std::memory_order_release);
     if(contextEpoch!=nextEpoch) {
         if(contextEpoch) drain=true;
         contextEpoch=nextEpoch;router={};consumed=0;havePending=false;gameSelect=false;
@@ -326,7 +339,7 @@ void pumpController() {
     consumed&=physicalState.held;if(drain.exchange(false)) router.draining=true;
     constexpr uint64_t sticks=pad::bit(pad::RSUp)|pad::bit(pad::RSDown)|pad::bit(pad::RSLeft)|pad::bit(pad::RSRight);
     constexpr uint64_t triggers=pad::bit(pad::LT)|pad::bit(pad::RT);
-    if(battleNow)consumed|=physicalState.held&sticks;
+    if(battleNow && (!x2 || router.mod))consumed|=physicalState.held&sticks;
     if(gridNow)consumed|=physicalState.held&triggers;
     owned.store(true,std::memory_order_release);
     const bool menu=modMenuActive();
@@ -335,7 +348,7 @@ void pumpController() {
     if(result.input && !utilityConsoleActive()) interruptSpeechForInput();
     if(result.changed) output(router.mod?L"Mod command mode":L"Game controls",true,"mod-controller");
     constexpr uint64_t reviewDirections=pad::bit(pad::Up)|pad::bit(pad::Down)|pad::bit(pad::Left)|pad::bit(pad::Right);
-    const auto reviewKeys=!router.mod?0:blitzReviewAvailable()?reviewDirections|pad::bit(pad::RT):
+    const auto reviewKeys=x2 || !router.mod?0:blitzReviewAvailable()?reviewDirections|pad::bit(pad::RT):
         (fieldControlsCapturesKey(VK_DOWN,true) || battleSensorAvailable())?reviewDirections:0;
     if(menu) menuEdges(result.edges);
     else if(router.mod && (result.edges&pad::bit(pad::Menu))) {
@@ -344,8 +357,8 @@ void pumpController() {
         for(const auto binding: {std::pair<int,unsigned>{pad::Up,VK_UP},{pad::Down,VK_DOWN},{pad::Left,VK_LEFT},{pad::Right,VK_RIGHT},{pad::RT,VK_OEM_5}})
             if(result.edges&pad::bit(binding.first)) { dispatchHotkey(binding.second,false,binding.first!=pad::RT); break; }
         router.complete(); result.exclusive=true;
-    } else if(!utilityConsoleActive()) {
-        const bool battle=inBattle(),nativeMenu=nativeMenuActive(battle);
+    } else if(!utilityConsoleActive() && (!x2 || router.mod)) {
+        const bool battle=battleNow,nativeMenu=!x2 && nativeMenuActive(battle);
         constexpr uint64_t faces=pad::bit(pad::West)|pad::bit(pad::North)|pad::bit(pad::South)|pad::bit(pad::East);
         if(gridNow && router.mod && (result.edges&faces)) {
             const unsigned key=result.edges&pad::bit(pad::West)?VK_F2:result.edges&pad::bit(pad::North)?VK_F3:
@@ -363,7 +376,7 @@ void pumpController() {
             if(router.mod) {router.complete();result.exclusive=true;}
         } else if(battleNow && router.mod && (result.edges&faces) && (result.edges&freeBattleFaceMask(nativeMenu))) {
             dispatchHotkey('O');router.complete();result.exclusive=true;
-        } else if(router.mod && (result.edges&pad::bit(pad::LB)) &&
+        } else if(!x2 && router.mod && (result.edges&pad::bit(pad::LB)) &&
             !modControlAssigned(pad::LB,battle,nativeMenu) && puzzleCommandContext()) {
             consumed|=pad::bit(pad::LB);
             queueControllerHotkey(VK_F11,false,false,puzzleCommandContext);
@@ -373,21 +386,21 @@ void pumpController() {
         } else {
         for(int id=0;id<pad::CountCommands;++id) {
             const int control=controllerBinding(id);
-            if(control>=0 && pad::context(id,router.mod,battle,nativeMenu)) consumed|=physicalState.held&pad::bit(control);
+            if(control>=0 && commandActive(id,router.mod,battle,nativeMenu)) consumed|=physicalState.held&pad::bit(control);
         }
         for(int id=0;id<pad::CountCommands;++id) {
             const int control=controllerBinding(id);
-            if(control<0 || !pad::context(id,router.mod,battle,nativeMenu)) continue;
+            if(control<0 || !commandActive(id,router.mod,battle,nativeMenu)) continue;
             consumed|=physicalState.held&pad::bit(control);
             if(result.edges&pad::bit(control)) {
-                consumed|=pad::bit(control); command(id);
+                consumed|=pad::bit(control); command(id,battle);
                 if(router.mod) { router.complete(); result.exclusive=true; }
                 break;
             }
         }
         }
     }
-    pedestalControllerInput(physicalState);
+    if(!x2) pedestalControllerInput(physicalState);
     publish(result.exclusive || modMenuActive() || utilityConsoleActive());
 }
 bool controllerOwned() { XINPUT_STATE state{};return currentState(state); }

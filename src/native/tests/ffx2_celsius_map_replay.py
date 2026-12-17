@@ -57,6 +57,14 @@ def check_transitions(exe):
     check(0x370b3b, bytes.fromhex("68 01 40 00 00 e8 2b cc ea ff 83 c4 08 a3 b0 e9 cc 01"))
     check(0x372c66, bytes.fromhex("66 83 3d 04 ee 6b 01 00 0f 84"))
     check(0x372c82, bytes.fromhex("ff 35 b0 e9 cc 01"))
+    # Both pad decoders dispatch to the common PInput handler. The XInput
+    # decoder uses the game's imported GetState and SetState thunks.
+    check(0x6bce30, bytes.fromhex("56 8b 71 0c 57 8d 79 0c 2b f7"))
+    check(0x6bd45d, bytes.fromhex("e8 ce f9 ff ff"))
+    check(0x6bd480, bytes.fromhex("55 8b ec 83 ec 24"))
+    check(0x6bd4ab, bytes.fromhex("e8 0a 13 09 00"))
+    check(0x6bd71c, bytes.fromhex("e8 0f f7 ff ff"))
+    check(0x74e7ba, bytes.fromhex("ff 25 1c 57 c2 00 ff 25 20 57 c2 00"))
     # Native Talk passes player facing and target angle to the wrapped strict test.
     check(0x3211da, bytes.fromhex("d9 47 3c d9 5c 24 04 d9 40 34 d9 1c 24"))
     check(0x3211e7, bytes.fromhex("e8 24 88 02 00 83 c4 18 85 c0 74 26"))

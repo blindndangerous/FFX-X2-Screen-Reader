@@ -5,6 +5,7 @@
 #include "../mod_state.hpp"
 #include "../physical_gamepad.hpp"
 #include "../controller.hpp"
+#include "../profile.hpp"
 #include "../sdl_runtime.hpp"
 #include "../settings.hpp"
 #include "ready_speech_adapter.hpp"
@@ -39,18 +40,23 @@ bool fieldControlsCapturesKey(unsigned vk,bool control) { return fieldReview && 
 unsigned speechInputs=0;
 void interruptSpeechForInput() { ++speechInputs; }
 std::atomic<int> scene{0};int nativeScene=0; bool battle=false;
+uint8_t x2Battle=0;
 uint8_t commandWindow[0xf0]{}; uint8_t commandIndex=0;
 std::map<unsigned,Handler> nativeListeners;
 bool hook(unsigned rva,Handler enter,Handler) { nativeListeners[rva]=enter; return true; }
 unsigned __cdecl menuMask() { return static_cast<unsigned>(nativeScene); }
 uintptr_t address(unsigned rva) {
+    if(nativeProfile==NativeProfile::Ffx2) {
+        if(rva) std::abort();
+        return reinterpret_cast<uintptr_t>(&x2Battle)-0x9f68a0;
+    }
     if(rva==0x4aa410) return reinterpret_cast<uintptr_t>(menuMask);
     if(rva==0x1fcc092) return reinterpret_cast<uintptr_t>(&commandIndex);
     if(rva==0xf3c910) return reinterpret_cast<uintptr_t>(commandWindow);
     return 0;
 }
-bool inBattle() { return battle; }
-bool sphereGridOpen() { return fixtureGrid; }
+bool inBattle() { if(nativeProfile==NativeProfile::Ffx2) std::abort();return battle; }
+bool sphereGridOpen() { if(nativeProfile==NativeProfile::Ffx2) std::abort();return fixtureGrid; }
 bool modMenuActive() { return fixtureMenu; }
 bool puzzleGuidanceAvailable() { return fixtureGuidance; }
 bool utilityConsoleActive() { return false; }
@@ -80,7 +86,9 @@ std::wstring ascii(uintptr_t source,size_t length) {
 using namespace ffx;
 void check(bool ok,const char* message) { if(!ok) { fprintf(stderr,"FAIL: %s, SDL=%s\n",message,SDL_GetError()); exit(1); } }
 bool SDLCALL rumble(void*,Uint16 left,Uint16 right) { motors=(unsigned(left)<<16)|right; return true; }
-int main() {
+int main(int argc,char** argv) {
+    const bool x2=argc==2 && !std::strcmp(argv[1],"--ffx2");
+    if(x2) nativeProfile=NativeProfile::Ffx2;
     SDL_SetHint(SDL_HINT_JOYSTICK_HIDAPI,"0"); SDL_SetHint(SDL_HINT_XINPUT_ENABLED,"0");
     SDL_SetHint(SDL_HINT_JOYSTICK_WGI,"0"); SDL_SetHint(SDL_HINT_JOYSTICK_DIRECTINPUT,"0");
     SDL_SetHint(SDL_HINT_JOYSTICK_GAMEINPUT,"0");
@@ -109,6 +117,31 @@ int main() {
     auto button=[&](int control,bool down) { SDL_SetJoystickVirtualButton(joystick,control,down); Sleep(20); pumpController(); };
     auto readGame=[&] { check(XInputGetState(0,&game)==ERROR_SUCCESS,"game input supplied through XInput bridge"); return game.Gamepad.wButtons; };
     check(!speechInputs,"neutral controller startup does not silence speech");
+    if(x2) {
+        check(profileRva(0x22d700)==0x6bce30 && profileRva(0x22db80)==0x6bd2b0 && profileRva(0x22dd50)==0x6bd480,
+              "X-2 pad parents and common dispatcher");
+        button(pad::Right,true);
+        check(!actions && (readGame()&XINPUT_GAMEPAD_DPAD_RIGHT),"X-2 native directions pass through");
+        button(pad::Right,false);
+        auto arm=[&] { button(pad::View,true);check(!readGame(),"X-2 modifier consumed");button(pad::View,false); };
+        auto invoke=[&](int control,unsigned key) {
+            const auto before=actions;arm();button(control,true);
+            check(actions==before+1 && lastVk==key && !readGame(),"X-2 mod command mapped once");
+            pumpController();check(actions==before+1 && !readGame(),"X-2 held command drained");
+            button(control,false);
+        };
+        invoke(pad::Right,VK_OEM_6);invoke(pad::South,VK_OEM_3);invoke(pad::East,'P');
+        invoke(pad::R3,'U');invoke(pad::West,'G');invoke(pad::LB,'T');invoke(pad::North,'M');
+        arm();button(pad::RB,true);check(readGame()==XINPUT_GAMEPAD_BACK,"X-2 forwards requested Select once");
+        button(pad::RB,false);check(!readGame(),"X-2 releases forwarded Select");
+        x2Battle=1;invoke(pad::West,'H');invoke(pad::LB,'T');invoke(pad::North,'O');
+        arm();button(pad::Menu,true);check(fixtureMenu && !readGame(),"X-2 settings");
+        button(pad::Menu,false);button(pad::Down,true);
+        check(lastMenuVk==VK_DOWN && !readGame() && !physicalReads,"X-2 settings exclusive, no FFX pedestal");
+        SDL_DetachVirtualJoystick(id);SDL_CloseJoystick(joystick);
+        puts("PASS: X-2 virtual controller, normal gameplay, mod commands, held controls, Select, battle and settings isolation.");
+        return 0;
+    }
     button(pad::South,true); check((readGame()&XINPUT_GAMEPAD_A) && speechInputs==1,"native controller action interrupts and passes through to game");
     check(nativeInputUsesController(),"actual controller press selects controller prompts");
     observeInputDevice(false);

@@ -155,6 +155,7 @@ void ffx2InputBefore(Event&) {
         x2gagazet::observe(modEnabled.load() && gameFocused() && !modMenuActive());
 #endif
 #if FFX2_EXPERIMENTAL_NAVIGATION
+        if(ffx2ControllerReady) pumpController();
         pumpLmBrowserName();
         if(ffx2NavigationReady) pumpFfx2Navigation();
 #endif
@@ -253,14 +254,17 @@ void resetModInput() {
     Key ignored;for(unsigned i=0;i<64 && queue.tryPop(ignored);++i) {}
 }
 bool installFfx2Input() {
-    // Keyboard only: window messages, the PInput::Update probe and the
+    // Keyboard path: window messages, the PInput::Update probe and the
     // DirectInput keyboard/pad updaters. Commands drain at the probe return.
-    // No controller, help-page or per-frame field input hook under FFX-2.
+    // Only experimental navigation opts into the shared SDL controller owner.
     const auto user = GetModuleHandleW(L"user32.dll");
     const char* names[] = {"PeekMessageA", "PeekMessageW", "GetMessageA", "GetMessageW"};
     for (unsigned i = 0; i < 4; ++i) hookAddress(reinterpret_cast<uintptr_t>(GetProcAddress(user, names[i])), 0xffff0000 + i, messageEnter, received);
     const bool probe=hook(gameThreadProbe(),ffx2InputBefore,inputAfter);
     installDirectInputKeyboard();
+#if FFX2_EXPERIMENTAL_NAVIGATION
+    if(probe) installController();
+#endif
     return probe;
 }
 }

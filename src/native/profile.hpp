@@ -212,6 +212,10 @@ inline constexpr Ffx2Rva ffx2Addresses[] = {
     {0x225930, 0x6b50a0}, // PInput::Update, game-thread probe
     {0x22d770, 0x6bcea0}, // DirectInput keyboard updater
     {0x22db80, 0x6bd2b0}, // DirectInput pad updater
+#if FFX2_EXPERIMENTAL_NAVIGATION
+    {0x22d700, 0x6bce30}, // Common control dispatcher, pad parents only.
+    {0x22dd50, 0x6bd480}, // XInput pad updater
+#endif
     {0x471d10, 0x32ce30}, // per-frame input event
     // Matched by prologue, unique caller graph and log strings, not by a whole
     // masked body: FFX-2 grew these functions. See Docs/ffx2-addresses.md.

@@ -630,5 +630,14 @@ int main() {
     menuKeyForTest(VK_F7);check(setting(Setting::AutoDetail),"X-2 F7 works inside the menu");
     menuKeyForTest(VK_DOWN);check(said.back().find(L"Back")==0,"no unsupported FFX settings leak into X-2");
     menuKeyForTest(VK_F8);
+    ffx2ControllerReady=true;resetControllerBindings();
+    pressForTest(VK_F8);selectRow(L"Miscellaneous, submenu");menuKeyForTest(VK_RETURN);
+    selectRow(L"Controller bindings, submenu");menuKeyForTest(VK_RETURN);
+    check(said.back().find(L"Scan navigation targets: South face")!=std::wstring::npos,"X-2 exposes its own binding defaults");
+    selectRow(L"Dialogue, mission or turn: Left shoulder");
+    menuKeyForTest(VK_RETURN);check(learningControllerBinding(),"X-2 binds the selected command");
+    menuKeyForTest(VK_ESCAPE);menuKeyForTest(VK_END);menuKeyForTest(VK_UP);
+    check(said.back().find(L"Restore controller defaults")==0,"X-2 binding row count includes reset and Back");
+    menuKeyForTest(VK_F8);ffx2ControllerReady=false;
     puts("PASS: modifier ownership, focus/neutral drain, gestures, spoken menu, settings persistence, reel-choice routing, bindings and scoped Zanarkand glyph review.");
 }

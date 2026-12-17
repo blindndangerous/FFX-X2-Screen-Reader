@@ -421,9 +421,11 @@ if /I "%~1"=="--sphere" goto success
 :controller
 copy /Y "%REPO_ROOT%\install\native\SDL3.dll" SDL3.dll >nul
 if not "%errorlevel%"=="0" goto failed
-cl /nologo /W4 /EHa /std:c++17 /MT /DFFX_READER_TEST /I"%SDL3_SOURCE%\include" /Fe:controller_bridge_fixture.exe "%TEST_SRC%controller_bridge_fixture.cpp" "%TEST_SRC%..\controller.cpp" "%TEST_SRC%..\controller_bindings.cpp" "%TEST_SRC%..\sdl_runtime.cpp" "%TEST_SRC%..\physical_gamepad.cpp" "%TEST_SRC%..\settings.cpp" /link "%REPO_ROOT%\install\sdl3-x86\SDL3.lib" xinput.lib user32.lib
+cl /nologo /W4 /EHa /std:c++17 /MT /DFFX_READER_TEST /I"%SDL3_SOURCE%\include" /DFFX2_EXPERIMENTAL_NAVIGATION=1 /Fe:controller_bridge_fixture.exe "%TEST_SRC%controller_bridge_fixture.cpp" "%TEST_SRC%..\controller.cpp" "%TEST_SRC%..\controller_bindings.cpp" "%TEST_SRC%..\sdl_runtime.cpp" "%TEST_SRC%..\physical_gamepad.cpp" "%TEST_SRC%..\settings.cpp" /link "%REPO_ROOT%\install\sdl3-x86\SDL3.lib" xinput.lib user32.lib
 if not "%errorlevel%"=="0" goto failed
 controller_bridge_fixture.exe
+if not "%errorlevel%"=="0" goto failed
+controller_bridge_fixture.exe --ffx2
 if not "%errorlevel%"=="0" goto failed
 if /I "%~1"=="--controller" goto success
 :navigationservice

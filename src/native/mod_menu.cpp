@@ -81,11 +81,14 @@ void captureSpeechStatus() {
 }
 // Only expose field settings after the whole provider has registered.
 bool ffx2() { return nativeProfile==NativeProfile::Ffx2; }
+unsigned bindingCount() {return ffx2()?pad::X2BindingCount:pad::BindingCount;}
+int bindingCommand() {return ffx2()?pad::x2Commands[row]:pad::bindingCommands[row];}
 bool visible(unsigned item) {
 #if FFX2_EXPERIMENTAL_FIELD_TEXT
     if(item==option(Setting::MissionCues)) return ffx2() && ffx2NavigationReady;
 #endif
     if(ffx2() && (item==MiscMenu || item==option(Setting::AutoDetail))) return true;
+    if(ffx2() && item==BindingsMenu) return ffx2ControllerReady;
     if(ffx2() && ffx2NavigationReady && (item==AudioMenu || item==BeaconPreview || item==WallPreview ||
         item==option(Setting::Beacon) || item==option(Setting::BeaconVolume) || item==option(Setting::Walls) ||
         item==option(Setting::WallVolume) || item==option(Setting::WallRange) ||
@@ -105,6 +108,7 @@ bool visible(unsigned item) {
     return true;
 }
 unsigned count() {
+    if(page==Page::Bindings) return bindingCount()+2;
     if(page==Page::Puzzle && context.zanarkand) return 8;
     if(page==Page::ZanarkandPattern) return context.pattern.count+1;
     if(page==Page::SpeechBackends) return static_cast<unsigned>(speechSnapshot.ready && speechSnapshot.count>0?std::min(speechSnapshot.count,static_cast<int>(speechSnapshot.rows.size())):0)+1;
@@ -128,10 +132,10 @@ TextRef recipeRow(TextPlan& p) {
         return planLiteral(p,row==1?L"Read collection instructions":row==2?L"Collection status":L"Back");
     }
     if(page==Page::Bindings) {
-        if(row>=pad::BindingCount) return planLiteral(p,row==pad::BindingCount?L"Restore controller defaults":L"Back");
-        const auto command=pad::bindingCommands[row];
+        if(row>=bindingCount()) return planLiteral(p,row==bindingCount()?L"Restore controller defaults":L"Back");
+        const auto command=bindingCommand();
         const auto control=controllerBinding(command);
-        return planConcat(p,planConcat(p,planLiteral(p,pad::names[command]),planLiteral(p,L": ")),planLiteral(p,controllerControlNameLiteral(control)));
+        return planConcat(p,planConcat(p,planLiteral(p,pad::bindingName(command,ffx2())),planLiteral(p,L": ")),planLiteral(p,controllerControlNameLiteral(control)));
     }
     if(page==Page::Puzzle) {
         if(context.zanarkand && row>=6) return planLiteral(p,row==6?L"Review displayed glyph sequence":L"Back");
@@ -207,7 +211,7 @@ void description() {
     }
     if(page==Page::Puzzle && context.zanarkand && row==6) {emitReady(L"Interact with a pattern display first. After its animation finishes, review the displayed glyphs here with Up and Down. Panel names match the floor targets. I reads the whole sequence.");return;}
     if(page==Page::SpeechBackends) { captureSpeechStatus();TextPlan p;prepareTextPlan(p,"mod-menu");p.headline=planConcat(p,planLiteral(p,L"Choose Automatic or an available speech backend. Speech and braille use its supported channels. Current backend: "),planLiteral(p,speechSnapshot.status));commitTextPlan(p);return; }
-    if(page==Page::Bindings && row<=pad::BindingCount) emitReady(L"Enter or South face starts rebinding. Press a button or move a stick. View or Menu cancels. View and Menu are reserved. Assignments swap when a control is already used.");
+    if(page==Page::Bindings && row<=bindingCount()) emitReady(L"Enter or South face starts rebinding. Press a button or move a stick. View or Menu cancels. View and Menu are reserved. Assignments swap when a control is already used.");
     else if(page==Page::Puzzle && row<6) emitUtilityText(context.status,"mod-menu");
     else {
         const auto item=(page==Page::Bindings || page==Page::Puzzle)?Back:selectedItem();
@@ -226,7 +230,7 @@ void description() {
         else if(item==AudioMenu && ffx2()) emitReady(L"Open beacon, wall and arrival sounds, volumes, wall range and sound previews.");
         else if(item==AudioMenu) emitReady(L"Open beacon, wall and arrival sounds, volumes, wall range, race pickup cues, lightning warnings and sound previews.");
         else if(item==NavigationMenu) emitReady(L"Open Auto walk, path announcements, the unreachable destination filter, Partial steps and Clock directions.");
-        else if(item==MiscMenu && ffx2()) emitReady(L"Open Autodetail settings.");
+        else if(item==MiscMenu && ffx2()) emitReady(ffx2ControllerReady?L"Open Autodetail and controller bindings.":L"Open Autodetail settings.");
         else if(item==MiscMenu) emitReady(L"Open speech detail, voiced dialogue, menu indexing, translation text, timing assistance, Chocobo and Remiem races, butterfly hunts and Blitzball when available, controller bindings, trial controls, Gagazet cave puzzles and Sin object collection when available.");
         else if(item==Back) emitReady(L"Return to the parent menu and its selected submenu entry. Settings remain open.");
         else if(nativeInputUsesController()) emitReady(L"D-pad up and down select. D-pad left and right change a value. D-pad right or South face opens a submenu. South face activates. West face reads the description. East face returns. Left and Right shoulder go to the first and last row.");
@@ -274,8 +278,8 @@ void activate(int delta,bool confirmed) {
         return;
     }
     if(page==Page::Bindings) {
-        if(row==pad::BindingCount+1) { if(confirmed || delta<0) back(); }
-        else if(confirmed) { if(row<pad::BindingCount) learnControllerBinding(pad::bindingCommands[row]); else resetControllerBindings(); }
+        if(row==bindingCount()+1) { if(confirmed || delta<0) back(); }
+        else if(confirmed) { if(row<bindingCount()) learnControllerBinding(bindingCommand()); else resetControllerBindings(); }
     } else if(page==Page::Puzzle) {
         if(row==(context.zanarkand?7u:6u)) { if(confirmed || delta<0) back(); }
         else if(context.zanarkand && row==6) {

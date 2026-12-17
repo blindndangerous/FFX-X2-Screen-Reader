@@ -2,6 +2,7 @@
 #include "controller_model.hpp"
 #include "runtime.hpp"
 namespace ffx {
+inline bool ffx2ControllerReady=false; // Bootstrap only, before SDL owner and hook publication.
 void installController();
 void initializeControllerBindings(); // Bootstrap load before hook publication.
 void pumpController();
