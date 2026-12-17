@@ -9,6 +9,7 @@
 #include "../camera_direction.hpp"
 #include "../log_capture.hpp"
 #include "../settings.hpp"
+#include "../text_plan.hpp"
 #include "../speech_domains.hpp"
 #include <algorithm>
 #include <cstdio>
@@ -453,6 +454,10 @@ std::vector<Entity> butterflyTargets(){check(false,"no FFX butterfly");return {}
 void refreshButterflyTarget(Entity&){check(false,"no FFX butterfly");}
 std::vector<Point> swimmingRoute(const Mesh&,Point,const Entity&){check(false,"no FFX swimming");return {};}
 unsigned generation(){return epoch;}
+void prepareCopiedControlSnapshot(CopiedControls&) {}
+OwnedTextContext copiedControlContext(const CopiedControls&){return {};}
+void appendSelectionDetailOwned(std::wstring,SelectionDetailToken){check(false,"unexpected selection detail");}
+void emitSelectionDetailOwned(std::wstring,SelectionDetailToken,bool,const speechq::Header&){check(false,"unexpected detail");}
 uintptr_t address(unsigned rva){return ptr(rva);}
 bool copy(uintptr_t p,void* out,size_t bytes) {
     check(owner,"worker does not access game memory");

@@ -25,7 +25,7 @@
 #include "swimming_navigation.hpp"
 #include "map_transition.hpp"
 #include "wall_cues.hpp"
-#include "text_plan.hpp"
+#include "nav_gil.hpp"
 #include "puzzle_guide_owned.hpp"
 #include "puzzle_guide_targets.hpp"
 #include "utilities.hpp"
@@ -566,7 +566,10 @@ void pathKey(bool shift) {
     else if(!interested.load(std::memory_order_acquire) && !nav::navigationDataPending()) output(nav::NoEntitySelected,true,"navigation-path");
     else enqueue(nav::Query::Path,shift,true);
 }
-void gilKey(bool) {using Getter=unsigned(__cdecl*)();const auto value=reinterpret_cast<Getter>(address(0x384f40))();TextPlan plan;prepareTextPlan(plan,"current-gil");plan.headline=planConcat(plan,planInteger(plan,value),planLiteral(plan,L" Gil"));commitTextPlan(plan);}
+void gilKey(bool) {
+    using Getter=unsigned(__cdecl*)();
+    announceGil(reinterpret_cast<Getter>(address(0x384f40))());
+}
 void capture(Event&) {
     // The same free-search flag used by M owns movement on every entry route.
     // Field loops cannot use its cursor as a walking actor. Other mod sounds

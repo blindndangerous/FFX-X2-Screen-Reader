@@ -3,6 +3,7 @@
 #include "ffx2_location.hpp"
 #include "ffx2_lm.hpp"
 #include "nav_field.hpp"
+#include "nav_gil.hpp"
 #include "mod_menu.hpp"
 #include "mod_state.hpp"
 #include "navigation_capture.hpp"
@@ -48,6 +49,13 @@ bool fieldKeyAvailable() {
         battleState()==BattleState::Field && !modMenuActive() && gameFocused();
 }
 bool available() {return fieldKeyAvailable() && recentField(generation());}
+void gilKey(bool) {
+    if(!available()) return;
+    // The getter at 0x20c1f0 reads the wallet. Results use a separate countdown.
+    const auto gil=read<unsigned>(ffx2NativeAddress(Ffx2Only::FieldGil),~0u);
+    if(gil<=999999999) announceGil(gil);
+    else output(L"Gil unavailable.",true,"current-gil");
+}
 bool dungeonAvailable() {return lmBrowserAvailable() && gameFocused() && !modMenuActive();}
 bool scanAvailable() {return fieldKeyAvailable() || dungeonAvailable();}
 bool browseAvailable() {return available() || dungeonAvailable();}
@@ -179,6 +187,7 @@ bool installFfx2Navigation() {
     speechq::registerDomain(speechq::Ffx2NavigationDomain,prepare,[](unsigned){retire();});
     speechq::registerDomainMaintenance(speechq::Ffx2NavigationDomain,retire);
     hotkeyWhen('M',[](bool shift){if(shift) submit(Query::Position);else {Pose p;if(fieldPose(p)) observeFfx2Location(generation(),p.room,true);}},available);
+    hotkeyWhen('G',gilKey,available);
     hotkeyWhen(VK_OEM_3,[](bool){submit(Query::List);},scanAvailable);
     hotkeyWhen(VK_OEM_4,[](bool shift){submit(shift?Query::CategoryPrevious:Query::Previous);},browseAvailable);
     hotkeyWhen(VK_OEM_6,[](bool shift){submit(shift?Query::CategoryNext:Query::Next);},browseAvailable);

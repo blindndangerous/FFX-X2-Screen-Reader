@@ -290,7 +290,7 @@ enum class Ffx2Only : unsigned {
     GridNodes,        // pointer to node bytes, 32 per grid (getter 0x1eb9e0)
     GridResources, KernelGridText, // layout resources (0x1ecc70) and grid text (0x21df60)
     ValueRecords,     // per window slot: pointer to 16-byte token 12 value records (0x399fd0)
-    FieldSave, FieldLanguageFlags, FieldMovement, FieldController, ControlledActor, FieldActors, FieldActorCount,
+    FieldSave, FieldGil, FieldLanguageFlags, FieldMovement, FieldController, ControlledActor, FieldActors, FieldActorCount,
     FieldCamera, FieldPadSample, DisableFieldControl, FieldAxes, FieldButtons, FieldAngleOverride, FieldAngleOffset,
     FloorRoot, FloorTriangles, FloorCount, FloorVertices, FloorScale, CollisionGroups,
     ButtonText,       // pointer to token 12 button text offsets (set at 0x3951ac)
@@ -463,6 +463,7 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::KernelGridText, 0x9f818c},
     {Ffx2Only::ValueRecords, 0x12ef5b0},
     {Ffx2Only::FieldSave, 0x9f8510},
+    {Ffx2Only::FieldGil, 0x9ffce8},
     {Ffx2Only::FieldCamera, 0x16ccd78},
     {Ffx2Only::FieldPadSample, 0x2df5f0},
     {Ffx2Only::DisableFieldControl, 0x32c890},

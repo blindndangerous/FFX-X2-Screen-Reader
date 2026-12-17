@@ -13,6 +13,18 @@ void parityChecks() {
         if(!packet.empty()) {owner=false;prepare(header,packet);owner=true;}
     };
     move();beacon=true;
+    check(guards.count('G') && guards.at('G')(),"G is bound in a controlled field");
+    installTextPlans();
+    for(unsigned gil:{0u,34567u,999999999u,1000000000u}) {
+        packet.clear();spoken.clear();put(ptr(0x9ffce8),gil);keys.at('G')(false);
+        put(ptr(0x9ffce8),0u);
+        if(gil>999999999) {check(packet.empty() && !spoken.empty(),"G rejects a corrupt balance");continue;}
+        check(packetDomain==speechq::TextPlanDomain && !packet.empty(),"G uses shared speech preparation");
+        owner=false;receivers.at(packetDomain)(header,packet);owner=true;
+        check(spoken==std::to_wstring(gil)+L" Gil","G reads the captured wallet amount, including zero");
+    }
+    put(target(Key::BattlePhase),uint8_t{1});check(!guards.at('G')(),"battle releases G");
+    put(target(Key::BattlePhase),uint8_t{0});
     command(VK_OEM_3);
     check(lastAudio.active && lastAudio.beacon && lastAudio.front>.99f && lastAudio.steps>0,
         "scan starts the forward route beacon");

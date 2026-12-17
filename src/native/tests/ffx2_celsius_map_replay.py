@@ -41,6 +41,10 @@ def check_transitions(exe):
         for table in (0x92a408, 0x92a520):
             if struct.unpack_from("<IHH", exe, table - 0x1800 + row * 8) != (0x4fc + row * 2, 1, row):
                 raise ValueError("unexpected Escape home help table")
+    # Wallet getter, cap and the distinct reward countdown transferred to the wallet.
+    check(0x20c1f0, bytes.fromhex("a1 e8 fc df 00 c3"))
+    check(0x3718c6, bytes.fromhex("e8 25 a9 e9 ff 3d ff c9 9a 3b"))
+    check(0x37191f, bytes.fromhex("89 0d 24 ca ac 01 e8 86 bb e9 ff"))
     # Native Talk passes player facing and target angle to the wrapped strict test.
     check(0x3211da, bytes.fromhex("d9 47 3c d9 5c 24 04 d9 40 34 d9 1c 24"))
     check(0x3211e7, bytes.fromhex("e8 24 88 02 00 83 c4 18 85 c0 74 26"))
