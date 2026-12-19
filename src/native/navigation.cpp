@@ -21,6 +21,7 @@
 #include "settings.hpp"
 #include "pedestal.hpp"
 #include "pedestal_rvas.hpp"
+#include "field_controls.hpp"
 #include "controller.hpp"
 #include "bevelle_rail.hpp"
 #include "butterfly_navigation.hpp"
@@ -146,8 +147,9 @@ struct MovementBlock {
     HeldDirection held;
     bool walking,released=false,turned=false;
     double excludedForward=0,lateralOrigin=0;
-    Point probeStart{};
-    double probeRequest=0;
+    Point restPosition{},pressPosition{};
+    bool restKnown=false;
+    unsigned stillFrames=0;
 #ifdef FFX_DEV_UTILITIES
     bool tracedRefusal=false;
     double advance=0;
@@ -653,10 +655,51 @@ void traceMovementInput(const char* reason) {
 }
 #endif
 constexpr double halfOctantCos=.9238795325112867; // 22.5 degrees
-bool turnedFrom(const HeldDirection& prior) {
-    if(prior.x==heldDirection.x && prior.y==heldDirection.y) return false;
-    const double dot=double(prior.x)*heldDirection.x+double(prior.y)*heldDirection.y;
-    return dot<std::hypot(prior.x,prior.y)*std::hypot(heldDirection.x,heldDirection.y)*halfOctantCos;
+bool turnedFrom(const HeldDirection& prior,const HeldDirection& current=heldDirection) {
+    if(prior.x==current.x && prior.y==current.y) return false;
+    const double dot=double(prior.x)*current.x+double(prior.y)*current.y;
+    return dot<std::hypot(prior.x,prior.y)*std::hypot(current.x,current.y)*halfOctantCos;
+}
+bool pedestalMovement() {
+    return navContactHoldWorker.load(std::memory_order_acquire)>=0 || pedestalOwnsMovement();
+}
+bool canceledWalkCoasting() {
+    return canceledWalkInput.load(std::memory_order_acquire)==autoWalkInputRevision();
+}
+bool manualFieldMovement() {
+    return !scene && !inBattle() && !airshipNavigationUiActive() && !autoWalkActive() &&
+        !pedestalMovement() && !canceledWalkCoasting() && !nativeFieldControlReason();
+}
+// An idle push can have no movement callback. Only renew a previously
+// refused direction at its release pose, after three chances to move.
+constexpr double pressTravel=.05;
+constexpr unsigned stillPressFrames=4;
+void checkStillPress(MovementBlock& block,bool fresh) {
+    if(!fresh && !block.stillFrames) return;
+    if(!block.restKnown || turnedFrom(block.held) || !manualFieldMovement()) {
+        block.stillFrames=0;
+        return;
+    }
+    const auto player=playerPosition();
+    if(fresh) {
+        if(distanceXZ(player,block.restPosition)<.1) {
+            block.pressPosition=player;
+            block.stillFrames=1;
+        }
+        return;
+    }
+    const auto travel=distanceXZ(player,block.pressPosition);
+    if(!(travel<pressTravel)) {
+        block.stillFrames=0;
+        return;
+    }
+    if(++block.stillFrames<stillPressFrames) return;
+#ifdef FFX_DEV_UTILITIES
+    recordLog("producer=navigation-blocked mode=manual event=cue reason=still-press frames=%u travel=%.3f held=%d,%d previous=%d,%d",
+        block.stillFrames,travel,heldDirection.x,heldDirection.y,block.held.x,block.held.y);
+#endif
+    block=MovementBlock{player,block.direction,heldDirection,false};
+    output(L"Movement blocked",false,"navigation-blocked");
 }
 // The native aggregate sees both keyboard bindings and the D-pad. Observe
 // releases here even when there is no movement call between two presses.
@@ -682,17 +725,21 @@ void fieldMovementInput(Event&) {
     if(!heldDirection.active()) {
         if(!previous.active()) return;
         blocked->released=true;
-        blocked->probeRequest=0;
+        blocked->stillFrames=0;
+        if(!turnedFrom(blocked->held,previous)) {
+            blocked->restPosition=playerPosition();
+            blocked->restKnown=true;
+        }
 #ifdef FFX_DEV_UTILITIES
         traceMovementInput("release");
 #endif
         return;
     }
     if(blocked->released) {
-        if(blocked->probeRequest && turnedFrom(previous)) blocked->probeRequest=0;
 #ifdef FFX_DEV_UTILITIES
         if(!previous.active()) traceMovementInput("press");
 #endif
+        checkStillPress(*blocked,!previous.active());
         return;
     }
     if(blocked->turned) return;
@@ -713,17 +760,6 @@ void fieldMovementInput(Event&) {
 #endif
 }
 enum class Contact {Same,First,Press,Turn,RequestedTurn,Forward};
-// A fresh push can rock against the same wall without a single still frame.
-// Compare two consecutive small corrections against the same refusal limit.
-bool refusedProbe(MovementBlock& block,const Event& e,Point player,double requested,double accepted) {
-    const double previous=block.probeRequest;
-    block.probeRequest=0;
-    if(!heldDirection.active() || !e.before[1] || !(requested>.05 && accepted<=.1)) return false;
-    const bool stuck=previous>0 && distanceXZ(player,block.probeStart)<std::min(.05,(previous+requested)*.02);
-    block.probeStart={e.values[0],e.values[1],e.values[2]};
-    block.probeRequest=requested;
-    return stuck;
-}
 Contact manualContact(MovementBlock& block,Point player,const Event& e,double requested,bool refused) {
     auto& axis=block.direction;
     const double rx=e.values[3],rz=e.values[4];
@@ -807,12 +843,11 @@ void movementAfter(Event& e) {
     // Only a new blocked pose reads the copied leg. A read on every movement
     // update spent the held copy that the walk's own read relies on.
     const bool walking=autoWalkActive();
-    const bool obstructed=(e.before[1] && requested>.05 && accepted<std::min(.05,requested*.02)) ||
-        (!walking && blocked && blocked->released && refusedProbe(*blocked,e,player,requested,accepted));
+    const bool obstructed=e.before[1] && requested>.05 && accepted<std::min(.05,requested*.02);
     // An assisted push can take several refused steps into the pedestal
     // before handoff. Only stray touches publish a contact hold.
-    const bool pedestal=navContactHoldWorker.load(std::memory_order_acquire)>=0 || pedestalOwnsMovement();
-    const bool coasting=!walking && canceledWalkInput.load(std::memory_order_acquire)==autoWalkInputRevision();
+    const bool pedestal=pedestalMovement();
+    const bool coasting=!walking && canceledWalkCoasting();
     // A single refused step can precede a recoverable pedestal handoff.
     // Confirm it on the next movement only for assisted steering.
     const bool sustained=obstructed && !pedestal && !coasting && (!walking || refusedWalkStep);

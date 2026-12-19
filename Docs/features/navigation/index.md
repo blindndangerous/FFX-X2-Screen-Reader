@@ -66,12 +66,17 @@ the remaining key takes over the contact silently. The count starts when
 the keys overlap. A longer hold or movement over 0.1 world units ends
 that allowance. Stick turns retain their angle test.
 
-After a release, the next manual push can meet the usual refusal test
-on its first movement. Two small corrections can also cancel out at a
-wall. Both updates must have the native movement flag, a request over
-0.05 world units and at most 0.1 units of movement each. Net X/Z travel
-must fall below both 0.05 units and 2% of the combined request. A release
-or turn breaks the pair. A held key alone cannot establish a refusal.
+After a release, the first native refusal still speaks immediately.
+An idle re-press can also renew a previously refused direction without a
+movement callback. Releasing within 22.5 degrees of the contact saves the
+player's position. A fresh press within that angle and less than 0.1 world
+units from the release pose starts a four-input-frame check. The press
+counts as frame one. If X/Z displacement stays below 0.05 units through
+frame four, the reader speaks once and renews the contact on its old world
+axis. A release, turn, loss of manual field control or earlier native cue
+ends the check. Auto walk, pedestal ownership and canceled-walk coasting
+exclude it. The three intervening movement updates allow a free press to
+start after two idle updates. Confirm that margin in gameplay.
 
 At the next refusal, the movement hook (`43D3B0`) checks for at least
 0.1 spoken step (1.113 world units) of forward travel and displacement from
@@ -91,7 +96,8 @@ Development builds send bounded `producer=navigation-blocked` packets to
 the log worker. Each cue has `event=cue`. Records with `event=input` mark
 a turn, release, fresh press or a diagonal settling on one direction. A press
 can precede a refusal or lead to free movement. Only a confirmed refusal
-on a fresh push gives `event=cue reason=new-press`. The first suppressed
+on a fresh push gives `event=cue reason=new-press`. An idle renewal gives
+`event=cue reason=still-press frames=4` and the displacement. The first suppressed
 refusal per contact has `event=suppressed`. Suppressed assistance without
 a contact is limited to one record per 100 ms. Cue and input records have
 no time filter. Compare `held` and `previous` in input coordinates with

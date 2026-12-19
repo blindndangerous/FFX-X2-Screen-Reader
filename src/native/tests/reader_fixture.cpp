@@ -367,6 +367,7 @@ void navigationFixturePump() {
         Event e;e.epoch=generation();e.rva=0x225930;for(const auto& listener:listeners[e.rva]) if(listener.leave) listener.leave(e);
     }drainSpeechDomainsForTest();}
 }
+#include "djose_press_followups.inc"
 void djoseMovementFixture(unsigned actors) {
     // Round 43 logged separate requests 599 ms apart and a nine-cue ledge
     // hold. The positions below exercise reset paths, not captured poses.
@@ -477,6 +478,7 @@ void djoseMovementFixture(unsigned actors) {
     for(int i=0;i<3;++i) {held(Up|Left);move(x-i,0,-1,1);}
     move(x-2,0,-1,1);held(Left);move(x-2,0);
     check(said.size()==before+2,"a long diagonal approach stays distinct even when Left follows the refusal immediately");
+    djosePressReplays(actors,held,move);
     held(0);move(2,0,1);
 }
 void kilikaPushMovementFixture(unsigned actors) {
