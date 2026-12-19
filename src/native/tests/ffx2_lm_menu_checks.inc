@@ -51,14 +51,16 @@ void dungeonMenus() {
     put(root+0x10470,0x5001u);
     table(5,0x28,4,"Cloth","Light.");
     check(focus(22,1)==L"Cloth. Light.","status uses the current dress and short effect");
-    const auto nested=[&](unsigned n,unsigned key,unsigned caller,unsigned id) {
+    const auto nested=[&](unsigned n,unsigned key,unsigned caller,unsigned id,int cursorAfter=-1,int cursorBefore=-1) {
         return say(K::PanelUpdate,panel(n),[&] {
             auto hook=installed.find(address(key));
             if(hook==installed.end()) return;
+            if(cursorBefore>=0) memory[panel(n)][8]=static_cast<unsigned char>(cursorBefore);
             put(at(K::LmArgument),id);
             Event e{};e.epoch=epoch;e.caller=address(caller);
             e.parentRva=ffx2HookId(ffx2Rva(K::PanelUpdate));e.args[0]=id>>12;e.args[1]=id&0xfff;
             hook->second.first(e);
+            if(cursorAfter>=0) memory[panel(n)][8]=static_cast<unsigned char>(cursorAfter);
         });
     };
     table(2,0x3c,8,"Hammer","Break a lock.");
@@ -69,6 +71,17 @@ void dungeonMenus() {
     check(focus(4,1).empty(),"unresolved next row never reuses last item");
     table(6,0x34,8,"Ring","Steady grip.");
     check(nested(4,0x162cf0,0x178b49,0x6001)==L"Ring. Steady grip.","accessory focus and description");
+    setSetting(Setting::AutoDetail,0);
+    check(nested(4,0x162cf0,0x178b49,0x2001,2)==L"Hammer" &&
+        speechq::repeatLine==L"Hammer. Break a lock.","item lookup before cursor write speaks the returned row and help");
+    check(focus(4,2).empty() && nested(4,0x162cf0,0x178b49,0x2001).empty(),
+        "late cursor write leaves the final row settled");
+    setSetting(Setting::AutoDetail,1);
+    check(nested(4,0x162cf0,0x178b49,0x6001,-1,3)==L"Ring. Steady grip.",
+        "item lookup after cursor write speaks the returned row");
+    check(nested(4,0x162cf0,0x178b49,0x2001,5,4).empty(),"a transient cursor cannot label the final row");
+    check(nested(4,0x162cf0,0x178b49,0x6001,20).empty(),"late cursor past count rejects the lookup");
+    check(focus(4,3).empty(),"a rejected lookup never carries into another update");
     table(3,0x44,8,"Spin","Hit twice.");
     open(18,0x1768e0,8);
     check(nested(18,0x203960,0x176b1c,0x3001)==L"Spin. Hit twice.","ability callback reads second label");

@@ -153,9 +153,10 @@ void browser(uintptr_t root) {
     put(messages+16,uint8_t{0x34});put(messages+17,uint8_t{0});
     put(messages+18,uint8_t{0x35});put(messages+19,uint8_t{0});
     browse('M',true);
-    check(spoken.find(L"trap")!=spoken.npos && spoken.find(L"elevator")!=spoken.npos &&
+    check(spoken.find(L"trap")==spoken.npos && spoken.find(L"elevator")!=spoken.npos &&
         spoken.find(L"teleporter")==spoken.npos,"nearby map markers exclude nonadjacent exits");
-    browse(VK_OEM_3);headingAndRow(L"5 All",L"Trap, 1.0 steps unknown","only a generic trap marker is disclosed");
+    browse(VK_OEM_3);headingAndRow(L"4 All",L"D, 1.0 steps unknown","even a mapped trap is withheld");
+    browse('P');oneSpeech(L"D: 1.0 steps unknown","distance review skips the withheld trap");
     browse(VK_OEM_6,true);headingAndRow(L"category: Exit, 2",L"D, 1.0 steps unknown","elevator label uses message ten");
     browse(VK_OEM_6);oneSpeech(L"E, 2.0 steps unknown, 2 of 2","teleporter uses message eleven");
     browse(VK_OEM_4,true);
@@ -187,11 +188,11 @@ void browser(uintptr_t root) {
 void messages() {
     const auto label=ptr(0x970500);
     put(label,uint8_t{0x31});put(label+1,uint8_t{0x32});
-    put(ptr(0xa49740),label);
     const auto popup=sites.find(ffx2HookId(0x1de7b0));
     check(popup!=sites.end(),"optional message hook available");
-    auto display=[&](uintptr_t shown) {
-        Event event{};event.epoch=epoch;spoken.clear();packet.clear();
+    auto display=[&](uintptr_t argument,uintptr_t shown) {
+        put(ptr(0xa49740),argument);
+        Event event{};event.epoch=epoch;spoken.clear();packet.clear();logged.clear();
         popup->second.before(event);
         put(ptr(0x16c9ce8),shown);
         popup->second.after(event);
@@ -199,10 +200,24 @@ void messages() {
         drain();
         put(label,uint8_t{0x31});
     };
-    display(label);check(spoken==L"AB","committed popup owns the encoded line");
-    display(label);check(spoken==L"AB","two actions can give the same feedback");
-    display(label+1);check(spoken.empty(),"replaced message pointer rejected");
-    put(ptr(0x9c5570),uint8_t{0});display(label);
+    display(label,label);check(spoken==L"AB","committed popup owns the encoded line");
+    display(label,label);check(spoken.empty(),"redrawing the same committed popup stays silent");
+    display(label,label+1);check(spoken.empty(),"replaced message pointer rejected");
+    display(label,label);check(spoken==L"AB","a changed shown pointer rearms the original message");
+    put(ptr(0x16c9ce8),uintptr_t{0});
+    display(label,label);check(spoken==L"AB","dismissal before another action rearms identical feedback");
+    put(ptr(0xa49740),6u);call(K::LmFloorWrite,[]{});
+    display(label,label);check(spoken==L"AB","the same pointer on another floor is a new popup");
+    navigationCaptureAllowed=false;display(label+1,label+1);
+    navigationCaptureAllowed=true;display(label+1,label+1);
+    check(spoken==L"B","queue refusal does not consume a new popup");
+    const auto longLine=label+0x100;
+    writeText(longLine,std::string(128,'A').c_str(),0);
+    display(longLine,longLine);
+    check(spoken.empty() && logged.find("popup")!=logged.npos && logged.find("128")!=logged.npos,
+        "overlong popup logs the capture bound on preparation without partial speech");
+    display(longLine,longLine);check(logged.empty(),"redraw does not repeat a popup refusal");
+    put(ptr(0x9c5570),uint8_t{0});display(label,label);
     check(spoken.empty(),"shared code cannot leak dungeon messages to main game");
     put(ptr(0x9c5570),uint8_t{1});
 }

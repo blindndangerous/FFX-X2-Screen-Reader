@@ -30,16 +30,19 @@ void gridModel() {
     grid.facing=lm::Facing::PlusX;
     grid.explored[1]|=2;
     review=lm::position(grid,true);
-    check(review.find(L"facing X plus")!=review.npos && review.find(L"trap")!=review.npos &&
+    check(review.find(L"facing X plus")!=review.npos && review.find(L"trap")==review.npos &&
         review.find(L"wall")!=review.npos && review.find(L"elevator")==review.npos,
-        "normalized facing, wall and only adjacent revealed features");
+        "a discovered map-on trap stays silent in adjacent review");
+    check(lm::destinations(grid,withheld).size()==3 && withheld==1,
+        "a discovered map-on trap is withheld from the browser");
+    grid.slots[2].id=0x2001;
     nav::DeferredBrowser browser;
     const auto choose=[&](nav::BrowseAction action) {
         return browser.select(action,lm::destinations(grid,withheld),[](const std::wstring&){});
     };
-    check(choose(nav::BrowseAction::List) && browser.count==4 && browser.row.id==0x7001 &&
-        browser.row.distance==1 && !withheld,"nearest trap ahead of a tied enemy by slot");
-    check(choose(nav::BrowseAction::Next) && browser.row.id==0x1002,"nearest enemy follows tied trap");
+    check(choose(nav::BrowseAction::List) && browser.count==4 && browser.row.id==0x2001 &&
+        browser.row.distance==1 && !withheld,"nearest item ahead of a tied enemy by slot");
+    check(choose(nav::BrowseAction::Next) && browser.row.id==0x1002,"nearest enemy follows tied item");
     check(choose(nav::BrowseAction::Next) && browser.row.id==0x8001 && browser.row.distance==2,
         "elevator counts as an exit");
     check(choose(nav::BrowseAction::Next) && browser.row.distance==5,"farther enemy uses shared grid scale");

@@ -488,6 +488,8 @@ void panelUpdateBefore(Event& e) {
         listFocus.leave(panel);
     if(ffx2LastMission()) {
         lm::observed={};
+        if(panel>=lm::panelAt(3) && panel<=lm::panelAt(22))
+            e.before[0]=read<uint16_t>(panel+8,0xffff);
         return;
     }
     gridQuestionUpdate(e,false);
@@ -500,7 +502,7 @@ void dungeonAfter(Event& e) {
     if(!binding) {listFocus.leave(panel);return;}
     const auto root=read<uintptr_t>(ffx2Address(Ffx2Only::LmDungeon));
     if(!root || root>UINTPTR_MAX-0x104f0) {listFocus.leave(panel);return;}
-    const auto id=lm::selection(binding->number,row,e.epoch,root);
+    const auto id=lm::selection(binding->number,row,e,root);
     if(!id) {
         // A stationary dynamic list makes no new lookup. Only an actual
         // cursor change or close should retire a still-current utterance.

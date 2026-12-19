@@ -49,6 +49,8 @@ inline uint16_t labelId(uint16_t id) {
     if(id==0x8002) return 0x900b;
     return id;
 }
+// P3.1 step 4 must prove that discovery and map-on exclude concealed traps.
+inline constexpr bool TrapRevealVerified=false;
 inline unsigned category(const MapObject& object) {
     // 0x5e13e0..0x5e15df suppresses map-off slots before drawing a
     // generic trap icon or an exit. No evidence for a visible trap subtype.
@@ -56,7 +58,8 @@ inline unsigned category(const MapObject& object) {
     if(object.id==0x8001 || object.id==0x8002) return 1;
     switch(object.id>>12) {
     case 1:return 5;
-    case 2:case 5:case 6:case 7:return 6;
+    case 2:case 5:case 6:return 6;
+    case 7:return TrapRevealVerified?6:0;
     default:return 0;
     }
 }
@@ -73,7 +76,8 @@ inline std::vector<Entity> destinations(const Grid& grid,unsigned& withheld) {
         if(!discovered(grid,object.x,object.z)) continue;
         const auto kind=category(object);
         if(!kind) {
-            if(object.mapOn==1 && ((object.id>>12)==8 || (object.id>>12)==10)) ++withheld;
+            const auto type=object.id>>12;
+            if(object.mapOn==1 && (type==7 || type==8 || type==10)) ++withheld;
             continue;
         }
         Entity e;e.worker=i;e.id=object.id;e.category=nav::catalogCategoryName(kind);

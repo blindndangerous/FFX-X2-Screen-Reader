@@ -1056,9 +1056,9 @@ See [bindings and pending reads](ffx2-minigames.md#remaining-live-evidence).
     line per run in the mod log: `FFX-2 mode: main game`, then `FFX-2 mode: Last
     Mission`. Report any other mode line or none.
 
-For the experimental build, follow the [42-minute Last Mission probe](ffx2-last-mission.md#p31-live-probe-hard-stop-at-42-minutes). It lists the save states, mapped keys, expected speech, failure conditions and progression dependencies. The engineer owns the trace and all pointer comparisons. Gameplay feedback needs only the action, spoken words and any missing, repeated or late line.
+For the experimental build, follow the [42-minute Last Mission probe](ffx2-last-mission.md#p31-live-probe-hard-stop-at-42-minutes) and the [required main-story control on the same build](ffx2-last-mission.md#required-main-story-control-before-merge). It lists the save states, mapped keys, expected speech, failure conditions and progression dependencies. The engineer owns the trace and all pointer comparisons. Gameplay feedback needs only the action, spoken words and any missing, repeated or late line.
 
-The probe covers Save and Load, tutorials, dungeon menus, M for position and facing, Shift+M for adjacent squares, Grave and brackets for map markers, P for distance, player changes, action popups and whole-floor transitions. Hidden markers must stay silent. Terrain classes, full status and Config values, a separate message history, combat results, odd floors, secret floors and a distinct floor-clear announcement remain open.
+The probe covers Save and Load, tutorials, dungeon menus, M for position and facing, Shift+M for adjacent squares, Grave and brackets for map markers, P for distance, player changes, action popups and whole-floor transitions. Hidden markers must always stay silent. Withhold all type-7 traps until the trap comparison passes. Terrain classes, full status and Config values, a separate message history, combat results, odd floors, secret floors and a distinct floor-clear announcement remain open.
 
 ## Chapter 4 field navigation
 

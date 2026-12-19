@@ -90,7 +90,7 @@ inline unsigned message(uintptr_t table,unsigned row) {
     const auto id=read<unsigned>(address(0)+table+row*4);
     return (id>>12)==9?id:0;
 }
-inline unsigned selection(unsigned n,unsigned row,unsigned epoch,uintptr_t dungeon) {
+inline unsigned selection(unsigned n,unsigned row,const Event& update,uintptr_t dungeon) {
     switch(n) {
     case 3:return message(0x946a18,row);
     case 19:return message(0x946ee0,row);
@@ -113,7 +113,11 @@ inline unsigned selection(unsigned n,unsigned row,unsigned epoch,uintptr_t dunge
         }
         break;
     }
-    return observed.panel==n && observed.cursor==row && observed.epoch==epoch?observed.id:0;
+    // A qualified selector can resolve the new ID before committing +8.
+    // Accept either endpoint of this update, never an intermediate cursor.
+    if(observed.panel!=n || observed.epoch!=update.epoch) return 0;
+    const auto entryRow=static_cast<unsigned>(update.before[0]);
+    return observed.cursor==row || (entryRow!=0xffff && observed.cursor==entryRow)?observed.id:0;
 }
 }
 #endif

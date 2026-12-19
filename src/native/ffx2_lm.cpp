@@ -16,10 +16,12 @@ uintptr_t at(Key key) {return address(0)+ffx2Rva(key);}
 bool installed=false;
 unsigned floorEpoch=0,lastFloor=0;
 uintptr_t lastDungeon=0; // Native owner only, used solely for identity.
+uintptr_t lastPopup=0; // Native owner only. Never dereference a previous popup.
 std::atomic<unsigned> visit{1};
 struct FloorLine {unsigned visit,raw; LmText text;};
 void changeVisit() {
     ++visit;
+    lastPopup=0;
     retireLmBrowser();
 }
 bool active(Event& e) {return installed && nativeGameThread() && e.epoch==generation() && ffx2LastMission();}
@@ -42,19 +44,24 @@ void floorWrite(Event& e) {
 struct PopupLine {unsigned visit;LmText text;};
 void beforePopup(Event& e) {
     if(!active(e) || !lmDungeon()) return;
+    // A dismissal between calls can rearm the same message address.
+    if(lastPopup && read<uintptr_t>(at(Key::LmPopupShown),lastPopup)!=lastPopup) lastPopup=0;
     e.before[0]=visit.load();
     e.before[1]=read<uintptr_t>(at(Key::LmArgument));
 }
 void afterPopup(Event& e) {
-    if(!e.before[1] || !active(e) || !lmDungeon() || unsigned(e.before[0])!=visit.load()) return;
+    if(!active(e) || !lmDungeon() || unsigned(e.before[0])!=visit.load()) return;
     // 0x5dea8a publishes the same encoded pointer that 0x5de87d measures.
-    const auto shown=read<uintptr_t>(address(0)+0x16c9ce8);
-    if(shown!=uintptr_t(e.before[1])) return;
+    const auto shown=read<uintptr_t>(at(Key::LmPopupShown),lastPopup);
+    if(shown==lastPopup) return;
+    lastPopup=0;
+    if(!shown || shown!=uintptr_t(e.before[1])) return;
     PopupLine line{visit.load(),{}};
     auto& text=line.text;
     text.size=captureFfx2Encoded(shown,text.bytes.data(),static_cast<unsigned>(text.bytes.size()));
-    if(text.size>1 && captureFfx2Charset(text.charset))
-        speechq::captureDomain(speechq::Ffx2LmDomain,line,e.epoch);
+    // Zero records a refused copy for preparation. One is an empty string.
+    if(text.size && (text.size==1 || !captureFfx2Charset(text.charset))) return;
+    if(speechq::captureDomain(speechq::Ffx2LmDomain,line,e.epoch)) lastPopup=shown;
 }
 
 struct Vitals {uint32_t uid,id; int level,hp,maximum;};
@@ -121,6 +128,11 @@ void prepare(const speechq::Header& h,const std::wstring& bytes) {
     } else if(bytes.size()*sizeof(wchar_t)==sizeof(PopupLine)) {
         PopupLine p;std::memcpy(&p,bytes.data(),sizeof p);
         if(p.visit!=visit.load()) return;
+        if(!p.text.size) {
+            recordLog("FFX-2 Last Mission popup capture refused (unreadable or incomplete within %u bytes)",
+                static_cast<unsigned>(p.text.bytes.size()));
+            return;
+        }
         capturedVisit=p.visit;
         line=p.text.decode();
     } else if(bytes.size()*sizeof(wchar_t)==sizeof(StatLine)) {

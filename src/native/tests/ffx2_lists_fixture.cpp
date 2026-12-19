@@ -503,7 +503,8 @@ void nodeChecks() {
 void hookChecks(const char* input) {
     nativeProfile=NativeProfile::Ffx2;
     setupMemory();
-    if(!mapData(input)) {check(false,"installed Mission Select data required");return;}
+    const bool dungeonOnly=input && !std::strcmp(input,"--last-mission");
+    if(!dungeonOnly && !mapData(input)) {check(false,"installed Mission Select data required");return;}
     auto& prologue=memory[at(Ffx2Only::AbilityListInput)];
     prologue[3]=0x51;check(!installFfx2Lists() && !hooks && !receiver,"one prologue mismatch installs nothing");prologue[3]=0x53;
     failedHook=at(Ffx2Only::CharacterSelectInput);
@@ -515,6 +516,12 @@ void hookChecks(const char* input) {
     memory[at(Ffx2Only::LmLookup)]={std::begin(lm::LookupCode),std::end(lm::LookupCode)};
     auto& message=memory[at(Ffx2Only::LmMessage)];
     message.resize(6);lm::messageSignature(message.data());
+    if(dungeonOnly) {
+        // Exercise the optional dungeon listeners without the installed Mission Select replay.
+        check(installFfx2Lists() && hooks==12 && receiver,"synthetic list and dungeon listeners");
+        dungeonMenus();
+        return;
+    }
     check(installFfx2Lists() && hooks==16 && receiver,"verified prologues install list and map listeners");
     itemChecks();
     otherItemChecks();
