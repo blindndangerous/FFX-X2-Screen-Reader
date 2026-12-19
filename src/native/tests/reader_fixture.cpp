@@ -470,7 +470,7 @@ void djoseMovementFixture(unsigned actors) {
     for(int i=0;i<90;++i) {held(Left);move(x-.032f,.523f,-1.902f);}
     check(said.size()==before+1,"Up through a two-update diagonal to blocked Left gives one turn cue");
     before=said.size();
-    for(int i=0;i<3;++i) {held(Left|Up);move(x-.032f,.523f);}
+    for(int i=0;i<12;++i) {held(Left|Up);move(x-.032f,.523f);}
     check(said.size()==before+1,"a sustained blocked diagonal still speaks once");
     held(Up);move(x-.032f,.523f,0,1);move(x-.032f,.523f,0,1);
     check(said.size()==before+2,"a new blocked direction after a settled diagonal speaks once");

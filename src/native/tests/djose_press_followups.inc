@@ -90,4 +90,40 @@ void djosePressReplays(unsigned actors,const Held& held,const Move& move) {
         for(int i=0;i<90;++i) still(Left,1,i%2?0.f:.045f);
         check(oneCue(before),"alternating ledge jitter stays within the press tolerance");
     }
+
+    // Lines 473-480. Model the unlogged first diagonal update as free
+    // travel below the fold cutoff. The next two corrections total .051.
+    auto before=releaseLeft();
+    for(int i=0;i<78;++i) held(Left);
+    check(oneCue(before),"the 78-frame press renews Left before the first roll");
+    before=said.size();
+    held(Up|Left);move(0,.06f,-1.7f,-.8f);
+    held(Up|Left);move(.015f,.06f,-1.736f,-.778f);
+    held(Up|Left);move(.037f,.062f,-1.812f,-.578f);
+    check(oneCue(before),"the first roll speaks at the refused diagonal");
+    held(Up);move(.066f,.064f,-1.881f,-.281f);
+    for(int i=0;i<120;++i) {held(Up);move(.066f,.064f,-1.881f,-.281f);}
+    check(oneCue(before),"lifting Left on frame three folds into the Up turn");
+
+    // Lines 484-495. Model the two unlogged corrections at .027 each
+    // to reproduce the logged displacement of -.072, -.112 from contact.
+    before=said.size();
+    held(Up|Left);move(.029f,.064f,-1.353f,1.337f);
+    held(Up|Left);move(.029f,.032f,-1.504f,1.165f);
+    held(Up|Left);move(.018f,.007f,-1.6f,1);
+    held(Up|Left);move(.007f,-.018f,-1.8f,.6f);
+    check(oneCue(before),"the return roll speaks at its first refused diagonal");
+    held(Left);move(-.043f,-.018f,-1.87f,.3f);
+    held(Left);move(-.043f,-.048f,-1.889f,.225f);
+    for(int i=0;i<120;++i) {held(Left);move(-.043f,-.048f,-1.900f,-.089f);}
+    check(oneCue(before),"lifting Up on frame four folds even when the next refusal comes later");
+
+    // Lines 497-519 and both sides of the digital lift boundary.
+    for(int frames:{33,8,9}) {
+        releaseLeft();held(Left);move(0,0);before=said.size();
+        for(int i=0;i<frames;++i) {held(Left|Up);move(0,0,-1,1);}
+        check(oneCue(before),"a held diagonal speaks once before the lift");
+        held(Up);move(0,0,0,1);move(0,0,0,1);
+        check(said.size()==before+(frames==8?1:2),"a lift folds at eight frames and speaks at nine or 33");
+    }
 }

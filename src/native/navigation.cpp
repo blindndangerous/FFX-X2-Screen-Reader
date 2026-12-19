@@ -655,6 +655,7 @@ void traceMovementInput(const char* reason) {
 }
 #endif
 constexpr double halfOctantCos=.9238795325112867; // 22.5 degrees
+constexpr unsigned digitalOverlapFrames=8; // About 267 ms at 30 input updates per second.
 bool turnedFrom(const HeldDirection& prior,const HeldDirection& current=heldDirection) {
     if(prior.x==current.x && prior.y==current.y) return false;
     const double dot=double(prior.x)*current.x+double(prior.y)*current.y;
@@ -718,7 +719,7 @@ void fieldMovementInput(Event&) {
     // Count from the key change, not from an eventual collision. A long
     // diagonal approach must allow a new turn immediately on reaching a wall.
     if(!heldDirection.stick && heldDirection.x && heldDirection.y) {
-        if(previous.x!=heldDirection.x || previous.y!=heldDirection.y) heldDirection.overlap=2;
+        if(previous.x!=heldDirection.x || previous.y!=heldDirection.y) heldDirection.overlap=digitalOverlapFrames;
         else if(previous.overlap) heldDirection.overlap=previous.overlap-1;
     }
     if(!blocked || blocked->walking || !blocked->held.active()) return;
@@ -743,7 +744,7 @@ void fieldMovementInput(Event&) {
         return;
     }
     if(blocked->turned) return;
-    // Overlapping keys can give two diagonal field updates before one
+    // Overlapping keys can give several diagonal field updates before one
     // key lifts. The diagonal already spoke for this turn.
     if(previous.overlap && !heldDirection.stick && (!heldDirection.x || !heldDirection.y) &&
         (heldDirection.x==previous.x || heldDirection.y==previous.y)) {

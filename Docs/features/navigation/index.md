@@ -61,9 +61,9 @@ a turn. The walk cancellation revision advances on each held poll.
 
 Two overlapping digital directions can produce a blocked diagonal and
 then a blocked cardinal direction during one turn. The diagonal speaks
-immediately. If one key lifts after one or two diagonal input updates,
-the remaining key takes over the contact silently. The count starts when
-the keys overlap. A longer hold or movement over 0.1 world units ends
+immediately. If one key lifts within eight input frames (about 267 ms at
+30 frames per second), the remaining key takes over the contact silently.
+The count starts when the keys overlap. A longer hold or movement over 0.1 world units ends
 that allowance. Stick turns retain their angle test.
 
 After a release, the first native refusal still speaks immediately.
