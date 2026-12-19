@@ -33,6 +33,12 @@ Macalania keeps the arrival announcement and tone for the same stand
 when a held push corrects the player's position. Changing push direction,
 releasing the hold or starting a fresh route permits a new announcement.
 
+Ordinary walks keep the copied obstacle when passing an active contact
+pedestal. Near its body, intermediate waypoints use the same short input
+pulses as precision corrections. This lets movement settle before the
+next turn. The final interaction keeps its own approach rules. A real
+touch can still resume twice before the walk reports a stop.
+
 The control-disable hook and the field update both check the copied walk-in
 region and final endpoint against the native pose. Reaching the destination
 releases movement silently. For a field exit, the check also covers the

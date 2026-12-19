@@ -631,6 +631,10 @@ void updateAutoWalk() {
     const auto& zone=leg.target.zone;
     const bool contactPedestal=leg.target.pushControl>=1 && leg.target.pushControl<=2 && zone.valid &&
         (zone.contactRadius>0 || (!zone.talk && zone.range>0 && distanceXZ(zone.approach,{})>.9));
+    // The recess is the destination, but its detour still follows the
+    // pedestal ring. A full stride coasts across the next short turn.
+    const bool pedestalDetour=zone.contactObstacle && zone.obstacleRadius>0 && !leg.panelRevision && distanceXZ(leg.goal,leg.final)>.1 &&
+        distanceXZ(player,zone.obstacle)<zone.obstacleRadius+ContactPedestalStepBand;
     const bool finalStand=(leg.target.pushControl==3 || leg.target.pushControl==4) && zone.valid && zone.shape==3 && !zone.talk &&
         distanceXZ(leg.goal,leg.final)<.01 && distanceXZ(player,leg.final)<12;
     const bool axialContact=contactPedestal && zone.contactRadius>0 && distanceXZ(zone.approach,{})>.9 &&
@@ -657,7 +661,7 @@ void updateAutoWalk() {
     int desired=(static_cast<int>(std::round(degrees/45))+8)&7;
     const bool contactStep=contactPedestal && distanceXZ(leg.goal,leg.final)<2 &&
         (zone.contactRadius==0 || distanceXZ(player,zone.center)<std::max(zone.contactRadius,zone.obstacleRadius)+ContactPedestalStepBand);
-    if(!finalStand && !axialContact && !leg.panelRevision && !contactStep && octant>=0 && desired!=octant) {
+    if(!finalStand && !axialContact && !leg.panelRevision && !contactStep && !pedestalDetour && octant>=0 && desired!=octant) {
         auto difference=degrees-octant*45; while(difference>180) difference-=360; while(difference< -180) difference+=360;
         const int gap=std::abs(desired-octant);
         if(std::abs(difference)<=32.5 || ((gap==1 || gap==7) && now-octantSince<250)) desired=octant;
@@ -671,7 +675,7 @@ void updateAutoWalk() {
     // Live Kilika step 15: a run cannot follow the ring round a contact
     // pedestal. It touched the body twice and crossed the push lane without
     // resting. Every leg beside that body is stepped the same way.
-    if(!axialContact && ((((finalStand && leg.target.pushControl==4) || (zone.talk && (zone.preciseTalk || (zone.shape==3 && zone.range<=0))) || pedestalSocketTarget(leg.target) || contactPedestal) && distanceXZ(leg.goal,leg.final)<2 && distanceXZ(player,leg.final)<12) ||
+    if(!pedestalDetour && !axialContact && ((((finalStand && leg.target.pushControl==4) || (zone.talk && (zone.preciseTalk || (zone.shape==3 && zone.range<=0))) || pedestalSocketTarget(leg.target) || contactPedestal) && distanceXZ(leg.goal,leg.final)<2 && distanceXZ(player,leg.final)<12) ||
         (contactPedestal && distanceXZ(player,zone.center)<std::max(zone.contactRadius,zone.obstacleRadius)+ContactPedestalStepBand))) {
         if(!approachPressed && distanceXZ(player,approachPrevious)<=.05) {approachPressed=true;approachFrom=player;}
         else if(approachPressed && distanceXZ(player,approachFrom)>=.3) approachPressed=false;
@@ -701,7 +705,7 @@ void updateAutoWalk() {
         }
         --panelPulse;mask=panelBits;stamp=now;maskObservationRevision=observationRevision;return;
     }
-    mask=precisionInput(octMasks[desired] | (leg.target.swimDepth?16u:0u),leg,player); stamp=now;
+    mask=precisionInput(octMasks[desired] | (leg.target.swimDepth?16u:0u),leg,player,pedestalDetour); stamp=now;
     maskObservationRevision=observationRevision;
 }
 void autoWalkReaderModifier(bool held) {readerModifier=held;}

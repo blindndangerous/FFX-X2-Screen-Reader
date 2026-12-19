@@ -96,9 +96,80 @@ void precisionLifecycleChecks() {
     check(!input.lx && !input.ly,"rapid restart cannot reuse the previous pulse");
     cancelPedestal();frame(0);stopAutoWalk();delayRoute=false;
 }
+unsigned readRampInput(bool keyboardDevice) {
+    if(keyboardDevice) {
+        std::array<uint8_t,256> keys{};autoWalkKeyboard(keys.data());
+        return (keys[0xc8]?1:0)|(keys[0xcb]?2:0)|(keys[0xd0]?4:0)|(keys[0xcd]?8:0);
+    }
+    pad::State state;autoWalkController(state);
+    return (state.ly>0?1:0)|(state.lx<0?2:0)|(state.ly<0?4:0)|(state.lx>0?8:0);
+}
 // Installed native 82D180: independent 0..256 directional ramps change by
 // 32 per field frame; magnitude below 48 is idle. Device publication adds
 // one keyboard frame or two controller frames before the ramp consumes input.
+Point advanceRamp(std::array<unsigned,3>& pending,std::array<double,4>& ramps,unsigned bits,unsigned frameIndex,
+    unsigned latency,unsigned initial,double speed,unsigned frameMs) {
+    pending[frameIndex%pending.size()]=bits;
+    const unsigned consumed=frameIndex>=latency?pending[(frameIndex-latency)%pending.size()]:initial;
+    for(unsigned i=0;i<ramps.size();++i) ramps[i]=std::clamp(ramps[i]+(consumed&(1u<<i)?32:-32),0.0,256.0);
+    const auto x=ramps[3]-ramps[1],z=ramps[0]-ramps[2],length=std::hypot(x,z);
+    const auto magnitude=length<48?0:std::min(256.0,length)/256;
+    auto p=playerPosition();
+    if(length) {
+        const auto step=magnitude*speed*frameMs/1000;
+        p.x+=(z*fixtureForward.x+x*fixtureForward.z)/length*step;
+        p.z+=(z*fixtureForward.z-x*fixtureForward.x)/length*step;
+    }
+    position(playerActor(),p);
+    return p;
+}
+// W30 paths skirt W6 in opposite directions. Replay the two logged
+// starting poses and ring waypoints with the same native directional ramps.
+void recessDetours() {
+    const Point center{-20.096,-10,-30.467},recess{-42.998,-10,-19.394};
+    const Point south[]={{-11.91,-10,-34.89},{-10.68,-10,-35.56},{-10.21,-10,-34.56},
+        {-12.53,-10,-38.04},{-16,-10,-40.36},{-20.1,-10,-41.17},{-24.19,-10,-40.36},{-27.67,-10,-38.04}};
+    const Point north[]={{-14,-10,-27.03},{-10.77,-10,-25.21},{-10.21,-10,-26.37},
+        {-16,-10,-20.58},{-20.1,-10,-19.76},{-24.19,-10,-20.58},{-27.67,-10,-22.9},{-29.99,-10,-26.37}};
+    static_assert(_countof(south)==_countof(north));
+    unsigned contacts=0,stalls=0;
+    for(const auto path:{south,north}) for(const auto latency:{1u,2u})
+    for(const auto yaw:{0.,.392699081698724,1.178097245096172,2.042035224833366,3.543018381548489,5.515240436302081}) {
+        stopAutoWalk();setup(2,6,center);position(playerActor(),path[0]);fixtureForward={std::sin(yaw),0,std::cos(yaw)};
+        Entity target;target.worker=30;target.name=L"Side-wall storage recess 1";target.position=recess;
+        target.zone.valid=target.zone.talk=true;target.zone.center=recess;
+        Entity body;body.pushControl=2;body.zone.valid=true;body.zone.center=center;body.zone.contactRadius=7;
+        avoidContactPedestals(target,{body});
+        OwnedNavTarget copied;check(captureOwnedNavTarget(target,copied) && copied.native.zone.contactObstacle,"ordinary recess walk carries the pedestal keep-out");
+        integrationLeg={path[0],path[1],recess,copied.native,generation(),false};legValid=true;startAutoWalk(false);
+        std::array<unsigned,3> pending{};std::array<double,4> ramps{};
+        // The rounded north start is 6.998 units from the body.
+        // Match the planner's allowance for an outward first segment.
+        double clearance=distanceXZ(playerPosition(),center);
+        unsigned next=1;
+        for(unsigned n=0;n<450 && next<_countof(south);++n) {
+            pedestalTestClock+=33;updateAutoWalk();frame(0);
+            if(!autoWalkActive()) break;
+            const auto bits=readRampInput(latency==1);
+            const auto pose=advanceRamp(pending,ramps,bits,n,latency,0,50,33);
+            const auto distance=distanceXZ(pose,center);
+            if(distance<=7 && distance<clearance) {
+                if(!contacts) std::fprintf(stderr,"FAIL: %s delay %u yaw %.3f leg %u frame %u pose %.2f %.2f\n",path==south?"south":"north",latency,yaw,next,n,pose.x,pose.z);
+                ++contacts;break;
+            }
+            clearance=distance;
+            if(distanceXZ(pose,path[next])<=1 && ++next<_countof(south)) {
+                integrationLeg.start=path[next-1];integrationLeg.goal=path[next];
+            }
+        }
+        if(next<_countof(south)) ++stalls;
+    }
+    stopAutoWalk();legValid=false;fixtureForward={0,0,1};
+    if(contacts || stalls) std::fprintf(stderr,"FAIL: contacts %u incomplete %u\n",contacts,stalls);
+    check(!contacts,"Kilika recess detours must clear the live pedestal before the touch callback");
+    check(!stalls,"Kilika recess detours must advance beyond the pedestal");
+    std::puts("PASS: 24 Kilika recess detours, both approaches, six camera headings and two input latencies");
+}
 void rampApproach(double speed,unsigned frameMs,unsigned latency,bool keyboardDevice,double heading,bool warm) {
     fixtureForward={std::sin(heading),0,std::cos(heading)};
     beginTrace({5.332,-10.008,133.688});
@@ -115,27 +186,9 @@ void rampApproach(double speed,unsigned frameMs,unsigned latency,bool keyboardDe
     for(unsigned frameIndex=0;frameIndex<30000/frameMs && !touched;++frameIndex) {
         pedestalTestClock+=frameMs;updateAutoWalk();frame(0);
         check(autoWalkActive(),"native ramp approach stays active until contact");
-        unsigned bits=0;
-        if(keyboardDevice) {
-            std::array<uint8_t,256> keys{};autoWalkKeyboard(keys.data());
-            bits=(keys[0xc8]?1:0)|(keys[0xcb]?2:0)|(keys[0xd0]?4:0)|(keys[0xcd]?8:0);
-        } else {
-            pad::State state;autoWalkController(state);
-            bits=(state.ly>0?1:0)|(state.lx<0?2:0)|(state.ly<0?4:0)|(state.lx>0?8:0);
-        }
+        const auto bits=readRampInput(keyboardDevice);
         if(!frameIndex) check(!bits,"near-waypoint steering releases inherited movement before correcting direction");
-        pending[frameIndex%pending.size()]=bits;
-        const unsigned consumed=frameIndex>=latency?pending[(frameIndex-latency)%pending.size()]:(warm?east:0);
-        for(unsigned i=0;i<ramps.size();++i) ramps[i]=std::clamp(ramps[i]+(consumed&(1u<<i)?32:-32),0.0,256.0);
-        const auto x=ramps[3]-ramps[1],z=ramps[0]-ramps[2],length=std::hypot(x,z);
-        const auto magnitude=length<48?0:std::min(256.0,length)/256;
-        auto p=playerPosition();
-        if(length) {
-            const auto step=magnitude*speed*frameMs/1000;
-            p.x+=(z*fixtureForward.x+x*fixtureForward.z)/length*step;
-            p.z+=(z*fixtureForward.z-x*fixtureForward.x)/length*step;
-        }
-        position(playerActor(),p);
+        const auto p=advanceRamp(pending,ramps,bits,frameIndex,latency,warm?east:0,speed,frameMs);
         if(distanceXZ(p,{.222,-10.005,144.104})<=7) {
             if(!capturePedestalNavigationState().contact || std::abs(p.x-.222)>1.5 || p.z>=144.104)
                 std::fprintf(stderr,"unsafe ramp case speed=%.1f ms=%u latency=%u keyboard=%d yaw=%.3f frame=%u p=%.3f,%.3f bits=%x\n",
@@ -275,6 +328,7 @@ void exitControlFixtures() {
 int main() {
     base=reinterpret_cast<uintptr_t>(VirtualAlloc(nullptr,0x2100000,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE));
     check(base!=0,"isolated trace memory");installPedestal();installAutoWalk();
+    recessDetours();
     macalaniaStartFixture();
     exitControlFixtures();
     const Point at{.2215,-10,144.1042};

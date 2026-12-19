@@ -47,6 +47,9 @@ Offline checks cover phase changes and a real node change. Verify the
 entrance from step 1 separately from the optional call at step 13.
 The same navigation checks cover a held Macalania correction after
 arrival. Listen for a single stand announcement before the east push.
+Both Kilika recess 1 approaches now use precision steering around the
+live pedestal. The two-resume limit is unchanged. Verify the walks
+after taking the Glyph Sphere and after inserting the Kilika Sphere.
 
 Before these wall changes the default FFX proxy and launcher built
 successfully. The full offline x86 suite passed with 317 PASS lines and
