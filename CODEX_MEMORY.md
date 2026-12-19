@@ -41,6 +41,11 @@ and small requests. The focused movement checks pass on both profiles.
 The native cause, free-start margin, speech timing and Kilika step 15
 still need [live checks](Docs/plan.md#ffx-follow-ups) on this revision.
 
+The [Bevelle entrance walk](Docs/features/navigation/index.md) crosses
+W39 without a held push key. Rotating rail arrows no longer cancel it.
+Offline checks cover phase changes and a real node change. Verify the
+entrance from step 1 separately from the optional call at step 13.
+
 Before these wall changes the default FFX proxy and launcher built
 successfully. The full offline x86 suite passed with 317 PASS lines and
 zero failures or skips, including both

@@ -53,7 +53,7 @@ std::wstring nativeButtonMaskName(unsigned short) {return L"Confirm";}
 bool autoWalkActive() {return false;}
 bool fieldMovementStick(int&,int&) {return false;}
 void startAutoWalk() {check(nativeOwner,"approved start stays Native");++starts;}
-void cancelPedestal() {}
+void cancelPedestal() {fixturePedestal={};}
 bool pedestalAssistanceActive() {return false;}
 bool pedestalOwnsMovement() {return false;}
 bool armPedestalOwned(const NativeRouteTarget&,const UtilityScript&,const PedestalPlan&,bool) {check(nativeOwner,"arming stays Native");++arms;return true;}
@@ -76,6 +76,49 @@ void work() {nativeOwner=false;ffx::drainSpeechDomainsForTest();ffx::drainReacha
 void key(unsigned vk,bool shift=false) {nativeOwner=true;navigationKeys.at(vk)(shift);}
 void fresh(unsigned events=3) {for(unsigned i=0;i<events;++i) {ownerEvent();work();}}
 ffx::Entity selected() {ffx::Entity target;nativeOwner=false;check(ffx::navigationSelectedForTest(target),"owned command selection available");nativeOwner=true;return target;}
+void railIntentFixture() {
+    using namespace ffx;
+    prepare("bvyt1100");setScene();
+    check(nav::captureNavigationScene(sceneCapture,nav::navigationObservationRevision(),true),"capture Bevelle entrance");
+    Entity rail;rail.name=L"Rail pedestal";rail.worker=rail.pushLocal=13;rail.pushControl=7;rail.id=20639;
+    rail.position={-20.260,-460.017,-36.250};rail.zone.valid=true;rail.zone.shape=3;
+    rail.zone.center={-20.255,-459.998,-49.956};rail.zone.width=rail.zone.depth=.4;rail.zone.height=1.5;
+    auto& part=sceneCapture.parts[sceneCapture.workers[13].part];
+    check(part.guideReady,"retained Bevelle guide bindings captured");
+    const auto original=part.bindings;
+    const auto submit=[&](nav::Intent kind,unsigned changed) {
+        // The native getter stays fixed. Change the older worker copy to
+        // reproduce an arrow advancing between capture and the next input.
+        part.bindings=original;bool found=false;
+        for(auto& row:part.bindings.rows) if(row.binding==changed) {--row.value;found=true;}
+        check(found,"changed binding present in the captured scene");
+        sceneCapture.capturedAt=GetTickCount64();nativeOwner=false;
+        if(kind==nav::Intent::ArmAndStart) {
+            updateOwnedNavAudio(sceneCapture,Mesh{},{rail},{},L"");
+            routeNavAudio({sceneCapture.player,rail.zone.center},rail);
+        }
+        check(nav::submitNavigationIntent(sceneCapture,rail,kind,manualInputRevision,nav::navigationIntentRevision()),"submit rail intent");
+        nativeOwner=true;nav::dispatchNavigationIntents();
+    };
+    const auto before=starts,armed=arms;
+    submit(nav::Intent::ArmAndStart,0x0c00000c);
+    check(starts==before+1 && arms==armed+1,"W43 phase change cannot reject a hands-off entrance walk");
+    auto& active=fixturePedestal;active.armed=active.held=true;active.epoch=generation();
+    active.worker=active.local=13;active.id=rail.id;active.control=7;
+    sceneCapture.pedestal=active;
+    const auto accepted=actions;
+    for(unsigned i=0;i<188;++i) submit(nav::Intent::UpdatePedestal,0x0c00000b+i%7);
+    check(actions==accepted+188 && active.armed,"75 seconds of 12-frame arrow changes preserve assistance");
+    const auto spoken=navigationSaid.size();
+    submit(nav::Intent::UpdatePedestal,0x0c000008);
+    submit(nav::Intent::UpdatePedestal,0x0c000008);
+    check(!active.armed && actions==accepted+188 && navigationSaid.size()==spoken+1 &&
+        navigationProducers.back()=="navigation-action-canceled","changed node retires the rail session once despite a queued refresh");
+    submit(nav::Intent::ArmAndStart,0x0c000029);
+    check(starts==before+1 && arms==armed+1 && navigationSaid.size()==spoken+2,"changed power still rejects a new rail request once");
+    resetNavigation();
+    std::puts("PASS: Bevelle rail phase changes, real binding rejection and one cancellation");
+}
 void kilikaExitFixture(const char* script,unsigned first,unsigned second,float x,float z,float endX,float endZ) {
     using namespace ffx;
     prepare(script);
@@ -315,6 +358,7 @@ int main() {try {
         huntFixture=false;triangleCount=0;trianglesPointer=verticesPointer=rootPointer=0;
         resetNavigation();
     }
+    railIntentFixture();
     std::printf("PASS: production owned navigation commands, batched names, five equal outputs, depth route, guarded Native start/manual cancellation, source reuse, pressure and reset.\nMETRIC cold copied pipeline %.3fms; semantic domain/mutation adapters, real EV/getter/resource/route code. No game/backend/audible claim.\n",cold);
     return 0;
 }catch(const std::exception& e) {observe=false;std::fprintf(stderr,"FAIL: service fixture exception %s\n",e.what());return 1;}}

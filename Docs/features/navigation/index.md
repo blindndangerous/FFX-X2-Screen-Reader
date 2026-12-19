@@ -22,6 +22,13 @@ outcome. Other control losses go to Auto walk, which preserves the battle
 resume rules. A worker stopping a route reads only the published resume
 phase. The first owner to report a route failure claims its speech.
 
+In Bevelle, the guide copies the seven rotating arrow phases for junctions
+W41 through W50. A phase change does not invalidate a pedestal walk. Native
+input checks the live arrow again at each junction. A changed pedestal or
+guide binding outside those phases stops the matching rail session once.
+The entrance walk authorizes the crossing and ends when W39 entry 6 starts.
+W53 calls the optional pedestal and W38 handles boarding separately.
+
 The control-disable hook and the field update both check the copied walk-in
 region and final endpoint against the native pose. Reaching the destination
 releases movement silently. For a field exit, the check also covers the

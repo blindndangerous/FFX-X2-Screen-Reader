@@ -319,7 +319,10 @@ bool armPedestalOwned(const NativeRouteTarget& target,const UtilityScript& scrip
         const auto consent=plan.moves.empty()?0:plan.moves.front().mode==PushMode::Single?pedestalConfirmMask():0x40;
         if(plan.complete || !plan.blocked.empty() || plan.moves.empty() || !target.zone.valid || target.inactive || !consent) return false;
         active.target=target;active.script=script;active.plan=plan; active.epoch=generation(); active.consent=consent;
-        active.walk=walk && target.pushControl<=2;active.held=active.walk;
+        // W39 takes over on crossing the entrance line. The optional W38
+        // boarding push still needs its own held direction.
+        active.walk=walk && (target.pushControl<=2 || (target.pushControl==7 && plan.moves.front().mode==PushMode::Crossing));
+        active.held=active.walk;
         active.walkInput=autoWalkInputRevision();
         if(remembered.epoch==active.epoch && remembered.chunk==script.chunk && remembered.allocation==script.allocationSerial && remembered.worker==target.worker)
             active.touch=remembered.radius;

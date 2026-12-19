@@ -4,6 +4,7 @@
 // facing/arming/starting; a worker never dereferences the stored native tokens.
 // See Docs/features/navigation/index.md#movement.
 #include "navigation_intents.hpp"
+#include "bevelle_rail.hpp"
 #include "floor_panels.hpp"
 #include "navigation_events.hpp"
 #include "owned_nav_target.hpp"
@@ -50,6 +51,11 @@ IntentRejection lastRejection=IntentRejection::Changed;
 bool rejected(const char* check,unsigned had=0,unsigned now=0) {
     recordLog("navigation action rejected: %s (%u, %u)",check,had,now);return false;
 }
+bool currentRailUpdate(const Frame& f) {
+    const auto active=capturePedestalNavigationState();
+    return active.armed && active.epoch==f.epoch && active.worker==f.target.worker && active.id==f.target.id &&
+        active.control==7 && active.local==f.target.pushLocal;
+}
 bool qualify(unsigned slot,unsigned token) {
     lastRejection=IntentRejection::Changed;
     if(slot>=Slots || tickets[slot].load(std::memory_order_acquire)!=(token|Held)) return rejected("action ticket");
@@ -92,10 +98,24 @@ bool qualify(unsigned slot,unsigned token) {
     const auto saved=address(0xd2ca90)+0x1ec;
     if(!f.saved.valid || read<uintptr_t>(controller+0x2c)!=saved || !copy(saved,f.currentSaved.data(),f.currentSaved.size()) || f.currentSaved!=f.saved.bytes) return rejected("saved story state");
     if(f.kind==Intent::ArmAndStart || f.kind==Intent::ArmAndFace || f.kind==Intent::UpdatePedestal) {
+        if(f.kind==Intent::UpdatePedestal && f.target.pushControl==7 && !currentRailUpdate(f)) return false;
         if(f.zeroGlobal>=count || f.bindings.count>f.bindings.rows.size()) return rejected("pedestal bindings");
         AtelIdentity identity;if(!readyAtelIdentity(f.span.chunk,identity) || identity.span.serial!=f.span.serial || identity.checksum!=f.script.checksum || identity.length!=f.script.length) return rejected("pedestal script");
         UtilityScript script;if(!scriptFor(f,script)) return rejected("pedestal script worker");
-        for(unsigned i=0;i<f.bindings.count;++i) {int value=0;const auto& row=f.bindings.rows[i];if(!captureUtilityValue(script,row.binding,row.high,row.element,value) || value!=row.value) return rejected("pedestal binding value");}
+        for(unsigned i=0;i<f.bindings.count;++i) {
+            const auto& row=f.bindings.rows[i];int value=0;
+            // W41-W50 arrows rotate every 12 frames. Only the live junction
+            // reader consumes their phases. They never gate a pedestal walk.
+            if(f.target.pushControl==7 && row.high==1 && !row.element &&
+                row.binding>=bevelleRailPhaseBinding(41) && row.binding<=bevelleRailPhaseBinding(50)) continue;
+            const bool ready=captureUtilityValue(script,row.binding,row.high,row.element,value);
+            if(!ready || value!=row.value) {
+                lastRejection=IntentRejection::PedestalBinding;
+                recordLog("navigation action rejected: pedestal binding %s 0x%08x[%u] (%d, %d)",
+                    ready?"value":"unavailable",row.binding,row.element,row.value,value);
+                return false;
+            }
+        }
     }
     if(f.kind==Intent::AssistStart || f.kind==Intent::AssistReached) {
         const auto active=capturePedestalNavigationState();
@@ -182,9 +202,17 @@ void dispatchNavigationIntents() {
         const auto kind=frames.get()[slot].kind;
         const bool guarded=frames.get()[slot].panelRevision!=0;
         const auto manual=frames.get()[slot].manual,wantedRevision=frames.get()[slot].revision;
-        action.complete=[kind,guarded,manual,wantedRevision](bool okay) {
+        action.complete=[slot,kind,guarded,manual,wantedRevision](bool okay) {
             const bool retry=(kind==Intent::AssistStart || kind==Intent::AssistReached) && wantedRevision==navigationIntentRevision() && pedestalAssistResult(manual,okay);
-            if(okay || retry || kind==Intent::UpdatePedestal) return;
+            if(okay || retry) return;
+            if(kind==Intent::UpdatePedestal) {
+                // A real binding change invalidates the armed rail walk. Stop
+                // its refresh producer once, leaving unrelated sessions alone.
+                const auto& f=frames.get()[slot];
+                if(lastRejection!=IntentRejection::PedestalBinding || f.target.pushControl!=7 ||
+                    wantedRevision!=navigationIntentRevision() || manual!=autoWalkInputRevision() || !currentRailUpdate(f)) return;
+                cancelPedestal();clearNavRoute();
+            }
             if(guarded) {output(noSafePanelRoute,false,"navigation-action-canceled");return;}
             if(const auto text=intentCancelText(lastRejection)) output(text,false,"navigation-action-canceled");
         };

@@ -637,6 +637,11 @@ side. With **Auto walk On**, **Backslash** starts those pushes. You won't
 hear “Movement blocked” as the mod moves you into position. If the approach
 stalls, listen for the reason and the side to use manually.
 
+At the Bevelle entrance, select **Rail pedestal** with **Auto walk On**
+and press **Backslash** once. Leave the push and direction keys released.
+The walk crosses the entrance track and the guide handles the rail prompts.
+The optional upper-platform call and boarding at step 13 remain separate.
+
 For held pushes in Djose and Macalania, use the announced keyboard key or
 controller button. The saved keyboard bindings are **X** and **Backspace**.
 With **Auto walk On**, select **Pedestal**, press **Backslash**, then
