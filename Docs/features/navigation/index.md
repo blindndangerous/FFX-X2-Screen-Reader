@@ -63,8 +63,8 @@ Two overlapping digital directions can produce a blocked diagonal and
 then a blocked cardinal direction during one turn. The diagonal speaks
 immediately. If one key lifts within eight input frames (about 267 ms at
 30 frames per second), the remaining key takes over the contact silently.
-The count starts when the keys overlap. A longer hold or movement over 0.1 world units ends
-that allowance. Stick turns retain their angle test.
+The count starts when the keys overlap. A longer hold or movement over
+0.1 world units ends that allowance. Stick turns retain their angle test.
 
 After a release, the first native refusal still speaks immediately.
 An idle re-press can also renew a previously refused direction without a
@@ -97,12 +97,32 @@ the log worker. Each cue has `event=cue`. Records with `event=input` mark
 a turn, release, fresh press or a diagonal settling on one direction. A press
 can precede a refusal or lead to free movement. Only a confirmed refusal
 on a fresh push gives `event=cue reason=new-press`. An idle renewal gives
-`event=cue reason=still-press frames=4` and the displacement. The first suppressed
-refusal per contact has `event=suppressed`. Suppressed assistance without
+`event=cue reason=still-press frames=4` and the displacement. The first
+suppressed refusal per contact has `event=suppressed`. Suppressed assistance without
 a contact is limited to one record per 100 ms. Cue and input records have
 no time filter. Compare `held` and `previous` in input coordinates with
 `request`, `delta`, `axis` and `advance` in world coordinates. The speech
 owner still handles output.
+
+Development builds also report `event=press-sample`. A fresh manual
+press (`kind=press`) ends at the first 0.05 units of X/Z displacement,
+release, turn beyond 22.5 degrees or 30 input frames. Adding a second
+digital direction starts a `kind=diagonal` sample even after the original
+press sample closed. A separate `kind=first-hold` sample counts from the
+first manual collision through release, including the initial refusal.
+The native hooks copy fixed-size values. The log worker formats the record.
+
+`moves` counts player movement callbacks. `flagged` counts those with
+actor flag `0x200`, and `requested` counts requests above 0.05 units.
+`firstRequest` and `lastRequest` give the vectors. `firstMagnitude` and
+`maxRequest` give their initial and peak lengths. `firstTravel=1` means
+the first update moved, `firstTravel=-1` means no qualifying travel, and
+`idle` counts the preceding stationary updates. `firstDiagonal` gives the
+first diagonal update's accepted distance, or the displacement by the
+next input sample if there was no callback. It is -1 for a cardinal start.
+`control` reports manual control at completion and `stillCue` marks a
+four-frame renewal. Correlate cue times with speech text and output
+sequence numbers. A packet alone cannot confirm audible speech.
 
 After Backslash cancels a walk, residual native movement refusals stay
 quiet until the input revision changes or the field resets. Ordinary Auto

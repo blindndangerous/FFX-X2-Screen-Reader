@@ -49,15 +49,22 @@ and stick input, and unavailable controller samples. The push and all
 five tested crossings succeeded in round 43.
 
 Round 44 confirmed one cue per hold at both Djose contacts. Repeating
-Left after release stayed silent. The log shows the release but lacks
-movement samples for those presses. The fixture models small corrections
-with no net movement. Returning from Up to Left gave two cues 66 ms apart
-through a two-update diagonal. Recheck both re-presses and the turn with
-speech capture and development input records. Check that sliding stays
-quiet after a refusal. Round 44's slide never reached a logged refusal.
-Recheck Kilika step 15, which completed once without a wall cue in round
-44. A genuine pedestal stall, retry after refusal and unrelated scripted
-takeover remain unobserved.
+Left after release stayed silent in rounds 44 and 45. Round 45 recorded
+the fresh presses without a qualifying refusal. The three- and four-frame
+rolls spoke twice. Deliberate turns about a second apart still worked.
+The [movement checks](features/navigation/index.md) now cover an idle
+re-press at the release pose, eight-frame digital overlap and the original
+travel cutoff. The offline cases model no player callback, zero request
+and a clear refusal flag separately. The live cause remains unknown.
+
+Recheck both Djose contacts, quick rolls in both directions, a one-second
+diagonal and the curved ledge slide. Measure free starts against the
+four-frame margin. Capture the screen reader and compare the development
+`press-sample` records with each cue. A slide without a confirmed contact
+cannot test repeat suppression. Recheck Kilika step 15 after loading and
+resetting the pedestal. The round 45 push reached its destination. A
+genuine pedestal stall, retry after refusal and unrelated scripted takeover
+remain unobserved.
 
 Round 40's Kilika step 12 interruption remains unexplained. The quoted
 13:05:44.586 stop has no input source. Backslash followed by fresh neutral

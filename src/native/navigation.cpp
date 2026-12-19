@@ -675,6 +675,98 @@ bool manualFieldMovement() {
 // refused direction at its release pose, after three chances to move.
 constexpr double pressTravel=.05;
 constexpr unsigned stillPressFrames=4;
+#ifdef FFX_DEV_UTILITIES
+// The press and its first collision can overlap. Keep both samples on
+// the game thread and send only the completed scalar snapshot to the worker.
+struct PressSample {
+    enum Kind {Press,Diagonal,FirstHold} kind=Press;
+    HeldDirection held{},latched{};
+    Point start{};
+    double rest=-1,net=0,firstDiagonal=-1;
+    double firstX=0,firstZ=0,lastX=0,lastZ=0,maxRequest=0,maxAccepted=0;
+    unsigned frames=0,moves=0,flagged=0,requested=0;
+    int firstTravel=-1;
+    bool control=false,stillCue=false;
+
+    void begin(Kind type,Point player) {
+        *this={type,heldDirection,{},player};
+        frames=1;
+        if(blocked && !blocked->walking) {
+            latched=blocked->held;
+            if(blocked->restKnown) rest=distanceXZ(player,blocked->restPosition);
+        }
+    }
+    void movement(const Event& e,double request,double accepted) {
+        if(!frames) return;
+        lastX=e.values[3];lastZ=e.values[4];
+        if(!moves) {
+            firstX=lastX;firstZ=lastZ;
+            if(frames==1 && held.x && held.y) firstDiagonal=accepted;
+        }
+        ++moves;
+        if(e.before[1]) ++flagged;
+        if(request>.05) ++requested;
+        maxRequest=std::max(maxRequest,request);
+        maxAccepted=std::max(maxAccepted,accepted);
+    }
+    void finish();
+    void input(Point player) {
+        if(!frames) return;
+        net=distanceXZ(player,start);
+        if(frames==1 && held.x && held.y && !moves) firstDiagonal=net;
+        if(firstTravel<0 && net>=pressTravel) firstTravel=static_cast<int>(frames);
+        if(!heldDirection.active() || (kind!=FirstHold &&
+            (firstTravel>=0 || turnedFrom(held) || frames>=30))) finish();
+        else ++frames;
+    }
+};
+PressSample pressSample,firstHold;
+
+// This record exceeds recordLog's 16 scalar arguments. Use its existing
+// bounded packet and worker formatter without enlarging every log entry.
+void formatPressSample(const LogCapture& packet,char* output,size_t capacity) {
+    PressSample s;
+    std::memcpy(&s,packet.data.data(),sizeof(s));
+    char latched[40]="none",rest[48]="none";
+    if(s.latched.active()) sprintf_s(latched,"%d,%d",s.latched.x,s.latched.y);
+    if(s.rest>=0) sprintf_s(rest,"%.3f",s.rest);
+    _snprintf_s(output,capacity,_TRUNCATE,
+        "producer=navigation-blocked mode=manual event=press-sample kind=%s held=%d,%d latched=%s rest=%s "
+        "frames=%u firstTravel=%d idle=%u moves=%u flagged=%u requested=%u firstRequest=%.3f,%.3f "
+        "lastRequest=%.3f,%.3f firstMagnitude=%.3f maxRequest=%.3f maxAccepted=%.3f net=%.3f firstDiagonal=%.3f control=%d stillCue=%d",
+        s.kind==PressSample::FirstHold?"first-hold":s.kind==PressSample::Diagonal?"diagonal":"press",
+        s.held.x,s.held.y,latched,rest,s.frames,s.firstTravel,s.firstTravel<0?s.frames:unsigned(s.firstTravel-1),
+        s.moves,s.flagged,s.requested,s.firstX,s.firstZ,s.lastX,s.lastZ,std::hypot(s.firstX,s.firstZ),s.maxRequest,s.maxAccepted,s.net,
+        s.firstDiagonal,s.control,s.stillCue);
+}
+void PressSample::finish() {
+    if(const auto handler=logCaptureHandler.load(std::memory_order_acquire)) {
+        control=manualFieldMovement();
+        LogCapture packet;
+        static_assert(std::is_trivially_copyable_v<PressSample> && sizeof(PressSample)<=LogDataLimit);
+        GetSystemTimeAsFileTime(&packet.timestamp);
+        packet.formatter=formatPressSample;
+        packet.used=sizeof(*this);packet.byteCost=packet.used+16;
+        std::memcpy(packet.data.data(),this,sizeof(*this));
+        handler(packet);
+    }
+    frames=0;
+}
+void samplePressInput(const HeldDirection& previous) {
+    // A second digital key can arrive long after the first press sample
+    // closed. Capture the first diagonal update even if the actor slides.
+    const bool diagonal=!heldDirection.stick && heldDirection.x && heldDirection.y &&
+        (previous.x!=heldDirection.x || previous.y!=heldDirection.y);
+    const bool fresh=heldDirection.active() && !previous.active();
+    if(!pressSample.frames && !firstHold.frames && !fresh && !diagonal) return;
+    if(!logCaptureHandler.load(std::memory_order_acquire)) return;
+    const auto player=playerPosition();
+    pressSample.input(player);
+    firstHold.input(player);
+    if((fresh || diagonal) && manualFieldMovement())
+        pressSample.begin(fresh?PressSample::Press:PressSample::Diagonal,player);
+}
+#endif
 void checkStillPress(MovementBlock& block,bool fresh) {
     if(!fresh && !block.stillFrames) return;
     if(!block.restKnown || turnedFrom(block.held) || !manualFieldMovement()) {
@@ -696,6 +788,7 @@ void checkStillPress(MovementBlock& block,bool fresh) {
     }
     if(++block.stillFrames<stillPressFrames) return;
 #ifdef FFX_DEV_UTILITIES
+    if(pressSample.frames) pressSample.stillCue=true;
     recordLog("producer=navigation-blocked mode=manual event=cue reason=still-press frames=%u travel=%.3f held=%d,%d previous=%d,%d",
         block.stillFrames,travel,heldDirection.x,heldDirection.y,block.held.x,block.held.y);
 #endif
@@ -722,6 +815,9 @@ void fieldMovementInput(Event&) {
         if(previous.x!=heldDirection.x || previous.y!=heldDirection.y) heldDirection.overlap=digitalOverlapFrames;
         else if(previous.overlap) heldDirection.overlap=previous.overlap-1;
     }
+#ifdef FFX_DEV_UTILITIES
+    samplePressInput(previous);
+#endif
     if(!blocked || blocked->walking || !blocked->held.active()) return;
     if(!heldDirection.active()) {
         if(!previous.active()) return;
@@ -857,6 +953,12 @@ void movementAfter(Event& e) {
     if(accepted>.1) heldDirection.overlap=0;
     auto contact=blocked?Contact::Same:Contact::First;
     if(blocked && !walking) contact=manualContact(*blocked,player,e,requested,sustained);
+#ifdef FFX_DEV_UTILITIES
+    if(sustained && contact==Contact::First && !walking && heldDirection.active() && !firstHold.frames && logCaptureHandler.load())
+        firstHold.begin(PressSample::FirstHold,{e.values[0],e.values[1],e.values[2]});
+    pressSample.movement(e,requested,accepted);
+    firstHold.movement(e,requested,accepted);
+#endif
     if(sustained && contact!=Contact::Same) {
         NavLeg leg;
         const bool settling=walking && navLeg(leg) && (leg.arrived || leg.pendingObservation) && inInteractionZone(leg.target.zone,player);
@@ -929,7 +1031,16 @@ bool devNavigationDump(const wchar_t* name) {
 void refreshSelectedBeacon() {enqueue(nav::Query::Beacon);}
 bool requestNavigationAssistRoute() {return nav::submitNavigationQuery(nav::Query::AssistRoute);}
 void requestNavigationAssistInstruction() {enqueue(nav::Query::AssistInstruction);}
-void resetNavigation() {heldDirection={};blocked.reset();refusedWalkStep=false;canceledWalkInput=~0u;if(floorPanelChunk.exchange(0)) floorPanelRevision.fetch_add(1);floorPanelScriptActive=false;floorPanelScriptDirty=false;nav::invalidateNavigationIntents();nav::resetNavigationObservations();resetReachability();suspendAutoWalk();cancelPedestal();resetNavigationScripts();resetNavAudio();interested=false;}
+void resetNavigation() {
+#ifdef FFX_DEV_UTILITIES
+    pressSample={};firstHold={};
+#endif
+    heldDirection={};blocked.reset();refusedWalkStep=false;canceledWalkInput=~0u;
+    if(floorPanelChunk.exchange(0)) floorPanelRevision.fetch_add(1);
+    floorPanelScriptActive=false;floorPanelScriptDirty=false;
+    nav::invalidateNavigationIntents();nav::resetNavigationObservations();resetReachability();
+    suspendAutoWalk();cancelPedestal();resetNavigationScripts();resetNavAudio();interested=false;
+}
 void prepareNavigationScriptRetirement();void prepareNavRetirement();
 void installNavigation() {
     storage.prepare();startPuzzleGuideTargets();prepareNavigationScriptRetirement();prepareNavRetirement();installReachability();

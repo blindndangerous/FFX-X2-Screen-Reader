@@ -1,4 +1,4 @@
-# FFX current memory — December17
+# FFX current memory — December18
 
 The fork uses upstream's [1.0.4 release numbering](Docs/release.md) and
 reviewed FFX behavior. Its additional navigation and field input behavior
@@ -32,17 +32,18 @@ feedback after cancellation and contact, and Macalania launch directions.
 A refused walk now releases armed pedestal consent. The original silent
 start did not log the failed guard. Check the cold request in gameplay.
 
-Round 44 confirmed one [movement cue](Docs/features/navigation/index.md)
-per hold at the Djose wall and ledge. A fresh Left press after release
-stayed silent at both. The log lacks those movement samples. The reader
-now checks for two small corrections with no meaningful net travel on a
-fresh push. A blocked digital diagonal settling on one key within two
-input updates gives one cue. Development records identify a fresh press
-and a settled direction. The Temple exit and Kilika step 15 passed before
-these changes. See the [remaining live checks](Docs/plan.md#ffx-follow-ups).
+Round 45 reproduced silent Left re-presses at the Djose Temple wall and
+courtyard ledge. The [movement cue](Docs/features/navigation/index.md)
+now renews a refused direction on the fourth stationary input frame at
+the release pose. A quick digital turn can settle within eight frames.
+Development `press-sample` records separate missing callbacks, clear flags
+and small requests. The focused movement checks pass on both profiles.
+The native cause, free-start margin, speech timing and Kilika step 15
+still need [live checks](Docs/plan.md#ffx-follow-ups) on this revision.
 
-The default FFX proxy and launcher built successfully. The full offline x86
-suite passed with 317 PASS lines and zero failures or skips, including both
+Before these wall changes the default FFX proxy and launcher built
+successfully. The full offline x86 suite passed with 317 PASS lines and
+zero failures or skips, including both
 development and non-development Auto walk focus checks. Both reader
 profiles used the qualified 371-byte Steam battle HP replay.
 The 263-byte reference replay was unavailable. Gameplay verification of this
