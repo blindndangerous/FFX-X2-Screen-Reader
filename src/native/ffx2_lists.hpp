@@ -14,7 +14,7 @@ namespace ffx::ffx2menu {
 // Dresspheres: the Abilities menu's wide ability pane, input phase 0x377190,
 // rows 0xdba210 in 17-entry blocks per dressphere. Abilities: the ability
 // list of the chosen dressphere, input phase 0x376ea0, rows 0x11bc400.
-enum class ListPane : std::uint32_t {None,Items,Dresspheres,Abilities,GridList,DressphereMenu,GridNode,Bar,GarmentGrids,AbilityDresspheres,Character,GridQuestion,NodeHelp,Equip,EquipGrid,EquipDress,EquipAccessory,LearningPopup,CreatureAbility};
+enum class ListPane : std::uint32_t {None,Items,Dresspheres,Abilities,GridList,DressphereMenu,GridNode,Bar,GarmentGrids,AbilityDresspheres,Character,GridQuestion,NodeHelp,Equip,EquipGrid,EquipDress,EquipAccessory,LearningPopup,CreatureAbility,LastMission};
 struct ListLayout {unsigned inputPhase=0,stride=0,maxRows=0;};
 ListLayout listLayout(ListPane);
 
@@ -86,7 +86,7 @@ struct ListSnapshot {
     std::array<std::uint8_t,EnglishCharsetBytes> charset{};
     std::array<std::uint8_t,64> name{};
     std::array<std::uint8_t,64> gridName{};
-    std::array<std::uint8_t,256> help{};
+    std::array<std::uint8_t,512> help{}; // Longest US dungeon description is 417 bytes.
     ffx2text::FieldIconNames icons{};
 #if FFX2_EXPERIMENTAL_LISTS
     StatusVitals vitals;

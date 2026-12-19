@@ -39,7 +39,7 @@ FFX-2 Celsius elevator focus uses the field-text experiment's room-script sprite
 
 FFX-2 experimental lists also read Celsius Mission Select. The English sprite rows, hotspots, difficulty, travel choices and accepted map requests have offline replays. Field text still owns mission details and Yes/No. [Static evidence and live limits](Docs/ffx2-addresses.md#celsius-mission-select) and [nonvisual checks](Docs/ffx2-ingame-checklist.md#celsius-mission-select).
 
-FFX-2 experimental Last Mission readers cover shared save/load, whole floors, the object browser, player vitals and script dialogue. See [bindings and live limits](Docs/ffx2-addresses.md#last-mission-dungeon-readers).
+FFX-2 experimental Last Mission readers cover shared save/load, script dialogue, whole floors, player vitals, committed popups, selected dungeon rows, position, facing and map markers. Discovery is D+0x72e0 with bit X in row Z. D+0x50e0 is targeting range. See [static evidence and the 42-minute live probe](Docs/ffx2-last-mission.md). Floor clear, a persistent log, combat result speech, terrain classes and full status or setting values remain unverified.
 
 FFX-2 top-menu focus includes first active observation, return and resume.
 The list experiment reads White Magic from the displayed party and Abilities

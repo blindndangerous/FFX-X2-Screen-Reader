@@ -187,7 +187,11 @@ bool installFfx2Navigation() {
     installFfx2Location();
     speechq::registerDomain(speechq::Ffx2NavigationDomain,prepare,[](unsigned){retire();});
     speechq::registerDomainMaintenance(speechq::Ffx2NavigationDomain,retire);
-    hotkeyWhen('M',[](bool shift){if(shift) submit(Query::Position);else {Pose p;if(fieldPose(p)) observeFfx2Location(generation(),p.room,true);}},available);
+    hotkeyWhen('M',[](bool shift) {
+        if(lmBrowserAvailable()) submitLmBrowser(Query::Position,shift);
+        else if(shift) submit(Query::Position);
+        else {Pose p;if(fieldPose(p)) observeFfx2Location(generation(),p.room,true);}
+    },browseAvailable);
     hotkeyWhen('G',gilKey,available);
     hotkeyWhen('U',[](bool){submit(Query::Filter);},available);
     hotkeyWhen(VK_OEM_3,[](bool){submit(Query::List);},scanAvailable);

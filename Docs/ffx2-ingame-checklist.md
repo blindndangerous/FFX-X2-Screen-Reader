@@ -1056,16 +1056,9 @@ See [bindings and pending reads](ffx2-minigames.md#remaining-live-evidence).
     line per run in the mod log: `FFX-2 mode: main game`, then `FFX-2 mode: Last
     Mission`. Report any other mode line or none.
 
-With the experimental build, continue in this order. Use normal progression and a disposable save slot. Record the action, exact words, missing or repeated lines and noticeable delays.
+For the experimental build, follow the [42-minute Last Mission probe](ffx2-last-mission.md#p31-live-probe-hard-stop-at-42-minutes). It lists the save states, mapped keys, expected speech, failure conditions and progression dependencies. The engineer owns the trace and all pointer comparisons. Gameplay feedback needs only the action, spoken words and any missing, repeated or late line.
 
-1. Open Last Mission Load. Move between populated rows. Expect the displayed slot, floor, level and play time. Listen for the separate count out of 100. Reopen the list and confirm the current row returns. On Save, listen for the game's new-save label. Recheck a main-story save for unchanged wording and no added count.
-2. Start or load a dungeon. Listen for the opening scene, a tutorial and its choices. Move the choice cursor once. Expect just the new choice. Ride the elevator from floor 1 to 2. Expect the game's name once per whole floor. Half and secret floor names await confirmation.
-3. Press grave to scan explored cells. Use right and left bracket to browse, Shift with either bracket to change category, and P to repeat distance. One straight cell is one step. Walk and repeat P. Check that distance updates. On a busy floor, press next three times quickly and listen for the final row. Expect “unknown” for unverified bearings. Report stale rows or any hidden trap. Trap reveal, facing and wall routes await verification.
-4. Take damage, heal and gain a level. Expect each changed value once, for example “HP 19/60” and “Level 7. HP 19/61”. An unchanged attack should stay quiet. Ability, Equip, Job, result and dungeon-menu cursor speech require additional bindings.
-
-Offline limits and static instruction evidence:
-[addresses](ffx2-addresses.md). The code owner resolves pointers, callbacks,
-thread ownership and remaining bindings; gameplay feedback requires no code review.
+The probe covers Save and Load, tutorials, dungeon menus, M for position and facing, Shift+M for adjacent squares, Grave and brackets for map markers, P for distance, player changes, action popups and whole-floor transitions. Hidden markers must stay silent. Terrain classes, full status and Config values, a separate message history, combat results, odd floors, secret floors and a distinct floor-clear announcement remain open.
 
 ## Chapter 4 field navigation
 

@@ -9,6 +9,7 @@ void install() {
     std::memcpy(reinterpret_cast<void*>(ptr(0x1fb010)),battle,sizeof battle);
     check(!installFfx2LastMission(),"incomplete signatures refuse LM readers");
     std::memcpy(reinterpret_cast<void*>(ptr(0x1feac0)),level,sizeof level);
+    std::memcpy(reinterpret_cast<void*>(ptr(0x1de7b0)),lm::PopupCode,sizeof lm::PopupCode);
     check(installFfx2LastMission(),"install relocated dungeon hooks");
 }
 void drain() {
@@ -51,6 +52,20 @@ void floors(uintptr_t root) {
     navigationCaptureAllowed=true;call(K::LmFloorWrite,[]{});
     check(spoken==L"A","refused floor capture is retried");
 }
+void descriptions() {
+    const unsigned families[]={2,5,6,7,9};
+    for(auto family:families) {
+        const auto record=table(family,1,1,12);
+        const uint16_t id=static_cast<uint16_t>((family<<12)|1);
+        put(record+4,uint16_t{2});put(record+8,uint16_t{4});
+        put(record+12,uint8_t{0x31});put(record+14,uint8_t{0x32});put(record+16,uint8_t{0x33});
+        uint8_t out[4]{};
+        if(family==2) check(!captureFfx2LmText(id,4,out,sizeof out),"item parameter is not a short description");
+        else check(captureFfx2LmText(id,4,out,sizeof out)==2 && out[0]==0x32,"effect or message help");
+        if(family==9) check(!captureFfx2LmText(id,8,out,sizeof out),"message has no third string");
+        else check(captureFfx2LmText(id,8,out,sizeof out)==2 && out[0]==0x33,"item, dress, accessory and trap detail");
+    }
+}
 void commands() {
     const auto cmd=table(3,19,19,0x44);
     const unsigned fields[]={LmCommandName,LmCommandSecondLabel,LmCommandHelp};
@@ -81,12 +96,35 @@ void browser(uintptr_t root) {
     const auto obj=[&](unsigned slot,unsigned id,int x,int z,bool explored) {
         const auto entry=root+0x7770+slot*0x40;
         put(entry+0x26,uint16_t(id));put(entry+0x20,int16_t(x));put(entry+0x24,int16_t(z));
-        if(x>=0 && x<64 && z>=0 && z<64) put(root+0x50e0+x*64+z,uint8_t(explored));
+        put(entry+0x36,uint8_t{1});
+        if(x<0 || x>=64 || z<0 || z>=64) return;
+        const auto row=root+0x72e0+8*z;
+        const auto mask=uint64_t{1}<<x,bits=read<uint64_t>(row);
+        put(row,explored?bits|mask:bits&~mask);
     };
     obj(0,1,2,2,true);obj(1,0x1001,5,6,true);obj(127,0x2024,2,3,true);
     obj(2,0x2024,1,0,false);obj(3,0x1001,-1,1,true);
+    obj(6,0x1001,1,2,true);
+    put(root+0x7770+6*0x40+0x36,uint8_t{0}); // Map off despite a discovered cell.
+    put(root+0x50e0+64,uint8_t{1}); // Inside targeting range, outside the discovered map.
     check(guards.at(VK_OEM_3)() && guards.at(VK_OEM_6)() && guards.at('P')() && !guards.at(VK_OEM_5)(),
         "only the browser keys activate in the dungeon");
+    check(guards.at('M')(),"position available in a dungeon");
+    const auto rotation=root+0x7770+0x28;
+    const wchar_t* headings[]={L"Z minus",L"X plus Z minus",L"X plus",L"X plus Z plus",
+        L"Z plus",L"X minus Z plus",L"X minus",L"X minus Z minus"};
+    for(int16_t i=0;i<8;++i) {
+        put(rotation,i);browse('M');
+        check(spoken==std::wstring(L"X 2, Z 2, facing ")+headings[i],"eight signed grid directions");
+    }
+    for(const int16_t invalid:{int16_t{-1},int16_t{8},int16_t{256}}) {
+        put(rotation,invalid);browse('M');
+        oneSpeech(L"X 2, Z 2","invalid rotation never wraps to a valid heading");
+    }
+    put(rotation,int16_t{4});
+    browse('M',true);
+    check(spoken.find(L"Ahead, Z plus 1: object")!=spoken.npos && spoken.find(L"enemy")==spoken.npos,
+        "adjacent review includes explored objects only");
     browse(VK_OEM_3);headingAndRow(L"2 All",L"A, 1.0 steps unknown","explored destinations nearest first, including last slot");
     browse(VK_OEM_6);oneSpeech(L"B, 5.0 steps unknown, 2 of 2","next dungeon object");
     browse('P');oneSpeech(L"B: 5.0 steps unknown","distance uses grid units");
@@ -98,12 +136,31 @@ void browser(uintptr_t root) {
     obj(127,0x2024,2,6,false);pumpLmBrowserName();drain();
     check(speechCalls.empty(),"movement into an unexplored cell before name capture retires the row");
     obj(127,0x2024,2,3,true);
+    keys.at('P')(false);drain();speechCalls.clear();
+    put(root+0x7770+127*0x40+0x36,uint8_t{0});pumpLmBrowserName();drain();
+    check(speechCalls.empty(),"map-off transition before name capture retires the row");
+    obj(127,0x2024,2,3,true);
     put(ptr(0x9f6388)+8,uintptr_t{0});
     browse('P');check(speechCalls.empty(),"an unresolved ID cannot produce a guessed category row");
     put(ptr(0x9f6388)+8,item-32);
     obj(4,0x7001,2,3,true);obj(5,0xa001,2,3,true);
+    put(root+0x7770+4*0x40+0x36,uint8_t{0});
     browse(VK_OEM_3);headingAndRow(L"2 All",L"A, 1.0 steps unknown","unproven trap reveal and other-object names stay silent");
-    obj(4,0,0,0,false);obj(5,0,0,0,false);
+    obj(4,0x7001,2,3,true);obj(5,0x8001,3,2,true);obj(6,0x8002,4,2,true);
+    obj(7,0x8003,3,2,true);
+    const auto messages=table(9,10,11,8);
+    put(messages,uint16_t{0});put(messages+8,uint16_t{2});
+    put(messages+16,uint8_t{0x34});put(messages+17,uint8_t{0});
+    put(messages+18,uint8_t{0x35});put(messages+19,uint8_t{0});
+    browse('M',true);
+    check(spoken.find(L"trap")!=spoken.npos && spoken.find(L"elevator")!=spoken.npos &&
+        spoken.find(L"teleporter")==spoken.npos,"nearby map markers exclude nonadjacent exits");
+    browse(VK_OEM_3);headingAndRow(L"5 All",L"Trap, 1.0 steps unknown","only a generic trap marker is disclosed");
+    browse(VK_OEM_6,true);headingAndRow(L"category: Exit, 2",L"D, 1.0 steps unknown","elevator label uses message ten");
+    browse(VK_OEM_6);oneSpeech(L"E, 2.0 steps unknown, 2 of 2","teleporter uses message eleven");
+    browse(VK_OEM_4,true);
+    for(unsigned i=4;i<=7;++i) obj(i,0,0,0,false);
+    browse(VK_OEM_3);
     keys.at('P')(false);drain();speechCalls.clear();
     navigationCaptureAllowed=false;pumpLmBrowserName();drain();
     navigationCaptureAllowed=true;pumpLmBrowserName();drain();
@@ -126,6 +183,28 @@ void browser(uintptr_t root) {
     for(unsigned i=0;i<3;++i) {keys.at(VK_OEM_6)(false);drain();}
     speechCalls.clear();pumpLmBrowserName();drain();
     check(speechCalls.size()==1 && spoken.find(L"4 of 127")!=spoken.npos,"rapid navigation speaks the latest selected row");
+}
+void messages() {
+    const auto label=ptr(0x970500);
+    put(label,uint8_t{0x31});put(label+1,uint8_t{0x32});
+    put(ptr(0xa49740),label);
+    const auto popup=sites.find(ffx2HookId(0x1de7b0));
+    check(popup!=sites.end(),"optional message hook available");
+    auto display=[&](uintptr_t shown) {
+        Event event{};event.epoch=epoch;spoken.clear();packet.clear();
+        popup->second.before(event);
+        put(ptr(0x16c9ce8),shown);
+        popup->second.after(event);
+        put(label,uint8_t{0x33});
+        drain();
+        put(label,uint8_t{0x31});
+    };
+    display(label);check(spoken==L"AB","committed popup owns the encoded line");
+    display(label);check(spoken==L"AB","two actions can give the same feedback");
+    display(label+1);check(spoken.empty(),"replaced message pointer rejected");
+    put(ptr(0x9c5570),uint8_t{0});display(label);
+    check(spoken.empty(),"shared code cannot leak dungeon messages to main game");
+    put(ptr(0x9c5570),uint8_t{1});
 }
 void vitals(uintptr_t root) {
     const auto node=ptr(0x970000),player=node+0x100;
@@ -155,14 +234,16 @@ void vitals(uintptr_t root) {
     check(!guards.at('P')() && !guards.at(VK_OEM_3)(),"dungeon keys pass through outside a dungeon");
     put(ptr(0x9c5570),uint8_t{0});
 }
+#include "ffx2_lm_grid_checks.inc"
 void run() {
+    gridModel();packedResults();
     install();
     logCaptureHandler=[](const LogCapture& p) noexcept {
         check(!owner,"dungeon diagnostics belong to preparation");
         char text[512];p.formatter(p,text,sizeof text);logged=text;
     };
     const auto root=ptr(0x910000);
-    floors(root);commands();browser(root);vitals(root);
+    floors(root);commands();descriptions();messages();browser(root);vitals(root);
     logCaptureHandler=nullptr;
 }
 }

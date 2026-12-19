@@ -1,5 +1,6 @@
 #include "../ffx2_nav.hpp"
 #include "../ffx2_lm.hpp"
+#include "../ffx2_lm_grid.hpp"
 #include "../ffx2_table_text.hpp"
 #include "../ffx2_nav_walk.hpp"
 #include "../nav_audio.hpp"

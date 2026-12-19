@@ -5,7 +5,7 @@
 #include "events.hpp"
 #include "profile.hpp"
 #include "camera_direction.hpp"
-#include "nav_categories.hpp"
+#include "ffx2_lm_grid.hpp"
 #include "process_storage.hpp"
 #include "speech_domains.hpp"
 #include "mod_menu.hpp"
@@ -15,22 +15,26 @@
 
 namespace ffx {
 namespace {
-constexpr unsigned MapWidth=64,SlotCount=128,MapObjects=0x7770;
-constexpr unsigned ObjectStride=0x40,PositionOffset=0x20;
-struct MapObject {
-    int16_t x,reserved,z;
-    uint16_t id;
-};
-static_assert(sizeof(MapObject)==8 && offsetof(MapObject,id)==6);
+using namespace lm;
+constexpr unsigned Discovery=0x72e0,MapObjects=0x7770,ObjectStride=0x40,PositionOffset=0x20;
+bool copyObject(uintptr_t position,MapObject& object) {
+    // One bounded read from +0x20 through the map switch at +0x36.
+    // Retain only coordinates, ID, rotation and map state.
+    uint8_t bytes[0x17];
+    if(!copy(position,bytes,sizeof bytes)) return false;
+    std::memcpy(&object,bytes,offsetof(MapObject,mapOn));
+    object.mapOn=bytes[0x16];
+    return true;
+}
 bool copyObjects(uintptr_t root,MapObject (&slots)[SlotCount]) {
     if(!root || root>UINTPTR_MAX-MapObjects-SlotCount*ObjectStride) return false;
     for(unsigned i=0;i<SlotCount;++i)
-        if(!copy(root+MapObjects+i*ObjectStride+PositionOffset,&slots[i],sizeof slots[i])) return false;
+        if(!copyObject(root+MapObjects+i*ObjectStride+PositionOffset,slots[i])) return false;
     return true;
 }
 struct MapSnapshot {
-    MapObject slots[SlotCount];
-    uint8_t explored[MapWidth*MapWidth];
+    Grid grid;
+    bool adjacent;
     nav::BrowseAction action;
     unsigned serial,visit;
     ULONGLONG requestedAt;
@@ -47,38 +51,6 @@ struct Selection : nav::DeferredBrowser {
     speechq::Header anchor{};
 };
 ProcessStorage<Selection> selection;
-bool onGrid(const MapObject& obj) {
-    return obj.x>=0 && unsigned(obj.x)<MapWidth && obj.z>=0 && unsigned(obj.z)<MapWidth;
-}
-Point point(const MapObject& obj) {return {double(obj.x),0,double(obj.z)};}
-unsigned category(uint16_t id) {
-    switch(id>>12) {
-    case 1:return 5; // NPC
-    case 2:case 5:case 6:return 6; // Object
-    // Exploration does not establish trap reveal. Type A is not a verified
-    // mapping from a map object to a warehouse label.
-    default:return 0;
-    }
-}
-std::vector<Entity> objects(const MapSnapshot& map,Point player) {
-    std::vector<Entity> rows;
-    unsigned unbound=0;
-    for(unsigned i=1;i<SlotCount;++i) {
-        const auto& object=map.slots[i];
-        const auto kind=category(object.id);
-        if(!onGrid(object) || map.explored[object.x*MapWidth+object.z]!=1) continue;
-        if(!kind) {
-            if((object.id>>12)==7 || (object.id>>12)==10) ++unbound;
-            continue;
-        }
-        Entity e;e.worker=i;e.id=object.id;e.category=nav::catalogCategoryName(kind);
-        e.position=point(object);e.distance=distanceXZ(player,e.position);
-        rows.push_back(std::move(e));
-    }
-    if(unbound && map.action==nav::BrowseAction::List)
-        recordLog("FFX-2 Last Mission withheld %u objects without verified reveal or label",unbound);
-    return rows;
-}
 void choose(const MapSnapshot& map,const speechq::Header& h) {
     auto& b=selection.get();
     if(b.epoch!=h.generation || b.visit!=map.visit) {
@@ -86,7 +58,20 @@ void choose(const MapSnapshot& map,const speechq::Header& h) {
     }
     b.anchor=h;b.anchor.ticketSource=&latestSerial;b.anchor.ticket=map.serial;
     b.requestedAt=map.requestedAt;
-    const bool found=b.select(map.action,objects(map,point(map.slots[0])),[&](std::wstring heading) {
+    if(map.action==nav::BrowseAction::Position) {
+        b.serial=0;
+        if(map.serial==latestSerial.load()) {
+            speechq::emitOwned(position(map.grid,map.adjacent),b.anchor,"ffx2-navigation",false,true);
+            const auto now=GetTickCount64();
+            recordLog("FFX-2 Last Mission position request-ms=%llu position-age-ms=%llu",now-map.requestedAt,now-h.queuedAt);
+        }
+        return;
+    }
+    unsigned withheld=0;
+    auto rows=destinations(map.grid,withheld);
+    if(withheld && map.action==nav::BrowseAction::List)
+        recordLog("FFX-2 Last Mission withheld %u objects without verified reveal or label",withheld);
+    const bool found=b.select(map.action,std::move(rows),[&](std::wstring heading) {
         if(map.serial==latestSerial.load()) speechq::emitOwned(std::move(heading),b.anchor,"ffx2-navigation",false,true);
     });
     b.serial=found?map.serial:0;
@@ -104,7 +89,8 @@ void prepareBrowser(const speechq::Header& h,const std::wstring& data) {
         if(b.serial!=p.serial || b.epoch!=h.generation || b.visit!=p.visit || p.visit!=lmFloorVisit()) return;
         if(p.serial!=latestSerial.load()) return;
         nav::CameraScope camera({},{},false); // A direction needs the live-proven dungeon basis.
-        auto line=b.describe(p.text.decode(),point(p.player),point(p.object),1.0);
+        auto name=(p.object.id>>12)==7?std::wstring(L"Trap"):p.text.decode();
+        auto line=b.describe(std::move(name),point(p.player),point(p.object),1.0);
         if(line.empty()) {
             recordLog("FFX-2 Last Mission object name unavailable id=0x%04x",b.row.id);
             return;
@@ -124,17 +110,25 @@ void installLmBrowserWorker() {
     selection.prepare();
     speechq::registerDomain(speechq::Ffx2LmBrowserDomain,prepareBrowser,nullptr);
 }
-void submitLmBrowser(nav::BrowseAction action) {
+void submitLmBrowser(nav::BrowseAction action,bool adjacent) {
     if(!lmBrowserAvailable() || !gameFocused() || modMenuActive()) return;
     const auto root=lmDungeon();
-    MapSnapshot map;
-    map.requestedAt=GetTickCount64();
+    const auto requestedAt=GetTickCount64();
+    MapSnapshot map{};
+    map.requestedAt=requestedAt;
+    map.adjacent=adjacent;
     map.serial=++latestSerial;
     if(!map.serial) map.serial=++latestSerial;
-    if(!copyObjects(root,map.slots) || !onGrid(map.slots[0]) || map.slots[0].id>2 ||
-        !copy(root+0x50e0,map.explored,sizeof map.explored)) {
+    auto& grid=map.grid;
+    const bool compact=action==nav::BrowseAction::Position && !adjacent;
+    const bool ready=compact?root && root<=UINTPTR_MAX-MapObjects-ObjectStride &&
+        copyObject(root+MapObjects+PositionOffset,grid.slots[0]):
+        copyObjects(root,grid.slots) && copy(root+Discovery,grid.explored,sizeof grid.explored);
+    if(!ready || !hasPlayer(grid)) {
         output(nav::NoDestinations,false,"ffx2-navigation");return;
     }
+    if(action==nav::BrowseAction::Position)
+        grid.facing=rotation(grid.slots[0].angle);
     map.action=action;map.visit=lmFloorVisit();
     const auto epoch=generation();
     if(speechq::captureDomain(speechq::Ffx2LmBrowserDomain,map,epoch)) {
@@ -152,10 +146,10 @@ void pumpLmBrowserName() {
     if(!slot || slot>=SlotCount || !root || root>UINTPTR_MAX-MapObjects-SlotCount*ObjectStride) return;
     NameSnapshot p{unsigned(request>>32),latestVisit,{},{},{}};
     const auto first=root+MapObjects+PositionOffset;
-    if(!copy(first,&p.player,sizeof p.player) || !onGrid(p.player) || p.player.id>2 ||
-        !copy(first+slot*ObjectStride,&p.object,sizeof p.object) || p.object.id!=id || !onGrid(p.object) ||
-        read<uint8_t>(root+0x50e0+p.object.x*MapWidth+p.object.z)!=1) return;
-    p.text.capture(id);
+    if(!copyObject(first,p.player) || !onGrid(p.player) || p.player.id>2 ||
+        !copyObject(first+slot*ObjectStride,p.object) || p.object.id!=id || !category(p.object) || !onGrid(p.object) ||
+        !(read<uint64_t>(root+Discovery+sizeof(uint64_t)*p.object.z)&(uint64_t{1}<<p.object.x))) return;
+    if((id>>12)!=7) p.text.capture(labelId(id));
     if(!speechq::captureDomain(speechq::Ffx2LmBrowserDomain,p,latestEpoch)) {
         uint64_t empty=0;nameRequest.compare_exchange_strong(empty,request);
     }

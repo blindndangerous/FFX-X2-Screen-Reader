@@ -99,12 +99,15 @@ unsigned captureFfx2TableText(uintptr_t table,unsigned id,unsigned field,std::ui
 unsigned captureFfx2ShortLabel(uintptr_t table,unsigned id,std::uint8_t* out,unsigned capacity) {
     return captureTableField(table,id,0,true,out,capacity);
 }
-#if FFX2_EXPERIMENTAL_NAVIGATION
+#if FFX2_EXPERIMENTAL_NAVIGATION || FFX2_EXPERIMENTAL_LISTS
 unsigned captureFfx2LmText(std::uint16_t id,unsigned field,std::uint8_t* out,unsigned capacity) {
     const unsigned tableIndex=id>>12;
-    // Only names and the two additional command labels have callers.
-    if(tableIndex>10 || (field!=LmCommandName &&
-        (tableIndex!=3 || (field!=LmCommandSecondLabel && field!=LmCommandHelp)))) return 0;
+    // The word at +4 is a parameter on items and commands. Only resolve
+    // verified string fields, even when another word fits in the record.
+    const bool effect=tableIndex==5 || tableIndex==6 || tableIndex==7;
+    if(tableIndex>10 || !(field==0 || (field==4 && (effect || tableIndex==9)) ||
+        (field==8 && (effect || tableIndex==2)) ||
+        (tableIndex==3 && (field==LmCommandSecondLabel || field==LmCommandHelp)))) return 0;
     const auto module=address(0);
     const auto rva=ffx2Rva(Ffx2Only::LmTables);
     if(module>UINTPTR_MAX-rva) return 0;

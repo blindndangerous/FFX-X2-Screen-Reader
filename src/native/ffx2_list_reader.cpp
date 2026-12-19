@@ -31,6 +31,7 @@
 #include <cstring>
 #if FFX2_EXPERIMENTAL_LISTS
 #include "ffx2_status_panels.hpp"
+#include "ffx2_lm_menu.hpp"
 #endif
 
 namespace ffx {
@@ -168,6 +169,8 @@ void prepareList(const speechq::Header& source,const std::wstring& owned) {
     } else if(s.pane==static_cast<unsigned>(ListPane::LearningPopup)) {
         const std::array<std::string,2> values{"",ffx2text::decode(s.name.data(),s.nameBytes,charset)};
         speech.headline=ffx2text::menuLine(ffx2text::decode(s.help.data(),s.helpBytes,charset,s.icons,&values));
+    } else if(s.pane==static_cast<unsigned>(ListPane::LastMission) && s.id==0x9047) {
+        speech.headline=L"Unavailable";
     } else if(s.empty && s.pane==static_cast<unsigned>(ListPane::Dresspheres)) {
         speech.headline=L"Empty slot";
     } else if(s.empty && s.pane==static_cast<unsigned>(ListPane::Items)) {
@@ -483,10 +486,40 @@ void panelUpdateBefore(Event& e) {
     const auto panel=e.args[0];
     if(listFocus.visit.window==panel && (!read<uint8_t>(panel+5) || read<uint8_t>(panel+4,1)))
         listFocus.leave(panel);
+    if(ffx2LastMission()) {
+        lm::observed={};
+        return;
+    }
     gridQuestionUpdate(e,false);
     nodeBefore(e);
 }
+void dungeonAfter(Event& e) {
+    const auto panel=e.args[0];
+    unsigned row=0;
+    const auto* binding=lm::active(panel,row);
+    if(!binding) {listFocus.leave(panel);return;}
+    const auto root=read<uintptr_t>(ffx2Address(Ffx2Only::LmDungeon));
+    if(!root || root>UINTPTR_MAX-0x104f0) {listFocus.leave(panel);return;}
+    const auto id=lm::selection(binding->number,row,e.epoch,root);
+    if(!id) {
+        // A stationary dynamic list makes no new lookup. Only an actual
+        // cursor change or close should retire a still-current utterance.
+        if(listFocus.row!=row || listFocus.state!=root || binding->number==16) listFocus.leave(panel);
+        return;
+    }
+    if(!listFocus.changed(panel,e.epoch,e.arrival,row,id,root)) return;
+    ListSnapshot s{};
+    s.window=panel;s.row=row;s.id=id;s.rowTicket=listFocus.revision.load();
+    s.pane=static_cast<unsigned>(ListPane::LastMission);
+    const auto key=static_cast<uint16_t>(id);
+    s.nameBytes=captureFfx2LmText(key,0,s.name.data(),static_cast<unsigned>(s.name.size()));
+    if(s.nameBytes<2) return;
+    const auto field=(id>>12)==9 || (binding->number==22 && row==1)?4u:8u;
+    s.helpBytes=captureFfx2LmText(key,field,s.help.data(),static_cast<unsigned>(s.help.size()));
+    submitRow(s,e.epoch);
+}
 void panelUpdateAfter(Event& e) {
+    if(ffx2LastMission()) {dungeonAfter(e);return;}
     gridQuestionUpdate(e,true);
     nodeAfter(e);
     const auto panel=e.args[0];
@@ -605,6 +638,10 @@ bool installFfx2Lists() {
     }
     speechq::registerDomain(speechq::Ffx2ListDomain,prepareList,nullptr);
     listsInstalled=true;
+    uint8_t message[6];lm::messageSignature(message);
+    if(!lm::listen(Ffx2Only::LmMessage,message)) recordLog("FFX-2 Last Mission exit listener unavailable");
+    if(!lm::listen(Ffx2Only::LmObjectText,lm::ObjectCode)) recordLog("FFX-2 Last Mission inventory listener unavailable");
+    if(!lm::listen(Ffx2Only::LmLookup,lm::LookupCode)) recordLog("FFX-2 Last Mission command listener unavailable");
     if(!celsius::installMap()) recordLog("FFX-2 Mission Select reader unavailable");
     return true;
 #else

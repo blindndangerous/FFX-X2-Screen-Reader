@@ -39,6 +39,24 @@ void floorWrite(Event& e) {
     if(speechq::captureDomain(speechq::Ffx2LmDomain,line,e.epoch) && (!mapped || ready)) submitted=current;
 }
 
+struct PopupLine {unsigned visit;LmText text;};
+void beforePopup(Event& e) {
+    if(!active(e) || !lmDungeon()) return;
+    e.before[0]=visit.load();
+    e.before[1]=read<uintptr_t>(at(Key::LmArgument));
+}
+void afterPopup(Event& e) {
+    if(!e.before[1] || !active(e) || !lmDungeon() || unsigned(e.before[0])!=visit.load()) return;
+    // 0x5dea8a publishes the same encoded pointer that 0x5de87d measures.
+    const auto shown=read<uintptr_t>(address(0)+0x16c9ce8);
+    if(shown!=uintptr_t(e.before[1])) return;
+    PopupLine line{visit.load(),{}};
+    auto& text=line.text;
+    text.size=captureFfx2Encoded(shown,text.bytes.data(),static_cast<unsigned>(text.bytes.size()));
+    if(text.size>1 && captureFfx2Charset(text.charset))
+        speechq::captureDomain(speechq::Ffx2LmDomain,line,e.epoch);
+}
+
 struct Vitals {uint32_t uid,id; int level,hp,maximum;};
 bool playerVitals(Vitals& out) {
     auto node=read<uintptr_t>(at(Key::LmNodeHead));
@@ -100,6 +118,11 @@ void prepare(const speechq::Header& h,const std::wstring& bytes) {
         if(p.visit!=visit.load()) return;
         line=p.text.decode();
         if(line.empty()) recordLog("FFX-2 Last Mission floor name unavailable raw=%u",p.raw);
+    } else if(bytes.size()*sizeof(wchar_t)==sizeof(PopupLine)) {
+        PopupLine p;std::memcpy(&p,bytes.data(),sizeof p);
+        if(p.visit!=visit.load()) return;
+        capturedVisit=p.visit;
+        line=p.text.decode();
     } else if(bytes.size()*sizeof(wchar_t)==sizeof(StatLine)) {
         StatLine p;std::memcpy(&p,bytes.data(),sizeof p);
         if(p.visit!=visit.load()) return;
@@ -135,6 +158,10 @@ bool installFfx2LastMission() {
     }
     for(const auto& s:sites)
         if(!hookAddress(at(s.key),ffx2HookId(ffx2Rva(s.key)),s.before,s.after)) return false;
+    uint8_t popup[sizeof lm::PopupCode];
+    if(!copy(at(Key::LmPopup),popup,sizeof popup) || std::memcmp(popup,lm::PopupCode,sizeof popup) ||
+       !hookAddress(at(Key::LmPopup),ffx2HookId(ffx2Rva(Key::LmPopup)),beforePopup,afterPopup))
+        recordLog("FFX-2 Last Mission popup listener unavailable");
     speechq::registerDomain(speechq::Ffx2LmDomain,prepare,nullptr);
     installLmBrowserWorker();
     installed=true;return true;

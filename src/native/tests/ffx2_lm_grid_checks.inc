@@ -1,0 +1,59 @@
+void gridModel() {
+    lm::Grid grid{};
+    const auto add=[&](unsigned slot,int16_t x,int16_t z,uint16_t id) {
+        grid.slots[slot]={x,0,z,id,0,1};
+        grid.explored[z]|=uint64_t{1}<<x;
+    };
+    add(0,0,2,0);
+    add(1,3,6,0x1001);
+    add(2,0,1,0x7001);
+    add(3,0,4,0x8001);
+    add(4,1,2,0x1002);
+    grid.slots[5]={63,0,63,0x1003,0,1};
+    grid.slots[6]={-1,0,2,0x1003,0,1};
+    grid.slots[7]={64,0,2,0x7001,0,1};
+    grid.slots[2].mapOn=0;
+    grid.slots[3].mapOn=0;
+    unsigned withheld=0;
+    auto rows=lm::destinations(grid,withheld);
+    check(rows.size()==2 && !withheld,"exploration alone reveals neither stairs nor a trap");
+    grid.explored[63]=uint64_t{1}<<63;
+    check(lm::destinations(grid,withheld).size()==3,"last bit of the last discovery row is usable");
+    grid.explored[63]=0;
+    auto review=lm::position(grid,true);
+    check(review.find(L"trap")==review.npos && review.find(L"elevator")==review.npos &&
+        review.find(L"boundary")!=review.npos && review.find(L"enemy")!=review.npos,
+        "adjacent review distinguishes map limits and hidden features");
+    grid.slots[2].mapOn=1;
+    grid.slots[3].mapOn=1;
+    grid.tiles[0]=lm::Tile::Wall;
+    grid.facing=lm::Facing::PlusX;
+    grid.explored[1]|=2;
+    review=lm::position(grid,true);
+    check(review.find(L"facing X plus")!=review.npos && review.find(L"trap")!=review.npos &&
+        review.find(L"wall")!=review.npos && review.find(L"elevator")==review.npos,
+        "normalized facing, wall and only adjacent revealed features");
+    nav::DeferredBrowser browser;
+    const auto choose=[&](nav::BrowseAction action) {
+        return browser.select(action,lm::destinations(grid,withheld),[](const std::wstring&){});
+    };
+    check(choose(nav::BrowseAction::List) && browser.count==4 && browser.row.id==0x7001 &&
+        browser.row.distance==1 && !withheld,"nearest trap ahead of a tied enemy by slot");
+    check(choose(nav::BrowseAction::Next) && browser.row.id==0x1002,"nearest enemy follows tied trap");
+    check(choose(nav::BrowseAction::Next) && browser.row.id==0x8001 && browser.row.distance==2,
+        "elevator counts as an exit");
+    check(choose(nav::BrowseAction::Next) && browser.row.distance==5,"farther enemy uses shared grid scale");
+    check(choose(nav::BrowseAction::CategoryNext) && browser.count==1 && browser.row.id==0x8001,
+        "exit filter finds the stairs");
+    grid.explored[4]=0;
+    check(!choose(nav::BrowseAction::List),"hidden stairs vanish on refresh");
+    grid.slots[0].id=0x1001;
+    check(lm::position(grid,true).empty() && lm::destinations(grid,withheld).empty(),"missing player rejects the grid");
+}
+void packedResults() {
+    const auto hit=lm::unpackHit(0x400000|(5<<19)|(2<<17)|0x1fff9,23);
+    check(hit.value==-7 && hit.miss==2 && hit.kind==5 && hit.critical && hit.object==23,
+        "battle print preserves signed magnitude, two-bit miss and target identity");
+    check(lm::unpackHit(0x10000,0).value==-65536 && lm::unpackHit(0xffff,0).value==65535,
+        "signed 17-bit limits do not consume miss flags");
+}

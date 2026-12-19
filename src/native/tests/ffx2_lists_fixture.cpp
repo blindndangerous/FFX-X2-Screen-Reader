@@ -5,6 +5,7 @@
 // The separate Mission Select replay also supplies an installed charset and
 // nine pages for its own local decoder, outside the synthetic kernel setup.
 #include "../ffx2_lists.hpp"
+#include "../ffx2_lm_menu.hpp"
 #include "../ffx2_field_text.hpp"
 #include "../settings.hpp"
 #include "ffx2_focus_output.hpp"
@@ -497,6 +498,8 @@ void nodeChecks() {
 #include "ffx2_status_checks.inc"
 #include "ffx2_celsius_map_checks.inc"
 
+#include "ffx2_lm_menu_checks.inc"
+
 void hookChecks(const char* input) {
     nativeProfile=NativeProfile::Ffx2;
     setupMemory();
@@ -508,7 +511,11 @@ void hookChecks(const char* input) {
     frame(Ffx2Only::ItemsInput,ItemsObject,[]{setRow(ItemsObject,1);});
     check(!capturedPackets,"a partial install leaves earlier callbacks inert");
     installed.clear();hooks=0;failedHook=0;packet.clear();setRow(ItemsObject,0);
-    check(installFfx2Lists() && hooks==13 && receiver,"verified prologues install list and map listeners");
+    memory[at(Ffx2Only::LmObjectText)]={std::begin(lm::ObjectCode),std::end(lm::ObjectCode)};
+    memory[at(Ffx2Only::LmLookup)]={std::begin(lm::LookupCode),std::end(lm::LookupCode)};
+    auto& message=memory[at(Ffx2Only::LmMessage)];
+    message.resize(6);lm::messageSignature(message.data());
+    check(installFfx2Lists() && hooks==16 && receiver,"verified prologues install list and map listeners");
     itemChecks();
     otherItemChecks();
     abilityChecks();
@@ -523,6 +530,7 @@ void hookChecks(const char* input) {
     gridQuestionChecks();
     gridHelpChecks();
     mapChecks();
+    dungeonMenus();
 }
 #endif
 }
