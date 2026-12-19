@@ -183,9 +183,11 @@ bool sameContactLeg(const State& s,const Entity& b) {
     if(unbounded(a.zone.height) && unbounded(b.zone.height)) normalized.zone.height=a.zone.height;
     return sameTarget(a,normalized);
 }
+bool heldStandControl(unsigned control) {return control>=1 && control<=4;}
 bool sameHeldStand(const State& s,const Entity& target) {
-    return s.heldPushWorker>=0 && target.worker==s.heldPushWorker && target.pushControl>=1 && target.pushControl<=3 && !target.zone.talk &&
-        target.worker==s.target.worker && target.pushControl==s.target.pushControl && target.id==s.target.id && target.actor==s.target.actor;
+    return s.heldPushWorker>=0 && target.worker==s.heldPushWorker && heldStandControl(target.pushControl) && !target.zone.talk &&
+        target.worker==s.target.worker && target.pushControl==s.target.pushControl && target.pushLocal==s.target.pushLocal &&
+        target.id==s.target.id && target.actor==s.target.actor;
 }
 void noteSpokenTarget(const Entity& target) {
     auto& s=owned();s.spokenTarget=target;s.spokenTargetName=target.name.empty()?target.category:target.name;s.spokenTargetEpoch=generation();
@@ -482,7 +484,9 @@ void updateOwnedNavAudio(const nav::Scene& observation,const Mesh& mesh,const st
             inInteractionZone(s.target.zone,observation.player)) s.activationContact=true;
     }
     const auto& push=observation.pedestal;
-    const int held=push.armed && push.held && push.epoch==s.epoch && push.control>=1 && push.control<=3?push.worker:-1;
+    // A held Macalania push can correct a small drift after the stand was
+    // announced. That correction belongs to the same arrival as the walk.
+    const int held=push.armed && push.held && push.epoch==s.epoch && heldStandControl(push.control)?push.worker:-1;
     const unsigned direction=held>=0 && !push.plan.moves.empty()?push.plan.moves.front().held:0;
     if(s.heldPushWorker>=0 && (held!=s.heldPushWorker || direction!=s.heldDirection)) s.arrivalReported=false;
     s.heldPushWorker=held;s.heldDirection=direction;s.contactHoldWorker=push.contactHoldWorker;

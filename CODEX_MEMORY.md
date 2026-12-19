@@ -45,6 +45,8 @@ The [Bevelle entrance walk](Docs/features/navigation/index.md) crosses
 W39 without a held push key. Rotating rail arrows no longer cancel it.
 Offline checks cover phase changes and a real node change. Verify the
 entrance from step 1 separately from the optional call at step 13.
+The same navigation checks cover a held Macalania correction after
+arrival. Listen for a single stand announcement before the east push.
 
 Before these wall changes the default FFX proxy and launcher built
 successfully. The full offline x86 suite passed with 317 PASS lines and

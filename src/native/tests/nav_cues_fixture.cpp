@@ -465,6 +465,24 @@ int main(int argc,char**) {
         check(said.size()==priorSpeechCount+4,"separate unheld walk announces normally");
         clearNavRoute();
     }
+    {
+        auto ice=target;ice.worker=ice.pushLocal=1;ice.actor=1;ice.id=20589;ice.pushControl=4;
+        ice.position={34,39.994,12};ice.zone={};ice.zone.valid=true;ice.zone.shape=3;
+        ice.zone.center={33.88,39.994,2.60};ice.zone.width=ice.zone.depth=.4;ice.zone.height=1.5;
+        auto& hold=sceneFacts.pedestal;hold={};hold.armed=true;hold.control=4;
+        hold.epoch=epoch;hold.worker=hold.local=1;hold.id=ice.id;hold.plan.moves.push_back({ice.position,0x2000});
+        const auto sounds=arrivals,lines=said.size();
+        player=ice.zone.center;fixtureRouteNavAudio({player,ice.zone.center},ice);
+        check(said.size()==lines+1 && arrivals==sounds+1,"Macalania first mound announces its stand");
+        // X was held after coasting just outside the stand. The silent
+        // approach corrects the pose immediately before Pushing pedestal east.
+        hold.held=true;player.z=2.19;fixtureRouteNavAudio({player,ice.zone.center},ice);
+        player={33.924,39.994,2.688};pump();
+        check(said.size()==lines+1 && arrivals==sounds+1,"Macalania held correction must not repeat arrival or tone");
+        clearNavRoute();hold={};fixtureRouteNavAudio({player,ice.zone.center},ice);
+        check(said.size()==lines+2 && arrivals==sounds+2,"a fresh ice stand walk announces again");
+        clearNavRoute();
+    }
     const auto afterPushArrivals=arrivals;
     target.zone.range=5; player={36,0,5}; fixtureRouteNavAudio({player,{56,0,5}},target);
     player={56,0,5}; pump();

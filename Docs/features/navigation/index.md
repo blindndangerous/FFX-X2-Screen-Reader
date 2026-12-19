@@ -29,6 +29,10 @@ guide binding outside those phases stops the matching rail session once.
 The entrance walk authorizes the crossing and ends when W39 entry 6 starts.
 W53 calls the optional pedestal and W38 handles boarding separately.
 
+Macalania keeps the arrival announcement and tone for the same stand
+when a held push corrects the player's position. Changing push direction,
+releasing the hold or starting a fresh route permits a new announcement.
+
 The control-disable hook and the field update both check the copied walk-in
 region and final endpoint against the native pose. Reaching the destination
 releases movement silently. For a field exit, the check also covers the
