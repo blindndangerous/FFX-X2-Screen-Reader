@@ -80,20 +80,38 @@ Two overlapping digital directions can produce a blocked diagonal and
 then a blocked cardinal direction during one turn. The diagonal speaks
 immediately. If one key lifts within eight input frames (about 267 ms at
 30 frames per second), the remaining key takes over the contact silently.
-The count starts when the keys overlap. A longer hold or movement over
-0.1 world units ends that allowance. Stick turns retain their angle test.
+The count starts when the keys overlap. A longer hold ends that allowance.
+So does net travel of 0.6 world units from the pose where the keys first
+overlapped. One accepted update does not end it: collision corrected a
+refused diagonal by 0.183 units in a logged roll, while a free run update
+covers 1.9. Stick turns retain their angle test.
 
-After a release, the first native refusal still speaks immediately.
-An idle re-press can also renew a previously refused direction without a
-movement callback. Releasing within 22.5 degrees of the contact saves the
-player's position. A fresh press within that angle and less than 0.1 world
-units from the release pose starts a four-input-frame check. The press
-counts as frame one. If X/Z displacement stays below 0.05 units through
-frame four, the reader speaks once and renews the contact on its old world
-axis. A release, turn, loss of manual field control or earlier native cue
-ends the check. Auto walk, pedestal ownership and canceled-walk coasting
-exclude it. The three intervening movement updates allow a free press to
-start after two idle updates. Confirm that margin in gameplay.
+A native refusal is an update with actor flag `0x200` that accepts under
+2% of the request, at most 0.05 units. A pinned actor does not always
+produce one. Collision can return its corrections as accepted travel on
+every update of a hold. Logged re-presses into a wall accepted 0.047 to
+0.188 units an update, and a long hold bounced by 0.51, while the actor's
+position stayed the same. The hook reads the pose, the request and the
+flag. It has no native collision result.
+
+The movement hook (`43D3B0`) therefore also compares travel with the
+request over the last 8, 16 and 32 eligible updates (about 0.27, 0.53
+and 1.07 s). An update is eligible under manual steering with a held
+direction, flag `0x200` and a request above 0.05 units. Any other update,
+a release or a turn beyond 22.5 degrees restarts the history. The hold
+is pinned when every pose in one window, including the current pose,
+lies within 5% of that window's summed request from its first pose.
+The longer windows cover a bounce too wide for the short one.
+
+A pinned hold follows the contact rules of a native refusal. A fresh
+press, a turn or forward progress speaks once. The same contact stays
+quiet. A pinned cue also requires native player control. The game ramps
+the request of a new press, so the earliest pinned verdict falls on the
+ninth input frame, about 300 ms after the key. A slide that keeps more
+than 5% of the request stays quiet. That is 0.095 units an update at a
+run. A slower creep counts as blocked, and a slide that ends pinned
+speaks once. Auto walk, pedestal ownership and canceled-walk coasting
+exclude the pinned test. Confirm the share in gameplay.
 
 At the next refusal, the movement hook (`43D3B0`) checks for at least
 0.1 spoken step (1.113 world units) of forward travel and displacement from
@@ -111,19 +129,22 @@ ownership or resetting the field clears the contact.
 
 Development builds send bounded `producer=navigation-blocked` packets to
 the log worker. Each cue has `event=cue`. Records with `event=input` mark
-a turn, release, fresh press or a diagonal settling on one direction. A press
-can precede a refusal or lead to free movement. Only a confirmed refusal
-on a fresh push gives `event=cue reason=new-press`. An idle renewal gives
-`event=cue reason=still-press frames=4` and the displacement. The first
-suppressed refusal per contact has `event=suppressed`. Suppressed assistance without
+a turn, release, fresh press or a diagonal settling on one direction
+(`reason=settled`). A press can precede a refusal or lead to free movement.
+A refused or pinned fresh push gives `event=cue reason=new-press`. Cue and
+suppressed records end with `pinned=1` when the window test found the hold
+pinned on that update. The first suppressed refusal per contact has
+`event=suppressed`. Its `reason=control` marks a pinned hold without
+native player control. Suppressed assistance without
 a contact is limited to one record per 100 ms. Cue and input records have
 no time filter. Compare `held` and `previous` in input coordinates with
 `request`, `delta`, `axis` and `advance` in world coordinates. The speech
 owner still handles output.
 
 Development builds also report `event=press-sample`. A fresh manual
-press (`kind=press`) ends at the first 0.05 units of X/Z displacement,
-release, turn beyond 22.5 degrees or 30 input frames. Adding a second
+press (`kind=press`) ends at release, a turn beyond 22.5 degrees, 0.1
+spoken step of net travel or 40 input frames, so it covers the longest
+pinned window. Adding a second
 digital direction starts a `kind=diagonal` sample even after the original
 press sample closed. A separate `kind=first-hold` sample counts from the
 first manual collision through release, including the initial refusal.
@@ -132,13 +153,16 @@ The native hooks copy fixed-size values. The log worker formats the record.
 `moves` counts player movement callbacks. `flagged` counts those with
 actor flag `0x200`, and `requested` counts requests above 0.05 units.
 `firstRequest` and `lastRequest` give the vectors. `firstMagnitude` and
-`maxRequest` give their initial and peak lengths. `firstTravel=1` means
-the first update moved, `firstTravel=-1` means no qualifying travel, and
-`idle` counts the preceding stationary updates. `firstDiagonal` gives the
+`maxRequest` give their initial and peak lengths. `firstTravel` gives the
+first input frame with 0.05 units of net displacement, or -1, and
+`idle` counts the frames before it. `net` is the displacement from the
+sample's first pose at its last input frame, `extent` is the largest such
+displacement and `asked` sums the requests. A pinned hold has a small
+`extent` beside a large `asked`. `pinned` gives the input frame of the
+first pinned verdict, or -1. `firstDiagonal` gives the
 first diagonal update's accepted distance, or the displacement by the
 next input sample if there was no callback. It is -1 for a cardinal start.
-`control` reports manual control at completion and `stillCue` marks a
-four-frame renewal. Correlate cue times with speech text and output
+`control` reports manual control at completion. Correlate cue times with speech text and output
 sequence numbers. A packet alone cannot confirm audible speech.
 
 After Backslash cancels a walk, residual native movement refusals stay

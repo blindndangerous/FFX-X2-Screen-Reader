@@ -142,14 +142,12 @@ struct HeldDirection {
     bool active() const {return x || y;}
 };
 HeldDirection heldDirection;
+Point overlapOrigin{}; // Player pose when the current digital diagonal began.
 struct MovementBlock {
     Point position,direction;
     HeldDirection held;
     bool walking,released=false,turned=false;
     double excludedForward=0,lateralOrigin=0;
-    Point restPosition{},pressPosition{};
-    bool restKnown=false;
-    unsigned stillFrames=0;
 #ifdef FFX_DEV_UTILITIES
     bool tracedRefusal=false;
     double advance=0;
@@ -671,32 +669,67 @@ bool manualFieldMovement() {
     return !scene && !inBattle() && !airshipNavigationUiActive() && !autoWalkActive() &&
         !pedestalMovement() && !canceledWalkCoasting() && !nativeFieldControlReason();
 }
-// An idle push can have no movement callback. Only renew a previously
-// refused direction at its release pose, after three chances to move.
-constexpr double pressTravel=.05;
-constexpr unsigned stillPressFrames=4;
+// Collision can report a pinned actor's corrections as accepted travel on
+// every update of a hold. Compare where the actor went across the last
+// updates with the distance it asked for. A bounce stays inside that share.
+// Round 47 logged 0.51 for one bounce at full request and nothing for an
+// oblique hold, so a wider bounce is tested across a longer window.
+constexpr unsigned pinnedWindows[]={8,16,32}; // About 0.27, 0.53 and 1.07 s at 30 movement updates per second.
+constexpr unsigned pinnedHistory=32;
+constexpr double pinnedShare=.05;
+// One free run update covers 1.9. A lift after less net travel than this
+// still belongs to the refused diagonal.
+constexpr double foldTravel=.6;
+struct PinnedHold {
+    HeldDirection held{};
+    Point start[pinnedHistory]{};
+    double request[pinnedHistory]{};
+    unsigned count=0;
+
+    bool update(const Event& e,Point player,double requested,bool manual) {
+        if(!manual || !heldDirection.active() || !e.before[1] || !(requested>.05)) {
+            count=0;
+            return false;
+        }
+        if(!count || turnedFrom(held)) {count=0;held=heldDirection;}
+        start[count%pinnedHistory]={e.values[0],e.values[1],e.values[2]};
+        request[count%pinnedHistory]=requested;
+        ++count;
+        for(unsigned window:pinnedWindows) {
+            if(count<window) break;
+            const auto& origin=start[(count-window)%pinnedHistory];
+            double asked=0,extent=distanceXZ(player,origin);
+            for(unsigned i=1;i<=window;++i) {
+                const auto at=(count-i)%pinnedHistory;
+                asked+=request[at];
+                extent=std::max(extent,distanceXZ(start[at],origin));
+            }
+            if(extent<asked*pinnedShare) return true;
+        }
+        return false;
+    }
+};
+PinnedHold pinnedHold;
 #ifdef FFX_DEV_UTILITIES
+constexpr double pressTravel=.05;
 // The press and its first collision can overlap. Keep both samples on
 // the game thread and send only the completed scalar snapshot to the worker.
 struct PressSample {
     enum Kind {Press,Diagonal,FirstHold} kind=Press;
     HeldDirection held{},latched{};
     Point start{};
-    double rest=-1,net=0,firstDiagonal=-1;
+    double net=0,extent=0,asked=0,firstDiagonal=-1;
     double firstX=0,firstZ=0,lastX=0,lastZ=0,maxRequest=0,maxAccepted=0;
     unsigned frames=0,moves=0,flagged=0,requested=0;
-    int firstTravel=-1;
-    bool control=false,stillCue=false;
+    int firstTravel=-1,pinned=-1;
+    bool control=false;
 
     void begin(Kind type,Point player) {
         *this={type,heldDirection,{},player};
         frames=1;
-        if(blocked && !blocked->walking) {
-            latched=blocked->held;
-            if(blocked->restKnown) rest=distanceXZ(player,blocked->restPosition);
-        }
+        if(blocked && !blocked->walking) latched=blocked->held;
     }
-    void movement(const Event& e,double request,double accepted) {
+    void movement(const Event& e,double request,double accepted,bool pinnedNow) {
         if(!frames) return;
         lastX=e.values[3];lastZ=e.values[4];
         if(!moves) {
@@ -706,17 +739,22 @@ struct PressSample {
         ++moves;
         if(e.before[1]) ++flagged;
         if(request>.05) ++requested;
+        asked+=request;
         maxRequest=std::max(maxRequest,request);
         maxAccepted=std::max(maxAccepted,accepted);
+        if(pinnedNow && pinned<0) pinned=static_cast<int>(frames);
     }
     void finish();
+    // A press sample covers the pinned window. It ends early only after
+    // travel that can reach another obstruction.
     void input(Point player) {
         if(!frames) return;
         net=distanceXZ(player,start);
+        extent=std::max(extent,net);
         if(frames==1 && held.x && held.y && !moves) firstDiagonal=net;
         if(firstTravel<0 && net>=pressTravel) firstTravel=static_cast<int>(frames);
         if(!heldDirection.active() || (kind!=FirstHold &&
-            (firstTravel>=0 || turnedFrom(held) || frames>=30))) finish();
+            (net>=UnitsPerStep*.1 || turnedFrom(held) || frames>=40))) finish();
         else ++frames;
     }
 };
@@ -727,17 +765,17 @@ PressSample pressSample,firstHold;
 void formatPressSample(const LogCapture& packet,char* output,size_t capacity) {
     PressSample s;
     std::memcpy(&s,packet.data.data(),sizeof(s));
-    char latched[40]="none",rest[48]="none";
+    char latched[40]="none";
     if(s.latched.active()) sprintf_s(latched,"%d,%d",s.latched.x,s.latched.y);
-    if(s.rest>=0) sprintf_s(rest,"%.3f",s.rest);
     _snprintf_s(output,capacity,_TRUNCATE,
-        "producer=navigation-blocked mode=manual event=press-sample kind=%s held=%d,%d latched=%s rest=%s "
+        "producer=navigation-blocked mode=manual event=press-sample kind=%s held=%d,%d latched=%s "
         "frames=%u firstTravel=%d idle=%u moves=%u flagged=%u requested=%u firstRequest=%.3f,%.3f "
-        "lastRequest=%.3f,%.3f firstMagnitude=%.3f maxRequest=%.3f maxAccepted=%.3f net=%.3f firstDiagonal=%.3f control=%d stillCue=%d",
+        "lastRequest=%.3f,%.3f firstMagnitude=%.3f maxRequest=%.3f maxAccepted=%.3f net=%.3f extent=%.3f asked=%.3f "
+        "firstDiagonal=%.3f control=%d pinned=%d",
         s.kind==PressSample::FirstHold?"first-hold":s.kind==PressSample::Diagonal?"diagonal":"press",
-        s.held.x,s.held.y,latched,rest,s.frames,s.firstTravel,s.firstTravel<0?s.frames:unsigned(s.firstTravel-1),
+        s.held.x,s.held.y,latched,s.frames,s.firstTravel,s.firstTravel<0?s.frames:unsigned(s.firstTravel-1),
         s.moves,s.flagged,s.requested,s.firstX,s.firstZ,s.lastX,s.lastZ,std::hypot(s.firstX,s.firstZ),s.maxRequest,s.maxAccepted,s.net,
-        s.firstDiagonal,s.control,s.stillCue);
+        s.extent,s.asked,s.firstDiagonal,s.control,s.pinned);
 }
 void PressSample::finish() {
     if(const auto handler=logCaptureHandler.load(std::memory_order_acquire)) {
@@ -767,34 +805,6 @@ void samplePressInput(const HeldDirection& previous) {
         pressSample.begin(fresh?PressSample::Press:PressSample::Diagonal,player);
 }
 #endif
-void checkStillPress(MovementBlock& block,bool fresh) {
-    if(!fresh && !block.stillFrames) return;
-    if(!block.restKnown || turnedFrom(block.held) || !manualFieldMovement()) {
-        block.stillFrames=0;
-        return;
-    }
-    const auto player=playerPosition();
-    if(fresh) {
-        if(distanceXZ(player,block.restPosition)<.1) {
-            block.pressPosition=player;
-            block.stillFrames=1;
-        }
-        return;
-    }
-    const auto travel=distanceXZ(player,block.pressPosition);
-    if(!(travel<pressTravel)) {
-        block.stillFrames=0;
-        return;
-    }
-    if(++block.stillFrames<stillPressFrames) return;
-#ifdef FFX_DEV_UTILITIES
-    if(pressSample.frames) pressSample.stillCue=true;
-    recordLog("producer=navigation-blocked mode=manual event=cue reason=still-press frames=%u travel=%.3f held=%d,%d previous=%d,%d",
-        block.stillFrames,travel,heldDirection.x,heldDirection.y,block.held.x,block.held.y);
-#endif
-    block=MovementBlock{player,block.direction,heldDirection,false};
-    output(L"Movement blocked",false,"navigation-blocked");
-}
 // The native aggregate sees both keyboard bindings and the D-pad. Observe
 // releases here even when there is no movement call between two presses.
 void fieldMovementInput(Event&) {
@@ -812,9 +822,13 @@ void fieldMovementInput(Event&) {
     // Count from the key change, not from an eventual collision. A long
     // diagonal approach must allow a new turn immediately on reaching a wall.
     if(!heldDirection.stick && heldDirection.x && heldDirection.y) {
-        if(previous.x!=heldDirection.x || previous.y!=heldDirection.y) heldDirection.overlap=digitalOverlapFrames;
-        else if(previous.overlap) heldDirection.overlap=previous.overlap-1;
+        if(previous.x!=heldDirection.x || previous.y!=heldDirection.y) {
+            heldDirection.overlap=digitalOverlapFrames;
+            overlapOrigin=playerPosition();
+        } else if(previous.overlap) heldDirection.overlap=previous.overlap-1;
     }
+    // A release ends the push even when no movement update runs before the next press.
+    if(!heldDirection.active()) pinnedHold.count=0;
 #ifdef FFX_DEV_UTILITIES
     samplePressInput(previous);
 #endif
@@ -822,11 +836,6 @@ void fieldMovementInput(Event&) {
     if(!heldDirection.active()) {
         if(!previous.active()) return;
         blocked->released=true;
-        blocked->stillFrames=0;
-        if(!turnedFrom(blocked->held,previous)) {
-            blocked->restPosition=playerPosition();
-            blocked->restKnown=true;
-        }
 #ifdef FFX_DEV_UTILITIES
         traceMovementInput("release");
 #endif
@@ -836,14 +845,15 @@ void fieldMovementInput(Event&) {
 #ifdef FFX_DEV_UTILITIES
         if(!previous.active()) traceMovementInput("press");
 #endif
-        checkStillPress(*blocked,!previous.active());
         return;
     }
     if(blocked->turned) return;
     // Overlapping keys can give several diagonal field updates before one
-    // key lifts. The diagonal already spoke for this turn.
+    // key lifts. The diagonal already spoke for this turn. Jitter against
+    // the wall is not travel, so measure from where the diagonal began.
     if(previous.overlap && !heldDirection.stick && (!heldDirection.x || !heldDirection.y) &&
-        (heldDirection.x==previous.x || heldDirection.y==previous.y)) {
+        (heldDirection.x==previous.x || heldDirection.y==previous.y) &&
+        distanceXZ(playerPosition(),overlapOrigin)<foldTravel) {
 #ifdef FFX_DEV_UTILITIES
         traceMovementInput("settled");
 #endif
@@ -901,7 +911,7 @@ Contact manualContact(MovementBlock& block,Point player,const Event& e,double re
     return Contact::Same;
 }
 #ifdef FFX_DEV_UTILITIES
-void traceMovementBlock(Contact contact,bool walking,Point player,const Event& e,double accepted,const char* suppressed=nullptr) {
+void traceMovementBlock(Contact contact,bool walking,Point player,const Event& e,double accepted,bool pinned,const char* suppressed=nullptr) {
     // Only the diagnostic is throttled. recordLog copies a bounded packet
     // for the log worker, which handles formatting and file access.
     // Keep every cue and input edge. Sample one repeated refusal per
@@ -924,10 +934,10 @@ void traceMovementBlock(Contact contact,bool walking,Point player,const Event& e
     if(contact==Contact::Forward) reason="forward";
     const auto prior=blocked.value_or(MovementBlock{player});
     const double dx=player.x-prior.position.x,dz=player.z-prior.position.z;
-    recordLog("producer=navigation-blocked mode=%s event=%s reason=%s held=%d,%d previous=%d,%d request=%.3f,%.3f accepted=%.3f delta=%.3f,%.3f advance=%.3f axis=%.3f,%.3f",
+    recordLog("producer=navigation-blocked mode=%s event=%s reason=%s held=%d,%d previous=%d,%d request=%.3f,%.3f accepted=%.3f delta=%.3f,%.3f advance=%.3f axis=%.3f,%.3f pinned=%d",
         walking?"auto":"manual",suppressed?"suppressed":"cue",suppressed?suppressed:reason,
         heldDirection.x,heldDirection.y,prior.held.x,prior.held.y,e.values[3],e.values[4],
-        accepted,dx,dz,prior.advance,prior.direction.x,prior.direction.z);
+        accepted,dx,dz,prior.advance,prior.direction.x,prior.direction.z,pinned);
 }
 #endif
 void movementBefore(Event& e) {
@@ -949,30 +959,33 @@ void movementAfter(Event& e) {
     // Confirm it on the next movement only for assisted steering.
     const bool sustained=obstructed && !pedestal && !coasting && (!walking || refusedWalkStep);
     refusedWalkStep=walking && obstructed && !pedestal;
+    // A pinned manual hold counts as refused even when no single update does.
+    const bool pinned=pinnedHold.update(e,player,requested,!walking && !pedestal && !coasting);
+    const bool refused=sustained || pinned;
     if(blocked && (blocked->walking!=walking || pedestal || coasting || (walking && !sustained))) blocked.reset();
-    if(accepted>.1) heldDirection.overlap=0;
     auto contact=blocked?Contact::Same:Contact::First;
-    if(blocked && !walking) contact=manualContact(*blocked,player,e,requested,sustained);
+    if(blocked && !walking) contact=manualContact(*blocked,player,e,requested,refused);
 #ifdef FFX_DEV_UTILITIES
-    if(sustained && contact==Contact::First && !walking && heldDirection.active() && !firstHold.frames && logCaptureHandler.load())
+    if(refused && contact==Contact::First && !walking && heldDirection.active() && !firstHold.frames && logCaptureHandler.load())
         firstHold.begin(PressSample::FirstHold,{e.values[0],e.values[1],e.values[2]});
-    pressSample.movement(e,requested,accepted);
-    firstHold.movement(e,requested,accepted);
+    pressSample.movement(e,requested,accepted,pinned);
+    firstHold.movement(e,requested,accepted,pinned);
 #endif
-    if(sustained && contact!=Contact::Same) {
+    // Only the window needs the control test. A refused update has none.
+    if(refused && contact!=Contact::Same && (sustained || !nativeFieldControlReason())) {
         NavLeg leg;
         const bool settling=walking && navLeg(leg) && (leg.arrived || leg.pendingObservation) && inInteractionZone(leg.target.zone,player);
 #ifdef FFX_DEV_UTILITIES
-        if(!settling) traceMovementBlock(contact,walking,player,e,accepted);
+        if(!settling) traceMovementBlock(contact,walking,player,e,accepted,pinned);
 #endif
         blocked=MovementBlock{player,{e.values[3]/requested,0,e.values[4]/requested},heldDirection,walking};
         if(!settling) output(L"Movement blocked",false,"navigation-blocked");
 #ifdef FFX_DEV_UTILITIES
-        else traceMovementBlock(contact,walking,player,e,accepted,"arrival");
-    } else if(obstructed) {
-        const char* reason=pedestal?"pedestal":coasting?"canceled-walk":!sustained?"first-assisted-refusal":
-            blocked && blocked->released?"released":"same-contact";
-        traceMovementBlock(contact,walking,player,e,accepted,reason);
+        else traceMovementBlock(contact,walking,player,e,accepted,pinned,"arrival");
+    } else if(obstructed || pinned) {
+        const char* reason=pedestal?"pedestal":coasting?"canceled-walk":!refused?"first-assisted-refusal":
+            contact!=Contact::Same?"control":blocked && blocked->released?"released":"same-contact";
+        traceMovementBlock(contact,walking,player,e,accepted,pinned,reason);
 #endif
     }
     if(observationNeeded()) nav::requestNavigationScene();captureWallCues();
@@ -1035,7 +1048,7 @@ void resetNavigation() {
 #ifdef FFX_DEV_UTILITIES
     pressSample={};firstHold={};
 #endif
-    heldDirection={};blocked.reset();refusedWalkStep=false;canceledWalkInput=~0u;
+    heldDirection={};overlapOrigin={};pinnedHold={};blocked.reset();refusedWalkStep=false;canceledWalkInput=~0u;
     if(floorPanelChunk.exchange(0)) floorPanelRevision.fetch_add(1);
     floorPanelScriptActive=false;floorPanelScriptDirty=false;
     nav::invalidateNavigationIntents();nav::resetNavigationObservations();resetReachability();

@@ -449,9 +449,9 @@ void djoseMovementFixture(unsigned actors) {
     for(int i=0;i<90;++i) {held(Left);move(x+(i%2?0.f:.045f),0,-1.902f);}
     check(said.size()==before+1 && said.back().first==L"Movement blocked",
         "a fresh Left press with no net travel renews the wall once despite collision jitter");
-    before=said.size();held(0);held(Left);move(x,0,0);
-    for(int i=1;i<=12;++i) {held(Left);move(x,.045f*i,-1.902f);}
-    check(said.size()==before,"a fresh press with idle startup then a slow continuous slide stays quiet");
+    before=said.size();held(0);move(x,-1.2f,0);held(Left);move(x,-1.2f,0);
+    for(int i=1;i<=12;++i) {held(Left);move(x,-1.2f+.145f*i,-1.902f);}
+    check(said.size()==before,"a fresh press with idle startup then a continuous slide stays quiet");
     move(x,.54f,-1.902f);move(x,.54f,-1.902f);
     check(said.size()==before+1,"the first actual refusal after the slide speaks once");
     before=said.size();
@@ -478,7 +478,7 @@ void djoseMovementFixture(unsigned actors) {
     for(int i=0;i<3;++i) {held(Up|Left);move(x-i,0,-1,1);}
     move(x-2,0,-1,1);held(Left);move(x-2,0);
     check(said.size()==before+2,"a long diagonal approach stays distinct even when Left follows the refusal immediately");
-    djosePressReplays(actors,held,move);
+    djosePressReplays(held,move);
     held(0);move(2,0,1);
 }
 void kilikaPushMovementFixture(unsigned actors) {

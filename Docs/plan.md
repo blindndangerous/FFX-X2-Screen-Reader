@@ -49,20 +49,25 @@ and stick input, and unavailable controller samples. The push and all
 five tested crossings succeeded in round 43.
 
 Round 44 confirmed one cue per hold at both Djose contacts. Repeating
-Left after release stayed silent in rounds 44 and 45. Round 45 recorded
-the fresh presses without a qualifying refusal. The three- and four-frame
-rolls spoke twice. Deliberate turns about a second apart still worked.
-The [movement checks](features/navigation/index.md) now cover an idle
-re-press at the release pose, eight-frame digital overlap and the original
-travel cutoff. The offline cases model no player callback, zero request
-and a clear refusal flag separately. The live cause remains unknown.
+Left after release stayed silent in rounds 44 to 47. Round 47 logged the
+cause. Each re-press accepted 0.047 to 0.188 units on its first updates
+while the position stayed the same, so no update met the refusal test and
+the four-frame idle check never completed. A refused Up to Left roll spoke
+twice because one 0.183 correction cancelled the eight-frame allowance.
+The [movement checks](features/navigation/index.md) now test net travel
+against the request over 8, 16 and 32 updates and end the roll allowance
+only after 0.6 units of net travel. The fixtures replay the logged holds,
+re-presses, rolls, open-ground starts and the step 5d slide. The decompile
+archive for `43D3B0` was unavailable, so no native collision result is read.
 
-Recheck both Djose contacts, quick rolls in both directions, a one-second
-diagonal and the curved ledge slide. Measure free starts against the
-four-frame margin. Capture the screen reader and compare the development
-`press-sample` records with each cue. A slide without a confirmed contact
-cannot test repeat suppression. Recheck Kilika step 15 after loading and
-resetting the pedestal. The round 45 push reached its destination. A
+Recheck both Djose contacts with a re-press after release, quick rolls in
+both directions, a one-second diagonal and the curved ledge slide. A pinned
+diagonal during a deliberate Left then Up turn now speaks as well. A slide
+that ends pinned speaks once. Capture the screen reader and compare the
+development `press-sample` fields `extent`, `asked` and `pinned` with each
+cue. The bounce size at a full oblique request was never logged. Recheck
+Kilika step 15 after loading and resetting the pedestal. The round 45 push
+reached its destination. A
 genuine pedestal stall, retry after refusal and unrelated scripted takeover
 remain unobserved.
 

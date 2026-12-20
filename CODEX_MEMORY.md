@@ -32,13 +32,14 @@ feedback after cancellation and contact, and Macalania launch directions.
 A refused walk now releases armed pedestal consent. The original silent
 start did not log the failed guard. Check the cold request in gameplay.
 
-Round 45 reproduced silent Left re-presses at the Djose Temple wall and
-courtyard ledge. The [movement cue](Docs/features/navigation/index.md)
-now renews a refused direction on the fourth stationary input frame at
-the release pose. A quick digital turn can settle within eight frames.
-Development `press-sample` records separate missing callbacks, clear flags
-and small requests. The focused movement checks pass on both profiles.
-The native cause, free-start margin, speech timing and Kilika step 15
+Rounds 44 to 47 left Left re-presses silent at the Djose Temple wall and
+courtyard ledge. Round 47 showed the cause: collision reports a pinned
+actor's corrections as accepted travel, so no update qualified as a
+refusal. The [movement cue](Docs/features/navigation/index.md) now also
+compares travel with the request over 8, 16 and 32 updates. A quick digital
+turn settles within eight frames unless the actor travels 0.6 units.
+The fixtures replay the round 47 samples. The 5% share, the bounce size
+at an oblique full request and speech timing
 still need [live checks](Docs/plan.md#ffx-follow-ups) on this revision.
 
 The [Bevelle entrance walk](Docs/features/navigation/index.md) crosses
