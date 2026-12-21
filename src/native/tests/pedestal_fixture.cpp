@@ -317,6 +317,7 @@ void ruleTests() {
 #include "pedestal_r44_cases.inc"
 #include "pedestal_r45_cases.inc"
 #include "pedestal_r46_cases.inc"
+#include "pedestal_r48_cases.inc"
 int main() {
     base=reinterpret_cast<uintptr_t>(VirtualAlloc(nullptr,0x2100000,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE));
     check(base!=0,"isolated fixture memory"); installPedestal();
@@ -394,6 +395,7 @@ int main() {
         logCaptureHandler.store(oldLogHandler);
         cancelPedestal();frame(0);
     }
+    r48RailLaunchCase();if(GetEnvironmentVariableA("R48_CASE",nullptr,0)) return 0;
     r46CompletionCase();if(GetEnvironmentVariableA("R46_CASE",nullptr,0)) return 0;
     r45LateralCase();if(GetEnvironmentVariableA("R45_CASE",nullptr,0)) return 0;
     macalaniaCancelCase();kilikaLegTwoContactCase();

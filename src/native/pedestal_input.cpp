@@ -136,11 +136,14 @@ void stalledApproach(const PedestalPlan& live,Point position) {
     cue.headline=planConcat(cue,cue.headline,planLiteral(cue,L" side to push it manually."));
     commitTextPlan(cue);
 }
-void finishPush(const char* reason) {
-    // Retire the route on the native completion event before a later copied
-    // inactive target can rebuild it or announce a failure.
+// Retire the route on the native completion event before a later copied
+// inactive target can rebuild it or announce a failure.
+void retireRoute() {
     NavLeg leg;
     if(navLeg(leg) && leg.target.worker==active.target.worker) clearNavRoute();
+}
+void finishPush(const char* reason) {
+    retireRoute();
     output(active.target.pushControl==6?L"Pedestal activated":L"Pedestal push complete",false,"pedestal-push");
     stop(reason);
 }

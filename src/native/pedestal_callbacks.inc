@@ -147,7 +147,8 @@ void requestStarted(Event& e) {
     if(atDjoseGap() && local==1 && entry==10) active.committed=true;
     if(active.started && active.target.pushControl==4 && local==1 && (entry==10 || entry==12))
         active.committed=true;
-    if(active.target.pushControl==7 && active.plan.phase==0 && local==39 && entry==6) stop("entrance rail push launched");
+    // The ride carries the pedestal away from its route and makes it inactive.
+    if(active.target.pushControl==7 && active.plan.phase==0 && local==39 && entry==6) {retireRoute();stop("entrance rail push launched");}
     else if(active.held && (active.target.pushControl==5 || active.target.pushControl==6) &&
         local==active.plan.producer && entry==active.plan.entry) active.started=true;
 }
