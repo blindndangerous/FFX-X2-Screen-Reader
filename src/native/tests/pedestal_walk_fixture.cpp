@@ -343,6 +343,20 @@ int main() {
     }
     check(!autoWalkActive() && spoken.size()==1 && spoken.front()==L"Auto walk stopped: pedestal touched",
         "the pedestal alone explains its third contact without a cancellation or control-loss cue");
+    // A resume that meets a route publication in flight cannot be held: the
+    // stop is spoken in this update, so no walk may start after it.
+    spoken.clear();startAutoWalk(false);frame(0);
+    check(autoWalkActive() && spoken.empty(),"a new player walk starts after the third contact");
+    strayTouch();restore();frame(0);
+    integrationLeg.pendingObservation=true;strayReturn();frame(0);
+    check(!autoWalkActive() && spoken.size()==1 && spoken.front()==L"Auto walk stopped: pedestal touched",
+        "a resume that meets a pending leg stops with the pedestal reason");
+    integrationLeg.pendingObservation=false;
+    for(unsigned i=0;i<12;++i) {pedestalTestClock+=33;updateAutoWalk();frame(0);}
+    check(!autoWalkActive() && spoken.size()==1,"a resume refused on a pending leg never starts a walk later");
+    startAutoWalk(false);frame(0);strayTouch();restore();frame(0);strayReturn();frame(0);
+    check(autoWalkActive() && spoken.size()==1,"the next player walk still resumes after a touch");
+    stopAutoWalk();frame(0);spoken.clear();
     for(const auto warm:{false,true})
     for(const auto heading:{0.0,.392699081698724,1.178097245096172,2.042035224833366,3.543018381548489,5.515240436302081})
     for(const auto speed:{10.0,50.0}) for(const auto frameMs:{17u,33u}) for(const auto keyboardDevice:{false,true})

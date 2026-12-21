@@ -68,6 +68,21 @@ void r48WalkCases() {
     const auto run=r48CornerRun(start,gentle,gentle,pose);
     std::printf("r48 gentle turn: updates %u, released %u, reached %d\n",run.updates,run.released,run.reached);
     check(!run.released && run.reached,"a turn under 90 degrees keeps running");
+    // A leg advances within one unit of its waypoint (nav_cues.cpp), so a run
+    // meets a turn while still short of it and behind the start of the new leg.
+    for(const double degrees:{30.0,60.0,100.0}) {
+        const double angle=degrees*3.14159265358979323846/180;
+        const Point before{start.x-.9*descent.x,start.y,start.z-.9*descent.z};
+        const Point turned{start.x+80*(descent.x*std::cos(angle)-descent.z*std::sin(angle)),start.y,
+            start.z+80*(descent.x*std::sin(angle)+descent.z*std::cos(angle))};
+        const auto early=r48CornerRun(start,turned,turned,before);
+        std::printf("r48 %.0f degree turn met 0.9 short: updates %u, released %u, first released %d, reached %d\n",
+            degrees,early.updates,early.released,early.firstReleased,early.reached);
+        check(!early.firstReleased && early.reached,"a run still short of its waypoint does not step back at the turn");
+        // Past 90 degrees the modelled key ramp then carries the run beyond
+        // the waypoint, which is the overrun the hairpin replays cover.
+        if(degrees<90) check(!early.released,"a run short of a gentle turn keeps running");
+    }
 }
 // Live round 47, Kilika step 10: one start in 44 answered "the route changed"
 // and the identical retry walked. The second leg read met a publication or
@@ -92,6 +107,11 @@ void r48StartCases() {
     check(!autoWalkActive() && speech.empty(),"the hold lasts seven further native input updates");
     updateAutoWalk();check(!autoWalkActive() && speech.size()==1 && speech.back()==refused,"the eighth update refuses once");
     leg.pendingObservation=false;frames(30);check(!autoWalkActive() && speech.size()==1,"an expired hold never starts later");
+    // The pedestal touch resume reports its own outcome at once.
+    begin();stopAutoWalk();speech.clear();leg.pendingObservation=true;startAutoWalk(false,false);
+    leg.pendingObservation=false;frames(30);
+    check(!autoWalkActive() && speech.empty(),"a start that opts out of the hold is refused in its call and never starts later");
+    startAutoWalk(false,false);check(autoWalkActive() && speech.empty(),"a start that opts out of the hold walks on a complete read");
     // An overlapped read returns the previous leg: its facts wait for a complete read.
     request([] {leg.pendingObservation=true;leg.arrived=true;leg.target.inactive=true;});
     check(speech.empty(),"a pending read is not judged by its other flags");

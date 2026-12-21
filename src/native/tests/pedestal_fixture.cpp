@@ -122,6 +122,7 @@ void stopAutoWalk() { walking=false;++inputRevision; }
 void handoffAutoWalk(const char*) {stopAutoWalk();}
 void startAutoWalk() { walking=true; ++starts; }
 void startAutoWalk(bool) { startAutoWalk(); }
+void startAutoWalk(bool,bool) { startAutoWalk(); }
 #endif
 bool legValid=false,legArrived=false;
 int legWorker=6;

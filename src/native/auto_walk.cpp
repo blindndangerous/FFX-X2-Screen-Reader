@@ -382,15 +382,16 @@ bool autoWalkActive() { return engaged && !cancel; }
 bool autoWalkSteeringGoal(Point& goal) {if(!nativeGameThread() || !autoWalkActive()) return false;goal=progressGoal;return true;}
 
 void startAutoWalk() {startAutoWalk(true);}
-static void beginWalk(bool announce,unsigned held);
-void startAutoWalk(bool announce) {
+static void beginWalk(bool announce,unsigned held,bool hold=true);
+void startAutoWalk(bool announce) {startAutoWalk(announce,true);}
+void startAutoWalk(bool announce,bool hold) {
     pendingExitLoss=false;
     resumePhase=ResumeNone;resumeCancel=false;
     rerouted=reroutePending && rerouteInput==manualRevision.load(std::memory_order_acquire);reroutePending=false;
     if(rerouted) announce=false; // The no-progress reroute continues the same walk silently.
     stop("new route",L"new route");
     startHeld.store(false,std::memory_order_release);
-    beginWalk(announce,0);
+    beginWalk(announce,0,hold);
 }
 // True when this update belonged to a held start: the walk it starts has
 // already run its first update.
@@ -406,7 +407,7 @@ static bool serviceStartHold() {
     beginWalk(startHold.announce,startHold.updates);
     return true;
 }
-static void beginWalk(bool announce,unsigned held) {
+static void beginWalk(bool announce,unsigned held,bool hold) {
     NavLeg leg;
     // ArmAndStart has already published consent. Recheck the leg after
     // arming: a worker publication can overlap this second read. A refused
@@ -418,7 +419,7 @@ static void beginWalk(bool announce,unsigned held) {
         // Live round 47, Kilika step 10: one start in 44 was refused and the
         // identical retry walked. An overlapped read can return the previous
         // leg, so its other facts are not judged until a complete read.
-        if(pending && held<StartHoldUpdates && !pedestalAssistanceActive()) {
+        if(pending && hold && held<StartHoldUpdates && !pedestalAssistanceActive()) {
             if(!held) {
                 recordLog("auto walk start held: observing=%d pending-observation=%d pending-collision=%d",
                     observing,leg.pendingObservation,leg.pendingCollision);
@@ -711,8 +712,12 @@ void updateAutoWalk() {
         // only on its own line, so return to that line in steps.
         const bool ordinary=!leg.target.pushControl && zone.obstacleRadius<=0 && zone.contactRadius<=0 &&
             !leg.target.pedestalRecess && !leg.target.butterfly && !leg.target.swimDepth && !leg.panelRevision;
+        // A waypoint is passed within one unit, so the player can be short of
+        // a gentle turn and still behind its leg. Only a run that was going
+        // against the new leg has overrun a hairpin.
+        const bool against=(last.x-lastMoveFrom.x)*x+(last.z-lastMoveFrom.z)*z<0;
         if(!off) cornerReturn=false;
-        else if(ordinary && along<0 && !cornerReturn) {
+        else if(ordinary && along<0 && against && !cornerReturn) {
             cornerReturn=true;
             recordLog("auto walk corner return at %.2f %.2f %.2f, leg start %.2f %.2f %.2f",
                 player.x,player.y,player.z,leg.start.x,leg.start.y,leg.start.z);

@@ -413,7 +413,9 @@ void updatePedestalInput() {
         if(!restored) output(StrayStopped,false,"auto-walk");
         // A walk that had arrived was pushed out of reach by the touch.
         else if(navLeg(leg) && leg.arrived) {if(!faceNavigationTarget(leg.target)) output(StrayStopped,false,"auto-walk");}
-        else {startAutoWalk(false);strayWalk=autoWalkActive();if(!strayWalk) output(StrayStopped,false,"auto-walk");}
+        // The outcome is spoken and counted here, so this start cannot wait for a
+        // route publication in flight.
+        else {startAutoWalk(false,false);strayWalk=autoWalkActive();if(!strayWalk) output(StrayStopped,false,"auto-walk");}
     }
     // A walk that starts other than by a resume is a new player walk.
     const bool unarmedWalk=!armed && autoWalkActive();

@@ -44,6 +44,9 @@ judges an arrived, inactive or butterfly destination. A missing leg or an
 unsafe field refuses in the same update. Player movement or a map change
 ends the wait with its stop reason. A stop request ends it silently. A
 start with armed pedestal assistance still refuses in the same update.
+The resume after a stray pedestal touch does not wait either. It starts
+or stops with "Auto walk stopped: pedestal touched" in the same update,
+because that update speaks and counts its outcome.
 The log names the guard in `auto walk start held`, `auto walk start
 resumed after N updates` and `auto walk start refused`. A no-progress
 reroute that cannot start reports the stopped walk.
@@ -52,7 +55,10 @@ On a plain route, a waypoint advance after a turn sharper than 90
 degrees leaves the player behind the start of the new leg. The walker
 then releases movement and returns to the leg with the short steps of a
 precise approach before it runs again. It logs `auto walk corner return`
-once for each such corner. A full-speed turn back at the Macalania ramp
+once for each such corner. The last movement must also have gone
+against the new leg. A waypoint advances within one unit, so a player
+still short of a gentle turn is behind the new leg too and keeps
+running. A full-speed turn back at the Macalania ramp
 foot carried the player over the ramp edge onto a ledge. Pedestal,
 contact, recess, butterfly, swim and floor panel routes keep their own
 steering. The fixture uses a movement model without collision. Confirm

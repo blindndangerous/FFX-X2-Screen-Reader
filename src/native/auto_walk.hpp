@@ -5,6 +5,9 @@ namespace ffx {
 bool autoWalkSteeringGoal(Point&);
 void startAutoWalk();
 void startAutoWalk(bool announce);
+// hold=false starts or refuses within the call, for a caller that reports the
+// outcome at once.
+void startAutoWalk(bool announce,bool hold);
 void stopAutoWalk();
 // A pedestal contact or push takes over movement and owns its outcome.
 // Crossings and replacement commands also provide their own feedback.
