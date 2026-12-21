@@ -42,8 +42,13 @@ updates for a complete read and walks without a second request. An
 overlapped read can return the previous leg, so only a complete read
 judges an arrived, inactive or butterfly destination. A missing leg or an
 unsafe field refuses in the same update. Player movement or a map change
-ends the wait with its stop reason. A stop request ends it silently. A
-start with armed pedestal assistance still refuses in the same update.
+ends the wait with its stop reason. A stop request ends it silently.
+The automatic Bevelle entrance can hold an armed start for an observation
+on the same rail pedestal. While held, the pedestal cannot issue another
+approach or begin crossing. The first complete read must still match the
+armed worker, ID, control, local index, map and input revision. Losing
+consent, a pending collision or expiry ends that start. Other armed
+pedestal starts still refuse a pending read in the same update.
 The resume after a stray pedestal touch does not wait either. It starts
 or stops with "Auto walk stopped: pedestal touched" in the same update,
 because that update speaks and counts its outcome.

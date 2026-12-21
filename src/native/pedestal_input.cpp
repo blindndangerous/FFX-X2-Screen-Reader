@@ -296,6 +296,14 @@ PedestalNavigationState capturePedestalNavigationState() {
 }
 void cancelPedestal() {cancelRevision.fetch_add(1,std::memory_order_acq_rel);if(nativeGameThread()) {observedCancel=cancelRevision.load(std::memory_order_acquire);stop("selection or context changed");}else {armed=false;manual=true;publishPedestalConsent(0);}}
 bool pedestalAssistanceActive() {return armed.load(std::memory_order_acquire);}
+bool pedestalEntranceApproach(const NativeRouteTarget& target) {
+    // Only an automatic entrance crossing sets active.walk on a rail
+    // pedestal. The optional ride and a crossing already underway must
+    // never acquire a deferred start.
+    return armed && active.walk && !active.crossing && !manual && active.epoch==generation() &&
+        active.walkInput==autoWalkInputRevision() && active.target.pushControl==7 && target.pushControl==7 &&
+        active.target.worker==target.worker && active.target.id==target.id && active.target.pushLocal==target.pushLocal;
+}
 bool pedestalOwnsMovement() {
     return nativeGameThread() && pedestalAssistanceActive() && !manual.load(std::memory_order_acquire) &&
         active.epoch==generation() && (active.held || active.recovering || autoWalkActive());
@@ -424,6 +432,9 @@ void updatePedestalInput() {
     if(!armed) return;
     if(active.epoch!=generation() || !context() || manual.exchange(false)) { suppress(active.consent);stop("context or manual input");return; }
     if(active.walk && autoWalkInputRevision()!=active.walkInput) {stop("walk command canceled");return;}
+    // The first route is already qualified. Don't request a competing
+    // approach or initiate the crossing while its observation is pending.
+    if(active.walk && autoWalkEntrancePending()) return;
     watchPushCamera();
     const bool wasHeld=active.held;
     active.held=active.walk || (raw&active.consent)!=0;

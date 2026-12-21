@@ -84,6 +84,7 @@ bool navigationExitCallback(const Event&,int) {return false;}
 void cancelPedestal() {}
 #endif
 bool pedestalAssistanceActive() {return false;}
+bool pedestalEntranceApproach(const NativeRouteTarget&) {return false;}
 void pedestalPlayerInput(unsigned vk) {if(vk==VK_DOWN) pedestalSawMovement=true;}
 int setting(Setting s) { return s==Setting::Speech || (s==Setting::AutoWalk && enabled); }
 unsigned generation() { return epoch; }

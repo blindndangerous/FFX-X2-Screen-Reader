@@ -116,6 +116,7 @@ unsigned inputRevision=0;
 #ifndef FFX_PEDESTAL_WALK_INTEGRATION
 #include "auto_walk_text_plan.inc"
 bool autoWalkActive() { return walking; }
+bool autoWalkEntrancePending() {return false;}
 bool autoWalkSteeringGoal(Point& goal) {if(!walking || route.empty()) return false;goal=route.back();return true;}
 unsigned autoWalkInputRevision() {return inputRevision;}
 void stopAutoWalk() { walking=false;++inputRevision; }

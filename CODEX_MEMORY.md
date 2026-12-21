@@ -49,7 +49,10 @@ The resume after a stray pedestal touch starts or stops at once instead.
 A plain route steps back to a leg it overran at a turn sharper than 90
 degrees, which is the Macalania ramp foot stall. It does so only when
 the last movement went against the new leg. The Bevelle entrance
-launch retires the route to its pedestal. None is confirmed in gameplay.
+launch retires the route to its pedestal. Round 48c recorded Kilika and
+Macalania arrivals and a Bevelle launch on the second request. The first
+request hit a pending observation after arming. The matching automatic
+entrance now waits within the same bound without another approach request.
 The [navigation notes](Docs/features/navigation/index.md) hold the rules.
 
 The [Bevelle entrance walk](Docs/features/navigation/index.md) crosses
@@ -62,8 +65,8 @@ Both Kilika recess 1 approaches now use precision steering around the
 live pedestal. The two-resume limit is unchanged. Verify the walks
 after taking the Glyph Sphere and after inserting the Kilika Sphere.
 
-The default development proxy and launcher built without warnings.
-The full offline x86 suite passed with 323 PASS lines and no failures
+The round 48 development proxy and launcher built without warnings.
+Its full offline x86 suite passed with 323 PASS lines and no failures
 or skips. The synthetic native slide case and both displacement reader
 profiles passed. Both profiles used the 371-byte Steam battle HP replay.
 The 263-byte reference replay was unavailable. Gameplay verification is pending.

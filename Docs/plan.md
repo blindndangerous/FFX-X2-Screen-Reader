@@ -76,21 +76,24 @@ after refusal and unrelated scripted takeover remain unobserved.
 Round 47 refused one Auto walk start in 44 at Kilika step 10 and the
 identical retry walked. The log did not name the guard. The start read
 the leg while a publication or observation was in flight. It now waits
-up to eight native input updates and logs the guard. Recheck first
-requests in the Kilika fire chamber and read `auto walk start held` and
-`auto walk start refused` after any refusal.
+up to eight native input updates and logs the guard. In round 48c the
+fire chamber walk started on the first request. A step 8 start held for
+one update and resumed.
 
 Macalania step 5 stalled twice on the ledge beside the ramp foot. The
 route turns 119 degrees there. The walker overran the corner by 2.86
 units, ran back at full speed and crossed the ramp edge. It now steps
-back to the leg before it runs. The fixture has no collision, so recheck
-the first request after the reveal insert and look for one
-`auto walk corner return` record at the ramp foot.
+back to the leg before it runs. Round 48c recorded the ramp foot
+`auto walk corner return` and arrival in 11.7 seconds.
 
 The Bevelle entrance launch left the route to the rail pedestal current.
 The ride then made the pedestal inactive and the route announced its
-loss. The launch now retires that route. Recheck the hands-off ride for
-silence. A manual push after a route to the same pedestal is unchanged.
+loss. The launch now retires that route. Round 48c reached step 2 without
+route loss on the second request. The first request met a pending
+observation after arming and refused immediately. The entrance now
+retains that request within the existing eight-update limit. Recheck
+one Backslash about a second after selecting Rail pedestal. A manual
+push after a route to the same pedestal is unchanged.
 
 Round 40's Kilika step 12 interruption remains unexplained. The quoted
 13:05:44.586 stop has no input source. Backslash followed by fresh neutral

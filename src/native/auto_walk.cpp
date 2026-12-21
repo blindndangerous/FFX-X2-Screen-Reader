@@ -138,7 +138,7 @@ bool rerouted=false,reroutePending=false;unsigned rerouteInput=0;
 // map change, or after this many native input updates.
 constexpr unsigned StartHoldUpdates=8;
 std::atomic<bool> startHeld{false};
-struct {bool announce=false;unsigned updates=0,input=0,epoch=0;} startHold;
+struct {bool announce=false;unsigned updates=0,input=0,epoch=0;bool entrance=false;} startHold;
 // Field identity when the walk was interrupted: room id and player position. A
 // battle returns the player to the same room and spot; anything else (another
 // map, a cutscene or script that moved the player) drops the resume.
@@ -379,6 +379,7 @@ void setAutoWalkResume(AutoWalkResume handler) {resumeHandler=handler;}
 bool autoWalkReroutePending() {return reroutePending;}
 unsigned autoWalkInputRevision() {return manualRevision.load(std::memory_order_acquire);}
 bool autoWalkActive() { return engaged && !cancel; }
+bool autoWalkEntrancePending() {return startHeld.load(std::memory_order_acquire) && startHold.entrance;}
 bool autoWalkSteeringGoal(Point& goal) {if(!nativeGameThread() || !autoWalkActive()) return false;goal=progressGoal;return true;}
 
 void startAutoWalk() {startAutoWalk(true);}
@@ -401,7 +402,11 @@ static bool serviceStartHold() {
         startHold.input!=manualRevision.load(std::memory_order_acquire)?L"player input":nullptr;
     // A stop request clears the hold itself, and its caller owns the speech.
     if(dropped) {
-        if(startHeld.exchange(false)) {recordLog("auto walk start hold dropped: %ls",dropped);if(rerouted || startHold.announce) announceStop(dropped);}
+        if(startHeld.exchange(false)) {
+            if(startHold.entrance) cancelPedestal();
+            recordLog("auto walk start hold dropped: %ls",dropped);
+            if(rerouted || startHold.announce) announceStop(dropped);
+        }
         return true;
     }
     beginWalk(startHold.announce,startHold.updates);
@@ -415,15 +420,21 @@ static void beginWalk(bool announce,unsigned held,bool hold) {
     const auto unsafe=unsafeReason();
     const bool observing=navRouteObservationPending.load(std::memory_order_acquire),known=!unsafe && navLeg(leg);
     const bool pending=known && (observing || leg.pendingObservation || leg.pendingCollision);
-    if(!known || pending || leg.arrived || leg.target.inactive || leg.target.butterfly) {
+    if(held && !startHeld.load(std::memory_order_acquire)) return;
+    // At Bevelle the first press can race publication after arming W13.
+    // Keep consent only for that approach, never for a replacement leg.
+    const bool armed=pedestalAssistanceActive();
+    const bool entrance=armed && announce && known && pedestalEntranceApproach(leg.target);
+    const bool lostEntrance=held && startHold.entrance && !entrance;
+    if(!known || pending || lostEntrance || leg.arrived || leg.target.inactive || leg.target.butterfly) {
         // Live round 47, Kilika step 10: one start in 44 was refused and the
         // identical retry walked. An overlapped read can return the previous
         // leg, so its other facts are not judged until a complete read.
-        if(pending && hold && held<StartHoldUpdates && !pedestalAssistanceActive()) {
+        if(pending && hold && held<StartHoldUpdates && !lostEntrance && (!armed || (entrance && !leg.pendingCollision))) {
             if(!held) {
                 recordLog("auto walk start held: observing=%d pending-observation=%d pending-collision=%d",
                     observing,leg.pendingObservation,leg.pendingCollision);
-                startHold={announce,0,manualRevision.load(std::memory_order_acquire),generation()};
+                startHold={announce,0,manualRevision.load(std::memory_order_acquire),generation(),entrance};
                 startHeld.store(true,std::memory_order_release);
             }
             ++startHold.updates;return;

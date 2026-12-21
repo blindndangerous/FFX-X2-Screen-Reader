@@ -30,6 +30,7 @@ void setAutoWalkResume(AutoWalkResume);
 // Native thread: a stalled walk is asking its handler for a fresh route.
 bool autoWalkReroutePending();
 bool autoWalkActive();
+bool autoWalkEntrancePending(); // Native owner only, before the Bevelle approach starts.
 void updateAutoWalk();
 void autoWalkKeyboard(uint8_t* keys);
 void autoWalkController(pad::State& state);

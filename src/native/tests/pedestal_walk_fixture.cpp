@@ -259,6 +259,61 @@ void replay(const Point* samples,unsigned count) {
     restore();cancelPedestal();frame(0);stopAutoWalk();delayRoute=false;
 }
 }
+void bevelleStartFixture() {
+    // Round 48c 13:44:08.508. The selected route passed qualification,
+    // armed W13, then returned pending-observation=1 on the start read.
+    const auto start=[] {
+        stopAutoWalk();
+        auto target=setup(7,13,{-20.26033,-460.016,-36.25044});
+        target.name=L"Rail pedestal";target.id=20639;
+        write<uint8_t>(read<uintptr_t>(worker(39)),2);
+        position(worker(39)+0x54c,{-30.253,-459.998,-44.302});
+        position(worker(39)+0x57c,{-9.742,-459.998,-44.302});
+        position(playerActor(),{-20.255,-459.998,-217.67});
+        refreshTargetZone(target,worker(13),1);armPedestal(target,true);
+        OwnedNavTarget copied;
+        check(captureOwnedNavTarget(target,copied) && pedestalAssistanceActive(),"Bevelle entrance armed for Backslash");
+        integrationLeg={playerPosition(),target.zone.center,target.zone.center,copied.native,generation(),false};
+        legValid=true;integrationLeg.pendingObservation=true;startAutoWalk();
+        check(!autoWalkActive() && spoken.empty(),"pending Bevelle start neither refuses nor drives");
+    };
+    start();
+    const auto requests=routeRequests;
+    check(!tick() && !tick() && routeRequests==requests && spoken.empty(),
+        "the armed approach cannot request a second route or move during a held start");
+    integrationLeg.pendingObservation=false;
+    check(tick()==1 && autoWalkActive() && pedestalAssistanceActive() && spoken.size()==1 &&
+        spoken.front()==L"Auto walking to Rail pedestal","one Backslash starts north on the first complete observation");
+    check(tick()==1 && spoken.size()==1 && routeRequests==requests,"no second start or announcement");
+    start();
+    for(unsigned i=0;i<8;++i) check(!tick(),"an unresolved start stays still");
+    check(!pedestalAssistanceActive() && spoken.size()==1 && spoken.front().find(L"Auto walk unavailable")==0,
+        "the eighth unresolved update disarms Bevelle and explains the refusal once");
+    integrationLeg.pendingObservation=false;
+    check(!tick() && !autoWalkActive() && spoken.size()==1,"an expired entrance cannot restart");
+    start();
+    autoWalkPlayerInput(VK_LEFT);integrationLeg.pendingObservation=false;
+    check(!tick() && !autoWalkActive() && !pedestalAssistanceActive(),"manual input cancels both owners before the next observation");
+    start();
+    ++integrationLeg.target.id;integrationLeg.pendingObservation=false;
+    check(!tick() && !autoWalkActive() && !pedestalAssistanceActive(),"a replaced leg never inherits entrance consent");
+    start();
+    integrationLeg.pendingCollision=true;
+    check(!tick() && !autoWalkActive() && !pedestalAssistanceActive(),"changed collision facts disarm even during publication");
+    start();
+    ++epoch;integrationLeg.pendingObservation=false;
+    check(!tick() && !autoWalkActive() && !pedestalAssistanceActive(),"a new map cannot inherit the pending entrance");
+    start();
+    cancelPedestal();integrationLeg.pendingObservation=false;
+    check(!tick() && !autoWalkActive(),"a retired entrance cannot resume an unassisted walk");
+    start();
+    check(toggleAutoWalkOff(),"Backslash cancels the held entrance");
+    integrationLeg.pendingObservation=false;
+    check(!tick() && !autoWalkActive() && !pedestalAssistanceActive() && spoken.size()==1 &&
+        spoken.front()==L"Auto walk stopped: cancelled","no late walk or duplicate after cancellation");
+    std::puts("PASS: Bevelle pending entrance, one press, no competing approach, expiry, replacement and cancellation.");
+}
+
 void macalaniaStartFixture() {
     auto target=setup(4,1,{34,39.994,12});
     values[0x0c0000c6]=4;values[0x0c000096]=4;values[0x0c000097]=4;
@@ -329,6 +384,7 @@ int main() {
     base=reinterpret_cast<uintptr_t>(VirtualAlloc(nullptr,0x2100000,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE));
     check(base!=0,"isolated trace memory");installPedestal();installAutoWalk();
     recessDetours();
+    bevelleStartFixture();
     macalaniaStartFixture();
     exitControlFixtures();
     const Point at{.2215,-10,144.1042};
