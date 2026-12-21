@@ -152,10 +152,12 @@ void begin(Point destination={0,0,100}) {
 #include "auto_walk_r44b_cases.inc"
 #include "auto_walk_r45_cases.inc"
 #include "auto_walk_r47_cases.inc"
+#include "auto_walk_r48_cases.inc"
 int main() {
     memory=reinterpret_cast<uintptr_t>(VirtualAlloc(nullptr,0x2100000,MEM_COMMIT|MEM_RESERVE,PAGE_READWRITE));
     check(memory!=0,"isolated native keyboard configuration");
     installAutoWalk();
+    r48WalkCases();r48StartCases();if(GetEnvironmentVariableA("R48_CASE",nullptr,0)) return 0;
     r47WalkCases();if(GetEnvironmentVariableA("R47_CASE",nullptr,0)) return 0;
     r45WalkCases();if(GetEnvironmentVariableA("R45_CASE",nullptr,0)) return 0;
     begin();speech.clear();Event stopEvent;hooks.at(0x4b8980)(stopEvent);updateAutoWalk();

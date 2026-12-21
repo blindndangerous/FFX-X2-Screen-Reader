@@ -50,6 +50,8 @@ constexpr unsigned PanelDrainFrames=10;
 uint64_t previous=0,octantSince=0,improved=0,movingSince=0,unstickUntil=0,collisionPendingSince=0;
 int octant=-1;
 bool unstickRight=false,approachPressed=false;
+// Set while the actor is behind the start of an ordinary route leg.
+bool cornerReturn=false;
 double best=-1;
 Point last,lastMoveFrom,approachFrom,approachPrevious,progressGoal;
 bool progressGoalKnown=false;
@@ -131,6 +133,12 @@ unsigned resumeEpoch=0;
 // One fresh route per walk command after no progress. The route request keeps
 // the input revision, and only the start it produces inherits the used retry.
 bool rerouted=false,reroutePending=false;unsigned rerouteInput=0;
+// A requested start waits here while a route publication or observation is
+// in flight. The wait ends on the first complete read, on player input, on a
+// map change, or after this many native input updates.
+constexpr unsigned StartHoldUpdates=8;
+std::atomic<bool> startHeld{false};
+struct {bool announce=false;unsigned updates=0,input=0,epoch=0;} startHold;
 // Field identity when the walk was interrupted: room id and player position. A
 // battle returns the player to the same room and spot; anything else (another
 // map, a cutscene or script that moved the player) drops the resume.
@@ -251,6 +259,7 @@ bool stop(const char* reason,const wchar_t* spokenReason=nullptr,bool routeFailu
 // A worker can retire input but cannot read the native route or capture its
 // controls. The caller supplies ready speech only for the owner that stopped it.
 bool requestStop(const char* reason) {
+    startHeld.store(false,std::memory_order_release);
     manualRevision.fetch_add(1,std::memory_order_acq_rel);
     if(nativeGameThread()) return stop(reason);
     const bool was=engaged.exchange(false);
@@ -373,26 +382,66 @@ bool autoWalkActive() { return engaged && !cancel; }
 bool autoWalkSteeringGoal(Point& goal) {if(!nativeGameThread() || !autoWalkActive()) return false;goal=progressGoal;return true;}
 
 void startAutoWalk() {startAutoWalk(true);}
+static void beginWalk(bool announce,unsigned held);
 void startAutoWalk(bool announce) {
     pendingExitLoss=false;
     resumePhase=ResumeNone;resumeCancel=false;
     rerouted=reroutePending && rerouteInput==manualRevision.load(std::memory_order_acquire);reroutePending=false;
     if(rerouted) announce=false; // The no-progress reroute continues the same walk silently.
     stop("new route",L"new route");
+    startHeld.store(false,std::memory_order_release);
+    beginWalk(announce,0);
+}
+// True when this update belonged to a held start: the walk it starts has
+// already run its first update.
+static bool serviceStartHold() {
+    if(!startHeld.load(std::memory_order_acquire)) return false;
+    const wchar_t* dropped=startHold.epoch!=generation()?L"map changed":
+        startHold.input!=manualRevision.load(std::memory_order_acquire)?L"player input":nullptr;
+    // A stop request clears the hold itself, and its caller owns the speech.
+    if(dropped) {
+        if(startHeld.exchange(false)) {recordLog("auto walk start hold dropped: %ls",dropped);if(rerouted || startHold.announce) announceStop(dropped);}
+        return true;
+    }
+    beginWalk(startHold.announce,startHold.updates);
+    return true;
+}
+static void beginWalk(bool announce,unsigned held) {
     NavLeg leg;
     // ArmAndStart has already published consent. Recheck the leg after
     // arming: a worker publication can overlap this second read. A refused
     // player request must not leave an idle push waiting for another key.
     const auto unsafe=unsafeReason();
-    if(unsafe || navRouteObservationPending.load(std::memory_order_acquire) || !navLeg(leg) ||
-        leg.pendingObservation || leg.pendingCollision || leg.arrived || leg.target.inactive || leg.target.butterfly) {
-        if(announce) {
+    const bool observing=navRouteObservationPending.load(std::memory_order_acquire),known=!unsafe && navLeg(leg);
+    const bool pending=known && (observing || leg.pendingObservation || leg.pendingCollision);
+    if(!known || pending || leg.arrived || leg.target.inactive || leg.target.butterfly) {
+        // Live round 47, Kilika step 10: one start in 44 was refused and the
+        // identical retry walked. An overlapped read can return the previous
+        // leg, so its other facts are not judged until a complete read.
+        if(pending && held<StartHoldUpdates && !pedestalAssistanceActive()) {
+            if(!held) {
+                recordLog("auto walk start held: observing=%d pending-observation=%d pending-collision=%d",
+                    observing,leg.pendingObservation,leg.pendingCollision);
+                startHold={announce,0,manualRevision.load(std::memory_order_acquire),generation()};
+                startHeld.store(true,std::memory_order_release);
+            }
+            ++startHold.updates;return;
+        }
+        startHeld.store(false,std::memory_order_release);
+        recordLog("auto walk start refused: unsafe=%ls leg=%d observing=%d pending-observation=%d pending-collision=%d arrived=%d inactive=%d butterfly=%d held=%u",
+            unsafe?unsafe:L"none",known,observing,leg.pendingObservation,leg.pendingCollision,leg.arrived,leg.target.inactive,leg.target.butterfly,held);
+        // The reroute stopped its walk without speech, so its refusal reports
+        // that stop. A reached destination is not a failure.
+        if(rerouted) {if(unsafe || !leg.arrived) announceStop(unsafe?unsafe:L"no progress");}
+        else if(announce) {
             if(pedestalAssistanceActive()) cancelPedestal();
             if(unsafe) announceStop(unsafe);
             else output(L"Auto walk unavailable: the route changed. Request the path again.",false,"auto-walk");
         }
         return;
     }
+    startHeld.store(false,std::memory_order_release);
+    if(held) recordLog("auto walk start resumed after %u updates",held);
     diveScan=configuredActionKeyboardScan(5);
     for(unsigned i=0;i<4;++i) {
         const auto keys=configuredActionKeyboardScans(i+4);
@@ -408,7 +457,7 @@ void startAutoWalk(bool announce) {
     panelDrain=PanelDrainFrames;panelPulse=panelBits=0;panelPendingSince=0;
     precision={};precision.seen=playerPosition();inputTrace={};
     panelStride=0;panelSeen=playerPosition();panelWorker=leg.target.worker;panelLocal=leg.target.panelLocal;panelId=leg.target.id;
-    epoch=generation(); maskEpoch=epoch; previous=0; octant=-1; best=-1;collisionPendingSince=0;approachPressed=true;progressGoalKnown=false;waypointHeld=false;
+    epoch=generation(); maskEpoch=epoch; previous=0; octant=-1; best=-1;collisionPendingSince=0;approachPressed=true;cornerReturn=false;progressGoalKnown=false;waypointHeld=false;
     const auto now=nowMs(); improved=movingSince=now; unstickUntil=0;
     lastMoveFrom=last=approachFrom=approachPrevious=playerPosition(); cancel=false;navDrivingArrivalTicket.store(leg.arrivalTicket,std::memory_order_release);engaged=true;
     scans=movementKeys();
@@ -468,6 +517,7 @@ void serviceResume() {
 }
 void updateAutoWalk() {
     if(pendingExitLoss.exchange(false) && epoch==generation()) announceStop(ControlDisabled);
+    if(serviceStartHold()) return;
     if(!engaged) serviceResume();
     if(engaged && epoch!=generation()) {stop("map changed",L"map changed");return;}
     if(!engaged) {retireDrivingTicket();return;}
@@ -605,7 +655,7 @@ void updateAutoWalk() {
     if(!leg.target.swimDepth) {
         if(delta>.1) { lastMoveFrom=last;last=player; movingSince=now; }
         if(!progressGoalKnown || distanceXZ(progressGoal,leg.goal)>.1) {
-            progressGoal=leg.goal;progressGoalKnown=true;best=-1;improved=now;
+            progressGoal=leg.goal;progressGoalKnown=true;best=-1;improved=now;cornerReturn=false;
             // Live round 38 logged no waypoint before a stall; a pedestal route has few.
             if(leg.target.pushControl || leg.target.zone.obstacleRadius>0 || leg.target.pedestalRecess)
                 recordLog("auto walk waypoint %.2f %.2f %.2f at %.2f %.2f %.2f",leg.goal.x,leg.goal.y,leg.goal.z,player.x,player.y,player.z);
@@ -647,13 +697,27 @@ void updateAutoWalk() {
         if(std::abs(across)>1) steer={player.x-across*side.z,player.y,player.z+across*side.x};
     } else if(axialContact) steer=leg.goal;
     else if(length2>.001) {
-        const auto t=std::clamp(((player.x-leg.start.x)*x+(player.z-leg.start.z)*z)/length2,0.0,1.0);
+        const auto along=((player.x-leg.start.x)*x+(player.z-leg.start.z)*z)/length2,t=std::clamp(along,0.0,1.0);
         Point nearest{leg.start.x+t*x,player.y,leg.start.z+t*z};
-        if(distanceXZ(nearest,player)>.35) {
+        const bool off=distanceXZ(nearest,player)>.35;
+        if(off) {
             const auto lead=std::min(1.0,t+2/std::sqrt(length2));
             steer={leg.start.x+lead*x,player.y,leg.start.z+lead*z};
         }
-    }
+        // Live rounds 46 and 47, Macalania step 5: a run passed the foot of
+        // the ramp by 2.86 units before the leg turned 119 degrees. The run
+        // back crossed the new leg at speed and climbed the ramp again, where
+        // the walk stalled against its open edge. The leg follows the floor
+        // only on its own line, so return to that line in steps.
+        const bool ordinary=!leg.target.pushControl && zone.obstacleRadius<=0 && zone.contactRadius<=0 &&
+            !leg.target.pedestalRecess && !leg.target.butterfly && !leg.target.swimDepth && !leg.panelRevision;
+        if(!off) cornerReturn=false;
+        else if(ordinary && along<0 && !cornerReturn) {
+            cornerReturn=true;
+            recordLog("auto walk corner return at %.2f %.2f %.2f, leg start %.2f %.2f %.2f",
+                player.x,player.y,player.z,leg.start.x,leg.start.y,leg.start.z);
+        }
+    } else cornerReturn=false;
     double pan=0,front=0;
     if(!relativeBearing({steer.x-player.x,0,steer.z-player.z},pan,front)) { stop("camera unavailable",L"camera unavailable"); return; }
     inputTrace.target=steer;inputTrace.world={steer.x-player.x,0,steer.z-player.z};
@@ -675,7 +739,7 @@ void updateAutoWalk() {
     // Live Kilika step 15: a run cannot follow the ring round a contact
     // pedestal. It touched the body twice and crossed the push lane without
     // resting. Every leg beside that body is stepped the same way.
-    if(!pedestalDetour && !axialContact && ((((finalStand && leg.target.pushControl==4) || (zone.talk && (zone.preciseTalk || (zone.shape==3 && zone.range<=0))) || pedestalSocketTarget(leg.target) || contactPedestal) && distanceXZ(leg.goal,leg.final)<2 && distanceXZ(player,leg.final)<12) ||
+    if(!pedestalDetour && !axialContact && (cornerReturn || (((finalStand && leg.target.pushControl==4) || (zone.talk && (zone.preciseTalk || (zone.shape==3 && zone.range<=0))) || pedestalSocketTarget(leg.target) || contactPedestal) && distanceXZ(leg.goal,leg.final)<2 && distanceXZ(player,leg.final)<12) ||
         (contactPedestal && distanceXZ(player,zone.center)<std::max(zone.contactRadius,zone.obstacleRadius)+ContactPedestalStepBand))) {
         if(!approachPressed && distanceXZ(player,approachPrevious)<=.05) {approachPressed=true;approachFrom=player;}
         else if(approachPressed && distanceXZ(player,approachFrom)>=.3) approachPressed=false;

@@ -27,11 +27,36 @@ W41 through W50. A phase change does not invalidate a pedestal walk. Native
 input checks the live arrow again at each junction. A changed pedestal or
 guide binding outside those phases stops the matching rail session once.
 The entrance walk authorizes the crossing and ends when W39 entry 6 starts.
+That launch also retires the route to the pedestal. The ride carries the
+pedestal away and makes it inactive, which announced a lost route.
 W53 calls the optional pedestal and W38 handles boarding separately.
 
 Macalania keeps the arrival announcement and tone for the same stand
 when a held push corrects the player's position. Changing push direction,
 releasing the hold or starting a fresh route permits a new announcement.
+
+An Auto walk start reads the route leg again after its request qualifies.
+A worker publication, a pending observation or a pending collision copy
+can overlap that read. The start then waits up to eight native input
+updates for a complete read and walks without a second request. An
+overlapped read can return the previous leg, so only a complete read
+judges an arrived, inactive or butterfly destination. A missing leg or an
+unsafe field refuses in the same update. Player movement or a map change
+ends the wait with its stop reason. A stop request ends it silently. A
+start with armed pedestal assistance still refuses in the same update.
+The log names the guard in `auto walk start held`, `auto walk start
+resumed after N updates` and `auto walk start refused`. A no-progress
+reroute that cannot start reports the stopped walk.
+
+On a plain route, a waypoint advance after a turn sharper than 90
+degrees leaves the player behind the start of the new leg. The walker
+then releases movement and returns to the leg with the short steps of a
+precise approach before it runs again. It logs `auto walk corner return`
+once for each such corner. A full-speed turn back at the Macalania ramp
+foot carried the player over the ramp edge onto a ledge. Pedestal,
+contact, recess, butterfly, swim and floor panel routes keep their own
+steering. The fixture uses a movement model without collision. Confirm
+the corner in gameplay.
 
 Ordinary walks keep the copied obstacle when passing an active contact
 pedestal. Near its body, intermediate waypoints use the same short input

@@ -42,6 +42,14 @@ The fixtures replay the round 47 samples. The 5% share, the bounce size
 at an oblique full request and speech timing
 still need [live checks](Docs/plan.md#ffx-follow-ups) on this revision.
 
+Round 47 also gave three navigation findings. An Auto walk start now
+waits up to eight native input updates when its leg read overlaps a
+publication or observation, and logs the guard that held or refused it.
+A plain route steps back to a leg it overran at a turn sharper than 90
+degrees, which is the Macalania ramp foot stall. The Bevelle entrance
+launch retires the route to its pedestal. None is confirmed in gameplay.
+The [navigation notes](Docs/features/navigation/index.md) hold the rules.
+
 The [Bevelle entrance walk](Docs/features/navigation/index.md) crosses
 W39 without a held push key. Rotating rail arrows no longer cancel it.
 Offline checks cover phase changes and a real node change. Verify the
