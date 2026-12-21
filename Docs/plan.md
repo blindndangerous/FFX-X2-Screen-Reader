@@ -54,22 +54,20 @@ cause. Each re-press accepted 0.047 to 0.188 units on its first updates
 while the position stayed the same, so no update met the refusal test and
 the four-frame idle check never completed. A refused Up to Left roll spoke
 twice because one 0.183 correction cancelled the eight-frame allowance.
-The [movement checks](features/navigation/index.md) now test net travel
-against the request over 8, 16 and 32 updates and end the roll allowance
-only after 0.6 units of net travel. The fixtures replay the logged holds,
-re-presses, rolls, open-ground starts and the step 5d slide. The decompile
-archive for `43D3B0` was unavailable, so no native collision result is read.
+The [movement checks](features/navigation/index.md) now use the Installed
+profile's nested slide at `43E180` to identify the first blocked step and
+its edge. The earlier displacement replays still cover actor pushes and
+unavailable hooks. Synthetic hits cannot establish the live call order.
 
 Recheck both Djose contacts with a re-press after release, quick rolls in
-both directions, a one-second diagonal and the curved ledge slide. A pinned
-diagonal during a deliberate Left then Up turn now speaks as well. A slide
-that ends pinned speaks once. Capture the screen reader and compare the
-development `press-sample` fields `extent`, `asked` and `pinned` with each
-cue. The bounce size at a full oblique request was never logged. Recheck
-Kilika step 15 after loading and resetting the pedestal. The round 45 push
-reached its destination. A
-genuine pedestal stall, retry after refusal and unrelated scripted takeover
-remain unobserved.
+both directions, a one-second diagonal and the curved ledge slide. Compare
+screen reader speech with `event=slide` and `event=cue`. Expect one cue
+at the first hit per press, turn or new edge even while sliding. Count
+free updates before the first hit. Verify zero hits on open ground and
+against an NPC away from walls. Check the push flag after walking away.
+Recheck Kilika step 15 after loading and resetting the pedestal. The
+round 45 push reached its destination. A genuine pedestal stall, retry
+after refusal and unrelated scripted takeover remain unobserved.
 
 Round 47 refused one Auto walk start in 44 at Kilika step 10 and the
 identical retry walked. The log did not name the guard. The start read

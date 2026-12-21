@@ -169,7 +169,11 @@ struct Listener { Handler enter, leave; };
 std::map<unsigned, std::vector<Listener>> listeners;
 std::map<unsigned, void(*)(bool)> keys;
 std::vector<std::pair<std::wstring, bool>> said;
-bool hook(unsigned id, Handler enter, Handler leave) { listeners[id].push_back({enter,leave}); return true; }
+bool acceptSlide=false,slideAttempted=false;
+bool hook(unsigned id, Handler enter, Handler leave) {
+    if(id==0x43e180) {slideAttempted=true;if(!acceptSlide) return false;}
+    listeners[id].push_back({enter,leave}); return true;
+}
 uintptr_t battleSoundTarget=0,battleAvailabilityTarget=0;
 bool hookAddress(uintptr_t target,unsigned id,Handler enter,Handler leave) {
     if(id==0x486b00) battleSoundTarget=target;
@@ -368,6 +372,7 @@ void navigationFixturePump() {
     }drainSpeechDomainsForTest();}
 }
 #include "djose_press_followups.inc"
+#include "native_slide_followups.inc"
 void djoseMovementFixture(unsigned actors) {
     // Round 43 logged separate requests 599 ms apart and a nine-cue ledge
     // hold. The positions below exercise reset paths, not captured poses.
@@ -585,7 +590,8 @@ int main(int argc, char** argv) {
         return EXCEPTION_EXECUTE_HANDLER;
     });
     try {
-    if (argc > 1 && std::strcmp(argv[1], "--installed-profile") == 0)
+    acceptSlide=argc>1 && std::strcmp(argv[1],"--native-slide")==0;
+    if (acceptSlide || (argc > 1 && std::strcmp(argv[1], "--installed-profile") == 0))
         nativeProfile = NativeProfile::Installed;
     for(const auto& spec:extensionSignatures) {
         bool fixed=false; for(const auto& pair:nativeAddresses) if(pair.reference==spec.rva) fixed=true;
@@ -600,7 +606,12 @@ int main(int argc, char** argv) {
     // synthetic host. In Installed that slot is the *mapped* saved-character
     // getter3853F0; keep the newly stubbed roster function in separate memory.
     // Actual installed signature uniqueness is checked by profile/preflight.
-    if(nativeProfile==NativeProfile::Installed)extendedAddresses[0x385330]=0x20f1000;
+    if(nativeProfile==NativeProfile::Installed) {
+        extendedAddresses[0x385330]=0x20f1000;
+        extendedAddresses[0x43e180]=0x43e180;
+        extendedAddresses[0xf01aec]=0xf01aec;
+        extendedAddresses[0x1fc44b4]=0x1fc44b4;
+    }
     testBase=reinterpret_cast<uintptr_t>(VirtualAlloc(nullptr,0x2800000,MEM_COMMIT|MEM_RESERVE,PAGE_EXECUTE_READWRITE));
     check(testBase!=0,"isolated memory");
     if (nativeProfile == NativeProfile::Installed) {
@@ -633,6 +644,11 @@ int main(int argc, char** argv) {
     // unstubbed getter runs zeroed fixture memory: the reference profile reads 0xffff
     // (Auto walk then refuses to start) and the installed profile faults.
     stub(0x46c840,reinterpret_cast<void*>(noMessageMode));
+    if(acceptSlide) {
+        installNavigation();
+        nativeSlideFixture();
+        return 0;
+    }
     followupStubs(); navigationIdentityFixtures(); airshipPassageFixtures();
     polishTextFixtures();
     const auto battleSound=testBase+(nativeProfile==NativeProfile::Installed?0x486ba0:0x486b00);
@@ -663,6 +679,8 @@ int main(int argc, char** argv) {
     const auto listAvailabilityReturn=drawProbe(listDrawer+0xc08,false);
     setSetting(Setting::MenuIndex,1);
     installFieldMenus(); installMessages(); installSystemMenus(); installSphereGrid(); installBattle(); installNavigation();
+    check(slideAttempted==installedBattle && !listeners.count(0x43e180),
+        "unqualified profile and refused slide registration both run the displacement replays");
     check(battleSoundTarget==battleSound,"validated battle buzzer resolves the active profile target");
     check(battleAvailabilityTarget==availabilityTarget,"validated draw edges resolve the original availability predicate");
     setSetting(Setting::MenuIndex,0); // Indexed native lists have a separate synthetic fixture.

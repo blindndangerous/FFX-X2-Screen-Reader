@@ -679,10 +679,11 @@ least two steps higher or lower. Route directions keep compass words.
 Beacon guidance follows the selected reachable route immediately when enabled.
 Wall tones also begin on the current map when enabled, even without a selected
 route. They pause outside the focused field; no map reload is needed.
-When you hold a direction against a wall, you hear **Movement blocked**
-once. Sliding along the wall or bouncing against a ledge stays quiet.
-To check the same direction again, release it and press it again. Turning
-or moving clear also lets you hear the next obstruction.
+You hear **Movement blocked** once when a wall or ledge stops or deflects
+your movement. You can still slide along it. Keep holding the same direction
+against the same edge and the cue stays quiet. Turn, reach a different edge,
+or release and press again to hear the next contact. On game versions without
+direct collision feedback, the cue depends on how much you slow down.
 
 **G** — read current gil.
 

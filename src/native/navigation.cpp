@@ -28,6 +28,7 @@
 #include "swimming_navigation.hpp"
 #include "map_transition.hpp"
 #include "wall_cues.hpp"
+#include "movement_slide.hpp"
 #include "text_plan.hpp"
 #include "puzzle_guide_owned.hpp"
 #include "puzzle_guide_targets.hpp"
@@ -143,11 +144,14 @@ struct HeldDirection {
 };
 HeldDirection heldDirection;
 Point overlapOrigin{}; // Player pose when the current digital diagonal began.
+bool slideHook=false;
+nav::SlideCapture slide;
 struct MovementBlock {
     Point position,direction;
     HeldDirection held;
     bool walking,released=false,turned=false;
     double excludedForward=0,lateralOrigin=0;
+    nav::SlideContacts slides{};
 #ifdef FFX_DEV_UTILITIES
     bool tracedRefusal=false;
     double advance=0;
@@ -853,7 +857,7 @@ void fieldMovementInput(Event&) {
     // the wall is not travel, so measure from where the diagonal began.
     if(previous.overlap && !heldDirection.stick && (!heldDirection.x || !heldDirection.y) &&
         (heldDirection.x==previous.x || heldDirection.y==previous.y) &&
-        distanceXZ(playerPosition(),overlapOrigin)<foldTravel) {
+        (blocked->slides.hits || distanceXZ(playerPosition(),overlapOrigin)<foldTravel)) {
 #ifdef FFX_DEV_UTILITIES
         traceMovementInput("settled");
 #endif
@@ -866,8 +870,21 @@ void fieldMovementInput(Event&) {
     if(blocked->turned) traceMovementInput("turn");
 #endif
 }
-enum class Contact {Same,First,Press,Turn,RequestedTurn,Forward};
-Contact manualContact(MovementBlock& block,Point player,const Event& e,double requested,bool refused) {
+enum class Contact {Same,First,Press,Turn,RequestedTurn,Forward,Edge};
+Contact manualContact(MovementBlock& block,Point player,const Event& e,double requested,bool refused,bool native) {
+    if(refused && heldDirection.active()) {
+        if(block.released || !block.held.active()) return Contact::Press;
+        if(block.turned) return Contact::Turn;
+    }
+    // A slide can travel arbitrarily far along one edge. Only a new
+    // vertex pair or a new input intent can renew native contact.
+    if(native) {
+        if(!refused) return Contact::Same;
+        // A failed vertex read still proves contact. Learn its identity
+        // silently once readable instead of announcing the hit twice.
+        if(block.slides.hits && !block.slides.known()) block.slides=slide.contacts;
+        return slide.contacts.newEdge(block.slides)?Contact::Edge:Contact::Same;
+    }
     auto& axis=block.direction;
     const double rx=e.values[3],rz=e.values[4];
     // A camera-relative hold can acquire a new world axis. Count the first
@@ -896,11 +913,10 @@ Contact manualContact(MovementBlock& block,Point player,const Event& e,double re
 #ifdef FFX_DEV_UTILITIES
     block.advance=forward-block.excludedForward;
 #endif
-    if(heldDirection.active()) {
-        if(block.released || !block.held.active()) return Contact::Press;
-        if(block.turned) return Contact::Turn;
-    } else if(block.held.active()) return Contact::Same; // Coasting after a release.
-    else if(axis.x*e.values[3]+axis.z*e.values[4]<requested*halfOctantCos) return Contact::RequestedTurn;
+    if(!heldDirection.active()) {
+        if(block.held.active()) return Contact::Same; // Coasting after a release.
+        if(axis.x*e.values[3]+axis.z*e.values[4]<requested*halfOctantCos) return Contact::RequestedTurn;
+    }
     // Test at the next refusal, after a ledge bounce can return to its
     // starting point. Require at least a tenth of a spoken step in free travel.
     // A reversal may change the axis twice in one bounce. The original
@@ -932,6 +948,7 @@ void traceMovementBlock(Contact contact,bool walking,Point player,const Event& e
     if(contact==Contact::Turn) reason="turn";
     if(contact==Contact::RequestedTurn) reason="requested-turn";
     if(contact==Contact::Forward) reason="forward";
+    if(contact==Contact::Edge) reason="edge";
     const auto prior=blocked.value_or(MovementBlock{player});
     const double dx=player.x-prior.position.x,dz=player.z-prior.position.z;
     recordLog("producer=navigation-blocked mode=%s event=%s reason=%s held=%d,%d previous=%d,%d request=%.3f,%.3f accepted=%.3f delta=%.3f,%.3f advance=%.3f axis=%.3f,%.3f pinned=%d",
@@ -940,49 +957,81 @@ void traceMovementBlock(Contact contact,bool walking,Point player,const Event& e
         accepted,dx,dz,prior.advance,prior.direction.x,prior.direction.z,pinned);
 }
 #endif
+#if defined(FFX_DEV_UTILITIES) || defined(FFX_READER_TEST)
+void traceSlide(const Event& e,Point player,unsigned flags,Contact contact) {
+    const auto hits=slide.contacts.hits;
+    if(!logCaptureHandler.load() || (!hits && !e.before[3] && !heldDirection.active())) return;
+    const auto* changed=contact==Contact::Edge?slide.contacts.newEdge(blocked->slides):nullptr;
+    const auto edge=changed?*changed:hits?slide.contacts.edges[0]:nav::SlideEdge{};
+    recordLog("producer=navigation-blocked event=slide hits=%u corner=%d request=%.3f,%.3f delta=%.3f,%.3f "
+        "edge=%d,%d,%d/%d,%d,%d s=%.6f flagsBefore=0x%x flagsAfter=0x%x collisionMode=%u",
+        hits,hits==4,e.values[3],e.values[4],player.x-e.values[0],player.z-e.values[2],
+        edge.a[0],edge.a[1],edge.a[2],edge.b[0],edge.b[1],edge.b[2],read<float>(address(0xf01a50)),
+        static_cast<unsigned>(e.before[2]),flags,read<unsigned>(address(slide_rva::CollisionMode)));
+}
+#endif
 void movementBefore(Event& e) {
+    slide.player=0;
+    e.before[3]=slide.contacts.hits;
+    slide.contacts.hits=0;
     if(inBattle() || scene || airshipNavigationUiActive()) return;const auto player=playerActor();if(!player || !read<uint16_t>(player+2)) return;
-    e.before[0]=player;e.values[0]=read<float>(player+0xc);e.values[1]=read<float>(player+0x10);e.values[2]=read<float>(player+0x14);e.values[3]=read<float>(player+0x4c);e.values[4]=read<float>(player+0x54);e.before[1]=(read<unsigned>(player+0x194)&0x200)!=0;
+    e.before[0]=player;e.values[0]=read<float>(player+0xc);e.values[1]=read<float>(player+0x10);e.values[2]=read<float>(player+0x14);e.values[3]=read<float>(player+0x4c);e.values[4]=read<float>(player+0x54);
+    e.before[2]=read<unsigned>(player+0x194);e.before[1]=(e.before[2]&0x200)!=0;
+    if(slideHook && player==read<uintptr_t>(address(0xf00740))) slide.player=player;
 }
 void movementAfter(Event& e) {
+    slide.player=0;
     if(inBattle() || scene || airshipNavigationUiActive() || !e.before[0] || static_cast<uintptr_t>(e.before[0])!=playerActor()) return;
     const auto player=playerPosition();const double requested=std::hypot(e.values[3],e.values[4]),accepted=distanceXZ(player,{e.values[0],e.values[1],e.values[2]});
     // Only a new blocked pose reads the copied leg. A read on every movement
     // update spent the held copy that the walk's own read relies on.
     const bool walking=autoWalkActive();
-    const bool obstructed=e.before[1] && requested>.05 && accepted<std::min(.05,requested*.02);
+    const auto flags=slideHook?read<unsigned>(static_cast<uintptr_t>(e.before[0])+0x194):0;
+    // A push is applied inside the mover. Prefer any actual edge hit,
+    // including one on the second pass, to the actor displacement.
+    const bool npc=slideHook && !walking && !slide.contacts.hits && (flags&0x20);
+    const bool native=slideHook && !walking && !npc;
+    const bool obstructed=!native && e.before[1] && requested>.05 && accepted<std::min(.05,requested*.02);
     // An assisted push can take several refused steps into the pedestal
     // before handoff. Only stray touches publish a contact hold.
     const bool pedestal=pedestalMovement();
     const bool coasting=!walking && canceledWalkCoasting();
     // A single refused step can precede a recoverable pedestal handoff.
     // Confirm it on the next movement only for assisted steering.
-    const bool sustained=obstructed && !pedestal && !coasting && (!walking || refusedWalkStep);
+    const bool manual=!walking && !pedestal && !coasting && (!slideHook || heldDirection.active());
+    const bool sustained=obstructed && (manual || (walking && !pedestal && refusedWalkStep));
     refusedWalkStep=walking && obstructed && !pedestal;
     // A pinned manual hold counts as refused even when no single update does.
-    const bool pinned=pinnedHold.update(e,player,requested,!walking && !pedestal && !coasting);
-    const bool refused=sustained || pinned;
+    const bool pinned=pinnedHold.update(e,player,requested,manual && !native);
+    const bool hit=native && manual && e.before[1] && slide.contacts.hits;
+    const bool refused=hit || sustained || pinned;
     if(blocked && (blocked->walking!=walking || pedestal || coasting || (walking && !sustained))) blocked.reset();
     auto contact=blocked?Contact::Same:Contact::First;
-    if(blocked && !walking) contact=manualContact(*blocked,player,e,requested,refused);
+    if(blocked && !walking) contact=manualContact(*blocked,player,e,requested,refused,native);
+#if defined(FFX_DEV_UTILITIES) || defined(FFX_READER_TEST)
+    if(slideHook) traceSlide(e,player,flags,contact);
+#endif
 #ifdef FFX_DEV_UTILITIES
     if(refused && contact==Contact::First && !walking && heldDirection.active() && !firstHold.frames && logCaptureHandler.load())
         firstHold.begin(PressSample::FirstHold,{e.values[0],e.values[1],e.values[2]});
     pressSample.movement(e,requested,accepted,pinned);
     firstHold.movement(e,requested,accepted,pinned);
 #endif
-    // Only the window needs the control test. A refused update has none.
-    if(refused && contact!=Contact::Same && (sustained || !nativeFieldControlReason())) {
+    // A script can also hit an edge. Require player control for native
+    // manual contact and for the displacement window.
+    if(refused && contact!=Contact::Same && ((sustained && !npc) || !nativeFieldControlReason())) {
         NavLeg leg;
         const bool settling=walking && navLeg(leg) && (leg.arrived || leg.pendingObservation) && inInteractionZone(leg.target.zone,player);
 #ifdef FFX_DEV_UTILITIES
         if(!settling) traceMovementBlock(contact,walking,player,e,accepted,pinned);
 #endif
-        blocked=MovementBlock{player,{e.values[3]/requested,0,e.values[4]/requested},heldDirection,walking};
+        const Point axis=requested>0?Point{e.values[3]/requested,0,e.values[4]/requested}:Point{};
+        blocked=MovementBlock{player,axis,heldDirection,walking};
+        if(hit) blocked->slides=slide.contacts;
         if(!settling) output(L"Movement blocked",false,"navigation-blocked");
 #ifdef FFX_DEV_UTILITIES
         else traceMovementBlock(contact,walking,player,e,accepted,pinned,"arrival");
-    } else if(obstructed || pinned) {
+    } else if(obstructed || pinned || hit) {
         const char* reason=pedestal?"pedestal":coasting?"canceled-walk":!refused?"first-assisted-refusal":
             contact!=Contact::Same?"control":blocked && blocked->released?"released":"same-contact";
         traceMovementBlock(contact,walking,player,e,accepted,pinned,reason);
@@ -1048,7 +1097,7 @@ void resetNavigation() {
 #ifdef FFX_DEV_UTILITIES
     pressSample={};firstHold={};
 #endif
-    heldDirection={};overlapOrigin={};pinnedHold={};blocked.reset();refusedWalkStep=false;canceledWalkInput=~0u;
+    heldDirection={};overlapOrigin={};pinnedHold={};slide={};blocked.reset();refusedWalkStep=false;canceledWalkInput=~0u;
     if(floorPanelChunk.exchange(0)) floorPanelRevision.fetch_add(1);
     floorPanelScriptActive=false;floorPanelScriptDirty=false;
     nav::invalidateNavigationIntents();nav::resetNavigationObservations();resetReachability();
@@ -1066,6 +1115,9 @@ void installNavigation() {
     hook(0x382730,nullptr,[](Event&) {setFieldAudioAllowed(!inBattle() && !airshipNavigationUiActive());resetBattle();if(interested.load()) nav::requestNavigationScene();});
     hook(0x471d10,nullptr,fieldMovementInput);
     hook(0x43e9e0,wallBefore,wallAfter);hook(0x43d3b0,movementBefore,movementAfter);hook(0x45bf70,interactionBefore,interactionAfter);hook(0x45c140,interactionBefore,interactionAfter);
+    slideHook=nativeProfile==NativeProfile::Installed && extendedAddresses.count(slide_rva::Enter) &&
+        hook(slide_rva::Enter,[](Event& e){slide.enter(e);},nullptr);
+    recordLog("navigation wall contact: native-slide=%d",slideHook);
     hook(0x43ea00,nullptr,collisionChanged);hook(0x464180,panelScriptBefore,panelScriptAfter);
     hotkey(VK_OEM_3,[](bool shift) {enqueue(nav::Query::Scan,shift,true);});hotkey(VK_OEM_6,[](bool shift) {if(!inBattle()) enqueue(nav::Query::Next,shift,true);});hotkey(VK_OEM_4,[](bool shift) {if(!inBattle()) enqueue(nav::Query::Previous,shift,true);});
     hotkey('P',[](bool shift) {if(!inBattle()) enqueue(nav::Query::Distance,shift);});hotkey(VK_OEM_5,[](bool shift) {if(sphereGridOpen()) spherePathKey(shift);else pathKey(shift);});

@@ -391,6 +391,8 @@ cl /nologo /W4 /EHa /std:c++17 /MT /DFFX_READER_TEST /Fo"%TEST_BUILD%\\" /Fe:"%T
 set "READER_BUILD_RC=%errorlevel%"
 popd
 if not "%READER_BUILD_RC%"=="0" goto failed
+.\reader_fixture.exe --native-slide
+if not "%errorlevel%"=="0" goto failed
 .\reader_fixture.exe
 if not "%errorlevel%"=="0" goto failed
 .\reader_fixture.exe --installed-profile

@@ -1,4 +1,4 @@
-# FFX current memory — December18
+# FFX current memory — December 21
 
 The fork uses upstream's [1.0.4 release numbering](Docs/release.md) and
 reviewed FFX behavior. Its additional navigation and field input behavior
@@ -32,15 +32,14 @@ feedback after cancellation and contact, and Macalania launch directions.
 A refused walk now releases armed pedestal consent. The original silent
 start did not log the failed guard. Check the cold request in gameplay.
 
-Rounds 44 to 47 left Left re-presses silent at the Djose Temple wall and
-courtyard ledge. Round 47 showed the cause: collision reports a pinned
-actor's corrections as accepted travel, so no update qualified as a
-refusal. The [movement cue](Docs/features/navigation/index.md) now also
-compares travel with the request over 8, 16 and 32 updates. A quick digital
-turn settles within eight frames unless the actor travels 0.6 units.
-The fixtures replay the round 47 samples. The 5% share, the bounce size
-at an oblique full request and speech timing
-still need [live checks](Docs/plan.md#ffx-follow-ups) on this revision.
+Rounds 44 to 47 left repeated Left presses silent at the Djose Temple
+wall and courtyard ledge. The [movement cue](Docs/features/navigation/index.md)
+now uses player slide calls at Installed RVA `43E180` inside `43D3B0`.
+The first hit per press, turn or different edge speaks even during travel.
+The 8, 16 and 32 update windows remain for unavailable hooks and actor
+pushes without a slide. Round 48 [live checks](Docs/plan.md#ffx-follow-ups)
+must compare the development `event=slide` hit counts, flags and vertices
+with actual speech, especially on a stationary re-press and a quick roll.
 
 Round 47 also gave three navigation findings. An Auto walk start now
 waits up to eight native input updates when its leg read overlaps a
@@ -62,13 +61,11 @@ Both Kilika recess 1 approaches now use precision steering around the
 live pedestal. The two-resume limit is unchanged. Verify the walks
 after taking the Glyph Sphere and after inserting the Kilika Sphere.
 
-Before these wall changes the default FFX proxy and launcher built
-successfully. The full offline x86 suite passed with 317 PASS lines and
-zero failures or skips, including both
-development and non-development Auto walk focus checks. Both reader
-profiles used the qualified 371-byte Steam battle HP replay.
-The 263-byte reference replay was unavailable. Gameplay verification of this
-combination is pending.
+The default development proxy and launcher built without warnings.
+The full offline x86 suite passed with 323 PASS lines and no failures
+or skips. The synthetic native slide case and both displacement reader
+profiles passed. Both profiles used the 371-byte Steam battle HP replay.
+The 263-byte reference replay was unavailable. Gameplay verification is pending.
 
 ## Upstream review and release history
 

@@ -112,21 +112,39 @@ then a blocked cardinal direction during one turn. The diagonal speaks
 immediately. If one key lifts within eight input frames (about 267 ms at
 30 frames per second), the remaining key takes over the contact silently.
 The count starts when the keys overlap. A longer hold ends that allowance.
-So does net travel of 0.6 world units from the pose where the keys first
-overlapped. One accepted update does not end it: collision corrected a
-refused diagonal by 0.183 units in a logged roll, while a free run update
-covers 1.9. Stick turns retain their angle test.
+Stick turns retain their angle test. On a native slide, travel along the
+edge does not split a quick turn into two contacts. The displacement
+fallback ends the allowance at 0.6 world units of net travel.
 
-A native refusal is an update with actor flag `0x200` that accepts under
-2% of the request, at most 0.05 units. A pinned actor does not always
-produce one. Collision can return its corrections as accepted travel on
-every update of a hold. Logged re-presses into a wall accepted 0.047 to
-0.188 units an update, and a long hold bounced by 0.51, while the actor's
-position stayed the same. The hook reads the pose, the request and the
-flag. It has no native collision result.
+The Installed FFX profile has an optional slide signature at RVA
+`43E180`. Only a unique match at that address qualifies the edge globals.
+The first nine bytes form three whole instructions. MinHook relocates them
+through the standard hook adapter. The signature masks the stack cookie
+address. The Reference profile lacks evidence for this layout. Unknown
+executables still fail the reader's existing hash check.
 
-The movement hook (`43D3B0`) therefore also compares travel with the
-request over the last 8, 16 and 32 eligible updates (about 0.27, 0.53
+The field mover (`43D3B0`) opens one capture for the controlled actor.
+The nested slide entry accepts only that parent and the actor's `+3C`
+start vector. Each call proves one step refusal. It immediately copies two
+signed 16-bit XYZ triples through the shared pointers at Installed RVAs
+`F01AEC` and `F01AF0`. Another actor can replace those pointers before the
+mover returns. Four failed attempts block a whole map move. A push can
+add a second pass, so the capture holds eight pairs.
+
+On return, the first hit during a manual hold with player flag `0x200`
+and field control queues the cue, even during a slide. A press after
+release, a turn or a new vertex pair speaks once. Endpoint order and
+retry order do not matter. A free update between hits does not re-arm
+the same edge. The press ramp can move freely before the first hit.
+An unreadable pair still counts as contact. Its first readable identity
+is learned silently.
+
+Without the hook, or when no slide occurs and the actor's return flags
+include push bit `0x20`, manual feedback uses the displacement fallback.
+One refusal accepts under 2% of the request, at most 0.05 units. Djose
+re-presses accepted 0.047 to 0.188 units on individual updates while the
+actor stayed near the same place. The fallback also compares travel with
+the request over the last 8, 16 and 32 eligible updates (about 0.27, 0.53
 and 1.07 s). An update is eligible under manual steering with a held
 direction, flag `0x200` and a request above 0.05 units. Any other update,
 a release or a turn beyond 22.5 degrees restarts the history. The hold
@@ -134,7 +152,7 @@ is pinned when every pose in one window, including the current pose,
 lies within 5% of that window's summed request from its first pose.
 The longer windows cover a bounce too wide for the short one.
 
-A pinned hold follows the contact rules of a native refusal. A fresh
+A pinned hold follows the contact rules of a displacement refusal. A fresh
 press, a turn or forward progress speaks once. The same contact stays
 quiet. A pinned cue also requires native player control. The game ramps
 the request of a new press, so the earliest pinned verdict falls on the
@@ -144,7 +162,7 @@ run. A slower creep counts as blocked, and a slide that ends pinned
 speaks once. Auto walk, pedestal ownership and canceled-walk coasting
 exclude the pinned test. Confirm the share in gameplay.
 
-At the next refusal, the movement hook (`43D3B0`) checks for at least
+At the next displacement refusal, the movement hook checks for at least
 0.1 spoken step (1.113 world units) of forward travel and displacement from
 the original contact. A lateral shift over 0.1 world units excludes the
 progress up to that point. A refusal below the minimum does the same.
@@ -158,14 +176,21 @@ A refused request alone cannot change the axis. A bounce back to the
 original contact stays quiet even after two reversals. Changing steering
 ownership or resetting the field clears the contact.
 
-Development builds send bounded `producer=navigation-blocked` packets to
-the log worker. Each cue has `event=cue`. Records with `event=input` mark
+Startup reports `navigation wall contact: native-slide=1` when registration
+succeeds and `native-slide=0` for fallback. Development builds send bounded
+`producer=navigation-blocked` packets to the log worker. The movement return
+records `event=slide` on held updates, hits and the first clear update.
+It includes the hit count, request and actual X/Z delta, the first or newly
+encountered pair, scale, both actor flag words and the collision mode.
+`corner=1` marks four hits. Check for a second pass if push bit `0x20` is set.
+An all-zero pair supplies no edge identity. `event=cue reason=edge` marks
+a new pair without a press or turn. Records with `event=input` mark
 a turn, release, fresh press or a diagonal settling on one direction
 (`reason=settled`). A press can precede a refusal or lead to free movement.
 A refused or pinned fresh push gives `event=cue reason=new-press`. Cue and
 suppressed records end with `pinned=1` when the window test found the hold
 pinned on that update. The first suppressed refusal per contact has
-`event=suppressed`. Its `reason=control` marks a pinned hold without
+`event=suppressed`. Its `reason=control` marks a contact without
 native player control. Suppressed assistance without
 a contact is limited to one record per 100 ms. Cue and input records have
 no time filter. Compare `held` and `previous` in input coordinates with
