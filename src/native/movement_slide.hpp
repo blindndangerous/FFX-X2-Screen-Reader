@@ -10,6 +10,24 @@ struct SlideEdge {
     bool same(const SlideEdge& other) const {
         return (a==other.a && b==other.b) || (a==other.b && b==other.a);
     }
+    bool joins(const SlideEdge& other) const {
+        return a==other.a || a==other.b || b==other.a || b==other.b;
+    }
+    bool continues(const SlideEdge& other) const {
+        if(same(other)) return true;
+        // Compare rays pointing away from an exact shared XYZ endpoint.
+        // The courtyard bends by up to 39 degrees per seam. Fold up to
+        // one octant in XZ, leaving a sharp corner as a different wall.
+        if(!joins(other)) return false;
+        const bool atA=a==other.a || a==other.b;
+        const auto& joint=atA?a:b;
+        const auto& from=atA?b:a;
+        const auto& to=joint==other.a?other.b:other.a;
+        const int64_t x=from[0]-joint[0],z=from[2]-joint[2];
+        const int64_t u=to[0]-joint[0],v=to[2]-joint[2];
+        const auto dot=x*u+z*v,cross=x*v-z*u;
+        return dot<0 && cross>=dot && cross<=-dot;
+    }
 };
 
 // Up to four refusals per map move. An actor push can cause a second
@@ -18,18 +36,28 @@ struct SlideContacts {
     std::array<SlideEdge,8> edges{};
     unsigned hits=0;
 
-    bool contains(const SlideEdge& edge) const {
-        for(unsigned i=0;i<hits;++i) if(edges[i].same(edge)) return true;
+    bool contains(const SlideEdge& edge,bool foldSeams) const {
+        for(unsigned i=0;i<hits;++i)
+            if(foldSeams?edges[i].continues(edge):edges[i].same(edge)) return true;
         return false;
     }
     bool known() const {
         for(unsigned i=0;i<hits;++i) if(edges[i].known()) return true;
         return false;
     }
-    const SlideEdge* newEdge(const SlideContacts& previous) const {
+    const SlideEdge* newEdge(const SlideContacts& previous,bool foldSeams=false) const {
         for(unsigned i=0;i<hits;++i)
-            if(edges[i].known() && !previous.contains(edges[i])) return &edges[i];
+            if(edges[i].known() && !previous.contains(edges[i],foldSeams)) return &edges[i];
         return nullptr;
+    }
+    // A sharp corner can report its two faces on separate moves before
+    // retrying both together. Keep the other face in the latch only.
+    void rememberCorner(const SlideContacts& previous) {
+        if(hits!=1) return;
+        for(unsigned i=0;i<previous.hits;++i) {
+            const auto& side=previous.edges[i];
+            if(side.known() && edges[0].joins(side)) {edges[hits++]=side;return;}
+        }
     }
 };
 

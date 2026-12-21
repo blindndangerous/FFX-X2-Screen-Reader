@@ -855,8 +855,9 @@ void fieldMovementInput(Event&) {
     // Overlapping keys can give several diagonal field updates before one
     // key lifts. The diagonal already spoke for this turn. Jitter against
     // the wall is not travel, so measure from where the diagonal began.
-    if(previous.overlap && !heldDirection.stick && (!heldDirection.x || !heldDirection.y) &&
-        (heldDirection.x==previous.x || heldDirection.y==previous.y) &&
+    const bool lift=!previous.stick && previous.x && previous.y && !heldDirection.stick &&
+        (!heldDirection.x || !heldDirection.y) && (heldDirection.x==previous.x || heldDirection.y==previous.y);
+    if(previous.overlap && lift &&
         (blocked->slides.hits || distanceXZ(playerPosition(),overlapOrigin)<foldTravel)) {
 #ifdef FFX_DEV_UTILITIES
         traceMovementInput("settled");
@@ -864,6 +865,9 @@ void fieldMovementInput(Event&) {
         blocked->held=heldDirection;
         return;
     }
+    // The two key-ups can straddle one poll. Keep the diagonal latched
+    // until the next input sample confirms a cardinal or a full release.
+    if(lift && slideHook) return;
     // A player can probe along a wall and turn back before the next refusal.
     blocked->turned=turnedFrom(blocked->held);
 #ifdef FFX_DEV_UTILITIES
@@ -874,16 +878,26 @@ enum class Contact {Same,First,Press,Turn,RequestedTurn,Forward,Edge};
 Contact manualContact(MovementBlock& block,Point player,const Event& e,double requested,bool refused,bool native) {
     if(refused && heldDirection.active()) {
         if(block.released || !block.held.active()) return Contact::Press;
-        if(block.turned) return Contact::Turn;
+        if(block.turned) {
+            // A direct digital reversal still sends decaying requests into
+            // the old wall. Wait for the mover to change direction or wall.
+            if(native && !heldDirection.stick && !block.held.stick &&
+                heldDirection.x==-block.held.x && heldDirection.y==-block.held.y &&
+                block.direction.x*e.values[3]+block.direction.z*e.values[4]>0 &&
+                !slide.contacts.newEdge(block.slides,true)) return Contact::Same;
+            return Contact::Turn;
+        }
     }
-    // A slide can travel arbitrarily far along one edge. Only a new
-    // vertex pair or a new input intent can renew native contact.
+    // A slide can travel arbitrarily far along a wall. Follow its local
+    // seams so a long curve and either side of a retry stay one contact.
     if(native) {
         if(!refused) return Contact::Same;
         // A failed vertex read still proves contact. Learn its identity
         // silently once readable instead of announcing the hit twice.
-        if(block.slides.hits && !block.slides.known()) block.slides=slide.contacts;
-        return slide.contacts.newEdge(block.slides)?Contact::Edge:Contact::Same;
+        if((!block.slides.hits || block.slides.known()) && slide.contacts.newEdge(block.slides,true))
+            return Contact::Edge;
+        if(slide.contacts.newEdge(block.slides)) block.slides=slide.contacts;
+        return Contact::Same;
     }
     auto& axis=block.direction;
     const double rx=e.values[3],rz=e.values[4];
@@ -961,7 +975,7 @@ void traceMovementBlock(Contact contact,bool walking,Point player,const Event& e
 void traceSlide(const Event& e,Point player,unsigned flags,Contact contact) {
     const auto hits=slide.contacts.hits;
     if(!logCaptureHandler.load() || (!hits && !e.before[3] && !heldDirection.active())) return;
-    const auto* changed=contact==Contact::Edge?slide.contacts.newEdge(blocked->slides):nullptr;
+    const auto* changed=contact==Contact::Edge?slide.contacts.newEdge(blocked->slides,true):nullptr;
     const auto edge=changed?*changed:hits?slide.contacts.edges[0]:nav::SlideEdge{};
     recordLog("producer=navigation-blocked event=slide hits=%u corner=%d request=%.3f,%.3f delta=%.3f,%.3f "
         "edge=%d,%d,%d/%d,%d,%d s=%.6f flagsBefore=0x%x flagsAfter=0x%x collisionMode=%u",
@@ -989,7 +1003,10 @@ void movementAfter(Event& e) {
     const auto flags=slideHook?read<unsigned>(static_cast<uintptr_t>(e.before[0])+0x194):0;
     // A push is applied inside the mover. Prefer any actual edge hit,
     // including one on the second pass, to the actor displacement.
-    const bool npc=slideHook && !walking && !slide.contacts.hits && (flags&0x20);
+    // Bit 0x20 can outlast the push. A free step with the requested pose
+    // provides no actor correction and must not feed the pinned history.
+    const bool npc=slideHook && !walking && !slide.contacts.hits && (flags&0x20) &&
+        (player.x!=e.values[0]+e.values[3] || player.z!=e.values[2]+e.values[4]);
     const bool native=slideHook && !walking && !npc;
     const bool obstructed=!native && e.before[1] && requested>.05 && accepted<std::min(.05,requested*.02);
     // An assisted push can take several refused steps into the pedestal
@@ -1026,8 +1043,12 @@ void movementAfter(Event& e) {
         if(!settling) traceMovementBlock(contact,walking,player,e,accepted,pinned);
 #endif
         const Point axis=requested>0?Point{e.values[3]/requested,0,e.values[4]/requested}:Point{};
-        blocked=MovementBlock{player,axis,heldDirection,walking};
-        if(hit) blocked->slides=slide.contacts;
+        MovementBlock next{player,axis,heldDirection,walking};
+        if(hit) {
+            next.slides=slide.contacts;
+            if(contact==Contact::Edge) next.slides.rememberCorner(blocked->slides);
+        }
+        blocked=next;
         if(!settling) output(L"Movement blocked",false,"navigation-blocked");
 #ifdef FFX_DEV_UTILITIES
         else traceMovementBlock(contact,walking,player,e,accepted,pinned,"arrival");

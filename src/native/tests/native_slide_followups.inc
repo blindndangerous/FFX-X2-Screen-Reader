@@ -8,6 +8,17 @@ static void checkSlidePacket(const char* expected) {
     if(slidePacket.formatter) slidePacket.formatter(slidePacket,line,sizeof(line));
     check(std::strstr(line,expected)!=nullptr,expected);
 }
+struct FixtureEdge {
+    using Vertex=std::array<int16_t,3>;
+    Vertex a{-50,12,100},b{-50,12,200};
+    bool readable=true;
+    FixtureEdge(int edge):readable(edge!=0) {
+        if(edge==2) b[0]=100;
+        if(edge==-1) std::swap(a,b);
+    }
+    FixtureEdge(Vertex from,Vertex to):a(from),b(to) {}
+};
+#include "native_slide_r49.inc"
 // Synthetic field with the controlled actor in slot one. Drive the actual
 // nested callbacks and overwrite the shared vertices before movement returns.
 void nativeSlideFixture() {
@@ -23,29 +34,29 @@ void nativeSlideFixture() {
     const auto hold=[](uint16_t bits) {
         set<uint16_t>(0xf27080,bits);event(0x471d10,0);++fixtureInputRevision;
     };
-    const auto hit=[&](unsigned who,int edge,unsigned parent=0x43d3b0) {
-        int16_t a[4]={-50,12,100,0},b[4]={-50,12,200,0};
-        if(edge==2) b[0]=100;
-        if(edge==-1) std::swap(a,b);
-        write<uintptr_t>(testBase+0xf01aec,edge?reinterpret_cast<uintptr_t>(a):0);
-        write<uintptr_t>(testBase+0xf01af0,reinterpret_cast<uintptr_t>(b));
+    const auto hit=[&](unsigned who,FixtureEdge edge,unsigned parent=0x43d3b0) {
+        write<uintptr_t>(testBase+0xf01aec,edge.readable?reinterpret_cast<uintptr_t>(edge.a.data()):0);
+        write<uintptr_t>(testBase+0xf01af0,reinterpret_cast<uintptr_t>(edge.b.data()));
         Event e;e.rva=slide;e.parentRva=parent;e.epoch=generation();e.args[0]=address(who)+0x3c;
         listeners[slide][0].enter(e);
-        a[0]=b[0]=0;
+        edge.a[0]=edge.b[0]=0;
     };
-    const auto move=[&](std::initializer_list<int> edges,float dx=0,float dz=0,unsigned flags=0x200) {
-        set<float>(actor+0x4c,-1.9f);set<float>(actor+0x54,dz);
-        set<unsigned>(actor+0x194,0x200);
+    const auto step=[&](std::initializer_list<FixtureEdge> edges,float rx,float rz,float dx,float dz,unsigned before,unsigned flags) {
+        set<float>(actor+0x4c,rx);set<float>(actor+0x54,rz);
+        set<unsigned>(actor+0x194,before);
         const auto prior=slidePackets;
         event(mover,0,[&] {
             hit(other,2);hit(actor,2,0);
-            for(int edge:edges) hit(actor,edge);
+            for(const auto& edge:edges) hit(actor,edge);
             hit(other,2);
             check(slidePackets==prior,"slide entry never submits a log record");
             set<unsigned>(actor+0x194,flags);
             set<float>(actor+0xc,read<float>(address(actor+0xc))+dx);
             set<float>(actor+0x14,read<float>(address(actor+0x14))+dz);
         });
+    };
+    const auto move=[&](std::initializer_list<FixtureEdge> edges,float dx=0,float dz=0,unsigned flags=0x200) {
+        step(edges,-1.9f,dz,dx,dz,0x200,flags);
     };
     const auto cues=[](size_t expected,const char* message) {
         check(said.size()==expected && (!expected || (said.back().first==L"Movement blocked" && !said.back().second)),message);
@@ -76,7 +87,7 @@ void nativeSlideFixture() {
     cues(4,"a quick diagonal roll along one wall speaks once even after real slide travel");
     for(int i=0;i<25;++i) {hold(Up|Left);move({1},-1,1);}
     cues(5,"a held diagonal speaks once along one edge");
-    hold(Left);move({1});
+    hold(Left);move({1});hold(Left);move({1});
     cues(6,"a turn after a deliberate diagonal speaks again");
     move({1,2});move({2});
     cues(7,"a different vertex pair speaks once without a turn");
@@ -110,6 +121,7 @@ void nativeSlideFixture() {
         move({2,1,2,1,1,2,1,2},0,0,0x220);
         cues(14+i,"reordered full passes keep the corner latched");
     }
+    replayDjoseSlides(hold,step,cues);
     logCaptureHandler.store(nullptr);
     std::puts("PASS: native player slide, free motion, corner, re-press, diagonal, edge change, NPC fallback and field gates.");
 }

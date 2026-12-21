@@ -112,6 +112,11 @@ then a blocked cardinal direction during one turn. The diagonal speaks
 immediately. If one key lifts within eight input frames (about 267 ms at
 30 frames per second), the remaining key takes over the contact silently.
 The count starts when the keys overlap. A longer hold ends that allowance.
+With native slides, a lift after a long diagonal needs one more input
+sample to confirm the remaining direction. Releasing both keys across a
+single poll stays silent. A direct digital reversal can still slide along
+the previous wall as the old request slows. Its cue waits for a hit with
+the new request direction or a different wall.
 Stick turns retain their angle test. On a native slide, travel along the
 edge does not split a quick turn into two contacts. The displacement
 fallback ends the allowance at 0.6 world units of net travel.
@@ -133,14 +138,20 @@ add a second pass, so the capture holds eight pairs.
 
 On return, the first hit during a manual hold with player flag `0x200`
 and field control queues the cue, even during a slide. A press after
-release, a turn or a new vertex pair speaks once. Endpoint order and
-retry order do not matter. A free update between hits does not re-arm
-the same edge. The press ramp can move freely before the first hit.
+release, a turn or a new wall speaks once. Adjacent edges with an exact
+shared XYZ endpoint and a bend of at most 45 degrees in XZ continue the
+same wall. The largest observed courtyard bend was 38.84 degrees. The
+latch follows each seam and keeps both sides of a sharp junction when
+the mover retries them separately. Endpoint order and retry order do not
+matter. A free update between hits does not re-arm the same edge. The
+press ramp can move freely before the first hit.
 An unreadable pair still counts as contact. Its first readable identity
 is learned silently.
 
-Without the hook, or when no slide occurs and the actor's return flags
-include push bit `0x20`, manual feedback uses the displacement fallback.
+Without the hook, manual feedback uses the displacement fallback. With
+the hook, the fallback requires zero hits, push bit `0x20` on return and
+an X/Z position different from the requested endpoint. The bit can stay
+set through free travel. A positive hit always takes priority.
 One refusal accepts under 2% of the request, at most 0.05 units. Djose
 re-presses accepted 0.047 to 0.188 units on individual updates while the
 actor stayed near the same place. The fallback also compares travel with
@@ -182,9 +193,11 @@ succeeds and `native-slide=0` for fallback. Development builds send bounded
 records `event=slide` on held updates, hits and the first clear update.
 It includes the hit count, request and actual X/Z delta, the first or newly
 encountered pair, scale, both actor flag words and the collision mode.
-`corner=1` marks four hits. Check for a second pass if push bit `0x20` is set.
+`corner=1` marks four hits. A single pass that exhausts all four tries
+does not move. An actor push can combine two passes in one count. The
+push bit alone cannot establish whether a second pass ran.
 An all-zero pair supplies no edge identity. `event=cue reason=edge` marks
-a new pair without a press or turn. Records with `event=input` mark
+a new wall without a press or turn. Records with `event=input` mark
 a turn, release, fresh press or a diagonal settling on one direction
 (`reason=settled`). A press can precede a refusal or lead to free movement.
 A refused or pinned fresh push gives `event=cue reason=new-press`. Cue and

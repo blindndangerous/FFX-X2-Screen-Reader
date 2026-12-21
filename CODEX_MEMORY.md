@@ -35,11 +35,12 @@ start did not log the failed guard. Check the cold request in gameplay.
 Rounds 44 to 47 left repeated Left presses silent at the Djose Temple
 wall and courtyard ledge. The [movement cue](Docs/features/navigation/index.md)
 now uses player slide calls at Installed RVA `43E180` inside `43D3B0`.
-The first hit per press, turn or different edge speaks even during travel.
-The 8, 16 and 32 update windows remain for unavailable hooks and actor
-pushes without a slide. Round 48 [live checks](Docs/plan.md#ffx-follow-ups)
-must compare the development `event=slide` hit counts, flags and vertices
-with actual speech, especially on a stationary re-press and a quick roll.
+Round 48c recorded successful re-presses and quick rolls. A new vertex
+pair on the same wall repeated the cue. Native contact now follows
+adjacent bends through 45 degrees and confirms a long diagonal lift on
+the next input sample. A lingering push bit needs a displacement change
+before actor fallback applies. The [live checks](Docs/plan.md#ffx-follow-ups)
+still need the curved holds, release skew and a genuine four-hit corner.
 
 Round 47 also gave three navigation findings. An Auto walk start now
 waits up to eight native input updates when its leg read overlaps a

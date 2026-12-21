@@ -57,14 +57,18 @@ twice because one 0.183 correction cancelled the eight-frame allowance.
 The [movement checks](features/navigation/index.md) now use the Installed
 profile's nested slide at `43E180` to identify the first blocked step and
 its edge. The earlier displacement replays still cover actor pushes and
-unavailable hooks. Synthetic hits cannot establish the live call order.
+unavailable hooks.
 
-Recheck both Djose contacts with a re-press after release, quick rolls in
-both directions, a one-second diagonal and the curved ledge slide. Compare
-screen reader speech with `event=slide` and `event=cue`. Expect one cue
-at the first hit per press, turn or new edge even while sliding. Count
-free updates before the first hit. Verify zero hits on open ground and
-against an NPC away from walls. Check the push flag after walking away.
+Round 48c recorded prompt stationary re-presses, silent open ground
+and one turn per quick roll. The Pilgrimage Road diagonal, Temple
+curve and courtyard ledge renewed the cue at mesh seams. Two diagonal
+key releases straddled one input sample and spoke a turn. The NPC push
+bit persisted through free travel. The [movement checks](features/navigation/index.md)
+now replay those transitions. The Temple corner attempt kept moving
+with at most two hits. Recheck a stationary four-hit corner, the diagonal
+release and the curved holds including the two Treasure Chest re-presses.
+Compare actual speech with `event=slide` and `event=cue`. A new wall
+should still speak on first contact.
 Recheck Kilika step 15 after loading and resetting the pedestal. The
 round 45 push reached its destination. A genuine pedestal stall, retry
 after refusal and unrelated scripted takeover remain unobserved.
