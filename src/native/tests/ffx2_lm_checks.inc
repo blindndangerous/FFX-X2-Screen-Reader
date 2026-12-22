@@ -252,6 +252,19 @@ void vitals(uintptr_t root) {
     call(K::LmBattle,[]{});check(spoken.empty(),"unchanged dress HP silent");
     call(K::LmBattle,[&]{put(player,floorDress);});check(spoken==L"HP 17/61","losing the dress returns the HUD to the head");
     call(K::LmBattle,[]{});check(spoken.empty(),"an unworn dress never owns the HUD");
+    // Battle hits from the result block; the head node 0x1001 is a monster.
+    const auto result=node+0x800,block=result+0xf0;
+    put(node+4,40u);put(node+0x14,9);put(ptr(0x16cc838),result);put(result+0xec,1u);put(block+0xc0,uint8_t{1});
+    put(block,4u);put(block+4,40u);
+    call(K::LmBattle,[&]{put(node+0x14,5);});check(spoken==L"B 4 damage","a hit on a monster speaks its damage");
+    put(block,9u);call(K::LmBattle,[&]{put(node+0x14,0);});check(spoken==L"B 9 damage. B defeated","a hit to 0 HP is a defeat");
+    put(block,0x20000u);call(K::LmBattle,[]{});check(spoken==L"Miss","a missed attack");
+    put(block,3u|(1u<<22));put(block+4,18u);call(K::LmBattle,[&]{put(player+0x14,14);});
+    check(spoken==L"Critical, 3 damage taken. HP 14/61","a critical hit on the player is damage taken with the HUD HP");
+    put(block,0x20000u);call(K::LmBattle,[]{});check(spoken==L"Enemy missed","an enemy miss");
+    put(block,(1u<<19)|5u);put(block+4,40u);call(K::LmBattle,[]{});check(spoken.empty(),"MP and Gil kinds stay silent");
+    put(block,4u);call(K::LmLevel,[]{});check(spoken.empty(),"level calls never reread the battle result");
+    put(ptr(0x16cc838),uintptr_t{0});
     put(player,uintptr_t{0});
     call(K::LmBattle,[&]{put(player+0x14,10);put(ptr(0x9f2638),uintptr_t{0});});
     check(spoken.empty(),"leaving a dungeon during battle retires the HP update");

@@ -5,8 +5,8 @@ namespace ffx {
 namespace lm {
 inline constexpr uint8_t PopupCode[]={0x55,0x8b,0xec,0x83,0xec,0x14,0x53,0x56,0x57};
 
-// Static result printer 0x5f9a20. The two role blocks, damage kind and
-// visibility still require a live comparison before any result is spoken.
+// Result printer 0x5f9a20. The probe of 2026-12-22 matched the value with the
+// target's HP loss; misses (bits 17-18) never reach the HP writer.
 struct Hit {int value;unsigned miss,kind;bool critical;uint32_t object;};
 inline Hit unpackHit(uint32_t packed,uint32_t object) {
     const auto value=static_cast<int>(packed&0xffff)-static_cast<int>(packed&0x10000);

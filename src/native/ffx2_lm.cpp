@@ -2,11 +2,13 @@
 #if FFX2_EXPERIMENTAL_NAVIGATION
 #include "ffx2_lm.hpp"
 #include "ffx2_lm_text.hpp"
+#include "ffx2_lm_grid.hpp"
 #include "events.hpp"
 #include "profile.hpp"
 #include "log_capture.hpp"
 #include "speech_domains.hpp"
 #include "vitals_text.hpp"
+#include <algorithm>
 #include <cstring>
 
 namespace ffx {
@@ -75,25 +77,30 @@ struct DressHp {uint32_t uid=0;int hp=0,maximum=0;};
 constexpr unsigned DressLimit=8;
 struct StatsView {Vitals player{};unsigned dresses=0;DressHp dress[DressLimit]{};};
 static_assert(sizeof(StatsView)<=sizeof(Event::copied));
-bool statsView(StatsView& out) {
-    bool found=false;
+// Visits rules nodes (+0 next, +4 uid, +8 id) until visit returns false.
+template<class Visit> void walkNodes(Visit visit) {
     auto node=read<uintptr_t>(at(Key::LmNodeHead));
     for(unsigned i=0;i<128 && node && node<=UINTPTR_MAX-0x30;++i) {
         uint32_t links[3]{};
-        if(!copy(node,links,sizeof links)) break;
-        if(!found && (links[2]&0xffff)<=2) { // Same player predicate as 0x6006b0.
-            auto& p=out.player;p.uid=links[1];p.id=links[2]&0xffff;
-            if(!copy(node+0x10,&p.level,3*sizeof(int)) || p.level<1 || p.level>99 ||
-               p.maximum<=0 || p.hp<0 || p.hp>p.maximum) return false;
-            found=true;
-        } else if(((links[2]>>12)&0xf)==5 && out.dresses<DressLimit) {
-            auto& d=out.dress[out.dresses];d.uid=links[1];
-            if(copy(node+0x28,&d.hp,2*sizeof(int)) && d.maximum>0 && d.hp>=0 && d.hp<=d.maximum) ++out.dresses;
-        }
-        if(node==links[0]) break;
+        if(!copy(node,links,sizeof links) || !visit(node,links[1],links[2]&0xffff) || node==links[0]) return;
         node=links[0];
     }
-    return found;
+}
+bool statsView(StatsView& out) {
+    bool found=false,valid=true;
+    walkNodes([&](uintptr_t node,uint32_t uid,uint32_t id) {
+        if(!found && id<=2) { // Same player predicate as 0x6006b0.
+            auto& p=out.player;p.uid=uid;p.id=id;
+            valid=copy(node+0x10,&p.level,3*sizeof(int)) && p.level>=1 && p.level<=99 &&
+                p.maximum>0 && p.hp>=0 && p.hp<=p.maximum;
+            found=true;
+        } else if(((id>>12)&0xf)==5 && out.dresses<DressLimit) {
+            auto& d=out.dress[out.dresses];d.uid=uid;
+            if(copy(node+0x28,&d.hp,2*sizeof(int)) && d.maximum>0 && d.hp>=0 && d.hp<=d.maximum) ++out.dresses;
+        }
+        return valid;
+    });
+    return found && valid;
 }
 const DressHp* findDress(const StatsView& view,uint32_t uid) {
     for(unsigned i=0;i<view.dresses && i<DressLimit;++i) if(view.dress[i].uid==uid) return &view.dress[i];
@@ -114,6 +121,61 @@ void hudVitals(const StatsView& old,const StatsView& now,Vitals& before,Vitals& 
     if(is) {after.hp=is->hp;after.maximum=is->maximum;}
     else wornDress=0;
 }
+// HP hits of one 0x5fb010 call, read from its result R ([0x1acc838]) after
+// return: target blocks at R+0xf0, stride 0xe8, count R+0xec; hit j is the
+// packed value and uid at +8j, hit count byte +0xc0. Empty hits have uid -1.
+struct BattleHit {int value;uint8_t miss,player,critical,defeated,named;};
+constexpr unsigned HitLimit=6;
+struct BattleView {unsigned hits=0;BattleHit hit[HitLimit]{};LmText name;};
+bool monsterHp(uint32_t uid,uint16_t& id,int& hp) {
+    bool found=false;
+    walkNodes([&](uintptr_t node,uint32_t at,uint32_t kind) {
+        if(at!=uid) return true;
+        found=copy(node+0x14,&hp,sizeof hp);id=static_cast<uint16_t>(kind);
+        return false;
+    });
+    return found;
+}
+void battleView(const StatsView& view,BattleView& out) {
+    const auto result=read<uintptr_t>(at(Key::LmResult));
+    if(!result || result>UINTPTR_MAX-0x400) return;
+    const auto blocks=std::min(read<uint32_t>(result+0xec),4u);
+    uint32_t monster=~0u;
+    for(unsigned b=0;b<blocks;++b) {
+        const auto block=result+0xf0+b*0xe8;
+        const unsigned count=std::min<unsigned>(read<uint8_t>(block+0xc0),0xc0/8);
+        for(unsigned j=0;j<count && out.hits<HitLimit;++j) {
+            uint32_t pair[2]{};
+            if(!copy(block+8*j,pair,sizeof pair)) return;
+            const auto hit=lm::unpackHit(pair[0],pair[1]);
+            if(pair[1]==~0u || hit.kind) continue;
+            auto& h=out.hit[out.hits++];
+            h={hit.value,uint8_t(hit.miss!=0),uint8_t(pair[1]==view.player.uid || findDress(view,pair[1])),
+               uint8_t(hit.critical),0,0};
+            if(h.player) continue;
+            uint16_t id=0;int hp=0;
+            h.defeated=!monsterHp(pair[1],id,hp) || hp<=0;
+            if(monster==~0u && id && out.name.capture(lm::labelId(id))) monster=pair[1];
+            h.named=monster==pair[1];
+        }
+    }
+}
+std::wstring battleText(const BattleView& b) {
+    std::wstring out;
+    const auto name=b.name.decode();
+    auto add=[&](const std::wstring& part) {if(!out.empty()) out+=L". ";out+=part;};
+    for(unsigned i=0;i<b.hits && i<HitLimit;++i) {
+        const auto& h=b.hit[i];
+        const auto who=h.named && !name.empty()?name+L" ":std::wstring();
+        const auto amount=std::to_wstring(std::abs(h.value));
+        if(h.miss) {add(h.player?L"Enemy missed":L"Miss");continue;}
+        const std::wstring critical=h.critical?L"Critical, ":L"";
+        if(h.player) add(critical+(h.value>=0?amount+L" damage taken":L"Recovered "+amount));
+        else add(critical+who+(h.value>=0?amount+L" damage":L"recovers "+amount));
+        if(h.defeated && !h.player) add((who.empty()?std::wstring(L"Enemy "):who)+L"defeated");
+    }
+    return out;
+}
 struct ObservedVitals {Vitals values{};unsigned levelSerial=0,hpSerial=0,epoch=0,visit=0;};
 ObservedVitals accepted; // Native owner only. Nested stat writes can share one final value.
 void beforeStats(Event& e) {
@@ -122,10 +184,12 @@ void beforeStats(Event& e) {
         e.before[0]=visit.load();
         e.before[1]=accepted.levelSerial;
         e.before[2]=accepted.hpSerial;
+        e.before[3]=0;
         std::memcpy(e.copied.data(),&old,sizeof old);e.copiedCount=sizeof old;
     }
 }
-struct StatLine {unsigned visit; int level,hp,maximum;};
+void beforeBattle(Event& e) {beforeStats(e);e.before[3]=1;}
+struct StatLine {unsigned visit; int level,hp,maximum; BattleView battle;};
 void afterStats(Event& e) {
     StatsView view{},previous{};
     if(!active(e) || e.copiedCount!=sizeof previous || !lmDungeon() ||
@@ -144,8 +208,9 @@ void afterStats(Event& e) {
         }
     }
     StatLine line{visit.load(),old.level==now.level?0:now.level,
-        old.hp==now.hp && old.maximum==now.maximum?-1:now.hp,now.maximum};
-    if((line.level || line.hp>=0) && speechq::captureDomain(speechq::Ffx2LmDomain,line,e.epoch)) {
+        old.hp==now.hp && old.maximum==now.maximum?-1:now.hp,now.maximum,{}};
+    if(e.before[3]) battleView(view,line.battle);
+    if((line.level || line.hp>=0 || line.battle.hits) && speechq::captureDomain(speechq::Ffx2LmDomain,line,e.epoch)) {
         accepted.values.uid=now.uid;accepted.values.id=now.id;accepted.epoch=e.epoch;accepted.visit=line.visit;
         if(line.level) {++accepted.levelSerial;accepted.values.level=now.level;}
         if(line.hp>=0) {++accepted.hpSerial;accepted.values.hp=now.hp;accepted.values.maximum=now.maximum;}
@@ -175,7 +240,10 @@ void prepare(const speechq::Header& h,const std::wstring& bytes) {
         StatLine p;std::memcpy(&p,bytes.data(),sizeof p);
         if(p.visit!=visit.load()) return;
         capturedVisit=p.visit;
-        line=vitalChangeText(p.level,p.hp,p.maximum);
+        line=battleText(p.battle);
+        const auto vitals=vitalChangeText(p.level,p.hp,p.maximum);
+        if(!line.empty() && !vitals.empty()) line+=L". ";
+        line+=vitals;
     }
     if(line.empty()) return;
     auto anchor=h;anchor.ticketSource=&visit;anchor.ticket=capturedVisit;
@@ -198,7 +266,7 @@ bool installFfx2LastMission() {
     const uint32_t relocated=static_cast<uint32_t>(at(Key::LmDungeon));
     std::memcpy(floor+1,&relocated,4);
     struct Site {Key key;const uint8_t* sig;Handler before,after;};
-    const Site sites[]={{Key::LmFloorWrite,floor,floorWrite,nullptr},{Key::LmBattle,battle,beforeStats,afterStats},
+    const Site sites[]={{Key::LmFloorWrite,floor,floorWrite,nullptr},{Key::LmBattle,battle,beforeBattle,afterStats},
         {Key::LmLevel,level,beforeStats,afterStats}};
     for(const auto& s:sites) {
         uint8_t prefix[6];
