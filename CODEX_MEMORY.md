@@ -91,6 +91,10 @@ Kilika keeps automatic walk retries and the native push handoff quiet.
 The [approach fixture](src/native/tests/pedestal_walk_fixture.cpp) checks
 stop speech separately for deliberate cancellation and player input.
 
+[Title menu inactivity](Docs/features/menus/index.md#escape-and-title)
+resets through the native idle counter while F8 owns the title menu.
+Closing F8 allows the demo to start after normal inactivity.
+
 ## Upstream review and release history
 
 [PRs #34 through #47 and 1.0.4](Docs/plan.md#december15-hand-merges-and-version-104)
