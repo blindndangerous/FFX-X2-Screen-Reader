@@ -75,6 +75,12 @@ void choose(const MapSnapshot& map,const speechq::Header& h) {
         if(map.serial==latestSerial.load()) speechq::emitOwned(std::move(heading),b.anchor,"ffx2-navigation",false,true);
     });
     b.serial=found?map.serial:0;
+    // An empty floor or category answers Next, Previous and Distance too.
+    const bool step=map.action==nav::BrowseAction::Next || map.action==nav::BrowseAction::Previous ||
+        map.action==nav::BrowseAction::Distance;
+    if(!found && step && map.serial==latestSerial.load())
+        speechq::emitOwned(b.category?L"No "+std::wstring(nav::categoryName(b.category))+L"s":L"No objects",
+            b.anchor,"ffx2-navigation",false,true);
     if(map.serial==latestSerial.load())
         nameRequest.store(found?(uint64_t{map.serial}<<32)|(unsigned(b.row.worker)<<16)|b.row.id:0);
 }

@@ -173,6 +173,7 @@ void browser(uintptr_t root) {
     speechCalls.clear();pumpLmBrowserName();drain();
     check(speechCalls.empty(),"the new floor retires an outstanding label");
     browse(VK_OEM_6,true);check(spoken==L"category: Exit, 0","same category cycle as field browser");
+    browse(VK_OEM_6);oneSpeech(L"No Exits","an empty category answers Next");
     browse(VK_OEM_4,true);
     for(unsigned i=1;i<128;++i) obj(i,0x2024,int(i%64),int(i/64),true);
     for(unsigned pass=0;pass<2;++pass) {
