@@ -9,6 +9,7 @@ void flatten(std::string& text) {
         if(space) result+=' ';
         result+=c;space=false;
     }
+    dropAbilityMarks(result);
     text=std::move(result);
 }
 }

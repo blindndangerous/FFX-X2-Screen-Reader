@@ -41,6 +41,12 @@ constexpr bool columnMove(std::uint8_t column) {
     return (column>=0x40 && column<0xbe) || (column>=0xe0 && column<0xf0);
 }
 
+// Last Mission ability names start with a category mark the screen shows
+// beside the name: (P), (M), (D), (S) or (-), as in "(D)Flame Breath".
+// Removes a mark that runs straight into a name; descriptions such as
+// "The ultimate (P) enemy attack." keep theirs.
+void dropAbilityMarks(std::string& text);
+
 // Decodes at most `length` bytes, stopping at 0x00. Controls produce no text,
 // except 0x03, which becomes "\n", and icon tokens with a label in `icons`.
 // Battle windows can also supply the two copied 0x12 substitutions.

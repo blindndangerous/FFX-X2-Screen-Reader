@@ -60,6 +60,11 @@ int main() {
     expectText({0x3b,0x3a,0x07,0x80,0x3c},charset,"A B","0x07 after a space adds no second space");
     expectText({0x3b,0x07,0x10,0x3c},charset,"AB","0x07 outside column ranges stays silent");
     expectText({0x07,0x80,0x3b},charset,"A","0x07 at the start adds no space");
+    {
+        std::string marks="Drake's (D)Flame Breath! (P)Hit (-)Lure (M) attack (X)Y ()";
+        ffx::ffx2text::dropAbilityMarks(marks);
+        expect(marks=="Drake's Flame Breath! Hit Lure (M) attack (X)Y ()","ability marks before a name are dropped");
+    }
     // 0x04 is the Japanese-table escape: two bytes, three if the next byte is <= 0x2f.
     expectText({0x3b,0x04,0x40,0x3c},charset,"AB","0x04 escape skips one byte");
     expectText({0x3b,0x04,0x2f,0x40,0x3c},charset,"AB","0x04 escape skips two bytes");
