@@ -51,6 +51,18 @@ std::array<Seen,SlotLimit> lastQueued{};
 std::array<unsigned,SlotLimit> lifetimes{};
 std::array<unsigned,SlotLimit> pageSerial{};
 std::array<Number,SlotLimit> lastNumber{};
+// Last Mission re-sets a floor message about once a frame while it stays on
+// screen, with a fresh lifetime each time (probe 2026-12-22: ~30 captures a
+// second until the next message; an identical new message followed a gap of
+// about 300 ms). Equal text inside the gap is that refresh, not new feedback.
+constexpr ULONGLONG LmRefreshGapMs=150;
+struct LmShown {uint64_t hash=0;unsigned length=0,epoch=0;ULONGLONG seen=0;};
+std::array<LmShown,SlotLimit> lmShown{};
+uint64_t textHash(const uint8_t* text,unsigned length) {
+    uint64_t hash=1469598103934665603ull;
+    for(unsigned i=0;i<length;++i) hash=(hash^text[i])*1099511628211ull;
+    return hash;
+}
 std::array<std::atomic<unsigned>,SlotLimit> versions{};
 struct Review {unsigned slot=SlotLimit,version=0;};
 bool sameReview(Review a,Review b) {return a.slot==b.slot && a.version==b.version;}
@@ -201,7 +213,13 @@ void capturePage(unsigned slot,uintptr_t window,unsigned epoch,bool choice) {
     p.charsetLength=captureFfx2Charset(p.charset.data(),static_cast<unsigned>(p.charset.size()),CharsetExtent::Terminated);
     if(!p.textLength || !p.charsetLength) return;
     p.captureMs=GetTickCount64()-started;
+    auto& shown=lmShown[slot];
+    const bool lastMission=!focus && ffx2LastMission();
+    const auto hash=lastMission?textHash(p.text.data(),p.textLength):0;
+    if(lastMission && shown.epoch==epoch && shown.hash==hash && shown.length==p.textLength &&
+       started-shown.seen<LmRefreshGapMs) {shown.seen=started;return;}
     if(speechq::captureDomain(speechq::Ffx2FieldTextDomain,p,epoch)) {
+        if(lastMission) shown={hash,p.textLength,epoch,started};
         lastQueued[slot]={window,source,epoch,lifetimes[slot],row,p.page};
         currentDialogue=focus?Review{}:Review{slot,p.version};
     }

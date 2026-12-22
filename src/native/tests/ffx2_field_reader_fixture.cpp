@@ -374,6 +374,14 @@ int main() {
     memory[Text]={0x31,0x10,0x30,0x31,0x10,0x31,0x32,0};memory[Window][0x146]=1;put<uint16_t>(Window,0x144,1);
     invoke(Open,0);invoke(Ready,Window);memory[Window][0x148]=1;invoke(Choice,0);drain();
     expect(spoken==std::vector<std::wstring>({L"A",L"B"}),"Last Mission admits field pages and choices with nonzero story mode");
+    spoken.clear();image();memory[Base+0x9c5570]={1};put<uint32_t>(Base+0x12ef654,0,1);
+    for(int frame=0;frame<4;++frame) {invoke(SetText,0);invoke(Open,0);invoke(Ready,Window);drain();}
+    expect(spoken==std::vector<std::wstring>{L"A"},"Last Mission per-frame refresh of one message speaks once");
+    memory[Text]={0x32,0};invoke(Open,0);invoke(Ready,Window);drain();memory[Text]={0x31,0x01,0x32,0};
+    invoke(Open,0);invoke(Ready,Window);drain();
+    expect(spoken==std::vector<std::wstring>({L"A",L"B",L"A"}),"another message between equal messages rearms the first");
+    Sleep(200);invoke(Open,0);invoke(Ready,Window);drain();
+    expect(spoken.size()==4 && spoken.back()==L"A","equal message after the refresh gap speaks again");
     spoken.clear();image();invoke(Open,8);invoke(Choice,8);drain();expect(spoken.empty(),"invalid native slot never reads a window");
     spoken.clear();image();memory[Text]={0x31,0x10,0x30,0x31,0x10,0x31,0x32,0};
     memory[Window][0x146]=1;put<uint16_t>(Window,0x144,1);
