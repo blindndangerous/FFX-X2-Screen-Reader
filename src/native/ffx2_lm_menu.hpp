@@ -1,6 +1,7 @@
 #pragma once
 #include "events.hpp"
 #include "ffx2_lists.hpp"
+#include "ffx2_lm_nodes.hpp"
 #include "ffx2_table_text.hpp"
 #include "profile.hpp"
 #include <cstring>
@@ -44,9 +45,8 @@ inline void observe(Event& e) {
         switch(caller) {
         case 0x178b49:n=4;break;
         case 0x178cc9:n=8;break;
-        case 0x1772e8:case 0x177b79:case 0x177ce8:n=9;break;
+        case 0x177ce8:n=9;break; // Mode 0 lists 0x5683a0 rows.
         case 0x177ee9:n=10;break;
-        case 0x178f45:n=11;break;
         case 0x17848d:n=17;break;
         case 0x179501:n=22;break;
         default:return;
@@ -86,6 +86,44 @@ inline const Panel* active(uintptr_t panel,unsigned& row) {
     return nullptr;
 }
 
+// The dungeon's current owner (+0x10478) lists item UIDs at +0xb4.
+inline uintptr_t ownerNode(uintptr_t dungeon,uint32_t& type) {
+    uint32_t id=0;
+    const auto node=findNode(read<uint32_t>(dungeon+0x10478,~0u),id);
+    type=(id>>12)&0xf;
+    return node;
+}
+inline bool listed(unsigned id) {return (id>>12)==2 || (id>>12)==5 || (id>>12)==6;}
+// 0x563470 accepts owner types 0 and 10 and bounds the row by +0xb0.
+inline unsigned inventory(uintptr_t dungeon,unsigned index) {
+    uint32_t type=0,id=0;
+    const auto owner=ownerNode(dungeon,type);
+    if(!owner || (type!=0 && type!=10) || index>=read<uint32_t>(owner+0xb0,0)) return 0;
+    return findNode(read<uint32_t>(owner+0xb4+index*4,~0u),id) && listed(id)?id:0;
+}
+// 0x576f00 reads the picker mode at LmDungeon +0x258 and cursor +8 before
+// the panel commits it, so resolve the committed row the same way.
+inline unsigned picker(unsigned row,uintptr_t dungeon,bool& known) {
+    const auto mode=read<uint32_t>(ffx2NativeAddress(Ffx2Only::LmDungeon)+0x258,~0u);
+    known=mode>=1 && mode<=4;
+    if(mode==1) return inventory(dungeon,row);
+    const auto count=read<uint16_t>(panelAt(9)+0x1e,0);
+    // Mode 2 ends with Remove (0x5772ea); modes 3 and 4 end with an
+    // entry from 0x603960 that has no verified owner yet.
+    if(row+1==count) return mode==2?0x902c:0;
+    return known && row?inventory(dungeon,row-1):0;
+}
+// 0x578d40: row 5 is Complete!, other rows read the owner's worn
+// dress UIDs at +0x154. An empty slot shows (None).
+inline unsigned dressSlot(unsigned row,uintptr_t dungeon) {
+    if(row==5) return 0x9027;
+    uint32_t type=0,id=0;
+    const auto owner=ownerNode(dungeon,type);
+    if(!owner || type!=0 || row>5) return 0;
+    const auto uid=read<uint32_t>(owner+0x154+row*4,0);
+    if(uid==~0u) return 0x902a;
+    return findNode(uid,id) && (id>>12)==5?id:0;
+}
 inline unsigned message(uintptr_t table,unsigned row) {
     const auto id=read<unsigned>(address(0)+table+row*4);
     return (id>>12)==9?id:0;
@@ -104,6 +142,13 @@ inline unsigned selection(unsigned n,unsigned row,const Event& update,uintptr_t 
         const auto id=read<uint16_t>(list+row*2);
         return (id>>12)==3 || (id>>12)==5 || (id>>12)==6?id:0;
     }
+    case 9: {
+        bool known=false;
+        const auto id=picker(row,dungeon,known);
+        if(known) return id;
+        break;
+    }
+    case 11:return dressSlot(row,dungeon);
     case 22:
         if(row==0) return 0x903f;
         if(row==7) return 0x9040;

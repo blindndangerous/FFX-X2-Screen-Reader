@@ -3,6 +3,7 @@
 #include "ffx2_lm.hpp"
 #include "ffx2_lm_text.hpp"
 #include "ffx2_lm_grid.hpp"
+#include "ffx2_lm_nodes.hpp"
 #include "events.hpp"
 #include "profile.hpp"
 #include "log_capture.hpp"
@@ -84,15 +85,7 @@ struct DressHp {uint32_t uid=0;int hp=0,maximum=0;};
 constexpr unsigned DressLimit=8;
 struct StatsView {Vitals player{};unsigned dresses=0;DressHp dress[DressLimit]{};};
 static_assert(sizeof(StatsView)<=sizeof(Event::copied));
-// Visits rules nodes (+0 next, +4 uid, +8 id) until visit returns false.
-template<class Visit> void walkNodes(Visit visit) {
-    auto node=read<uintptr_t>(at(Key::LmNodeHead));
-    for(unsigned i=0;i<128 && node && node<=UINTPTR_MAX-0x30;++i) {
-        uint32_t links[3]{};
-        if(!copy(node,links,sizeof links) || !visit(node,links[1],links[2]&0xffff) || node==links[0]) return;
-        node=links[0];
-    }
-}
+using lm::walkNodes;
 bool statsView(StatsView& out) {
     bool found=false,valid=true;
     walkNodes([&](uintptr_t node,uint32_t uid,uint32_t id) {
@@ -137,13 +130,10 @@ struct BattleHit {int value;uint8_t miss,player,critical,defeated,named;};
 constexpr unsigned HitLimit=6;
 struct BattleView {unsigned hits=0;BattleHit hit[HitLimit]{};LmText name;};
 bool monsterHp(uint32_t uid,uint16_t& id,int& hp) {
-    bool found=false;
-    walkNodes([&](uintptr_t node,uint32_t at,uint32_t kind) {
-        if(at!=uid) return true;
-        found=copy(node+0x14,&hp,sizeof hp);id=static_cast<uint16_t>(kind);
-        return false;
-    });
-    return found;
+    uint32_t kind=0;
+    const auto node=lm::findNode(uid,kind);
+    id=static_cast<uint16_t>(kind);
+    return node && copy(node+0x14,&hp,sizeof hp);
 }
 void battleView(const StatsView& view,BattleView& out) {
     const auto result=read<uintptr_t>(at(Key::LmResult));

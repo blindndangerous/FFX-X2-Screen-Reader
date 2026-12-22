@@ -97,6 +97,40 @@ void dungeonMenus() {
     check(nested(15,0x163bb0,0x178250,0x900f)==L"Ascend. Go up.","elevator action follows native row substitution");
     check(nested(15,0x163bb0,0x1782cc,0x9047)==L"Unavailable","disabled save action cannot promise a save");
     check(nested(15,0x163bb0,0x1782cc,0x900a).empty(),"underfoot labels cannot leak into exit commands");
+    // Owner 0x100 carries a dress and a hammer and wears the dress in slot 0.
+    const auto node=[&](uintptr_t at,uint32_t next,uint32_t uid,uint32_t id) {
+        auto& m=memory[at];m.assign(0x200,0);
+        const uint32_t links[]={next,uid,id};std::memcpy(m.data(),links,sizeof links);
+    };
+    node(0x3400000,0x3401000,0x100,0x0001);
+    node(0x3401000,0x3402000,0x200,0x5001);
+    node(0x3402000,0,0x201,0x2001);
+    put(at(K::LmNodeHead),0x3400000u);
+    put(root+0x10478,0x100u);
+    {
+        auto& owner=memory[0x3400000];
+        const uint32_t items[]={2,0x200,0x201};std::memcpy(owner.data()+0xb0,items,sizeof items);
+        const uint32_t worn[]={0x200,~0u,~0u,~0u,~0u};std::memcpy(owner.data()+0x154,worn,sizeof worn);
+    }
+    table(5,0x28,8,"Cloth","Light.");
+    memory[exitMessages]=kernelTable(96,8,{{0x27,{"Complete!",""}},{0x2a,{"None",""}},{0x2c,{"Remove",""}}});
+    const auto mode=address(0x9f2638+0x258);
+    put(mode,1u);open(9,0x176ec0,2);
+    check(focus(9,1)==L"Hammer. Break a lock.","dress picker names the committed row");
+    check(focus(9,0)==L"Cloth. Light.","dress picker moving back names the first row");
+    put(mode,2u);open(9,0x176ec0,3);
+    check(focus(9,1)==L"Cloth. Light.","worn-slot picker skips its leading row");
+    check(focus(9,2)==L"Remove","worn-slot picker ends with Remove");
+    check(focus(9,0).empty(),"leading picker row stays silent");
+    put(mode,0u);
+    check(focus(9,1).empty(),"other picker modes still need a native lookup");
+    open(11,0x178d40,6);
+    check(focus(11,0)==L"Cloth. Light.","dress slot names the worn dress");
+    check(focus(11,1)==L"None","empty dress slot is spoken");
+    check(focus(11,5)==L"Complete!","dress slots end with Complete");
+    put(root+0x10478,0x200u);
+    check(focus(11,0).empty(),"only a type 0 owner has dress slots");
+    put(at(K::LmNodeHead),0u);
     table(9,8,4,"Pack","Inspect pack.");
     open(3,0x179890,7);
     frame(K::PanelUpdate,panel(3),[]{});
