@@ -3,6 +3,7 @@
 #include "nav_categories.hpp"
 #include <array>
 #include <cstdint>
+#include <cstdlib>
 
 namespace ffx::lm {
 inline constexpr unsigned MapWidth=64,SlotCount=128;
@@ -111,6 +112,20 @@ inline std::wstring tileText(const Grid& grid,unsigned index) {
             kind==5?L"enemy":(object.id>>12)==7?L"trap":L"object";
     }
     return text.empty()?L"explored":text;
+}
+// Moves (diagonals count as one) and offset in the position review's axis words.
+inline std::wstring offset(const MapObject& from,const MapObject& to) {
+    const int dx=to.x-from.x,dz=to.z-from.z;
+    const int steps=std::max(std::abs(dx),std::abs(dz));
+    if(!steps) return L"here";
+    auto axis=[](const wchar_t* name,int d) {
+        return std::wstring(name)+(d>0?L" plus ":L" minus ")+std::to_wstring(std::abs(d));
+    };
+    auto text=std::to_wstring(steps)+(steps==1?L" step, ":L" steps, ");
+    if(dx) text+=axis(L"X",dx);
+    if(dx && dz) text+=L", ";
+    if(dz) text+=axis(L"Z",dz);
+    return text;
 }
 inline std::wstring position(const Grid& grid,bool adjacent) {
     if(!hasPlayer(grid)) return {};

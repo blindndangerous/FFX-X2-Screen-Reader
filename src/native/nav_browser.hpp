@@ -48,7 +48,8 @@ struct DeferredBrowser : Browser {
     unsigned count=0;
     bool indexed=false,interrupt=false;
     bool select(BrowseAction,std::vector<Entity>,const Heading&);
-    std::wstring describe(std::wstring name,Point player,Point position,double unitsPerStep);
+    // The caller owns the distance and direction words, such as a grid offset.
+    std::wstring describe(std::wstring name,Point position,const std::wstring& place);
 };
 
 std::wstring destinationDirection(Point from,Point to,bool height=true,const wchar_t* clockPrefix=L"at ");

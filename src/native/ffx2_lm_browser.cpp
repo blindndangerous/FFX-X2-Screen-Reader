@@ -88,9 +88,8 @@ void prepareBrowser(const speechq::Header& h,const std::wstring& data) {
         auto& b=selection.get();
         if(b.serial!=p.serial || b.epoch!=h.generation || b.visit!=p.visit || p.visit!=lmFloorVisit()) return;
         if(p.serial!=latestSerial.load()) return;
-        nav::CameraScope camera({},{},false); // A direction needs the live-proven dungeon basis.
         auto name=(p.object.id>>12)==7?std::wstring(L"Trap"):p.text.decode();
-        auto line=b.describe(std::move(name),point(p.player),point(p.object),1.0);
+        auto line=b.describe(std::move(name),point(p.object),offset(p.player,p.object));
         if(line.empty()) {
             recordLog("FFX-2 Last Mission object name unavailable id=0x%04x",b.row.id);
             return;

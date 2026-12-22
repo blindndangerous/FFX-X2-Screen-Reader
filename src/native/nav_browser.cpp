@@ -64,10 +64,13 @@ bool DeferredBrowser::select(BrowseAction action,std::vector<Entity> found,const
     return chosen;
 }
 
-std::wstring DeferredBrowser::describe(std::wstring name,Point player,Point position,double unitsPerStep) {
+std::wstring DeferredBrowser::describe(std::wstring name,Point position,const std::wstring& place) {
     if(name.empty()) return {};
     row.name=std::move(name);row.position=position;
-    return rowLine(row,player,count,indexed,[]{return true;},L"",L"",unitsPerStep);
+    auto text=row.name+(indexed?L", ":L": ")+place;
+    if(row.inactive) text+=L", currently inactive";
+    if(indexed) text+=menuIndex(selected,count);
+    return text;
 }
 
 // Clock positions after a distance take "at"; here and unknown stand alone.
