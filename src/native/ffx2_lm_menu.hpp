@@ -104,6 +104,14 @@ inline unsigned inventory(uintptr_t dungeon,unsigned index) {
     if(!owner || (type!=0 && type!=10) || index>=read<uint32_t>(owner+0xb0,0)) return 0;
     return findNode(read<uint32_t>(owner+0xb4+index*4,~0u),id) && listed(id)?id:0;
 }
+// An item box row past the owner's count or with UID -1 is drawn blank.
+inline constexpr unsigned EmptyRow=0x10000;
+inline bool emptySlot(uintptr_t dungeon,unsigned index) {
+    uint32_t type=0;
+    const auto owner=ownerNode(dungeon,type);
+    if(!owner || (type!=0 && type!=10)) return false;
+    return index>=read<uint32_t>(owner+0xb0,~0u) || read<uint32_t>(owner+0xb4+index*4,0)==~0u;
+}
 // 0x576f00 reads the picker mode at LmDungeon +0x258 and cursor +8 before
 // the panel commits it, so resolve the committed row the same way.
 inline unsigned picker(unsigned row,uintptr_t dungeon,bool& known) {
@@ -161,6 +169,11 @@ inline unsigned selection(unsigned n,unsigned row,const Event& update,uintptr_t 
         break;
     }
     case 11:return dressSlot(row,dungeon);
+    case 4:
+        // 0x578a40 passes the raw cursor to 0x563470.
+        if(const auto id=inventory(dungeon,row)) return id;
+        if(emptySlot(dungeon,row)) return EmptyRow;
+        break;
     case Confirm:return ConfirmPrompt; // Rows are menu text 0x1092 Yes and 0x1093 No.
     case 22:
         if(row==0) return 0x903f;

@@ -128,6 +128,12 @@ void dungeonMenus() {
     check(focus(11,0)==L"Cloth. Light.","dress slot names the worn dress");
     check(focus(11,1)==L"None","empty dress slot is spoken");
     check(focus(11,5)==L"Complete!","dress slots end with Complete");
+    open(4,0x178a40,5);
+    check(focus(4,1)==L"Hammer. Break a lock.","item box resolves the raw cursor row");
+    check(focus(4,2)==L"Empty","item box row past the count is empty");
+    {const uint32_t uid=~0u;std::memcpy(memory[0x3400000].data()+0xb4,&uid,4);}
+    check(focus(4,0)==L"Empty","item box row with no UID is empty");
+    {const uint32_t uid=0x200u;std::memcpy(memory[0x3400000].data()+0xb4,&uid,4);}
     put(root+0x10478,0x200u);
     check(focus(11,0).empty(),"only a type 0 owner has dress slots");
     memory[exitMessages]=kernelTable(96,8,{{0x58,{"Confirm changes?",""}}});

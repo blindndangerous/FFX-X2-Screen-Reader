@@ -174,6 +174,8 @@ void prepareList(const speechq::Header& source,const std::wstring& owned) {
     } else if(s.pane==static_cast<unsigned>(ListPane::LastMission) && s.id==lm::ConfirmPrompt) {
         speech.headline=join({ffx2text::menuLine(ffx2text::decode(s.help.data(),s.helpBytes,charset)),
             wideFromUtf8(ffx2text::decode(s.name.data(),s.nameBytes,charset))},L" ");
+    } else if(s.empty && s.pane==static_cast<unsigned>(ListPane::LastMission)) {
+        speech.headline=L"Empty";
     } else if(s.empty && s.pane==static_cast<unsigned>(ListPane::Dresspheres)) {
         speech.headline=L"Empty slot";
     } else if(s.empty && s.pane==static_cast<unsigned>(ListPane::Items)) {
@@ -518,6 +520,11 @@ void dungeonAfter(Event& e) {
     s.window=panel;s.row=row;s.id=id;s.rowTicket=listFocus.revision.load();
     s.pane=static_cast<unsigned>(ListPane::LastMission);
     const auto key=static_cast<uint16_t>(id);
+    if(id==lm::EmptyRow) {
+        s.empty=1;
+        submitRow(s,e.epoch);
+        return;
+    }
     if(binding->number==lm::Confirm) {
         // The prompt leads only the first row of each visit.
         s.nameBytes=captureFfx2TableText(ffx2MenuTextTable(1),0x1092+row,ffx2menu::TextNameField,s.name.data(),static_cast<unsigned>(s.name.size()));
