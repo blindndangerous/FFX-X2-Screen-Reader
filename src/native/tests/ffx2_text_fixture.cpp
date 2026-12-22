@@ -55,6 +55,11 @@ int main() {
     // 0x06..0x2b take one parameter byte and produce no output.
     expectText({0x3b,0x06,0x99,0x3c},charset,"AB","0x06 control skips its parameter");
     expectText({0x3b,0x2b,0x31,0x3c},charset,"AB","0x2b control skips its parameter");
+    // 0x07 with a column parameter moves the pen; the columns become words.
+    expectText({0x3b,0x07,0x80,0x3c,0x07,0xe4,0x3d},charset,"A B \xC3\xA9","0x07 column moves separate words");
+    expectText({0x3b,0x3a,0x07,0x80,0x3c},charset,"A B","0x07 after a space adds no second space");
+    expectText({0x3b,0x07,0x10,0x3c},charset,"AB","0x07 outside column ranges stays silent");
+    expectText({0x07,0x80,0x3b},charset,"A","0x07 at the start adds no space");
     // 0x04 is the Japanese-table escape: two bytes, three if the next byte is <= 0x2f.
     expectText({0x3b,0x04,0x40,0x3c},charset,"AB","0x04 escape skips one byte");
     expectText({0x3b,0x04,0x2f,0x40,0x3c},charset,"AB","0x04 escape skips two bytes");
