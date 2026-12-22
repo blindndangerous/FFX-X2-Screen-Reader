@@ -108,6 +108,7 @@ void nativeSlideFixture() {
     scene=4;move({2});scene=0;
     fixturePedestalDriving=true;move({2});fixturePedestalDriving=false;
     fixtureWalking=true;move({2},0,1);fixtureWalking=false;
+    hold(Left); // A physical hold polls again after Auto walk stops.
     cues(11,"no manual edge cue during control loss, menus, pedestal assistance or Auto walk");
     move({0});move({1});move({1});
     cues(12,"unreadable vertices preserve the hit and recovery does not repeat it");

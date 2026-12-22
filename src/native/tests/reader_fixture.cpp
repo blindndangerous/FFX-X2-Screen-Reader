@@ -1192,6 +1192,13 @@ int main(int argc, char** argv) {
     arrivalZone.center=playerPosition();arrivalZone.range=3;arrivalZone.height=5;
     count=said.size();event(0x43d3b0,0);event(0x43d3b0,0);
     check(said.size()==count,"Auto walk settling against its target does not say Movement blocked");
+    // Kilika round 56: the walk stopped on arrival while its injected keys
+    // were still in the native held aggregate. That refusal is not manual.
+    fixtureWalking=false;count=said.size();event(0x43d3b0,0);event(0x43d3b0,0);
+    check(said.size()==count,"refusals after an arrival stop without player input are silent");
+    ++fixtureInputRevision;event(0x43d3b0,0);
+    check(said.size()==count+1 && said.back().first==L"Movement blocked","player input after an arrival stop restores blocked feedback");
+    fixtureWalking=true;
     const auto move=[&] {event(0x43d3b0,0,[=]{set<float>(actors+0xc,read<float>(address(actors+0xc))+1);});};
     // A recovered Kilika touch was followed by a refused frame immediately
     // before the second contact. A continuing obstruction must still speak.

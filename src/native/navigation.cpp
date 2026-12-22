@@ -158,7 +158,8 @@ struct MovementBlock {
 #endif
 };
 std::optional<MovementBlock> blocked;
-bool refusedWalkStep=false;
+bool refusedWalkStep=false,walkMoved=false;
+unsigned walkInput=0;
 std::atomic<unsigned> canceledWalkInput{~0u};
 Owned& owned() {return storage.get();}
 bool visible(const Entity& e) {
@@ -1000,6 +1001,12 @@ void movementAfter(Event& e) {
     // Only a new blocked pose reads the copied leg. A read on every movement
     // update spent the held copy that the walk's own read relies on.
     const bool walking=autoWalkActive();
+    // Any stop, including arrival, can leave its injected keys in the native
+    // held aggregate. Only physical input after the last walking update
+    // makes a refusal manual.
+    if(walkMoved && !walking) canceledWalkInput.store(walkInput,std::memory_order_release);
+    walkMoved=walking;
+    if(walking) walkInput=autoWalkInputRevision();
     const auto flags=slideHook?read<unsigned>(static_cast<uintptr_t>(e.before[0])+0x194):0;
     // A push is applied inside the mover. Prefer any actual edge hit,
     // including one on the second pass, to the actor displacement.
@@ -1118,7 +1125,7 @@ void resetNavigation() {
 #ifdef FFX_DEV_UTILITIES
     pressSample={};firstHold={};
 #endif
-    heldDirection={};overlapOrigin={};pinnedHold={};slide={};blocked.reset();refusedWalkStep=false;canceledWalkInput=~0u;
+    heldDirection={};overlapOrigin={};pinnedHold={};slide={};blocked.reset();refusedWalkStep=walkMoved=false;canceledWalkInput=~0u;
     if(floorPanelChunk.exchange(0)) floorPanelRevision.fetch_add(1);
     floorPanelScriptActive=false;floorPanelScriptDirty=false;
     nav::invalidateNavigationIntents();nav::resetNavigationObservations();resetReachability();
