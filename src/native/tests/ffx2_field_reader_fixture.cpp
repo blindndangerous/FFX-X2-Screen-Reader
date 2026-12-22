@@ -382,6 +382,20 @@ int main() {
     expect(spoken==std::vector<std::wstring>({L"A",L"B",L"A"}),"another message between equal messages rearms the first");
     Sleep(200);invoke(Open,0);invoke(Ready,Window);drain();
     expect(spoken.size()==4 && spoken.back()==L"A","equal message after the refresh gap speaks again");
+    spoken.clear();image();memory[Base+0x9c5570]={1};put<uint32_t>(Base+0x12ef654,0,1);
+    memory[Base+0x9f2638].resize(4);put<uint32_t>(Base+0x9f2638,0,0x1000);
+    const auto towerLog=[](std::vector<std::vector<uint8_t>> lines) {
+        for(unsigned slot=1;slot<=lines.size();++slot) {
+            const uintptr_t window=Window+slot*0x10000,text=Text+slot*0x10000;
+            memory[window].assign(0x5a0,0);memory[window][0]=1;memory[window][1]=static_cast<uint8_t>(slot);
+            put<uint32_t>(window,0xf4,static_cast<uint32_t>(text));memory[text]=lines[slot-1];
+            put<uint32_t>(Base+Windows,slot*4,static_cast<uint32_t>(window));
+            invoke(Open,slot);invoke(Ready,window);drain();
+        }
+    };
+    const std::vector<uint8_t> a{0x31,0},b{0x32,0};
+    towerLog({a});towerLog({a});towerLog({a});towerLog({b,a});towerLog({b,b,a});towerLog({b,b,a});towerLog({a,b,b,a});
+    expect(spoken==std::vector<std::wstring>({L"A",L"B",L"B",L"A"}),"tower log speaks only each new newest line");
     spoken.clear();image();invoke(Open,8);invoke(Choice,8);drain();expect(spoken.empty(),"invalid native slot never reads a window");
     spoken.clear();image();memory[Text]={0x31,0x10,0x30,0x31,0x10,0x31,0x32,0};
     memory[Window][0x146]=1;put<uint16_t>(Window,0x144,1);

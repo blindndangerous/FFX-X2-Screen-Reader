@@ -58,6 +58,32 @@ std::array<Number,SlotLimit> lastNumber{};
 constexpr ULONGLONG LmRefreshGapMs=150;
 struct LmShown {uint64_t hash=0;unsigned length=0,epoch=0;ULONGLONG seen=0;};
 std::array<LmShown,SlotLimit> lmShown{};
+// The tower message log shows its four newest lines in slots 1 to 4, newest
+// in slot 1. A new line re-sets every slot and moves each old line down one
+// slot (recheck 2026-12-22). Only slot 1 is new: it speaks when its text
+// changes, or when a lower slot takes the old text of the slot above it,
+// which is an equal new line.
+constexpr unsigned LogFirst=1,LogLast=4;
+struct TowerLog {std::array<uint64_t,LogLast+1> seen{},before{};unsigned epoch=0;bool held=false;};
+TowerLog towerLog; // Native owner only.
+Packet heldLine; // Native owner only: a slot 1 copy equal to the line it replaced.
+bool towerLogSlot(unsigned slot) {
+    return slot>=LogFirst && slot<=LogLast && read<uintptr_t>(target(Ffx2Only::LmDungeon),0)!=0;
+}
+// Returns the slot 1 copy to queue, or nullptr for a line already spoken.
+const Packet* towerLogLine(unsigned slot,uint64_t hash,unsigned epoch,const Packet& p) {
+    auto& log=towerLog;
+    if(log.epoch!=epoch) {log=TowerLog{};log.epoch=epoch;}
+    if(slot==LogFirst) {
+        log.before=log.seen;log.seen[slot]=hash;
+        log.held=hash==log.before[slot];
+        if(!log.held) return &p;
+        heldLine=p;return nullptr;
+    }
+    log.seen[slot]=hash;
+    if(!log.held || hash==log.before[slot] || hash!=log.before[slot-1]) return nullptr;
+    log.held=false;return &heldLine;
+}
 uint64_t textHash(const uint8_t* text,unsigned length) {
     uint64_t hash=1469598103934665603ull;
     for(unsigned i=0;i<length;++i) hash=(hash^text[i])*1099511628211ull;
@@ -216,6 +242,15 @@ void capturePage(unsigned slot,uintptr_t window,unsigned epoch,bool choice) {
     auto& shown=lmShown[slot];
     const bool lastMission=!focus && ffx2LastMission();
     const auto hash=lastMission?textHash(p.text.data(),p.textLength):0;
+    if(lastMission && towerLogSlot(slot)) {
+        lastQueued[slot]={window,source,epoch,lifetimes[slot],row,p.page};
+        const auto* line=towerLogLine(slot,hash,epoch,p);
+        if(!line) return;
+        // A refused copy lets the next slot 1 refresh retry the line.
+        if(!speechq::captureDomain(speechq::Ffx2FieldTextDomain,*line,epoch)) {towerLog.seen[LogFirst]=0;return;}
+        currentDialogue=Review{line->slot,line->version};
+        return;
+    }
     if(lastMission && shown.epoch==epoch && shown.hash==hash && shown.length==p.textLength &&
        started-shown.seen<LmRefreshGapMs) {shown.seen=started;return;}
     if(speechq::captureDomain(speechq::Ffx2FieldTextDomain,p,epoch)) {
