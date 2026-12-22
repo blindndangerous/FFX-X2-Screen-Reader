@@ -151,6 +151,20 @@ inline void appendStatus(ffx2text::MenuSpeech& speech,const ListSnapshot& s,cons
         detail+=line;
     };
     if(s.pane==static_cast<unsigned>(ListPane::Character)) append(vitalsDetail(s.vitals,charset));
+    if(s.lm.visible) {
+        const auto& v=s.lm;
+        append(L"Level "+std::to_wstring(v.level)+L", HP "+std::to_wstring(v.hp)+L"/"+std::to_wstring(v.maxHp)+
+            L", MP "+std::to_wstring(v.mp)+L"/"+std::to_wstring(v.maxMp));
+        // Labels 0x9048 to 0x904d.
+        constexpr const wchar_t* names[]={L"Physical Att.",L"Magic",L"Physical Def.",L"Magic Def.",L"Accuracy",L"Evasion"};
+        std::wstring stats;
+        for(unsigned i=0;i<std::size(names);++i) {
+            if(i) stats+=L", ";
+            stats+=names[i];stats+=L" ";stats+=std::to_wstring(v.stats[i]);
+        }
+        append(stats);
+        append(L"EXP "+std::to_wstring(v.experience));
+    }
     if(!s.status.visible) return;
     // Native label order at 0x9b62f8 and 0x36e4bb, values at 0x75d275 and 0x362881.
     constexpr unsigned order[]={0,1,4,6,2,3,5,7};

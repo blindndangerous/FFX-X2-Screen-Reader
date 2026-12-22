@@ -138,6 +138,18 @@ void dungeonMenus() {
     check(focus(25,0)==L"Yes","dress confirmation keeps the prompt to its first row");
     open(25,0x1799b1,2);
     check(focus(25,1).empty(),"other panel 25 callbacks stay silent");
+    memory[exitMessages]=kernelTable(96,8,{{0x3f,{"Overall Status","Displaying Overall Status"}}});
+    put(at(K::LmNodeHead),0x3400000u);put(root+0x10478,0x100u);
+    {
+        const int32_t vitals[]={1,9,15,16,16,12};std::memcpy(memory[0x3400000].data()+0x10,vitals,sizeof vitals);
+        const int16_t stats[]={6,5,7,6,10,2};std::memcpy(memory[0x3400000].data()+0x28,stats,sizeof stats);
+    }
+    open(22,0x1791b0,8);
+    check(focus(22,0)==L"Overall Status. Displaying Overall Status. Level 1, HP 9/15, MP 16/16. Physical Att. 6, Magic 5, "
+        L"Physical Def. 7, Magic Def. 6, Accuracy 10, Evasion 2. EXP 12","overall status reads the player node");
+    put(root+0x10478,0x200u);focus(22,7);
+    check(focus(22,0)==L"Overall Status. Displaying Overall Status","overall status without a player node keeps its label");
+    put(at(K::LmNodeHead),0u);
     put(at(K::LmNodeHead),0u);
     table(9,8,4,"Pack","Inspect pack.");
     open(3,0x179890,7);

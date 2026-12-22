@@ -72,6 +72,13 @@ struct StatusPanel {
     struct Ability {unsigned length=0;std::array<std::uint8_t,40> name{};};
     std::array<Ability,16> abilities{};
 };
+// Last Mission player node: +0x10 level, HP, max HP, MP, max MP, EXP, then
+// six int16 stats at +0x28 in the 0x9048 label order.
+struct LmStatus {
+    bool visible=false;
+    std::int32_t level=0,hp=0,maxHp=0,mp=0,maxMp=0,experience=0;
+    std::array<std::int16_t,6> stats{};
+};
 struct ListSnapshot {
     bool automatic=false;
     std::uint32_t pane=0,quantity=0,hasQuantity=0,nameBytes=0,helpBytes=0,charsetBytes=0;
@@ -91,6 +98,7 @@ struct ListSnapshot {
 #if FFX2_EXPERIMENTAL_LISTS
     StatusVitals vitals;
     StatusPanel status;
+    LmStatus lm;
 #endif
 };
 

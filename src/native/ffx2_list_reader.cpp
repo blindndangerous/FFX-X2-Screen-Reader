@@ -529,6 +529,7 @@ void dungeonAfter(Event& e) {
     s.nameBytes=captureFfx2LmText(key,0,s.name.data(),static_cast<unsigned>(s.name.size()));
     if(s.nameBytes<2) return;
     const auto field=(id>>12)==9 || (binding->number==22 && row==1)?4u:8u;
+    if(binding->number==22 && row==0) lm::playerStatus(root,s.lm);
     s.helpBytes=captureFfx2LmText(key,field,s.help.data(),static_cast<unsigned>(s.help.size()));
     submitRow(s,e.epoch);
 }

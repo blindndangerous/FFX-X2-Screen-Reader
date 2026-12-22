@@ -127,6 +127,15 @@ inline unsigned dressSlot(unsigned row,uintptr_t dungeon) {
     if(uid==~0u) return 0x902a;
     return findNode(uid,id) && (id>>12)==5?id:0;
 }
+// Overall Status draws the type 0 owner's node.
+inline bool playerStatus(uintptr_t dungeon,ffx2menu::LmStatus& out) {
+    uint32_t type=0;
+    const auto owner=ownerNode(dungeon,type);
+    std::int32_t values[6]{};
+    if(!owner || type!=0 || !copy(owner+0x10,values,sizeof values) || !copy(owner+0x28,out.stats.data(),sizeof out.stats)) return false;
+    out={true,values[0],values[1],values[2],values[3],values[4],values[5],out.stats};
+    return out.level>0 && out.maxHp>0;
+}
 inline unsigned message(uintptr_t table,unsigned row) {
     const auto id=read<unsigned>(address(0)+table+row*4);
     return (id>>12)==9?id:0;
