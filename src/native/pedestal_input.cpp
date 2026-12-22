@@ -14,6 +14,7 @@
 #include <atomic>
 #include <cmath>
 #include <algorithm>
+#include <cstring>
 namespace ffx {
 #ifdef FFX_READER_TEST
 uint64_t pedestalClock();
@@ -264,6 +265,15 @@ PedestalNavigationState capturePedestalNavigationState() {
 }
 void cancelPedestal() {cancelRevision.fetch_add(1,std::memory_order_acq_rel);if(nativeGameThread()) {observedCancel=cancelRevision.load(std::memory_order_acquire);stop("selection or context changed");}else {armed=false;manual=true;publishPedestalConsent(0);}}
 bool pedestalAssistanceActive() {return armed.load(std::memory_order_acquire);}
+bool pedestalOwnsWalkStop(const NativeRouteTarget& target,const char* reason) {
+    if(!nativeGameThread() || !armed || !active.walk || active.epoch!=generation() ||
+        active.target.pushControl!=2 || target.pushControl!=2 || target.worker!=active.target.worker ||
+        target.id!=active.target.id || target.pushLocal!=active.target.pushLocal) return false;
+    // Only the matched native callback owns contact. An ordinary player
+    // cancellation before it must still announce the stop.
+    if(active.owned) return !std::strcmp(reason,"cancelled");
+    return !std::strcmp(reason,"pedestal stopped before handoff") || !std::strcmp(reason,"pedestal waypoint replan");
+}
 bool pedestalActiveCrossing(const Entity& target) {
     return armed && active.epoch==generation() && active.crossing && target.pushControl==7 &&
         target.pushLocal==active.target.pushLocal && target.worker==active.target.worker && target.id==active.target.id;

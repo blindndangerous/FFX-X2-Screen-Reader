@@ -96,6 +96,8 @@ PedestalNavigationState capturePedestalNavigationState(); // Native owner, fixed
 void armPedestal(const Entity&,bool walk=false);
 struct NavLeg;
 bool pedestalWalkLeg(NavLeg&,Point);
+// Native-only. A successful handoff or an internal retry leaves the push active.
+bool pedestalOwnsWalkStop(const NativeRouteTarget&,const char* reason);
 bool pedestalAssistResult(unsigned manual,bool okay);
 bool armPedestalOwned(const NativeRouteTarget&,const UtilityScript&,const PedestalPlan&,bool walk=false);
 void updatePedestalOwnedTarget(const NativeRouteTarget&);

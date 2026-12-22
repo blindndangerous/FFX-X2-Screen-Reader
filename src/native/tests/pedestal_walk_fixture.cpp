@@ -7,6 +7,7 @@
 #undef main
 #include "../field_controls.hpp"
 #include "../text_plan.hpp"
+#include <cwchar>
 namespace ffx {
 uint64_t autoWalkClock() {return pedestalTestClock;}
 std::array<unsigned,4> movementKeys() {return {0xc8,0xcb,0xd0,0xcd};}
@@ -18,13 +19,30 @@ FieldControlsSnapshot fieldControlsForSource(unsigned,uintptr_t) {return {};}
 FieldControlsClassification classifyFieldControls(const FieldControlsSnapshot&) {return FieldControlsClassification::Blocking;}
 // All starts below are silent. Fail if a test accidentally asks this host to
 // prepare destination speech; pedestal speech uses the existing semantic sink.
-void prepareTextPlan(TextPlan&,const char*,bool) {check(false,"unexpected destination speech preparation");}
-TextRef planLiteral(TextPlan&,const wchar_t*) {return 0;}
-TextRef planConcat(TextPlan&,TextRef,TextRef) {return 0;}
-bool commitTextPlan(const TextPlan&) {return false;}
+// The fixture can also run with explicit stop feedback. Accept only the
+// matching stop plan during deliberate teardown or manual input.
+const wchar_t* expectedStop=nullptr;
+void prepareTextPlan(TextPlan&,const char* producer,bool interrupt) {
+    check(expectedStop && !interrupt && !std::strcmp(producer,"auto-walk"),"unexpected destination or stop speech");
+}
+TextRef planLiteral(TextPlan&,const wchar_t* text) {
+    if(!std::wcscmp(text,L"Auto walk stopped: ")) return 1;
+    check(expectedStop && !std::wcscmp(text,expectedStop),"unexpected walk stop reason");return 2;
+}
+TextRef planConcat(TextPlan&,TextRef left,TextRef right) {
+    check(left==1 && right==2,"expected a stop prefix and reason");return 3;
+}
+bool commitTextPlan(const TextPlan& plan) {
+    check(plan.headline==3,"incomplete stop plan");expectedStop=nullptr;return true;
+}
 }
 namespace {
 std::vector<std::string> inputDiagnostics,approachDiagnostics;
+void endTrace() {
+    expectedStop=L"cancelled";
+    cancelPedestal();frame(0);stopAutoWalk();
+    expectedStop=nullptr;
+}
 Entity beginTrace(Point player) {
     stopAutoWalk();legValid=false;delayRoute=false;
     auto target=setup(2,6,{.222,-10.005,144.104});values[0x0c00005a]=2;
@@ -75,7 +93,7 @@ void inputTraceChecks() {
     pad::State pad;autoWalkController(pad);
     check(inputDiagnostics.size()==count,"ordinary routes do not emit pedestal input traces");
     logCaptureHandler.store(nullptr);write<uintptr_t>(address(0x1f11430),0);
-    cancelPedestal();frame(0);stopAutoWalk();delayRoute=false;
+    endTrace();delayRoute=false;
 }
 void precisionLifecycleChecks() {
     beginTrace({5,-10.008,133.4});
@@ -91,12 +109,12 @@ void precisionLifecycleChecks() {
     }
     tick();input={};autoWalkController(input);
     check(!input.lx && input.ly<0,"replacement pulse uses the new camera basis");
-    autoWalkPlayerInput(VK_RIGHT);tick();
+    expectedStop=L"player input";autoWalkPlayerInput(VK_RIGHT);tick();expectedStop=nullptr;
     check(!autoWalkActive(),"manual movement cancels a precision pulse immediately");
-    cancelPedestal();frame(0);stopAutoWalk();fixtureForward={0,0,1};
+    endTrace();fixtureForward={0,0,1};
     beginTrace({5,-10.008,133.4});input={};autoWalkController(input);
     check(!input.lx && !input.ly,"rapid restart cannot reuse the previous pulse");
-    cancelPedestal();frame(0);stopAutoWalk();delayRoute=false;
+    endTrace();delayRoute=false;
 }
 // Installed native 82D180: independent 0..256 directional ramps change by
 // 32 per field frame; magnitude below 48 is idle. Device publication adds
@@ -150,7 +168,7 @@ void rampApproach(double speed,unsigned frameMs,unsigned latency,bool keyboardDe
     if(!touched) std::fprintf(stderr,"ramp case speed=%.1f ms=%u latency=%u keyboard=%d yaw=%.3f\n",speed,frameMs,latency,keyboardDevice,heading);
     check(touched && pedestalTestClock-began<30000,"native directional ramps converge within the whole approach deadline");
     check(pushes()==1 && spoken.size()==1,"ramped approach retains exactly one push announcement");
-    cancelPedestal();frame(0);stopAutoWalk();delayRoute=false;fixtureForward={0,0,1};
+    endTrace();delayRoute=false;fixtureForward={0,0,1};
 }
 void replay(const Point* samples,unsigned count) {
     beginTrace(samples[0]);bool released=false,north=false;
@@ -205,7 +223,9 @@ void replay(const Point* samples,unsigned count) {
     position(playerActor(),{.222,-10.005,137.2});disable(6,4,0x274b);
     check((read<uint16_t>(address(0xf27080))&0xf000)==0x1000 && pushes()==1,
         "native south contact retains the original north push and one announcement");
-    restore();cancelPedestal();frame(0);stopAutoWalk();delayRoute=false;
+    check(pedestalOwnsWalkStop(integrationLeg.target,"cancelled") && !pedestalOwnsWalkStop(integrationLeg.target,"player input"),
+        "the native push takes over movement without cancelling the player command");
+    restore();endTrace();delayRoute=false;
 }
 }
 int main() {
@@ -221,16 +241,22 @@ int main() {
         {-5.549,-10.008,133.774},{5.914,-10.008,133.590}};
     replay(pass,_countof(pass));replay(oscillation,_countof(oscillation));
     beginTrace({-7.682,-10.008,132.661});
+    check(pedestalOwnsWalkStop(integrationLeg.target,"pedestal stopped before handoff") &&
+        pedestalOwnsWalkStop(integrationLeg.target,"pedestal waypoint replan") &&
+        !pedestalOwnsWalkStop(integrationLeg.target,"cancelled") && !pedestalOwnsWalkStop(integrationLeg.target,"player input"),
+        "only internal retries belong to the approach before native contact");
+    auto other=integrationLeg.target;++other.worker;
+    check(!pedestalOwnsWalkStop(other,"pedestal waypoint replan"),"a different worker cannot claim the stop");
     const auto requests=routeRequests;delayRoute=false;
     for(unsigned i=0;i<120;++i) tick();
     check(routeRequests>requests,"a player stopped before handoff replans within two seconds");
     check(spoken.empty(),"stationary staging recovery stays silent");
-    cancelPedestal();frame(0);stopAutoWalk();
+    endTrace();
     beginTrace({5,-10.008,133.4});integrationLeg.goal={5,-10.008,133.4};
     const auto missedRequests=routeRequests;
     for(unsigned i=0;i<18;++i) tick();
     check(routeRequests>missedRequests && !autoWalkActive(),"missed nonradial waypoint queues a replan within 306 ms");
     check(spoken.empty(),"missed-waypoint recovery stays silent");
-    cancelPedestal();frame(0);stopAutoWalk();delayRoute=false;
+    endTrace();delayRoute=false;
     std::puts("PASS: 96 cold/warm native-ramp approach cases, six camera headings, keyboard/pad latency, 10/50u/s, bounded input trace, live-trace recovery and single speech");
 }

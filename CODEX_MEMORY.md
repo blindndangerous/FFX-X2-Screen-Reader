@@ -12,6 +12,10 @@ first field snapshot is pending. Macalania's lower treasure recess uses the
 socket value for insertion and a separate flag for the reveal. Esc retains
 Resume across a load only if the same menu and movie survive.
 
+Kilika keeps automatic walk retries and the native push handoff quiet.
+The [approach fixture](src/native/tests/pedestal_walk_fixture.cpp) checks
+stop speech separately for deliberate cancellation and player input.
+
 The default FFX proxy and launcher built successfully. The full offline x86
 suite passed with 307 PASS lines and zero failures or skips. Both reader
 profiles used the qualified 371-byte Steam battle HP replay.

@@ -73,6 +73,7 @@ bool pedestalWalkLeg(NavLeg& next,Point pose) {
     return false;
 }
 bool pedestalAssistanceActive() {return false;}
+bool pedestalOwnsWalkStop(const NativeRouteTarget&,const char*) {return false;}
 void pedestalPlayerInput(unsigned vk) {if(vk==VK_DOWN) pedestalSawMovement=true;}
 int setting(Setting s) { return s==Setting::AutoWalk && enabled; }
 unsigned generation() { return epoch; }

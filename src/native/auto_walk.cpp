@@ -217,6 +217,7 @@ void stop(const char* reason,const wchar_t* spokenReason=nullptr,bool routeFailu
     retireDrivingTicket();
     if(was) {
         recordLog("auto walk stopped: %s",reason);
+        if(spokenReason && pedestalOwnsWalkStop(walking,reason)) spokenReason=nullptr;
         const bool controlLost=!std::strcmp(reason,"native player control disabled");
         const bool battleStop=inBattle() && (controlLost || !std::strcmp(reason,"context") ||
             !std::strcmp(reason,"reset") || !std::strcmp(reason,"map changed"));
