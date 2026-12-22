@@ -16,7 +16,7 @@
 namespace ffx {
 namespace {
 using namespace lm;
-constexpr unsigned Discovery=0x72e0,MapObjects=0x7770,ObjectStride=0x40,PositionOffset=0x20;
+constexpr unsigned Terrain=0xe0,Discovery=0x72e0,MapObjects=0x7770,ObjectStride=0x40,PositionOffset=0x20;
 bool copyObject(uintptr_t position,MapObject& object) {
     // One bounded read from +0x20 through the map switch at +0x36.
     // Retain only coordinates, ID, rotation and map state.
@@ -134,6 +134,10 @@ void submitLmBrowser(nav::BrowseAction action,bool adjacent) {
     }
     if(action==nav::BrowseAction::Position)
         grid.facing=rotation(grid.slots[0].angle);
+    if(adjacent) for(unsigned i=0;i<std::size(Neighbors);++i) {
+        const int x=grid.slots[0].x+Neighbors[i].x,z=grid.slots[0].z+Neighbors[i].z;
+        if(onGrid(x,z)) grid.tiles[i]=terrain(read<uint8_t>(root+Terrain+unsigned(x)*MapWidth+unsigned(z),0));
+    }
     map.action=action;map.visit=lmFloorVisit();
     const auto epoch=generation();
     if(speechq::captureDomain(speechq::Ffx2LmBrowserDomain,map,epoch)) {

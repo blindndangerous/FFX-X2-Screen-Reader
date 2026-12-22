@@ -94,13 +94,21 @@ inline constexpr Offset Neighbors[]={
     {0,1,L"Z plus 1"}, {-1,1,L"X minus 1, Z plus 1"}, {-1,0,L"X minus 1"},
     {-1,-1,L"X minus 1, Z minus 1"}, {0,-1,L"Z minus 1"}
 };
+// Terrain at dungeon +0xe0, one byte per cell at X * 64 + Z: 0x20 is solid,
+// 0x23 a room cell (flood reveal 0x5ddf10), 0x2a a corridor cell (carve
+// writer 0x5d3c3d). No game code tests another value.
+inline Tile terrain(uint8_t raw) {
+    if(raw==0x20) return Tile::Wall;
+    return raw==0x23 || raw==0x2a?Tile::Floor:Tile::Unknown;
+}
 inline std::wstring tileText(const Grid& grid,unsigned index) {
     if(index>=std::size(Neighbors)) return {};
     const auto x=grid.slots[0].x+Neighbors[index].x,z=grid.slots[0].z+Neighbors[index].z;
     if(!onGrid(x,z)) return L"boundary";
+    // A wall beside the player is on screen even before discovery.
+    if(grid.tiles[index]==Tile::Wall) return L"wall";
     if(!discovered(grid,x,z)) return L"unknown";
     std::wstring text;
-    if(grid.tiles[index]==Tile::Wall) text=L"wall";
     if(grid.tiles[index]==Tile::Floor) text=L"floor";
     for(unsigned i=1;i<SlotCount;++i) {
         const auto& object=grid.slots[i];

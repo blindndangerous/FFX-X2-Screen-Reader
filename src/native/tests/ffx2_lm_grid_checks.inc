@@ -35,6 +35,11 @@ void gridModel() {
         "a discovered map-on trap stays silent in adjacent review");
     check(lm::destinations(grid,withheld).size()==3 && withheld==1,
         "a discovered map-on trap is withheld from the browser");
+    check(lm::terrain(0x20)==lm::Tile::Wall && lm::terrain(0x23)==lm::Tile::Floor &&
+        lm::terrain(0x2a)==lm::Tile::Floor && lm::terrain(0x41)==lm::Tile::Unknown,"terrain bytes map to wall and floor");
+    grid.explored[1]&=~uint64_t{2};
+    check(lm::tileText(grid,0)==L"wall","an undiscovered wall beside the player is still a wall");
+    grid.explored[1]|=2;
     grid.slots[2].id=0x2001;
     nav::DeferredBrowser browser;
     const auto choose=[&](nav::BrowseAction action) {
