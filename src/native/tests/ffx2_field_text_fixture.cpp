@@ -44,6 +44,8 @@ int main() {
     expect(p.valid && p.prompt=="AB","verified visual controls consume their parameter, including zero");
     p=page({0x31,0x07,0x00,0x0a,0xff,0x32,0});
     expect(p.valid && p.prompt=="AB","highlight and colour controls each skip exactly one operand, including zero and large values");
+    p=page({0x10,0x30,0x31,0x07,0x54,0x32,0x30,0x07,0x54,0x31,0x03,0x10,0x31,0x07,0x54,0x32,0});
+    expect(p.valid && p.choices[0]=="A B A" && p.choices[1]=="B","column moves in YRP rows become single word breaks");
     p=page({0x07,0x40,0x0a,0x48,0x0a,0x50,0x07,0xdc,0x0b,0x36,0});
     expect(!p.valid,"button icon remains unresolved without captured key labels");
     expect(!page({0x31,0x10}).valid && !page({0x31,0x2c}).valid,"truncated controls fail closed");

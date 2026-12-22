@@ -101,11 +101,7 @@ std::string decode(const std::uint8_t* source, std::size_t length, const Charset
             at+=2;continue;
         }
         if(byte==0x07 && at+1<length) {
-            // Layout 0x79acb0 moves the pen to a column for these parameters.
-            // Columns such as "Yuna", "Lv. 1" and "Gunner" need a word break.
-            const unsigned column=source[at+1];
-            if(((column>=0x40 && column<0xbe) || (column>=0xe0 && column<0xf0)) &&
-               !out.empty() && out.back()!=' ' && out.back()!='\n') out+=' ';
+            if(columnMove(source[at+1]) && !out.empty() && out.back()!=' ' && out.back()!='\n') out+=' ';
             at+=2;continue;
         }
         if(byte==0x04) {

@@ -35,6 +35,12 @@ bool parseLoadedCharset(const std::uint8_t* data, std::size_t capacity, Charset&
 using FieldIconNames=std::array<std::array<char,64>,14>;
 int fieldIconAction(std::uint8_t icon);
 
+// Layout 0x79acb0 moves the pen to a column for these 07 xx parameters.
+// Columns such as "Yuna", "Lv. 1" and "Gunner" need a word break.
+constexpr bool columnMove(std::uint8_t column) {
+    return (column>=0x40 && column<0xbe) || (column>=0xe0 && column<0xf0);
+}
+
 // Decodes at most `length` bytes, stopping at 0x00. Controls produce no text,
 // except 0x03, which becomes "\n", and icon tokens with a label in `icons`.
 // Battle windows can also supply the two copied 0x12 substitutions.

@@ -29,6 +29,8 @@ FieldPage decodeFieldPage(const std::uint8_t* bytes,std::size_t length,const Cha
         // The 39A7B0 control branch changes presentation, not text content.
         if(code==0x07 || code==0x09 || code==0x0a || code==0x0c || code==0x0e) {
             if(at==length) return {};
+            // flatten() drops the space at the start of a line and merges doubles.
+            if(code==0x07 && columnMove(bytes[at])) text()+=' ';
             ++at;continue;
         }
         if(code==0x0b) {
