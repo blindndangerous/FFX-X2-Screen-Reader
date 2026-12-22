@@ -45,7 +45,7 @@ void prepare(const speechq::Header& h,const std::wstring& bytes) {
 bool fieldKeyAvailable() {
     // Keep scan and route dispatchable across a cut. submit still requires a
     // fresh controlled pose before it can capture a destination or arm a walk.
-    return ffx2NavigationReady && nativeGameThread() && fieldRoomVisit() && ffx2MainStory() &&
+    return ffx2NavigationReady && nativeGameThread() && fieldRoomVisit() && ffx2FieldWorld() &&
         battleState()==BattleState::Field && !modMenuActive() && gameFocused();
 }
 bool available() {return fieldKeyAvailable() && recentField(generation());}
@@ -156,7 +156,7 @@ namespace ffx {
 void pumpFfx2Navigation() {
     using namespace x2nav;
     if(!ffx2NavigationReady || !nativeGameThread()) return;
-    if(!modEnabled.load() || ffx2LastMission()) {cancelWalk();nav::forgetFieldWalk();}
+    if(!modEnabled.load() || !ffx2FieldWorld()) {cancelWalk();nav::forgetFieldWalk();}
     if(!modEnabled.load() || !gameFocused() || modMenuActive() || battleState()!=BattleState::Field ||
        (controlled && !recentField(generation()))) suspend(generation());
     else if(currentWalk()) checkWalkGap(generation());
@@ -181,7 +181,7 @@ bool installFfx2Navigation() {
            // 0x32c890 starts a control transition. The before hook cannot
            // distinguish a brief actor re-selection from lasting control loss.
            const bool field=modEnabled.load() && gameFocused() && !modMenuActive() &&
-               battleState()==BattleState::Field && ffx2MainStory();
+               battleState()==BattleState::Field && ffx2FieldWorld();
            suspend(e.epoch,field?PoseFailure::ControlTransition:PoseFailure::Unavailable);
        },nullptr)) return false;
     installFfx2Location();

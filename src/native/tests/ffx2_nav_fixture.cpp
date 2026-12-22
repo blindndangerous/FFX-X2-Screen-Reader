@@ -624,7 +624,9 @@ int main(int argc,char** argv) {
     put(target(Ffx2Only::ControlledActor),ptr(Actors));++epoch;event.epoch=epoch;tick(event);
     put(ptr(Workers)+0xb98+0xab,uint8_t{0});command(VK_OEM_3);
     check(spoken.find(L"Exit 1")==spoken.npos,"disabled crossing removed");
-    put(target(Ffx2Only::LastMissionFlag),uint8_t{1});tick(event);check(arrivals==locationSamples+1,"Last Mission excluded");
+    put(target(Ffx2Only::LastMissionFlag),uint8_t{1});put(target(Ffx2Only::LmDungeon),uintptr_t{0x1000});
+    tick(event);check(arrivals==locationSamples+1,"Last Mission tower dungeon excluded");
+    put(target(Ffx2Only::LmDungeon),uintptr_t{0});x2nav::Pose lmPose{};check(x2nav::fieldPose(lmPose),"Last Mission open field uses field navigation");
     put(target(Ffx2Only::LastMissionFlag),uint8_t{0});automatic=false;tick(event);
     const auto chunk=ptr(Chunk),worker=ptr(Workers);
     put(chunk,14241u);put(chunk+0x34,uint16_t{26});put(chunk+0x38+2*4,0x90u);put(worker+0x2e,uint16_t{2});

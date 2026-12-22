@@ -582,6 +582,12 @@ inline bool ffx2MainStory() {
     return read<uint8_t>(base+ffx2Rva(Ffx2Only::LastMissionFlag),0xff)==0 &&
            read<uint32_t>(base+ffx2Rva(Ffx2Only::StoryMode),~0u)==0;
 }
+// Field navigation: the main story, or Last Mission's open areas outside the
+// tower, where the dungeon pointer is zero and the ordinary field engine runs.
+inline bool ffx2FieldWorld() {
+    return ffx2MainStory() || (ffx2LastMission() &&
+        !read<uintptr_t>(address(0)+ffx2Rva(Ffx2Only::LmDungeon),1));
+}
 // Hook ids for FFX-2-only functions, outside the FFX RVA space that handlers
 // and resource scopes compare against.
 inline constexpr unsigned ffx2HookId(unsigned rva) { return 0xfe000000u | rva; }

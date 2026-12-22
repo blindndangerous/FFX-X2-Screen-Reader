@@ -184,7 +184,7 @@ bool fieldPose(Pose& s,PoseFailure* failure,PoseUse use) {
         if(failure) *failure=issue;
         return false;
     };
-    if(!nativeGameThread() || !nativeReaderResourcesReady() || !ffx2MainStory()) return fail(PoseFailure::Unavailable);
+    if(!nativeGameThread() || !nativeReaderResourcesReady() || !ffx2FieldWorld()) return fail(PoseFailure::Unavailable);
     if(battleState()!=BattleState::Field) return fail(PoseFailure::Unavailable);
     const auto ctrl=fieldAddress(Ffx2Only::FieldController);
     const auto state=read<uint8_t>(ctrl);
