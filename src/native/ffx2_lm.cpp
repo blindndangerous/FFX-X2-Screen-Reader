@@ -126,9 +126,9 @@ bool hudVitals(const StatsView& old,const StatsView& now,Vitals& before,Vitals& 
     const auto* was=findDress(old,wornDress);
     const auto* is=findDress(now,wornDress);
     if(was) {before.hp=was->hp;before.maximum=was->maximum;}
-    if(is) {after.hp=is->hp;after.maximum=is->maximum;}
-    else {wornDress=0;return true;}
-    return false;
+    // A dress at 0 HP leaves the list after the stats call; the HUD shows the head.
+    if(is && is->hp>0) {after.hp=is->hp;after.maximum=is->maximum;return false;}
+    wornDress=0;return true;
 }
 // HP hits of one 0x5fb010 call, read from its result R ([0x1acc838]) after
 // return: target blocks at R+0xf0, stride 0xe8, count R+0xec; hit j is the
@@ -197,7 +197,16 @@ void beforeStats(Event& e) {
         std::memcpy(e.copied.data(),&old,sizeof old);e.copiedCount=sizeof old;
     }
 }
-void beforeBattle(Event& e) {beforeStats(e);e.before[3]=1;}
+enum StatsCall : uintptr_t {Level,Battle,HpWrite};
+void beforeBattle(Event& e) {beforeStats(e);e.before[3]=Battle;}
+// 0x6018b0(node, hp) writes every HP change, including the ones made after
+// 0x5fb010 returns (recheck 2026-12-22). Only player and dress nodes matter.
+void beforeHpWrite(Event& e) {
+    if(!active(e) || !lmDungeon()) return;
+    const auto id=read<uint32_t>(e.args[0]+8,~0u)&0xffff;
+    if(id>2 && ((id>>12)&0xf)!=5) return;
+    beforeStats(e);e.before[3]=HpWrite;
+}
 struct StatLine {unsigned visit; int level,hp,maximum; BattleView battle; bool dressLost=false;};
 void afterStats(Event& e) {
     StatsView view{},previous{};
@@ -216,9 +225,11 @@ void afterStats(Event& e) {
             old.hp=accepted.values.hp;old.maximum=accepted.values.maximum;
         }
     }
+    // Steps regenerate HP through the writer; only losses speak there.
+    if(e.before[3]==HpWrite && !dressLost && now.hp>=old.hp) return;
     StatLine line{visit.load(),old.level==now.level?0:now.level,
         old.hp==now.hp && old.maximum==now.maximum?-1:now.hp,now.maximum,{}};
-    if(e.before[3]) battleView(view,line.battle);
+    if(e.before[3]==Battle) battleView(view,line.battle);
     line.dressLost=dressLost;
     if((line.level || line.hp>=0 || line.battle.hits || line.dressLost) && speechq::captureDomain(speechq::Ffx2LmDomain,line,e.epoch)) {
         accepted.values.uid=now.uid;accepted.values.id=now.id;accepted.epoch=e.epoch;accepted.visit=line.visit;
@@ -273,12 +284,12 @@ uintptr_t lmDungeon() {
 bool installFfx2LastMission() {
     if(nativeProfile!=NativeProfile::Ffx2) return false;
     uint8_t floor[]={0xb8,0,0,0,0,0x99},battle[]={0x55,0x8b,0xec,0x83,0xec,0x58},
-        level[]={0x55,0x8b,0xec,0x83,0xec,0x24};
+        level[]={0x55,0x8b,0xec,0x83,0xec,0x24},hp[]={0x55,0x8b,0xec,0x56,0x8b,0x75};
     const uint32_t relocated=static_cast<uint32_t>(at(Key::LmDungeon));
     std::memcpy(floor+1,&relocated,4);
     struct Site {Key key;const uint8_t* sig;Handler before,after;};
     const Site sites[]={{Key::LmFloorWrite,floor,floorWrite,nullptr},{Key::LmBattle,battle,beforeBattle,afterStats},
-        {Key::LmLevel,level,beforeStats,afterStats}};
+        {Key::LmLevel,level,beforeStats,afterStats},{Key::LmHpWrite,hp,beforeHpWrite,afterStats}};
     for(const auto& s:sites) {
         uint8_t prefix[6];
         if(!copy(at(s.key),prefix,sizeof prefix) || std::memcmp(prefix,s.sig,sizeof prefix)) return false;

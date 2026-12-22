@@ -287,7 +287,7 @@ enum class Ffx2Only : unsigned {
     CharacterNames,   // default character name records, 40 bytes each
     TextBanks,        // pointer to language 0 text bank pointers (getter 0x399fd0)
     LastMissionFlag,  // byte 0x4526a0 sets once at startup: 1 for Last Mission, else 0
-    LmTables, LmDungeon, LmFloorWrite, LmArgument, LmNodeHead, LmBattle, LmLevel,
+    LmTables, LmDungeon, LmFloorWrite, LmArgument, LmNodeHead, LmBattle, LmLevel, LmHpWrite,
     LmObjectText, LmLookup, LmMessage, LmPopup, LmPopupShown, LmPopupPhase, LmResult,
     PanelUpdate,      // per-panel update (0x1f0d06): activation call to +0x3c, then input 0x1ee590
     GridQuestionPanel, GridLayoutQuestionPanel, GridUserFlags, GridEditMode, PartySlotCount, PartySlots,
@@ -456,7 +456,7 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::LastMissionFlag, 0x9c5570},
     {Ffx2Only::LmTables, 0x9f6388}, {Ffx2Only::LmDungeon, 0x9f2638},
     {Ffx2Only::LmFloorWrite, 0x1b85f0}, {Ffx2Only::LmArgument, 0xa49740},
-    {Ffx2Only::LmNodeHead, 0x16caa48}, {Ffx2Only::LmBattle, 0x1fb010}, {Ffx2Only::LmLevel, 0x1feac0},
+    {Ffx2Only::LmNodeHead, 0x16caa48}, {Ffx2Only::LmBattle, 0x1fb010}, {Ffx2Only::LmLevel, 0x1feac0}, {Ffx2Only::LmHpWrite, 0x2018b0},
     {Ffx2Only::LmObjectText, 0x162cf0}, {Ffx2Only::LmLookup, 0x203960},
     {Ffx2Only::LmMessage, 0x163bb0}, {Ffx2Only::LmPopup, 0x1de7b0},
     {Ffx2Only::LmPopupShown, 0x16c9ce8}, {Ffx2Only::LmPopupPhase, 0x16c9ca6},

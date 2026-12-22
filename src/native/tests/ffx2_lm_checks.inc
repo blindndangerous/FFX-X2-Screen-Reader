@@ -4,7 +4,9 @@ void install() {
     uint8_t floor[]={0xb8,0,0,0,0,0x99};
     const uint32_t relocated=static_cast<uint32_t>(ptr(0x9f2638));
     std::memcpy(floor+1,&relocated,4);
-    const uint8_t battle[]={0x55,0x8b,0xec,0x83,0xec,0x58},level[]={0x55,0x8b,0xec,0x83,0xec,0x24};
+    const uint8_t battle[]={0x55,0x8b,0xec,0x83,0xec,0x58},level[]={0x55,0x8b,0xec,0x83,0xec,0x24},
+        hp[]={0x55,0x8b,0xec,0x56,0x8b,0x75};
+    std::memcpy(reinterpret_cast<void*>(ptr(0x2018b0)),hp,sizeof hp);
     std::memcpy(reinterpret_cast<void*>(ptr(0x1b85f0)),floor,sizeof floor);
     std::memcpy(reinterpret_cast<void*>(ptr(0x1fb010)),battle,sizeof battle);
     check(!installFfx2LastMission(),"incomplete signatures refuse LM readers");
@@ -17,8 +19,8 @@ void drain() {
     auto bytes=std::move(packet);packet.clear();
     owner=false;receivers.at(packetDomain)(header,bytes);owner=true;
 }
-template<class Fn> void call(K key,Fn native) {
-    packet.clear();spoken.clear();Event e{};e.epoch=epoch;
+template<class Fn> void call(K key,Fn native,uintptr_t argument=0) {
+    packet.clear();spoken.clear();Event e{};e.epoch=epoch;e.args[0]=argument;
     const auto site=sites.at(ffx2HookId(ffx2Rva(key)));
     if(site.before) site.before(e);
     native();
@@ -253,6 +255,13 @@ void vitals(uintptr_t root) {
     call(K::LmBattle,[]{});check(spoken.empty(),"unchanged dress HP silent");
     call(K::LmBattle,[&]{put(player,floorDress);});check(spoken==L"Dress lost. HP 17/61","losing the dress says so and returns the HUD to the head");
     call(K::LmBattle,[]{});check(spoken.empty(),"an unworn dress never owns the HUD");
+    call(K::LmHpWrite,[&]{put(player+0x14,18);},player);check(spoken.empty(),"HP regeneration through the writer stays silent");
+    call(K::LmHpWrite,[&]{put(player+0x14,15);},player);check(spoken==L"HP 15/61","an HP loss after the battle call speaks");
+    call(K::LmHpWrite,[&]{put(node+0x14,3);},node);check(spoken.empty(),"monster HP writes are skipped");
+    put(player,dress);put(dress+0x28,10);
+    call(K::LmHpWrite,[&]{put(dress+0x28,8);},dress);check(spoken==L"HP 8/16","dress damage through the writer");
+    call(K::LmHpWrite,[&]{put(dress+0x28,0);},dress);check(spoken==L"Dress lost. HP 15/61","a dress at 0 HP is lost before it leaves the list");
+    put(player,floorDress);call(K::LmBattle,[]{});check(spoken.empty(),"the later removal of a lost dress stays silent");
     // Battle hits from the result block; the head node 0x1001 is a monster.
     const auto result=node+0x800,block=result+0xf0;
     put(node+4,40u);put(node+0x14,9);put(ptr(0x16cc838),result);put(result+0xec,1u);put(block+0xc0,uint8_t{1});
