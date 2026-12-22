@@ -210,6 +210,7 @@ void messages() {
     display(label,label);check(spoken.empty(),"a dismissed popup that stays published is not reread");
     put(ptr(0x16c9ca6),uint8_t{1});
     display(label,label);check(spoken==L"AB","the same popup pointer after a dismissal phase speaks again");
+    Sleep(550);display(label,label);check(spoken==L"AB","the same popup after the redraw gap speaks again");
     put(ptr(0xa49740),6u);call(K::LmFloorWrite,[]{});
     display(label,label);check(spoken==L"AB","the same pointer on another floor is a new popup");
     navigationCaptureAllowed=false;display(label+1,label+1);
