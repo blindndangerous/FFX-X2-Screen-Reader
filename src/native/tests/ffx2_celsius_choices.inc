@@ -54,5 +54,5 @@ void celsiusChoices() {
     memory[Window][0x146]=0;memory[Text]={0x19,0x7f,3};
     append(memory[Text],"Shleep tight.");memory[Text].push_back(0);
     invoke(Open,0);invoke(Ready,Window);memory[Text].clear();drain();
-    expect(spoken.size()==4 && spoken.back()==L"Barkeep Shleep tight.","Rest reads only the captured reply");
+    expect(spoken.size()==4 && spoken.back()==L"Barkeep: Shleep tight.","Rest reads only the captured reply");
 }

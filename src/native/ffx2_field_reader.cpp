@@ -33,6 +33,7 @@ struct Packet {
     std::array<uint8_t,4096> text{};
     std::array<uint8_t,1024> charset{};
     unsigned textLength=0,charsetLength=0,slot=0,row=0,version=0,page=0,room=0;
+    unsigned speaker=0; // End of a leading speaker name in text, or 0.
     bool focus=false,interrupt=false,jump=false;
     ULONGLONG copiedAt=0,captureMs=0;
     // Numeric entry packets carry no text.
@@ -178,8 +179,20 @@ unsigned resolveMacro(uint8_t code,uint8_t parameter,unsigned slot,uint8_t* out,
 bool fieldTextModeAllowed() {
     return read<unsigned>(target(Ffx2Only::StoryMode),~0u)==0 || ffx2LastMission();
 }
+// Dialogue pages open with a speaker line: a party name (13 xx) or a
+// dictionary name (19 xx), then 03. Event text has 3566 and 3925 of them.
+// A colon after the name keeps it apart from the line it introduces. The
+// worker adds it to its own copy; page checks keep the captured layout.
+unsigned markSpeaker(uint8_t* out,unsigned length,unsigned capacity,unsigned speaker) {
+    constexpr uint8_t Colon=0x4a; // ':' in ffx2sjistbl_us.bin
+    if(!speaker || speaker+2>=length || out[speaker]!=0x03 || length>=capacity) return length;
+    std::memmove(out+speaker+1,out+speaker,length-speaker);
+    out[speaker]=Colon;
+    return length+1;
+}
 unsigned copyPage(uintptr_t source,unsigned slot,Packet& packet,uint8_t* out,unsigned capacity) {
     if(!source || source>UINTPTR_MAX-capacity) return 0;
+    packet.speaker=0;
     return ffx2copy::copyEncoded(out,capacity,ffx2copy::End::Page,
         [source](unsigned offset,uint8_t& value) { return copy(source+offset,&value,1); },
         [&](uint8_t code,uint8_t parameter,uint8_t* destination,unsigned available) {
@@ -189,7 +202,9 @@ unsigned copyPage(uintptr_t source,unsigned slot,Packet& packet,uint8_t* out,uns
                     ? ffx2copy::KeepToken : ffx2copy::FailToken;
             }
             if(code==0x0b && !captureFfx2Icon(parameter,packet.icons)) return ffx2copy::FailToken;
-            return resolveMacro(code,parameter,slot,destination,available);
+            const auto written=resolveMacro(code,parameter,slot,destination,available);
+            if(destination==out && (code==0x13 || code==0x19) && written && written<ffx2copy::FailToken) packet.speaker=written;
+            return written;
         });
 }
 void beginLifetime(Event& e) {
@@ -391,7 +406,9 @@ void process(const speechq::Header& header,const std::wstring& owned) {
     if(!p.textLength || p.textLength>p.text.size() || !p.charsetLength || p.charsetLength>p.charset.size()) return;
     ffx2text::Charset charset;
     if(!ffx2text::parseLoadedCharset(p.charset.data(),p.charsetLength,charset)) return;
-    const auto page=ffx2text::decodeFieldPage(p.text.data(),p.textLength,charset,p.times,p.icons);
+    auto text=p.text;
+    const auto length=markSpeaker(text.data(),p.textLength,static_cast<unsigned>(text.size()),p.speaker);
+    const auto page=ffx2text::decodeFieldPage(text.data(),length,charset,p.times,p.icons);
     recordLog("FFX-2 field text slot=%u valid=%d capture-ms=%llu preparation-age-ms=%llu",p.slot,page.valid,p.captureMs,GetTickCount64()-p.copiedAt);
     if(!page.valid || header.generation!=generation() || p.version!=versions[p.slot].load()) return;
     if(workerEpoch!=header.generation) {promptPages={};workerEpoch=header.generation;}
