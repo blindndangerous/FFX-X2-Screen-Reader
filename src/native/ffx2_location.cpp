@@ -42,10 +42,17 @@ unsigned currentArea() {
     return copy(save+offset,&area,sizeof area)?area:0xffffu;
 }
 
+// Last Mission keeps a stale main-story area id (Bevelle - Limbo). Its
+// event text calls the island Iutycyr Tower (lmev0200, lmdn0000).
+constexpr std::uint8_t LastMissionPlace[]={0x58,0x84,0x83,0x88,0x72,0x88,0x81,0x3a,0x63,0x7e,0x86,0x74,0x81};
+
 bool captureLocation(LocationSnapshot& snapshot,unsigned epoch,unsigned room,unsigned area) {
     snapshot={};
     snapshot.epoch=epoch;snapshot.room=room;snapshot.area=area;
-    snapshot.textBytes=captureFfx2AreaText(area,snapshot.text.data(),static_cast<unsigned>(snapshot.text.size()));
+    if(ffx2LastMission()) {
+        std::memcpy(snapshot.text.data(),LastMissionPlace,sizeof LastMissionPlace);
+        snapshot.textBytes=sizeof LastMissionPlace;
+    } else snapshot.textBytes=captureFfx2AreaText(area,snapshot.text.data(),static_cast<unsigned>(snapshot.text.size()));
     if(!snapshot.textBytes) return false;
     snapshot.charsetBytes=captureFfx2Charset(snapshot.charset);
     return snapshot.charsetBytes!=0;

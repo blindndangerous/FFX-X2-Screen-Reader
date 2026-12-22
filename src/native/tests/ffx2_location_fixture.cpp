@@ -166,6 +166,23 @@ int main() {
     check(spoken==L"Besaid","field reentry retries the interrupted room name");
     suspendFfx2Location();observeFfx2Location(epoch,19);
     check(queued.size()==12,"completed arrival stays deduplicated across a pause");
+    {
+        // Real US glyph rows: 0x3a space, 0x50 A, 0x70 a. Same glyph and byte counts.
+        std::string us(192,'\0');us[0x3a-0x30]=' ';
+        for(char c='A';c<='Z';++c)us[0x20+c-'A']=c;
+        for(char c='a';c<='z';++c)us[0x40+c-'a']=c;
+        unsigned singles=53;
+        std::vector<unsigned char> bytes;
+        for(char c:us) {
+            if(c)bytes.push_back(static_cast<unsigned char>(c));
+            else if(singles<Glyphs.size()){bytes.push_back('#');++singles;}
+            else {bytes.push_back(0xc3);bytes.push_back(0xa9);}
+        }
+        memory[Charset]=bytes;
+    }
+    put(address(ffx2Rva(Ffx2Only::LastMissionFlag)),std::uint8_t{1});
+    observeFfx2Location(epoch,21);drain(12);
+    check(spoken==L"Iutycyr Tower","Last Mission names its island instead of the stale area");
 #else
     nativeProfile=NativeProfile::Ffx2;setup();installFfx2Location();
     observeFfx2Location(epoch,10);check(receiver==nullptr && queued.empty(),"default build installs no location capture");
