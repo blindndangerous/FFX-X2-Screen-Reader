@@ -250,7 +250,7 @@ void vitals(uintptr_t root) {
     call(K::LmBattle,[&]{put(dress+0x28,13);});check(spoken==L"HP 13/16","worn dress HP is the player HUD HP");
     call(K::LmBattle,[&]{put(dress+0x28,10);});check(spoken==L"HP 10/16","later dress damage");
     call(K::LmBattle,[]{});check(spoken.empty(),"unchanged dress HP silent");
-    call(K::LmBattle,[&]{put(player,floorDress);});check(spoken==L"HP 17/61","losing the dress returns the HUD to the head");
+    call(K::LmBattle,[&]{put(player,floorDress);});check(spoken==L"Dress lost. HP 17/61","losing the dress says so and returns the HUD to the head");
     call(K::LmBattle,[]{});check(spoken.empty(),"an unworn dress never owns the HUD");
     // Battle hits from the result block; the head node 0x1001 is a monster.
     const auto result=node+0x800,block=result+0xf0;

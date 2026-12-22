@@ -108,18 +108,20 @@ const DressHp* findDress(const StatsView& view,uint32_t uid) {
 }
 uint32_t wornDress=0; // Native owner only: the dress whose HP last changed in a stats call.
 // The HP pair the HUD shows before and after one stats call.
-void hudVitals(const StatsView& old,const StatsView& now,Vitals& before,Vitals& after) {
+// Returns true when the worn dress left the list, which hands the HUD to the head.
+bool hudVitals(const StatsView& old,const StatsView& now,Vitals& before,Vitals& after) {
     before=old.player;after=now.player;
     for(unsigned i=0;i<now.dresses && i<DressLimit;++i) {
         const auto* was=findDress(old,now.dress[i].uid);
         if(was && (was->hp!=now.dress[i].hp || was->maximum!=now.dress[i].maximum)) {wornDress=was->uid;break;}
     }
-    if(!wornDress) return;
+    if(!wornDress) return false;
     const auto* was=findDress(old,wornDress);
     const auto* is=findDress(now,wornDress);
     if(was) {before.hp=was->hp;before.maximum=was->maximum;}
     if(is) {after.hp=is->hp;after.maximum=is->maximum;}
-    else wornDress=0;
+    else {wornDress=0;return true;}
+    return false;
 }
 // HP hits of one 0x5fb010 call, read from its result R ([0x1acc838]) after
 // return: target blocks at R+0xf0, stride 0xe8, count R+0xec; hit j is the
@@ -189,14 +191,14 @@ void beforeStats(Event& e) {
     }
 }
 void beforeBattle(Event& e) {beforeStats(e);e.before[3]=1;}
-struct StatLine {unsigned visit; int level,hp,maximum; BattleView battle;};
+struct StatLine {unsigned visit; int level,hp,maximum; BattleView battle; bool dressLost=false;};
 void afterStats(Event& e) {
     StatsView view{},previous{};
     if(!active(e) || e.copiedCount!=sizeof previous || !lmDungeon() ||
         unsigned(e.before[0])!=visit.load() || !statsView(view)) return;
     std::memcpy(&previous,e.copied.data(),sizeof previous);
     Vitals old{},now{};
-    hudVitals(previous,view,old,now);
+    const bool dressLost=hudVitals(previous,view,old,now);
     if(old.uid!=now.uid || old.id!=now.id) return;
     // Compare only the parts actually announced by a nested call. An inner
     // heal can see an outer level change before that level has been spoken.
@@ -210,7 +212,8 @@ void afterStats(Event& e) {
     StatLine line{visit.load(),old.level==now.level?0:now.level,
         old.hp==now.hp && old.maximum==now.maximum?-1:now.hp,now.maximum,{}};
     if(e.before[3]) battleView(view,line.battle);
-    if((line.level || line.hp>=0 || line.battle.hits) && speechq::captureDomain(speechq::Ffx2LmDomain,line,e.epoch)) {
+    line.dressLost=dressLost;
+    if((line.level || line.hp>=0 || line.battle.hits || line.dressLost) && speechq::captureDomain(speechq::Ffx2LmDomain,line,e.epoch)) {
         accepted.values.uid=now.uid;accepted.values.id=now.id;accepted.epoch=e.epoch;accepted.visit=line.visit;
         if(line.level) {++accepted.levelSerial;accepted.values.level=now.level;}
         if(line.hp>=0) {++accepted.hpSerial;accepted.values.hp=now.hp;accepted.values.maximum=now.maximum;}
@@ -241,6 +244,7 @@ void prepare(const speechq::Header& h,const std::wstring& bytes) {
         if(p.visit!=visit.load()) return;
         capturedVisit=p.visit;
         line=battleText(p.battle);
+        if(p.dressLost) line+=line.empty()?L"Dress lost":L". Dress lost";
         const auto vitals=vitalChangeText(p.level,p.hp,p.maximum);
         if(!line.empty() && !vitals.empty()) line+=L". ";
         line+=vitals;
