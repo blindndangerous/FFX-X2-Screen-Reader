@@ -171,6 +171,9 @@ void prepareList(const speechq::Header& source,const std::wstring& owned) {
         speech.headline=ffx2text::menuLine(ffx2text::decode(s.help.data(),s.helpBytes,charset,s.icons,&values));
     } else if(s.pane==static_cast<unsigned>(ListPane::LastMission) && s.id==0x9047) {
         speech.headline=L"Unavailable";
+    } else if(s.pane==static_cast<unsigned>(ListPane::LastMission) && s.id==lm::ConfirmPrompt) {
+        speech.headline=join({ffx2text::menuLine(ffx2text::decode(s.help.data(),s.helpBytes,charset)),
+            wideFromUtf8(ffx2text::decode(s.name.data(),s.nameBytes,charset))},L" ");
     } else if(s.empty && s.pane==static_cast<unsigned>(ListPane::Dresspheres)) {
         speech.headline=L"Empty slot";
     } else if(s.empty && s.pane==static_cast<unsigned>(ListPane::Items)) {
@@ -488,7 +491,7 @@ void panelUpdateBefore(Event& e) {
         listFocus.leave(panel);
     if(ffx2LastMission()) {
         lm::observed={};
-        if(panel>=lm::panelAt(3) && panel<=lm::panelAt(22))
+        if(panel>=lm::panelAt(3) && panel<=lm::panelAt(lm::Confirm))
             e.before[0]=read<uint16_t>(panel+8,0xffff);
         return;
     }
@@ -509,11 +512,20 @@ void dungeonAfter(Event& e) {
         if(listFocus.row!=row || listFocus.state!=root || binding->number==16) listFocus.leave(panel);
         return;
     }
+    const bool opening=!listFocus.visit.current(panel,e.epoch,e.arrival);
     if(!listFocus.changed(panel,e.epoch,e.arrival,row,id,root)) return;
     ListSnapshot s{};
     s.window=panel;s.row=row;s.id=id;s.rowTicket=listFocus.revision.load();
     s.pane=static_cast<unsigned>(ListPane::LastMission);
     const auto key=static_cast<uint16_t>(id);
+    if(binding->number==lm::Confirm) {
+        // The prompt leads only the first row of each visit.
+        s.nameBytes=captureFfx2TableText(ffx2MenuTextTable(1),0x1092+row,ffx2menu::TextNameField,s.name.data(),static_cast<unsigned>(s.name.size()));
+        if(s.nameBytes<2) return;
+        if(opening) s.helpBytes=captureFfx2LmText(key,0,s.help.data(),static_cast<unsigned>(s.help.size()));
+        submitRow(s,e.epoch);
+        return;
+    }
     s.nameBytes=captureFfx2LmText(key,0,s.name.data(),static_cast<unsigned>(s.name.size()));
     if(s.nameBytes<2) return;
     const auto field=(id>>12)==9 || (binding->number==22 && row==1)?4u:8u;

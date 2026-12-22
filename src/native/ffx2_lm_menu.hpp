@@ -65,15 +65,18 @@ template<size_t N> bool listen(Ffx2Only key,const uint8_t (&code)[N]) {
 }
 
 struct Panel {unsigned number,callback,limit;};
+inline constexpr unsigned Confirm=25,ConfirmPrompt=0x9058;
 inline constexpr Panel Panels[]={
     {3,0x179890,7}, {4,0x178a40,20}, {5,0x178700,20}, {8,0x178bc0,20},
     {9,0x176ec0,20}, {10,0x177de0,20}, {11,0x178d40,6}, {15,0x177f60,4},
     {16,0x176550,16}, {17,0x1782d0,2}, {18,0x1768e0,8},
-    {19,0x179770,2}, {20,0x176cd0,4}, {22,0x1791b0,8}
+    {19,0x179770,2}, {20,0x176cd0,4}, {22,0x1791b0,8},
+    // 0x5a8636 binds this only for the 0x9058 Confirm changes? Yes/No.
+    {Confirm,0x1799b0,2}
 };
 
 inline const Panel* active(uintptr_t panel,unsigned& row) {
-    if(panel<panelAt(3) || panel>panelAt(22)) return nullptr;
+    if(panel<panelAt(3) || panel>panelAt(Confirm)) return nullptr;
     for(const auto& p:Panels) {
         if(panel!=panelAt(p.number)) continue;
         uint8_t data[ffx2menu::PanelBytes];
@@ -149,6 +152,7 @@ inline unsigned selection(unsigned n,unsigned row,const Event& update,uintptr_t 
         break;
     }
     case 11:return dressSlot(row,dungeon);
+    case Confirm:return ConfirmPrompt; // Rows are menu text 0x1092 Yes and 0x1093 No.
     case 22:
         if(row==0) return 0x903f;
         if(row==7) return 0x9040;

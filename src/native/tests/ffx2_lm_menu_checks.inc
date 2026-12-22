@@ -130,6 +130,14 @@ void dungeonMenus() {
     check(focus(11,5)==L"Complete!","dress slots end with Complete");
     put(root+0x10478,0x200u);
     check(focus(11,0).empty(),"only a type 0 owner has dress slots");
+    memory[exitMessages]=kernelTable(96,8,{{0x58,{"Confirm changes?",""}}});
+    memory[MenuText]=kernelTable(0x93,8,{{0x1092,{"Yes",""}},{0x1093,{"No",""}}});
+    open(25,0x1799b0,2);
+    check(focus(25,0)==L"Confirm changes? Yes","dress confirmation leads with its prompt");
+    check(focus(25,1)==L"No","dress confirmation moves to No");
+    check(focus(25,0)==L"Yes","dress confirmation keeps the prompt to its first row");
+    open(25,0x1799b1,2);
+    check(focus(25,1).empty(),"other panel 25 callbacks stay silent");
     put(at(K::LmNodeHead),0u);
     table(9,8,4,"Pack","Inspect pack.");
     open(3,0x179890,7);
