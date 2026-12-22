@@ -204,6 +204,8 @@ bool approach() {
         const double x=player.x-zone.center.x,z=player.z-zone.center.z;
         const double along=axis>1e-8?(x*ax+z*az)/axis:-1,lateral=axis>1e-8?std::abs(x*az-z*ax)/axis:1e30;
         const double side=std::abs(ax)>std::abs(az)?zone.depth:zone.width;
+        // W29 e0a1 needs axial separation below 9.6 for side 2. Input
+        // beyond the rear edge cannot replace the walk back to the stand.
         if(along>0 && along<axis && lateral<=side && std::abs(player.y-zone.center.y)<zone.height) {
             haltWalk();active.approaching=false;active.requests=0;return true;
         }
@@ -443,7 +445,12 @@ void updatePedestalInput() {
         if(active.committed) {stop("native gap push ended");return;}
     }
     if(!active.held && !active.recovering && !(active.target.pushControl==4 && active.committed)) {
-        if(wasHeld || active.owned || active.started || active.single || active.stopping) { stop("push action released"); return; }
+        if(wasHeld || active.owned || active.started || active.single || active.stopping) {
+            const bool retry=active.target.pushControl==4 && !active.committed;
+            stop("push action released");
+            if(retry) output(L"Pedestal assistance canceled. Request the route again, then hold the push control until completion.",false,"pedestal-push");
+            return;
+        }
         active.approaching=autoWalkActive(); return;
     }
     suppress(active.consent);

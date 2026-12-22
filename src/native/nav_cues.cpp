@@ -100,7 +100,7 @@ void publishLeg() {
     if(s.legs.size()>1 && s.nextLeg<s.legs.size() && !s.destination.empty() && (s.routeEpoch==s.epoch || s.arrived)) {
         p.valid=1;p.leg.start=s.legs[s.nextLeg-1];p.leg.goal=s.legs[s.nextLeg];p.leg.final=s.legs.back();p.leg.epoch=s.epoch;p.leg.arrived=s.arrived;p.leg.collisionSerial=s.routeCollisionSerial;
         p.leg.pendingObservation=!s.allowed || s.missing!=0 || s.awaitingRest;
-        p.leg.arrivalTicket=s.arrivalTicket;
+        p.leg.arrivalTicket=s.arrivalTicket;p.leg.waypoint=static_cast<unsigned>(s.nextLeg);
         if(s.collision.panels.required) {
             const auto& panels=s.collision.panels;
             if(!panels.ready || !panelFactsFresh(panels.revision,panels.capturedAt,GetTickCount64())) {publishEmpty();return;}
@@ -204,6 +204,19 @@ void setRoute(const std::vector<Point>& points,const Entity& target,bool newRout
     } else s.legs=points;
     s.epoch=generation();s.nextLeg=1;s.routeEpoch=s.epoch;s.arrived=false;s.activationContact=false;s.missing=0;
     s.awaitingRest=s.corrected=s.awaitingFacing=false;
+#ifdef FFX_DEV_UTILITIES
+    // Log only bounded route data on the preparation owner. Distance speech
+    // uses X/Z, while a connected path can change decks several times.
+    if(target.authoredTrialControl && s.legs.size()>1) {
+        recordLog("trial route ticket=%u worker=%d direct=%.2f target=%.2f,%.2f,%.2f points=%u",
+            s.arrivalTicket,target.worker,distanceXZ(s.legs.front(),target.position),
+            target.position.x,target.position.y,target.position.z,static_cast<unsigned>(s.legs.size()));
+        for(unsigned i=0;i<s.legs.size() && i<16;++i) {
+            const auto p=s.legs[i];
+            recordLog("trial waypoint ticket=%u index=%u point=%.2f,%.2f,%.2f",s.arrivalTicket,i,p.x,p.y,p.z);
+        }
+    }
+#endif
     s.routeCollisionSerial=s.collisionSerial;s.routeCollision=s.copiedCollision;
     // The staged row retains the final selection. Arrival and Auto walk
     // speak the actual prerequisite. Remiem's feather is a talk zone and
@@ -222,6 +235,14 @@ bool passedLegEndpoint(Point start,Point goal,Point player) {
 // A guide walk has no selected list row, so it has no copied push text. Push
 // stands and Djose socket faces still name the side the player stands on.
 std::wstring arrivalDetail(const State& s) {
+#ifdef FFX_DEV_UTILITIES
+    if(s.target.pushControl==4 || s.target.zone.pedestalSide) {
+        const auto center=s.target.zone.obstacleRadius>0?s.target.zone.obstacle:s.target.position;
+        recordLog("trial bearing source=arrival ticket=%u worker=%d camera-valid=%d yaw-deg=%.5f forward=%.5f,%.5f offset=%.3f,%.3f",
+            s.arrivalTicket,s.target.worker,s.camera.valid?1:0,nav::cameraYawDegrees(s.camera.forward),
+            s.camera.forward.x,s.camera.forward.z,s.player.x-center.x,s.player.z-center.z);
+    }
+#endif
     if(s.target.pushControl && !s.pedestal.empty()) return s.pedestal;
     const auto& z=s.target.zone;
     if(s.target.pushControl!=3 && !z.pedestalSide) return {};
@@ -295,7 +316,7 @@ void advance() {
         // Held push checks the live stand directly. A list walk can also
         // enter it before a copied tangent waypoint advances.
         if(s.nextLeg+1<s.legs.size() &&
-            ((s.target.pushControl==3 && s.target.zone.shape==3 && !s.target.zone.talk) ||
+            (((s.target.pushControl==3 || s.target.pushControl==4) && s.target.zone.shape==3 && !s.target.zone.talk) ||
              (s.target.zone.valid && s.target.zone.talk && !s.target.zone.crossing)) &&
             std::abs(s.player.y-s.legs.back().y)<=8 && navigationTargetReached(s.target,s.player))
             s.nextLeg=s.legs.size()-1;
@@ -416,7 +437,8 @@ void clearNavRoute() {clearRevision.fetch_add(1,std::memory_order_acq_rel);known
 void loseNavRoute(const wchar_t* reason) {
     // A battle-confirmed resume speaks its own outcome ("not found" when the
     // destination is really gone). Unconfirmed control loss still reports it.
-    const bool announce=onOwner() && current() && known.load(std::memory_order_acquire) && !owned().arrived && !autoWalkResumePending() && claimNavRouteStopSpeech();
+    const bool announce=onOwner() && current() && known.load(std::memory_order_acquire) &&
+        (!owned().arrived || (autoWalkActive() && !owned().arrivalReported)) && !autoWalkResumePending() && claimNavRouteStopSpeech();
     releaseAutoWalk();clearNavRoute();
     if(announce) emit(L"Route lost: "+std::wstring(reason),"navigation-route-lost");
 }
@@ -555,7 +577,8 @@ void updateOwnedNavAudio(const nav::Scene& observation,const Mesh& mesh,const st
         // Collision gates may change without any destination movement. Rebuild
         // the complete route once for a new native serial/remap snapshot. Do
         // not scan every retained leg against every floor triangle on movement.
-        bool valid=!resuming && s.collision.events.ready && s.routeCollisionSerial==s.collisionSerial &&
+        const bool requested=s.arrivalTicket && navReplanTicket.load(std::memory_order_acquire)==s.arrivalTicket;
+        bool valid=!requested && !resuming && s.collision.events.ready && s.routeCollisionSerial==s.collisionSerial &&
             s.routeCollision.actorFlags==s.copiedCollision.actorFlags && s.routeCollision.actorIsControlled==s.copiedCollision.actorIsControlled &&
             s.routeCollision.remaps==s.copiedCollision.remaps;
         Point previous=s.player;

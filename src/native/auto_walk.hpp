@@ -3,6 +3,8 @@
 #include "controller_model.hpp"
 namespace ffx {
 bool autoWalkSteeringGoal(Point&);
+struct NavLeg;
+void startAutoWalk(const NavLeg& leg,bool announce);
 void startAutoWalk();
 void startAutoWalk(bool announce);
 // hold=false starts or refuses within the call, for a caller that reports the

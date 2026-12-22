@@ -1,5 +1,19 @@
 # FFX current memory — December 21
 
+[Interaction walks](Docs/features/navigation/index.md#movement) count progress
+per waypoint. A blocked talk route can be rebuilt once against the same owned
+target. Arrival speech waits for native facing. Macalania sphere walks use the
+scripted socket face and the live pedestal clearance. Control loss speaks its
+reason. The guide projects socket faces through the camera and announces
+bridge restoration from the observed flag change. A held push walks back
+to the Macalania stand after an outward coast. The correction can reuse
+the spoken arrival and hand control to the push without a cancellation.
+
+[Auto walk](Docs/features/navigation/index.md#movement) starts from the approved
+leg and withholds steering during overlapping updates. Macalania distinguishes
+push input from native motion. Early release cancels assistance with retry
+instructions. Release after launch preserves completion speech.
+
 The fork uses upstream's [1.0.4 release numbering](Docs/release.md) and
 reviewed FFX behavior. Its additional navigation and field input behavior
 is documented in [Controls](Docs/controls.md). The fork keeps the target
@@ -7,7 +21,9 @@ filter and field digit reader outside upstream's accepted scope. A label
 alone cannot establish reveal state. The active guide target stays listed.
 The [navigation integration](Docs/features/navigation/index.md) preserves
 in-flight reachability scans through idle contact motion and corrects late
-coast before confirming arrival. The guide owns F9 through F11 while the
+coast before confirming arrival. Macalania and Djose walks accept a reached
+push stand even if an earlier detour waypoint is still pending.
+The guide owns F9 through F11 while the
 first field snapshot is pending. Macalania's lower treasure recess uses the
 socket value for insertion and a separate flag for the reveal. Esc retains
 confirmed Resume focus across a load only if the same menu and movie survive.

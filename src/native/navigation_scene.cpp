@@ -684,6 +684,18 @@ void buildPart(const OwnedAtelGuardView& view,void* opaque) {
         if(e.pushControl>=2 && e.pushControl<=4) {
             Entity recess=e;recess.name=L"Pedestal sphere recess";recess.pushControl=recess.pushLocal=0;recess.pedestalRecess=true;recess.usefulEntries=EntryMask{1u<<2};
             recess.zone=sceneInteractionZone(w,1,s.extraTalkRange);competitors(recess,s,context.rows);recess.inactive=!(row.channels&1) || !recess.usefulEntries.contains(w.interactions.entries[0]);recess.unreachable=false;
+            if(e.pushControl==4 && recess.zone.valid && w.actor>=0) {
+                // The list row is a separate Confirm target. Carry the same
+                // W29 side and live body clearance even with the guide off.
+                const int phase=partBinding(s.parts[w.part],0x0c0000a3);
+                const double body=radius(s.actors[w.actor])+radius(s.actors[s.playerIndex]);
+                if(phase<0 || !std::isfinite(body) || body<=0) recess.inactive=true;
+                else {
+                    auto& zone=recess.zone;zone.approach=macalaniaSocketFace(phase);
+                    zone.preciseTalk=zone.pedestalSide=true;zone.range=std::min(zone.range,9.6);
+                    zone.obstacle=e.position;zone.obstacleRadius=body;
+                }
+            }
             if(e.pushControl==3 && recess.zone.valid && w.actor>=0) {
                 const auto& part=s.parts[w.part];
                 const int held=partBinding(part,0x0c000094),east=partBinding(part,0x0c00009d),west=partBinding(part,0x0c00009e);

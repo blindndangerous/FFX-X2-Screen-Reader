@@ -365,4 +365,4 @@ int main() {try {
 
 #endif
 
-namespace ffx {bool pedestalAssistResult(unsigned,bool) {return false;} void startAutoWalk(bool) {startAutoWalk();}}
+namespace ffx {bool pedestalAssistResult(unsigned,bool) {return false;} void startAutoWalk(const NavLeg&,bool) {startAutoWalk();}}

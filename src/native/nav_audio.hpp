@@ -30,7 +30,7 @@ struct NavAudioState {unsigned contextSerial=navAudioContextSerial(); float pan=
 inline constexpr double AutoWalkPointRange=1.0;
 struct NavLeg { Point start,goal,final; NativeRouteTarget target; unsigned epoch=0; bool arrived=false;
     unsigned collisionSerial=navCollisionSerial(),arrivalTicket=0;bool pendingCollision=false,pendingObservation=false;
-    unsigned panelRevision=0;ULONGLONG panelCapturedAt=0;double panelCorridor=0; };
+    unsigned panelRevision=0;ULONGLONG panelCapturedAt=0;double panelCorridor=0;unsigned waypoint=0; };
 // Native facing returns one bounded result for this exact route. The worker
 // owns arrival text/audio and ignores receipts belonging to replaced routes.
 inline std::atomic<unsigned> navArrivalResult{0};
@@ -39,6 +39,9 @@ inline std::atomic<unsigned> navDrivingArrivalTicket{0};
 inline void reportNavArrival(const NavLeg& leg,bool okay) noexcept {
     if(leg.arrivalTicket) navArrivalResult.store(leg.arrivalTicket*2+unsigned(okay),std::memory_order_release);
 }
+// A blocked interaction requests a new route to the same owned target.
+// Only that ticket's worker may consume the request.
+inline std::atomic<unsigned> navReplanTicket{0};
 bool navLeg(NavLeg&);
 void publishNavAudio(const NavAudioState&);
 void pauseNavAudio();

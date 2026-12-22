@@ -63,6 +63,8 @@ inline Point djoseSocketFace(bool insert,int east,int west) {
     const bool useEast=insert?(east==0 || west!=0):(east!=0 || west==0);
     return {useEast?1.0:-1.0,0,0};
 }
+// W1's sphere action requires W29 side 2, except side 8 on the walkway.
+inline Point macalaniaSocketFace(int phase) {return {0,0,phase==5?1.0:-1.0};}
 InteractionZone djosePushStand(Point pedestal,Point direction,double bodyRadius);
 InteractionZone macalaniaPushStand(Point pedestal,Point direction,double bodyRadius);
 PedestalPlan pedestalPlan(unsigned control,unsigned local,const PedestalSnapshot&);

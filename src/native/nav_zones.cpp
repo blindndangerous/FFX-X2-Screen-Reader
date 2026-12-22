@@ -102,7 +102,7 @@ double talkScore(const InteractionShape& zone,Point p,bool horizontal=false) {
     return x*x+y*y+z*z;
 }
 template<class Zone> bool pedestalSocket(const Zone& zone) {
-    return zone.preciseTalk && zone.shape==1 && zone.approach.x!=0 && zone.obstacleRadius>0;
+    return zone.preciseTalk && zone.shape==1 && (zone.approach.x!=0 || (zone.pedestalSide && zone.approach.z!=0)) && zone.obstacleRadius>0;
 }
 // Live Djose 2026-11-28: Enter answered on a socket face at 0.7 steps
 // (under 8.35 units from the pedestal centre) and not at 0.8 steps, so a
@@ -200,7 +200,7 @@ bool clearsPedestal(const std::vector<Point>& points,const InteractionZone& zone
     }
     return true;
 }
-std::vector<Point> contactRoute(const Mesh& mesh,Point player,Point goal,const InteractionZone& zone,double margin) {
+std::vector<Point> contactRoute(const Mesh& mesh,Point player,Point goal,const InteractionZone& zone,double margin,int endTriangle) {
     const double keep=std::max(zone.contactRadius,zone.obstacleRadius);
     const double clear=keep+margin-.1;
     constexpr unsigned count=16;
@@ -245,7 +245,7 @@ std::vector<Point> contactRoute(const Mesh& mesh,Point player,Point goal,const I
         route.insert(route.begin(),prefix.begin(),prefix.end());
         route.insert(route.end(),suffix.begin(),suffix.end());return route;
     };
-    const auto direct=routePoints(mesh,player,goal);
+    const auto direct=endTriangle>=0?routePoints(mesh,player,goal,endTriangle):routePoints(mesh,player,goal);
     if(clearsPedestal(direct,zone,clear)) return joined(direct);
     // The floor mesh omits actor collisions. Try both arcs around the live
     // target cylinder, validating each leg against the actual connected floor.
@@ -282,7 +282,7 @@ std::vector<Point> contactRoute(const Mesh& mesh,Point player,Point goal,const I
             at=(at+side+count)%count;
         }
         if(!valid) continue;
-        const auto final=routePoints(mesh,candidate.back(),goal);
+        const auto final=endTriangle>=0?routePoints(mesh,candidate.back(),goal,endTriangle):routePoints(mesh,candidate.back(),goal);
         if(!clearsPedestal(final,zone,clear)) continue;
         candidate.insert(candidate.end(),final.begin()+1,final.end());
         if(!clearsPedestal(candidate,zone,clear)) continue;
@@ -291,24 +291,24 @@ std::vector<Point> contactRoute(const Mesh& mesh,Point player,Point goal,const I
     }
     return joined(std::move(best));
 }
-std::vector<Point> contactRoute(const Mesh& mesh,Point player,Point goal,const InteractionZone& zone,bool wide) {
-    if(wide) if(auto route=contactRoute(mesh,player,goal,zone,3.5);!route.empty()) return route;
-    return contactRoute(mesh,player,goal,zone,1.5);
+std::vector<Point> contactRoute(const Mesh& mesh,Point player,Point goal,const InteractionZone& zone,bool wide,int endTriangle) {
+    if(wide) if(auto route=contactRoute(mesh,player,goal,zone,3.5,endTriangle);!route.empty()) return route;
+    return contactRoute(mesh,player,goal,zone,1.5,endTriangle);
 }
 std::vector<Point> avoidingRoute(const Mesh& mesh,Point player,Point goal,const InteractionZone& zone,int endTriangle=-1) {
     if(zone.obstacleRadius>0 && !(zone.contactRadius>0)) {
         auto obstacle=zone; obstacle.center=zone.obstacle; obstacle.contactRadius=zone.obstacleRadius;
-        return contactRoute(mesh,player,goal,obstacle,zone.talk);
+        return contactRoute(mesh,player,goal,obstacle,zone.talk,endTriangle);
     }
     if(zone.contactRadius>0) {
-        auto route=contactRoute(mesh,player,goal,zone,true);
+        auto route=contactRoute(mesh,player,goal,zone,true,endTriangle);
         // A keep-out learned from a wrong-side touch is advice; the body is
         // the limit. Live Kilika 2026-12-04 step 15: a learned 8.09 put the
         // south ring past the floor edge 9.35 away, and the empty route
         // ended the push session. Route around the body alone instead.
         if(route.empty() && zone.obstacleRadius>zone.contactRadius) {
             auto body=zone; body.obstacleRadius=0;
-            route=contactRoute(mesh,player,goal,body,true);
+            route=contactRoute(mesh,player,goal,body,true,endTriangle);
         }
         return route;
     }
@@ -352,6 +352,7 @@ template<class Zone> static bool interactionEndpoint(const Zone& zone,Point p,bo
         const bool socket=pedestalSocket(zone);
         const auto origin=socket?zone.obstacle:zone.center;
         const double x=p.x-origin.x,z=p.z-origin.z,along=x*zone.approach.x+z*zone.approach.z;
+        if(socket && zone.approach.z!=0 && along<=zone.obstacleRadius+.05) return false;
         if(socket && along<=2) return false; // W42 never assigns a socket side inside two units.
         // W42 assigns a socket side within 2.4 units of the face centre line.
         if(along<=0 || std::abs(x*zone.approach.z-z*zone.approach.x)>(socket?1.2:.65)) return false;

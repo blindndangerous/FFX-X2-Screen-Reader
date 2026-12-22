@@ -161,6 +161,39 @@ int main() {
     r48WalkCases();r48StartCases();if(GetEnvironmentVariableA("R48_CASE",nullptr,0)) return 0;
     r47WalkCases();if(GetEnvironmentVariableA("R47_CASE",nullptr,0)) return 0;
     r45WalkCases();if(GetEnvironmentVariableA("R45_CASE",nullptr,0)) return 0;
+    // A route can be republished between intent qualification and the first
+    // steering poll. No overlapping copy is allowed to drive the player.
+    begin();stopAutoWalk();speech.clear();leg.target.pushControl=4;
+    const auto approved=leg;
+    leg.pendingObservation=true;
+    startAutoWalk(approved,true);
+    check(autoWalkActive() && speech.size()==1 && !keyboard()[0xc8],
+        "approved pedestal walk starts once but cannot steer on a pending publication");
+    updateAutoWalk();check(autoWalkActive() && !keyboard()[0xc8],"a second overlap cannot move or cancel the walk");
+    leg.pendingObservation=false;updateAutoWalk();
+    check(keyboard()[0xc8] && speech.size()==1,"first fresh leg steers without another command");
+    stopAutoWalk();speech.clear();
+    dialogue=1;startAutoWalk(approved,true);
+    check(!autoWalkActive() && !keyboard()[0xc8] && speech.size()==1 && speech.back().find(L"dialogue")!=std::wstring::npos,
+        "a dialogue taking control after approval explains the refused start");
+    dialogue=0;speech.clear();
+    auto stale=approved;++stale.collisionSerial;
+    startAutoWalk(stale,true);
+    check(!autoWalkActive() && speech.size()==1,"a changed collision invalidates an approved start");
+    speech.clear();
+    // Recorded timeout position and the on-axis approach for a pedestal at (34, 12).
+    begin({34,39.99,3.8});stopAutoWalk();player=leg.start={27.01,39.99,1.32};
+    leg.target.pushControl=4;auto& ice=leg.target.zone;
+    ice.valid=true;ice.shape=3;ice.center={34,39.99,3.2};ice.width=1;ice.depth=.6;
+    startAutoWalk();
+    check(keyboard()[0xcd] && !keyboard()[0xc8],"Macalania final leg aims inside the stand");
+    player.x+=.4;clockValue+=33;updateAutoWalk();
+    check(autoWalkActive() && !keyboard()[0xcd],"a digital step releases movement before coasting through the stand");
+    player.x+=.2;clockValue+=33;updateAutoWalk();
+    check(!keyboard()[0xcd],"a moving pose cannot start the next step");
+    clockValue+=33;updateAutoWalk();
+    check(keyboard()[0xcd],"a resting pose starts the next step");
+    stopAutoWalk();speech.clear();
     begin();speech.clear();Event stopEvent;hooks.at(0x4b8980)(stopEvent);updateAutoWalk();
     check(speech.size()==1 && speech.back()==L"Auto walk stopped: dialogue" && !lastInterrupt,"dialogue stop speaks its reason once without interrupting");
     begin();speech.clear();battle=true;hooks.at(0x4b8980)(stopEvent);updateAutoWalk();
@@ -186,6 +219,12 @@ int main() {
     // Backslash during a walk stops it and says so, without reading or restarting the route.
     begin();speech.clear();check(toggleAutoWalkOff(),"Backslash during a walk is taken as the stop toggle");updateAutoWalk();updateAutoWalk();
     check(!autoWalkActive() && !keyboard()[0xc8] && speech.size()==1 && speech.back()==L"Auto walk stopped: cancelled","the toggle reports cancellation exactly once");
+    begin();stopAutoWalk();speech.clear();leg.target.pushControl=4;
+    startAutoWalk(false);
+    check(autoWalkActive() && speech.empty(),"a held stand correction still walks without a duplicate start");
+    const auto beforePush=autoWalkInputRevision();handoffAutoWalk("pedestal handoff");
+    check(!autoWalkActive() && speech.empty() && autoWalkInputRevision()!=beforePush,
+        "handing movement to the held push fences stale input without announcing cancellation");
     speech.clear();check(!toggleAutoWalkOff() && speech.empty(),"with no walk active Backslash keeps its route command");
     // Round 40, Kilika step 12. Replay the Backslash press and fresh input
     // buffers past the reported stop. Never feed injected steering back as input.
@@ -465,7 +504,7 @@ int main() {
             "native takeover reports the reason without interrupting the game");
         ++epoch;updateAutoWalk();check(speech.size()==1,"the map change cannot repeat an earlier stop");
         begin();speech.clear();*control=0;updateAutoWalk();
-        check(!autoWalkActive() && speech.size()==1 && speech.back()==L"Auto walk stopped: player control disabled","polled control loss reports its reason");
+        check(!autoWalkActive() && speech.size()==1 && !lastInterrupt && speech.back()==L"Auto walk stopped: player control disabled","polled control loss reports its reason");
         *control=2;
         updateAutoWalk();check(!keyboard()[0xc8] && speech.size()==1,"restored control does not resume a retired walk");
     }
@@ -506,6 +545,30 @@ int main() {
     state={}; state.held=pad::bit(pad::South); state.lx=18000; autoWalkController(state);
     check(state.lx==18000 && !state.ly,"Confirm plus manual stick still cancels assisted approach");
     consent=false;
+    // The sphere is close in X/Z but the connected route leads away from it.
+    begin({0,0,10});leg.goal={100,0,0};leg.waypoint=2;
+    for(unsigned i=1;i<=155;++i) {player.x=.5*i;clockValue+=100;updateAutoWalk();}
+    check(autoWalkActive(),"waypoint progress counts on a detour away from the final sphere");
+    // A lower-deck waypoint cannot be acquired by pushing against its wall.
+    begin();stopAutoWalk();player={-75.35,39.99,16.77};
+    leg.start=player;leg.goal={-71.34,60.69,22.92};leg.final={-.54,68.84,10.19};
+    leg.target.zone.valid=leg.target.zone.talk=true;leg.target.zone.obstacleRadius=7.4;leg.arrivalTicket=540;
+    startAutoWalk();speech.clear();
+    for(unsigned i=0;i<19;++i) {clockValue+=100;updateAutoWalk();}
+    check(autoWalkActive() && navReplanTicket==540 && !keyboard()[0xcd] && !keyboard()[0xc8],
+        "blocked recess requests a fresh route and releases steering");
+    leg.arrivalTicket=541;leg.start=player;leg.goal={-30,39.99,16.77};
+    clockValue+=100;updateAutoWalk();
+    check(autoWalkActive() && keyboard()[0xcd] && speech.empty(),"replacement leg continues the same walk once");
+    for(unsigned i=0;i<153;++i) {clockValue+=100;updateAutoWalk();}
+    check(!autoWalkActive() && navReplanTicket!=541 && speech.size()==1 && speech.back()==L"Auto walk stopped: no progress",
+        "second stall releases movement and explains the stop");
+    begin();stopAutoWalk();leg.target.zone.valid=leg.target.zone.talk=true;leg.arrivalTicket=542;
+    startAutoWalk();speech.clear();
+    for(unsigned i=0;i<19;++i) {clockValue+=100;updateAutoWalk();}
+    for(unsigned i=0;i<7;++i) {clockValue+=100;updateAutoWalk();}
+    check(!autoWalkActive() && navReplanTicket==0 && speech.size()==1 && speech.back()==L"Auto walk stopped: route blocked",
+        "an unanswered rebuild expires without steering on the old route");
     begin(); const auto before=replans;
     for(unsigned i=0;i<19;++i) { clockValue+=100; updateAutoWalk(); }
     check(replans==before+1 && keyboard()[0xcd]==0x80,"blocked player replans and takes a bounded side step");
