@@ -206,6 +206,10 @@ void messages() {
     display(label,label);check(spoken==L"AB","a changed shown pointer rearms the original message");
     put(ptr(0x16c9ce8),uintptr_t{0});
     display(label,label);check(spoken==L"AB","dismissal before another action rearms identical feedback");
+    put(ptr(0x16c9ca6),uint8_t{6});
+    display(label,label);check(spoken.empty(),"a dismissed popup that stays published is not reread");
+    put(ptr(0x16c9ca6),uint8_t{1});
+    display(label,label);check(spoken==L"AB","the same popup pointer after a dismissal phase speaks again");
     put(ptr(0xa49740),6u);call(K::LmFloorWrite,[]{});
     display(label,label);check(spoken==L"AB","the same pointer on another floor is a new popup");
     navigationCaptureAllowed=false;display(label+1,label+1);
@@ -240,6 +244,15 @@ void vitals(uintptr_t root) {
     stats.after(inner);drain();stats.after(outer);drain();
     check(speechCalls.size()==2 && speechCalls.front().text==L"HP 17/61" && spoken==L"Level 8",
         "a nested HP announcement cannot swallow an outer level change");
+    const auto dress=node+0x200,floorDress=node+0x300;
+    put(player,dress);put(dress,floorDress);put(dress+4,0xcu);put(dress+8,0x5001u);put(dress+0x28,16);put(dress+0x2c,16);
+    put(floorDress+4,0xdu);put(floorDress+8,0x5002u);put(floorDress+0x28,20);put(floorDress+0x2c,20);
+    call(K::LmBattle,[&]{put(dress+0x28,13);});check(spoken==L"HP 13/16","worn dress HP is the player HUD HP");
+    call(K::LmBattle,[&]{put(dress+0x28,10);});check(spoken==L"HP 10/16","later dress damage");
+    call(K::LmBattle,[]{});check(spoken.empty(),"unchanged dress HP silent");
+    call(K::LmBattle,[&]{put(player,floorDress);});check(spoken==L"HP 17/61","losing the dress returns the HUD to the head");
+    call(K::LmBattle,[]{});check(spoken.empty(),"an unworn dress never owns the HUD");
+    put(player,uintptr_t{0});
     call(K::LmBattle,[&]{put(player+0x14,10);put(ptr(0x9f2638),uintptr_t{0});});
     check(spoken.empty(),"leaving a dungeon during battle retires the HP update");
     put(ptr(0x9f2638),root);

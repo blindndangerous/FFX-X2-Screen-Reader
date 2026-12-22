@@ -42,10 +42,13 @@ void floorWrite(Event& e) {
 }
 
 struct PopupLine {unsigned visit;LmText text;};
+// Dismissal keeps the pointer and active byte; the phase byte goes 1 -> 6 (probe 2026-12-22).
+constexpr uint8_t PopupDismissed=6;
+bool popupDismissed() {return read<uint8_t>(at(Key::LmPopupPhase))==PopupDismissed;}
 void beforePopup(Event& e) {
     if(!active(e) || !lmDungeon()) return;
     // A dismissal between calls can rearm the same message address.
-    if(lastPopup && read<uintptr_t>(at(Key::LmPopupShown),lastPopup)!=lastPopup) lastPopup=0;
+    if(lastPopup && (popupDismissed() || read<uintptr_t>(at(Key::LmPopupShown),lastPopup)!=lastPopup)) lastPopup=0;
     e.before[0]=visit.load();
     e.before[1]=read<uintptr_t>(at(Key::LmArgument));
 }
@@ -53,7 +56,7 @@ void afterPopup(Event& e) {
     if(!active(e) || !lmDungeon() || unsigned(e.before[0])!=visit.load()) return;
     // 0x5dea8a publishes the same encoded pointer that 0x5de87d measures.
     const auto shown=read<uintptr_t>(at(Key::LmPopupShown),lastPopup);
-    if(shown==lastPopup) return;
+    if(shown==lastPopup || popupDismissed()) return;
     lastPopup=0;
     if(!shown || shown!=uintptr_t(e.before[1])) return;
     PopupLine line{visit.load(),{}};
@@ -65,26 +68,57 @@ void afterPopup(Event& e) {
 }
 
 struct Vitals {uint32_t uid,id; int level,hp,maximum;};
-bool playerVitals(Vitals& out) {
+// While a dress is worn the HUD shows its HP (node +0x28, maximum +0x2c) and
+// hits on the player name the dress UID. The head node keeps its own HP; the
+// HUD returns to it when the dress is lost at 0 (probe 2026-12-22).
+struct DressHp {uint32_t uid=0;int hp=0,maximum=0;};
+constexpr unsigned DressLimit=8;
+struct StatsView {Vitals player{};unsigned dresses=0;DressHp dress[DressLimit]{};};
+static_assert(sizeof(StatsView)<=sizeof(Event::copied));
+bool statsView(StatsView& out) {
+    bool found=false;
     auto node=read<uintptr_t>(at(Key::LmNodeHead));
-    for(unsigned i=0;i<128 && node && node<=UINTPTR_MAX-0x1c;++i) {
+    for(unsigned i=0;i<128 && node && node<=UINTPTR_MAX-0x30;++i) {
         uint32_t links[3]{};
-        if(!copy(node,links,sizeof links)) return false;
-        if((links[2]&0xffff)<=2) { // Same player predicate as 0x6006b0.
-            out.uid=links[1];out.id=links[2]&0xffff;
-            return copy(node+0x10,&out.level,3*sizeof(int)) && out.level>=1 && out.level<=99 &&
-                out.maximum>0 && out.hp>=0 && out.hp<=out.maximum;
+        if(!copy(node,links,sizeof links)) break;
+        if(!found && (links[2]&0xffff)<=2) { // Same player predicate as 0x6006b0.
+            auto& p=out.player;p.uid=links[1];p.id=links[2]&0xffff;
+            if(!copy(node+0x10,&p.level,3*sizeof(int)) || p.level<1 || p.level>99 ||
+               p.maximum<=0 || p.hp<0 || p.hp>p.maximum) return false;
+            found=true;
+        } else if(((links[2]>>12)&0xf)==5 && out.dresses<DressLimit) {
+            auto& d=out.dress[out.dresses];d.uid=links[1];
+            if(copy(node+0x28,&d.hp,2*sizeof(int)) && d.maximum>0 && d.hp>=0 && d.hp<=d.maximum) ++out.dresses;
         }
         if(node==links[0]) break;
         node=links[0];
     }
-    return false;
+    return found;
+}
+const DressHp* findDress(const StatsView& view,uint32_t uid) {
+    for(unsigned i=0;i<view.dresses && i<DressLimit;++i) if(view.dress[i].uid==uid) return &view.dress[i];
+    return nullptr;
+}
+uint32_t wornDress=0; // Native owner only: the dress whose HP last changed in a stats call.
+// The HP pair the HUD shows before and after one stats call.
+void hudVitals(const StatsView& old,const StatsView& now,Vitals& before,Vitals& after) {
+    before=old.player;after=now.player;
+    for(unsigned i=0;i<now.dresses && i<DressLimit;++i) {
+        const auto* was=findDress(old,now.dress[i].uid);
+        if(was && (was->hp!=now.dress[i].hp || was->maximum!=now.dress[i].maximum)) {wornDress=was->uid;break;}
+    }
+    if(!wornDress) return;
+    const auto* was=findDress(old,wornDress);
+    const auto* is=findDress(now,wornDress);
+    if(was) {before.hp=was->hp;before.maximum=was->maximum;}
+    if(is) {after.hp=is->hp;after.maximum=is->maximum;}
+    else wornDress=0;
 }
 struct ObservedVitals {Vitals values{};unsigned levelSerial=0,hpSerial=0,epoch=0,visit=0;};
 ObservedVitals accepted; // Native owner only. Nested stat writes can share one final value.
 void beforeStats(Event& e) {
-    Vitals old{};
-    if(active(e) && lmDungeon() && playerVitals(old)) {
+    StatsView old{};
+    if(active(e) && lmDungeon() && statsView(old)) {
         e.before[0]=visit.load();
         e.before[1]=accepted.levelSerial;
         e.before[2]=accepted.hpSerial;
@@ -93,10 +127,12 @@ void beforeStats(Event& e) {
 }
 struct StatLine {unsigned visit; int level,hp,maximum;};
 void afterStats(Event& e) {
-    Vitals now{},old{};
-    if(!active(e) || e.copiedCount!=sizeof old || !lmDungeon() ||
-        unsigned(e.before[0])!=visit.load() || !playerVitals(now)) return;
-    std::memcpy(&old,e.copied.data(),sizeof old);
+    StatsView view{},previous{};
+    if(!active(e) || e.copiedCount!=sizeof previous || !lmDungeon() ||
+        unsigned(e.before[0])!=visit.load() || !statsView(view)) return;
+    std::memcpy(&previous,e.copied.data(),sizeof previous);
+    Vitals old{},now{};
+    hudVitals(previous,view,old,now);
     if(old.uid!=now.uid || old.id!=now.id) return;
     // Compare only the parts actually announced by a nested call. An inner
     // heal can see an outer level change before that level has been spoken.
