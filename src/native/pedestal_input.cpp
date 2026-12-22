@@ -15,6 +15,7 @@
 #include <atomic>
 #include <cmath>
 #include <algorithm>
+#include <cstring>
 namespace ffx {
 #ifdef FFX_READER_TEST
 uint64_t pedestalClock();
@@ -309,6 +310,15 @@ bool pedestalEntranceApproach(const NativeRouteTarget& target) {
 bool pedestalOwnsMovement() {
     return nativeGameThread() && pedestalAssistanceActive() && !manual.load(std::memory_order_acquire) &&
         active.epoch==generation() && (active.held || active.recovering || autoWalkActive());
+}
+bool pedestalOwnsWalkStop(const NativeRouteTarget& target,const char* reason) {
+    if(!nativeGameThread() || !armed || !active.walk || active.epoch!=generation() ||
+        active.target.pushControl!=2 || target.pushControl!=2 || target.worker!=active.target.worker ||
+        target.id!=active.target.id || target.pushLocal!=active.target.pushLocal) return false;
+    // Only the matched native callback owns contact. An ordinary player
+    // cancellation before it must still announce the stop.
+    if(active.owned) return !std::strcmp(reason,"cancelled");
+    return !std::strcmp(reason,"pedestal stopped before handoff") || !std::strcmp(reason,"pedestal waypoint replan");
 }
 bool pedestalActiveCrossing(const Entity& target) {
     return armed && active.epoch==generation() && active.crossing && target.pushControl==7 &&

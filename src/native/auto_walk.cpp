@@ -247,6 +247,7 @@ bool stop(const char* reason,const wchar_t* spokenReason=nullptr,bool routeFailu
     }
     if(was) {
         const bool dialogue=!std::strcmp(reason,"dialogue");
+        if(spokenReason && pedestalOwnsWalkStop(walking,reason)) spokenReason=nullptr;
         const bool controlLost=!std::strcmp(reason,"native player control disabled");
         const bool battleStop=(dialogue || controlLost || !std::strcmp(reason,"context") ||
             !std::strcmp(reason,"reset") || !std::strcmp(reason,"map changed")) && inBattle();

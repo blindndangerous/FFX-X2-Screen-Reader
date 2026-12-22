@@ -256,6 +256,8 @@ void replay(const Point* samples,unsigned count) {
     position(playerActor(),{.222,-10.005,137.2});disable(6,4,0x274b);
     check((read<uint16_t>(address(0xf27080))&0xf000)==0x1000 && pushes()==1 && spoken.size()==1,
         "native south contact retains the original north push and one announcement");
+    check(pedestalOwnsWalkStop(integrationLeg.target,"cancelled") && !pedestalOwnsWalkStop(integrationLeg.target,"player input"),
+        "the native push takes over movement without cancelling the player command");
     restore();cancelPedestal();frame(0);stopAutoWalk();delayRoute=false;
 }
 }
@@ -274,7 +276,8 @@ void bevelleStartFixture() {
         OwnedNavTarget copied;
         check(captureOwnedNavTarget(target,copied) && pedestalAssistanceActive(),"Bevelle entrance armed for Backslash");
         integrationLeg={playerPosition(),target.zone.center,target.zone.center,copied.native,generation(),false};
-        legValid=true;integrationLeg.pendingObservation=true;startAutoWalk();
+        legValid=true;const auto approved=integrationLeg;
+        integrationLeg.pendingObservation=true;startAutoWalk(approved,true);
         check(!autoWalkActive() && spoken.empty(),"pending Bevelle start neither refuses nor drives");
     };
     start();
@@ -321,16 +324,21 @@ void macalaniaStartFixture() {
     OwnedNavTarget copied;check(captureOwnedNavTarget(target,copied),"Macalania first push captured");
     integrationLeg={playerPosition(),{-10.921,-1.729,-117.914},{34,39.994,3.8},copied.native,generation(),false};
     legValid=true;
-    // The action already qualified and armed. A concurrent publication can
-    // make the walk's own read pending before its first movement update.
+    // Without a qualified route an armed push must still be disarmed.
+    // The approved path below survives an overlapping steering poll.
     check(pedestalAssistanceActive(),"Macalania assistance armed before walk start");
     integrationLeg.pendingObservation=true;startAutoWalk();
     check(spoken.size()==1 && !pedestalAssistanceActive(),"first rejected start gives a reason and disarms in the same update");
     for(unsigned i=0;i<2100;++i) {pedestalTestClock+=33;updateAutoWalk();frame(0);}
     check(!autoWalkActive() && !pedestalAssistanceActive() && !toggleAutoWalkOff() && spoken.size()==1 &&
         spoken.front().find(L"Auto walk unavailable") == 0,"pending first route releases assistance and explains the refusal once");
-    integrationLeg.pendingObservation=false;ready(target);spoken.clear();startAutoWalk();
+    integrationLeg.pendingObservation=false;ready(target);spoken.clear();
+    const auto approved=integrationLeg;
+    integrationLeg.pendingObservation=true;startAutoWalk(approved,true);
     pad::State input;autoWalkController(input);
+    check(autoWalkActive() && pedestalAssistanceActive() && !input.lx && !input.ly && spoken.size()==1,
+        "an approved Macalania start keeps consent without steering on pending data");
+    integrationLeg.pendingObservation=false;updateAutoWalk();autoWalkController(input);
     check(autoWalkActive() && (input.lx || input.ly) && spoken.size()==1 && spoken.front()==L"Auto walking to Pedestal",
         "the next Backslash can immediately start the same six-point route");
     stopAutoWalk();cancelPedestal();frame(0);
@@ -431,6 +439,12 @@ int main() {
         {-5.549,-10.008,133.774},{5.914,-10.008,133.590}};
     replay(pass,_countof(pass));replay(oscillation,_countof(oscillation));
     beginTrace({-7.682,-10.008,132.661});
+    check(pedestalOwnsWalkStop(integrationLeg.target,"pedestal stopped before handoff") &&
+        pedestalOwnsWalkStop(integrationLeg.target,"pedestal waypoint replan") &&
+        !pedestalOwnsWalkStop(integrationLeg.target,"cancelled") && !pedestalOwnsWalkStop(integrationLeg.target,"player input"),
+        "only internal retries belong to the approach before native contact");
+    auto other=integrationLeg.target;++other.worker;
+    check(!pedestalOwnsWalkStop(other,"pedestal waypoint replan"),"a different worker cannot claim the stop");
     const auto requests=routeRequests;delayRoute=false;
     for(unsigned i=0;i<120;++i) tick();
     check(routeRequests>requests,"a player stopped before handoff replans within two seconds");

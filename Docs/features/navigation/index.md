@@ -909,6 +909,9 @@ advance that validated radial suffix without waiting for another observation.
 Other reached intermediate waypoints release movement and allow at most 250 ms
 for worker advancement; a missed waypoint silently requests a fresh route.
 A player stopped before handoff also requests a fresh route after 1.8 seconds.
+In Kilika the active push owns these two intermediate stops and the matching
+native contact. They do not end the push command. Stop feedback for player
+input or another target remains independent.
 The existing eight-request limit and whole-approach deadline remain.
 
 `pedestalWalkLeg` receives the exact pose already read by the per-frame walker.

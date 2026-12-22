@@ -87,6 +87,10 @@ or skips. The synthetic native slide case and both displacement reader
 profiles passed. Both profiles used the 371-byte Steam battle HP replay.
 The 263-byte reference replay was unavailable. Gameplay verification is pending.
 
+Kilika keeps automatic walk retries and the native push handoff quiet.
+The [approach fixture](src/native/tests/pedestal_walk_fixture.cpp) checks
+stop speech separately for deliberate cancellation and player input.
+
 ## Upstream review and release history
 
 [PRs #34 through #47 and 1.0.4](Docs/plan.md#december15-hand-merges-and-version-104)
