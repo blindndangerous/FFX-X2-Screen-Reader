@@ -13,6 +13,12 @@ inline Hit unpackHit(uint32_t packed,uint32_t object) {
     return {value,(packed>>17)&3,(packed>>19)&7,(packed&(1u<<22))!=0,object};
 }
 }
+// Table 8 floor label for a stored floor value (twice the shown floor), or 0.
+inline unsigned lmFloorRecord(unsigned raw) {
+    if(raw>=2 && raw<=160 && raw%2==0) return raw/2;
+    if(raw>=3 && raw<=159 && raw%2) return 100+raw/2;
+    return 0;
+}
 bool installFfx2LastMission();
 unsigned lmFloorVisit();
 void installLmBrowserWorker();

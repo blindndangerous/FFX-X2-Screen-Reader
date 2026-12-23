@@ -65,6 +65,23 @@ void gridModel() {
     grid.slots[0].id=0x1001;
     check(lm::position(grid,true).empty() && lm::destinations(grid,withheld).empty(),"missing player rejects the grid");
 }
+void routeLegs() {
+    lm::Grid grid{};
+    grid.slots[0]={2,0,2,0,0,1};
+    const auto floor=[&](int x,int z,uint8_t raw=0x23) {
+        grid.rawTerrain[unsigned(x)*lm::MapWidth+unsigned(z)]=raw;grid.explored[z]|=uint64_t{1}<<x;
+    };
+    for(int x=1;x<=4;++x) floor(x,2);
+    floor(1,3);floor(1,4);floor(2,4);floor(3,4,0x20);
+    check(lm::route(grid,2,2)==L"here","route to own square");
+    check(lm::route(grid,4,2)==L"X plus 2","straight route is one leg");
+    check(lm::route(grid,2,4)==L"X minus 1, Z plus 2, X plus 1","route turns around walls");
+    check(lm::route(grid,3,4).empty(),"no route through a wall tile beside the goal");
+    floor(3,4,0x40);
+    check(lm::route(grid,3,4)==L"X minus 1, Z plus 2, X plus 2","goal tile may be any discovered terrain");
+    grid.explored[4]&=~(uint64_t{1}<<3);
+    check(lm::route(grid,3,4).empty(),"undiscovered goal has no route");
+}
 void frontierRows() {
     lm::Grid grid{};
     grid.slots[0]={2,0,2,0,0,1};

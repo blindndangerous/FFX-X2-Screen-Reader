@@ -198,7 +198,7 @@ bool installFfx2Navigation() {
     hotkeyWhen(VK_OEM_4,[](bool shift){submit(shift?Query::CategoryPrevious:Query::Previous);},browseAvailable);
     hotkeyWhen(VK_OEM_6,[](bool shift){submit(shift?Query::CategoryNext:Query::Next);},browseAvailable);
     hotkeyWhen('P',[](bool){submit(Query::Distance);},browseAvailable);
-    hotkeyWhen(VK_OEM_5,[](bool){submit(Query::Route);},fieldKeyAvailable);
+    hotkeyWhen(VK_OEM_5,[](bool){submit(Query::Route);},scanAvailable);
     startWallCueWorker();ffx2NavigationReady=true;return true;
 }
 }

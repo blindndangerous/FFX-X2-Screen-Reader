@@ -32,13 +32,16 @@ void floorWrite(Event& e) {
     unsigned raw=0;
     if(!copy(at(Key::LmArgument),&raw,sizeof raw)) return;
     if(raw!=lastFloor) {changeVisit();lastFloor=raw;}
-    // 0x5f726b scales the stored integer by 0.5. Half/secret records need live confirmation.
+    // 0x5f726b scales the stored integer by 0.5. Table 8 holds floors 1-80
+    // in records 1-80, secret floors in 81-100 and floors 1.5-79.5 in 101-179;
+    // live F4.5 wrote raw 9 (recheck4). Secret floor raws are unproven.
     static unsigned submitted=0;
     const auto current=visit.load();
     if(submitted==current) return;
     FloorLine line{current,raw,{}};
-    const bool mapped=raw>=2 && raw<=160 && raw%2==0;
-    const bool ready=mapped && line.text.capture(static_cast<uint16_t>(0x8000+raw/2));
+    const unsigned record=lmFloorRecord(raw);
+    const bool mapped=record!=0;
+    const bool ready=mapped && line.text.capture(static_cast<uint16_t>(0x8000+record));
     if(speechq::captureDomain(speechq::Ffx2LmDomain,line,e.epoch) && (!mapped || ready)) submitted=current;
 }
 

@@ -11,6 +11,7 @@
 #include "mod_menu.hpp"
 #include "settings.hpp"
 #include "log_capture.hpp"
+#include <algorithm>
 #include <cstring>
 
 namespace ffx {
@@ -71,6 +72,21 @@ void choose(const MapSnapshot& map,const speechq::Header& h) {
     auto rows=browserRows(map.grid,withheld);
     if(withheld && map.action==nav::BrowseAction::List)
         recordLog("FFX-2 Last Mission withheld %u objects without verified reveal or label",withheld);
+    if(map.action==nav::BrowseAction::Route) {
+        // Route speaks a walk to the row the browser last named; it never moves the selection.
+        const auto key=std::make_pair(b.row.worker,b.row.id);
+        const auto target=std::find_if(rows.begin(),rows.end(),
+            [&](const Entity& e){return !b.row.category.empty() && std::make_pair(e.worker,e.id)==key;});
+        std::wstring line;
+        if(target==rows.end()) line=L"Select a destination first.";
+        else {
+            auto walk=route(map.grid,int(target->position.x),int(target->position.z));
+            const auto& name=nav::label(b.row);
+            line=walk.empty()?L"No known route to "+name+L".":L"Route to "+name+L": "+walk+L".";
+        }
+        if(map.serial==latestSerial.load()) speechq::emitOwned(std::move(line),b.anchor,"ffx2-navigation",false,true);
+        return;
+    }
     const bool found=b.select(map.action,std::move(rows),[&](std::wstring heading) {
         if(map.serial==latestSerial.load()) speechq::emitOwned(std::move(heading),b.anchor,"ffx2-navigation",false,true);
     });

@@ -186,6 +186,42 @@ inline std::wstring offset(const MapObject& from,const MapObject& to) {
     if(dz) text+=axis(L"Z",dz);
     return text;
 }
+// Shortest walk over discovered floor in straight moves, merged into legs in
+// the position review's axis words. Undiscovered terrain stays unrevealed.
+inline std::wstring route(const Grid& grid,int toX,int toZ) {
+    if(!hasPlayer(grid) || !discovered(grid,toX,toZ) || tileAt(grid,toX,toZ)==Tile::Wall) return {};
+    const int fromX=grid.slots[0].x,fromZ=grid.slots[0].z;
+    if(fromX==toX && fromZ==toZ) return L"here";
+    constexpr int dx[]={1,-1,0,0},dz[]={0,0,1,-1};
+    constexpr const wchar_t* names[]={L"X plus ",L"X minus ",L"Z plus ",L"Z minus "};
+    std::array<uint8_t,MapWidth*MapWidth> from{}; // 0 unvisited, else direction index + 1.
+    const auto index=[](int x,int z){return unsigned(x)*MapWidth+unsigned(z);};
+    std::vector<unsigned> queue{index(fromX,fromZ)};
+    from[queue[0]]=5;
+    for(size_t head=0;head<queue.size() && !from[index(toX,toZ)];++head) {
+        const int x=int(queue[head]/MapWidth),z=int(queue[head]%MapWidth);
+        for(unsigned d=0;d<4;++d) {
+            const int nx=x+dx[d],nz=z+dz[d];
+            if(!discovered(grid,nx,nz) || from[index(nx,nz)]) continue;
+            if(tileAt(grid,nx,nz)!=Tile::Floor && (nx!=toX || nz!=toZ)) continue; // The goal may be a raw object tile.
+            from[index(nx,nz)]=uint8_t(d+1);queue.push_back(index(nx,nz));
+        }
+    }
+    if(!from[index(toX,toZ)]) return {};
+    std::vector<unsigned> moves;
+    for(int x=toX,z=toZ;x!=fromX || z!=fromZ;) {
+        const unsigned d=from[index(x,z)]-1u;
+        moves.push_back(d);x-=dx[d];z-=dz[d];
+    }
+    std::wstring text;
+    for(size_t i=moves.size();i>0;) {
+        const auto d=moves[i-1];unsigned run=0;
+        while(i>0 && moves[i-1]==d) {++run;--i;}
+        if(!text.empty()) text+=L", ";
+        text+=names[d]+std::to_wstring(run);
+    }
+    return text;
+}
 inline std::wstring position(const Grid& grid,bool adjacent) {
     if(!hasPlayer(grid)) return {};
     const auto& player=grid.slots[0];

@@ -52,7 +52,9 @@ void floors(uintptr_t root) {
         check(spoken==std::wstring(1,wchar_t(L'A'+(i-1)%26)),"whole floor comes from its loaded record");
     }
     call(K::LmFloorWrite,[]{});check(spoken.empty(),"repeated setter is silent");
-    put(ptr(0xa49740),3u);call(K::LmFloorWrite,[]{});check(spoken.empty(),"unmapped half floor is silent");
+    check(lmFloorRecord(9)==104 && lmFloorRecord(3)==101 && lmFloorRecord(159)==179,"half floors use records 101-179");
+    check(!lmFloorRecord(0) && !lmFloorRecord(1) && !lmFloorRecord(161) && !lmFloorRecord(162),"unbound floor values have no record");
+    put(ptr(0xa49740),3u);call(K::LmFloorWrite,[]{});check(spoken.empty(),"missing half floor record is silent");
     put(ptr(0xa49740),162u);call(K::LmFloorWrite,[]{});check(spoken.empty(),"unbound floor number stays silent");
     put(ptr(0xa49740),2u);navigationCaptureAllowed=false;call(K::LmFloorWrite,[]{});
     navigationCaptureAllowed=true;call(K::LmFloorWrite,[]{});
@@ -113,8 +115,8 @@ void browser(uintptr_t root) {
     obj(6,0x1001,1,2,true);
     put(root+0x7770+6*0x40+0x36,uint8_t{0}); // Map off despite a discovered cell.
     put(root+0x50e0+64,uint8_t{1}); // Inside targeting range, outside the discovered map.
-    check(guards.at(VK_OEM_3)() && guards.at(VK_OEM_6)() && guards.at('P')() && !guards.at(VK_OEM_5)(),
-        "only the browser keys activate in the dungeon");
+    check(guards.at(VK_OEM_3)() && guards.at(VK_OEM_6)() && guards.at('P')() && guards.at(VK_OEM_5)(),
+        "browser and route keys activate in the dungeon");
     check(guards.at('M')(),"position available in a dungeon");
     const auto rotation=root+0x7770+0x28;
     const wchar_t* headings[]={L"Z minus",L"X plus Z minus",L"X plus",L"X plus Z plus",
@@ -131,10 +133,12 @@ void browser(uintptr_t root) {
     browse('M',true);
     check(spoken.find(L"Ahead, Z plus 1: object")!=spoken.npos && spoken.find(L"enemy")==spoken.npos,
         "adjacent review includes explored objects only");
+    browse(VK_OEM_5);oneSpeech(L"Select a destination first.","route needs a browsed row");
     browse(VK_OEM_3);headingAndRow(L"2 All",L"A, 1 step, Z plus 1","explored destinations nearest first, including last slot");
     browse(VK_OEM_6);oneSpeech(L"B, 4 steps, X plus 3, Z plus 4, 2 of 2","next dungeon object");
     browse('P');oneSpeech(L"B: 4 steps, X plus 3, Z plus 4","distance counts grid moves with axis offsets");
     browse(VK_OEM_4);oneSpeech(L"A, 1 step, Z plus 1, 1 of 2","previous dungeon object");
+    browse(VK_OEM_5);oneSpeech(L"Route to A: Z plus 1.","route walks discovered cells to the selected row");
     keys.at('P')(false);drain();speechCalls.clear();
     obj(127,0x2024,2,5,true);pumpLmBrowserName();drain();
     oneSpeech(L"A: 3 steps, Z plus 3","selected distance uses the latest visible position");
@@ -319,7 +323,7 @@ void vitals(uintptr_t root) {
 }
 #include "ffx2_lm_grid_checks.inc"
 void run() {
-    gridModel();frontierRows();packedResults();
+    gridModel();routeLegs();frontierRows();packedResults();
     install();
     logCaptureHandler=[](const LogCapture& p) noexcept {
         check(!owner,"dungeon diagnostics belong to preparation");
