@@ -8,7 +8,7 @@
 #include <map>
 
 namespace {
-constexpr uintptr_t Exe=0x400000,Module=0x20000000,Table=Module+0xc248;
+constexpr uintptr_t Exe=0x400000,Module=0x20000000,Table=Module+0xc248,Mission=0x30000000,MissionTable=Mission+0x9200;
 int checks=0,failures=0;
 unsigned epoch=7,emissions=0,refusals=0,imageQueries=0,unknownRows=0,captures=0;
 bool nativeOwner=true,accept=true,emitAccepted=true;
@@ -24,8 +24,9 @@ template<class T> void put(uintptr_t at,T value) {
 }
 SIZE_T WINAPI fixtureVirtualQuery(LPCVOID at,PMEMORY_BASIC_INFORMATION info,SIZE_T) {
     ++imageQueries;check(nativeOwner,"module query stays on native owner");
-    if(reinterpret_cast<uintptr_t>(at)!=Table) return 0;
-    info->State=MEM_COMMIT;info->Type=MEM_IMAGE;info->AllocationBase=reinterpret_cast<void*>(Module);
+    const auto query=reinterpret_cast<uintptr_t>(at);
+    if(query!=Table && query!=MissionTable) return 0;
+    info->State=MEM_COMMIT;info->Type=MEM_IMAGE;info->AllocationBase=reinterpret_cast<void*>(query==Table?Module:Mission);
     return sizeof(*info);
 }
 void drain() {
@@ -235,6 +236,23 @@ int main(int argc,char** argv) {
     memory[Module+0x8473][0]=0x90;tick(0);expect(L"","changed writer fails closed");
     tick(1);check(refusals==1,"changed image reports only once");
     check(imageQueries==7,"module resolution occurs only on table changes");
+    // Last Mission title: magic_0354 (table +9200, update +6270, cursor +9270).
+    put(Mission,std::uint16_t{0x5a4d});put(Mission+0x3c,0x100u);
+    put(Mission+0x100,0x4550u);put(Mission+0x104,std::uint16_t{0x14c});put(Mission+0x150,0x86e000u);
+    for(auto rva:{0x6932u,0x696eu}) {memory[Mission+rva]={0xa3};put(Mission+rva+1,Mission+0x9270);}
+    memory[Mission+0x68f2]={0x83,0x3d};put(Mission+0x68f4,Mission+0x9248);
+    put(Mission+0x9248,-1);put(Mission+0x9270,1u);
+    put(Exe+0xa11f58,MissionTable);put(MissionTable+0x10,Mission+0x6270);
+    put(Exe+ffx2Rva(Ffx2Only::LastMissionFlag),std::uint8_t{1});
+    const auto mission=[&](unsigned cursor) {
+        ffx::Event e;e.epoch=epoch;e.args[0]=1;if(enter) enter(e);put(Mission+0x9270,cursor);if(leave) leave(e);
+    };
+    mission(1);expect(L"Load Game","Last Mission overlay speaks its cursor");
+    mission(0);expect(L"New Game","Last Mission Up reaches New Game");
+    mission(0);expect(L"","unchanged Last Mission cursor stays silent");
+    put(Mission+0x9248,0);mission(1);expect(L"","a chosen Last Mission action is not focus");
+    put(Mission+0x9248,-1);mission(1);expect(L"Load Game","returning to input speaks again");
+    memory[Mission+0x6932][0]=0x90;mission(0);expect(L"","changed Last Mission writer fails closed");
     std::printf("FFX-2 title reader fixture: %d checks, %d failures.\n",checks,failures);
     return failures?1:0;
 }
