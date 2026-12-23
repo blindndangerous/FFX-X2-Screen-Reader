@@ -11,6 +11,8 @@ void install() {
     std::memcpy(reinterpret_cast<void*>(ptr(0x1fb010)),battle,sizeof battle);
     check(!installFfx2LastMission(),"incomplete signatures refuse LM readers");
     std::memcpy(reinterpret_cast<void*>(ptr(0x1feac0)),level,sizeof level);
+    const uint8_t exp[]={0x55,0x8b,0xec,0x83,0xec,0x30};
+    std::memcpy(reinterpret_cast<void*>(ptr(0x1fe050)),exp,sizeof exp);
     std::memcpy(reinterpret_cast<void*>(ptr(0x1de7b0)),lm::PopupCode,sizeof lm::PopupCode);
     check(installFfx2LastMission(),"install relocated dungeon hooks");
 }
@@ -264,6 +266,15 @@ void vitals(uintptr_t root) {
     put(block,4u);put(block+4,40u);
     call(K::LmBattle,[&]{put(node+0x14,5);});check(spoken==L"B 4 damage","a hit on a monster speaks its damage");
     put(block,9u);call(K::LmBattle,[&]{put(node+0x14,0);});check(spoken==L"B 9 damage. B defeated","a hit to 0 HP is a defeat");
+    const auto award=[&](uintptr_t receiver,uintptr_t monster,int exp) {
+        packet.clear();spoken.clear();Event e{};e.epoch=epoch;e.args[0]=receiver;e.args[1]=monster;
+        e.result=static_cast<uintptr_t>(exp);sites.at(ffx2HookId(ffx2Rva(K::LmExp))).after(e);drain();
+    };
+    award(player,node,4);check(spoken==L"B defeated. 4 EXP","the EXP award names the defeated enemy");
+    award(player,node,4);check(spoken.empty(),"a second award for the same enemy stays silent");
+    award(node,player,4);check(spoken.empty(),"only a monster defeated by the party is spoken");
+    put(node+4,41u);award(player,node,0);check(spoken==L"B defeated","an enemy worth no EXP is still defeated");
+    put(node+4,40u);
     put(block,0x20000u);call(K::LmBattle,[]{});check(spoken==L"Miss","a missed attack");
     put(block,3u|(1u<<22));put(block+4,18u);call(K::LmBattle,[&]{put(player+0x14,14);});
     check(spoken==L"Critical, 3 damage taken. HP 14/61","a critical hit on the player is damage taken with the HUD HP");

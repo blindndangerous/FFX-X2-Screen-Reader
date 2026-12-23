@@ -214,6 +214,43 @@ void afterStats(Event& e) {
         if(line.hp>=0) {++accepted.hpSerial;accepted.values.hp=now.hp;accepted.values.maximum=now.maximum;}
     }
 }
+// 0x5fe050(receiver, monster, type, ...) awards EXP after a kill; its only
+// gameplay caller is the battle script (0x573182), after the enemy's HP has
+// already reached 0 through 0x6018b0. It returns the EXP added.
+struct KillLine {unsigned visit,uid;int exp;LmText name;};
+static_assert(sizeof(KillLine)!=sizeof(FloorLine) && sizeof(KillLine)!=sizeof(PopupLine) &&
+    sizeof(KillLine)!=sizeof(StatLine),"Last Mission payloads are told apart by size");
+void afterExp(Event& e) {
+    if(!active(e) || !lmDungeon()) return;
+    const auto receiver=e.args[0],monster=e.args[1];
+    const auto receiverId=read<uint32_t>(receiver+8,~0u),monsterId=read<uint32_t>(monster+8,~0u);
+    if((receiverId&0xf000) || (monsterId&0xf000)!=0x1000) return;
+    // One defeated enemy may award each party member; speak it once.
+    static unsigned lastVisit=0,lastUid=~0u;
+    const auto uid=read<uint32_t>(monster+4,~0u);
+    if(lastVisit==visit.load() && lastUid==uid) return;
+    KillLine line{visit.load(),uid,static_cast<int>(e.result),{}};
+    line.name.capture(lm::labelId(static_cast<uint16_t>(monsterId)));
+    if(speechq::captureDomain(speechq::Ffx2LmDomain,line,e.epoch)) {lastVisit=line.visit;lastUid=uid;}
+}
+// Probe only: 0x5a0af0(x, z) reads the terrain byte and returns 0 for a
+// wall. Log checks of squares beside the player to find the blocked-step
+// path before a wall cue relies on it.
+void afterTerrainCheck(Event& e) {
+    if(!active(e)) return;
+    const auto root=lmDungeon();
+    if(!root) return;
+    int16_t player[3]{},facing=-1;
+    if(!copy(root+0x7770+0x20,player,sizeof player) || !copy(root+0x7770+0x28,&facing,sizeof facing)) return;
+    const auto x=int(e.args[0]),z=int(e.args[1]),dx=x-player[0],dz=z-player[2];
+    if(std::abs(dx)>1 || std::abs(dz)>1) return;
+    static int last[6]{};
+    const int now[6]={x,z,int(e.result),player[0],player[2],facing};
+    if(!std::memcmp(last,now,sizeof now)) return;
+    std::memcpy(last,now,sizeof now);
+    recordLog("FFX-2 Last Mission terrain check x=%d z=%d result=%d player=%d,%d facing=%d caller=0x%08x",
+        x,z,int(e.result),int(player[0]),int(player[2]),int(facing),static_cast<unsigned>(e.caller-address(0)));
+}
 void prepare(const speechq::Header& h,const std::wstring& bytes) {
     if(h.generation!=generation()) return;
     std::wstring line;
@@ -234,6 +271,13 @@ void prepare(const speechq::Header& h,const std::wstring& bytes) {
         }
         capturedVisit=p.visit;
         line=p.text.decode();
+    } else if(bytes.size()*sizeof(wchar_t)==sizeof(KillLine)) {
+        KillLine p;std::memcpy(&p,bytes.data(),sizeof p);
+        if(p.visit!=visit.load()) return;
+        capturedVisit=p.visit;
+        const auto name=p.name.decode();
+        line=(name.empty()?std::wstring(L"Enemy"):name)+L" defeated";
+        if(p.exp>0) line+=L". "+std::to_wstring(p.exp)+L" EXP";
     } else if(bytes.size()*sizeof(wchar_t)==sizeof(StatLine)) {
         StatLine p;std::memcpy(&p,bytes.data(),sizeof p);
         if(p.visit!=visit.load()) return;
@@ -261,12 +305,14 @@ uintptr_t lmDungeon() {
 bool installFfx2LastMission() {
     if(nativeProfile!=NativeProfile::Ffx2) return false;
     uint8_t floor[]={0xb8,0,0,0,0,0x99},battle[]={0x55,0x8b,0xec,0x83,0xec,0x58},
-        level[]={0x55,0x8b,0xec,0x83,0xec,0x24},hp[]={0x55,0x8b,0xec,0x56,0x8b,0x75};
+        level[]={0x55,0x8b,0xec,0x83,0xec,0x24},hp[]={0x55,0x8b,0xec,0x56,0x8b,0x75},
+        exp[]={0x55,0x8b,0xec,0x83,0xec,0x30};
     const uint32_t relocated=static_cast<uint32_t>(at(Key::LmDungeon));
     std::memcpy(floor+1,&relocated,4);
     struct Site {Key key;const uint8_t* sig;Handler before,after;};
     const Site sites[]={{Key::LmFloorWrite,floor,floorWrite,nullptr},{Key::LmBattle,battle,beforeBattle,afterStats},
-        {Key::LmLevel,level,beforeStats,afterStats},{Key::LmHpWrite,hp,beforeHpWrite,afterStats}};
+        {Key::LmLevel,level,beforeStats,afterStats},{Key::LmHpWrite,hp,beforeHpWrite,afterStats},
+        {Key::LmExp,exp,nullptr,afterExp}};
     for(const auto& s:sites) {
         uint8_t prefix[6];
         if(!copy(at(s.key),prefix,sizeof prefix) || std::memcmp(prefix,s.sig,sizeof prefix)) return false;
@@ -277,6 +323,11 @@ bool installFfx2LastMission() {
     if(!copy(at(Key::LmPopup),popup,sizeof popup) || std::memcmp(popup,lm::PopupCode,sizeof popup) ||
        !hookAddress(at(Key::LmPopup),ffx2HookId(ffx2Rva(Key::LmPopup)),beforePopup,afterPopup))
         recordLog("FFX-2 Last Mission popup listener unavailable");
+    const uint8_t terrain[]={0x55,0x8b,0xec,0x8b,0x45,0x08,0x99,0x56};
+    uint8_t terrainCode[sizeof terrain];
+    if(!copy(at(Key::LmTerrainCheck),terrainCode,sizeof terrainCode) || std::memcmp(terrainCode,terrain,sizeof terrain) ||
+       !hookAddress(at(Key::LmTerrainCheck),ffx2HookId(ffx2Rva(Key::LmTerrainCheck)),nullptr,afterTerrainCheck))
+        recordLog("FFX-2 Last Mission terrain probe unavailable");
     speechq::registerDomain(speechq::Ffx2LmDomain,prepare,nullptr);
     installLmBrowserWorker();
     installed=true;return true;
