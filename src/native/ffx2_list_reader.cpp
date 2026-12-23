@@ -193,6 +193,8 @@ void prepareList(const speechq::Header& source,const std::wstring& owned) {
             abilitySlot.empty()?ffx2menu::EquipSlots[s.slot]:abilitySlot.c_str(),s.unavailable!=0,s.learning!=0);
         ffx2menu::appendStatus(speech,s,charset);
     }
+    if(s.pages && s.pane==static_cast<unsigned>(ListPane::LastMission))
+        speech.headline=L"Page "+std::to_wstring(s.page)+L" of "+std::to_wstring(s.pages)+L". "+speech.headline;
     recordLog("FFX-2 list pane=%u row=%u id=%u",s.pane,s.row,s.id);
     // Both reported entry echoes arrived 33 ms apart. Only coalesce consecutive
     // opening observations of the same row, window and rendered contents.
@@ -502,8 +504,8 @@ void panelUpdateBefore(Event& e) {
 }
 void dungeonAfter(Event& e) {
     const auto panel=e.args[0];
-    unsigned row=0;
-    const auto* binding=lm::active(panel,row);
+    unsigned row=0,pageRows=0,rows=0;
+    const auto* binding=lm::active(panel,row,pageRows,rows);
     if(!binding) {listFocus.leave(panel);return;}
     const auto root=read<uintptr_t>(ffx2Address(Ffx2Only::LmDungeon));
     if(!root || root>UINTPTR_MAX-0x104f0) {listFocus.leave(panel);return;}
@@ -515,9 +517,13 @@ void dungeonAfter(Event& e) {
         return;
     }
     const bool opening=!listFocus.visit.current(panel,e.epoch,e.arrival);
+    const auto previousRow=listFocus.row;
     if(!listFocus.changed(panel,e.epoch,e.arrival,row,id,root)) return;
     ListSnapshot s{};
     s.window=panel;s.row=row;s.id=id;s.rowTicket=listFocus.revision.load();
+    if(pageRows && !opening && previousRow/pageRows!=row/pageRows) {
+        s.page=row/pageRows+1;s.pages=(rows+pageRows-1)/pageRows;
+    }
     s.pane=static_cast<unsigned>(ListPane::LastMission);
     const auto key=static_cast<uint16_t>(id);
     if(id==lm::EmptyRow) {

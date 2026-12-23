@@ -92,6 +92,7 @@ struct ListSnapshot {
     std::array<unsigned,3> userBytes{};
     unsigned gridTicket=0,focusTicket=0,rowTicket=0;
     unsigned slot=0,unavailable=0,empty=0;
+    unsigned page=0,pages=0; // Nonzero when a paged list changed page.
     std::uint32_t gridNameBytes=0,cannotPlace=0,mpCost=0;
     std::uint32_t currentAp=0,maxAp=0,hasProgress=0,mastered=0,learning=0;
     std::array<std::uint8_t,EnglishCharsetBytes> charset{};

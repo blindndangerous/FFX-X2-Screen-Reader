@@ -77,7 +77,10 @@ inline constexpr Panel Panels[]={
     {Confirm,0x1799b0,2}
 };
 
-inline const Panel* active(uintptr_t panel,unsigned& row) {
+// Layout 8 (word +0x18) pages the list: word +0x1c rows per page, and
+// 0x5ee5fb derives the page from cursor / rows. Other layouts report 0.
+inline const Panel* active(uintptr_t panel,unsigned& row,unsigned& pageRows,unsigned& rows) {
+    pageRows=rows=0;
     if(panel<panelAt(3) || panel>panelAt(Confirm)) return nullptr;
     for(const auto& p:Panels) {
         if(panel!=panelAt(p.number)) continue;
@@ -86,9 +89,15 @@ inline const Panel* active(uintptr_t panel,unsigned& row) {
            read<uintptr_t>(panel+0x3c)!=address(0)+p.callback) return nullptr;
         row=data[8]+256u*data[9];
         const auto count=p.number==Confirm?p.limit:data[0x1e]+256u*data[0x1f];
-        return row<count && row<p.limit?&p:nullptr;
+        if(row>=count || row>=p.limit) return nullptr;
+        if(data[0x18]+256u*data[0x19]==8) {pageRows=data[0x1c]+256u*data[0x1d];rows=count;}
+        return &p;
     }
     return nullptr;
+}
+inline const Panel* active(uintptr_t panel,unsigned& row) {
+    unsigned pageRows=0,rows=0;
+    return active(panel,row,pageRows,rows);
 }
 
 // The dungeon's current owner (+0x10478) lists item UIDs at +0xb4.

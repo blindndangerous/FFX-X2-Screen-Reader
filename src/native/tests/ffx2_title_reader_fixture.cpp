@@ -220,8 +220,9 @@ int main(int argc,char** argv) {
     put(Module+0x170634,0u);
     put(Module+0x970690,0u);put(Module+0xc664,1);tick(0);expect(L"","fade-in stays silent");
     put(Module+0xc664,-1);put(Exe+ffx2Rva(Ffx2Only::LastMissionFlag),std::uint8_t{1});
-    tick(0);expect(L"","Last Mission stays silent");
+    tick(1);expect(L"Load Game","Last Mission title speaks its cursor");
     put(Exe+ffx2Rva(Ffx2Only::LastMissionFlag),std::uint8_t{0});
+    tick(0);expect(L"New Game","main story title still speaks after Last Mission");
     put(Module+0x170634,1u);put(Module+0x17062c,1u);
     tick(0);expect(L"","pending transition stays silent");
     put(Module+0x17062c,2u);tick(1);expect(L"Load Game","completed transition becomes interactive");

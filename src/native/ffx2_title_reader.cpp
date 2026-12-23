@@ -88,7 +88,7 @@ uintptr_t titleModule() {
 }
 bool dispatchActive() {
     const auto phase=read<unsigned>(address(0)+ffx2Rva(Ffx2Only::MagicDispatchPhase),~0u);
-    return (phase==5 || phase==6) && ffx2MainStory();
+    return (phase==5 || phase==6) && (ffx2MainStory() || ffx2LastMission());
 }
 bool interactive(uintptr_t base) {
     // 0x8165/0x826a: row phase; 0x7ae8: rows drawn; 0x8401: fade/input gate.

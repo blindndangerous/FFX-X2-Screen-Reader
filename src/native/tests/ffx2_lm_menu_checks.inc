@@ -125,6 +125,11 @@ void dungeonMenus() {
     check(focus(9,2)==L"Remove","worn-slot picker ends with Remove");
     open(9,0x176ec0,21);
     check(focus(9,20)==L"Remove","Remove alone on the last page is spoken");
+    // Layout 8 pages ten rows; moving between pages names the new page.
+    memory[panel(9)][0x18]=8;memory[panel(9)][0x1c]=10;
+    check(focus(9,1)==L"Page 1 of 3. Hammer. Break a lock.","page change names the page and the row");
+    check(focus(9,0)==L"Cloth. Light.","moving within a page does not repeat the page");
+    memory[panel(9)][0x18]=0;memory[panel(9)][0x1c]=0;
     {const uint32_t uid=~0u;std::memcpy(memory[0x3400000].data()+0xb4+3*4,&uid,4);}
     check(focus(9,3)==L"Empty","blank picker row says Empty like the item box");
     put(mode,0u);
