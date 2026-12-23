@@ -31,8 +31,8 @@ struct Grid {
     // Player discovery uses bit X in row Z (0x5de600, 0x59e2c0).
     // The byte grid at dungeon +0x50e0 is transient targeting range.
     uint64_t explored[MapWidth];
-    // Adjacent terrain in X/Z offset order shared with Neighbors.
-    std::array<Tile,8> tiles{};
+    // Raw terrain bytes at dungeon +0xe0, X * 64 + Z. Normalized on the worker.
+    uint8_t rawTerrain[MapWidth*MapWidth];
     Facing facing=Facing::Unknown;
 };
 
@@ -102,15 +102,65 @@ inline Tile terrain(uint8_t raw) {
     if(raw==0x20) return Tile::Wall;
     return raw==0x23 || raw==0x2a?Tile::Floor:Tile::Unknown;
 }
+inline Tile tileAt(const Grid& grid,int x,int z) {
+    return onGrid(x,z)?terrain(grid.rawTerrain[unsigned(x)*MapWidth+unsigned(z)]):Tile::Unknown;
+}
+// Frontier: a discovered floor tile beside an undiscovered floor tile.
+// Touching frontier tiles form one row at the member nearest the player.
+// The browser lists these under All only and speaks them without a label read.
+inline constexpr uint16_t FrontierId=0xffff;
+inline constexpr wchar_t FrontierName[]=L"Unexplored";
+inline bool frontier(const Grid& grid,int x,int z) {
+    if(!discovered(grid,x,z) || tileAt(grid,x,z)!=Tile::Floor) return false;
+    for(const auto& n:Neighbors)
+        if(!discovered(grid,x+n.x,z+n.z) && tileAt(grid,x+n.x,z+n.z)==Tile::Floor) return true;
+    return false;
+}
+inline std::vector<Entity> frontiers(const Grid& grid) {
+    std::vector<Entity> rows;
+    if(!hasPlayer(grid)) return rows;
+    const auto player=point(grid.slots[0]);
+    std::array<uint8_t,MapWidth*MapWidth> state{};
+    for(unsigned i=0;i<state.size();++i) state[i]=frontier(grid,int(i/MapWidth),int(i%MapWidth));
+    std::vector<unsigned> stack;
+    for(unsigned start=0;start<state.size();++start) {
+        if(state[start]!=1) continue;
+        unsigned best=start;double bestDistance=1e300;
+        state[start]=2;stack.assign(1,start);
+        while(!stack.empty()) {
+            const auto at=stack.back();stack.pop_back();
+            const int x=int(at/MapWidth),z=int(at%MapWidth);
+            const auto d=distanceXZ(player,{double(x),0,double(z)});
+            if(d<bestDistance) {bestDistance=d;best=at;}
+            for(const auto& n:Neighbors) {
+                if(!onGrid(x+n.x,z+n.z)) continue;
+                const auto next=unsigned(x+n.x)*MapWidth+unsigned(z+n.z);
+                if(state[next]==1) {state[next]=2;stack.push_back(next);}
+            }
+        }
+        // The group's first tile keys the row, above every object slot, so the
+        // shared browser keeps its place while the nearest member changes.
+        Entity e;e.worker=int(SlotCount+start);e.id=FrontierId;e.category=FrontierName;
+        e.position={double(best/MapWidth),0,double(best%MapWidth)};e.distance=bestDistance;
+        rows.push_back(std::move(e));
+    }
+    return rows;
+}
+inline std::vector<Entity> browserRows(const Grid& grid,unsigned& withheld) {
+    auto rows=destinations(grid,withheld);
+    for(auto& e:frontiers(grid)) rows.push_back(std::move(e));
+    return rows;
+}
 inline std::wstring tileText(const Grid& grid,unsigned index) {
     if(index>=std::size(Neighbors)) return {};
     const auto x=grid.slots[0].x+Neighbors[index].x,z=grid.slots[0].z+Neighbors[index].z;
     if(!onGrid(x,z)) return L"boundary";
     // A wall beside the player is on screen even before discovery.
-    if(grid.tiles[index]==Tile::Wall) return L"wall";
+    const auto tile=tileAt(grid,x,z);
+    if(tile==Tile::Wall) return L"wall";
     if(!discovered(grid,x,z)) return L"unknown";
     std::wstring text;
-    if(grid.tiles[index]==Tile::Floor) text=L"floor";
+    if(tile==Tile::Floor) text=L"floor";
     for(unsigned i=1;i<SlotCount;++i) {
         const auto& object=grid.slots[i];
         if(object.x!=x || object.z!=z) continue;

@@ -13,6 +13,8 @@ void install() {
     std::memcpy(reinterpret_cast<void*>(ptr(0x1feac0)),level,sizeof level);
     const uint8_t exp[]={0x55,0x8b,0xec,0x83,0xec,0x30};
     std::memcpy(reinterpret_cast<void*>(ptr(0x1fe050)),exp,sizeof exp);
+    const uint8_t terrain[]={0x55,0x8b,0xec,0x8b,0x45,0x08,0x99,0x56};
+    std::memcpy(reinterpret_cast<void*>(ptr(0x1a0af0)),terrain,sizeof terrain);
     std::memcpy(reinterpret_cast<void*>(ptr(0x1de7b0)),lm::PopupCode,sizeof lm::PopupCode);
     check(installFfx2LastMission(),"install relocated dungeon hooks");
 }
@@ -275,6 +277,29 @@ void vitals(uintptr_t root) {
     award(node,player,4);check(spoken.empty(),"only a monster defeated by the party is spoken");
     put(node+4,41u);award(player,node,0);check(spoken==L"B defeated","an enemy worth no EXP is still defeated");
     put(node+4,40u);
+    const auto tick=[&](uint16_t pad,int16_t facing,unsigned caller=0x1c3e12) {
+        put(ptr(0xd93a90),pad);put(root+0x7770+0x28,facing);
+        packet.clear();spoken.clear();Event e{};e.epoch=epoch;e.caller=ptr(caller);e.result=2;
+        sites.at(ffx2HookId(ffx2Rva(K::LmTerrainCheck))).after(e);drain();
+    };
+    const auto cell=[&](int x,int z,uint8_t raw) {put(root+0xe0+x*64+z,raw);};
+    put(root+0x7790,int16_t{5});put(root+0x7794,int16_t{6});
+    cell(4,6,0x20);cell(5,5,0x20);cell(6,6,0x23);cell(5,7,0x20);
+    tick(0,0);check(spoken.empty(),"a wall ahead with no press stays silent");
+    tick(0x8000,0);check(spoken.empty(),"a press waits for the turn");
+    tick(0,6);check(spoken==L"Wall","a tap into a wall cues once the turn finishes");
+    tick(0x8000,6);tick(0x8000,6);check(spoken.empty(),"a held press cues once");
+    tick(0,6);tick(0x8000,6);check(spoken==L"Wall","a new press repeats the cue");
+    tick(0,6);tick(0x8000,6,0x1c419f);tick(0x8000,6,0x1c419f);check(spoken.empty(),"other terrain checks are ignored");
+    tick(0,2);tick(0x2000,2);check(spoken.empty(),"an open square stays silent");
+    tick(0,4);tick(0x1000,4);check(spoken==L"Wall","up faces Z plus");
+    tick(0,0);tick(0x4000,0);check(spoken==L"Wall","down faces Z minus");
+    cell(5,5,0x2a);tick(0,0);tick(0x4000,0);put(root+0x7794,int16_t{5});tick(0x4000,0);
+    check(spoken.empty(),"a press that moved the player is not a wall bump");
+    put(root+0x7790,int16_t{0});tick(0,6);tick(0x8000,6);check(spoken==L"Wall","the grid edge is a wall");
+    tick(0,0);tick(0x8000,0);
+    for(unsigned i=0;i<30;++i) tick(0,0);
+    tick(0,6);check(spoken.empty(),"an unfinished turn expires after 30 frames");
     put(block,0x20000u);call(K::LmBattle,[]{});check(spoken==L"Miss","a missed attack");
     put(block,3u|(1u<<22));put(block+4,18u);call(K::LmBattle,[&]{put(player+0x14,14);});
     check(spoken==L"Critical, 3 damage taken. HP 14/61","a critical hit on the player is damage taken with the HUD HP");
@@ -294,7 +319,7 @@ void vitals(uintptr_t root) {
 }
 #include "ffx2_lm_grid_checks.inc"
 void run() {
-    gridModel();packedResults();
+    gridModel();frontierRows();packedResults();
     install();
     logCaptureHandler=[](const LogCapture& p) noexcept {
         check(!owner,"dungeon diagnostics belong to preparation");

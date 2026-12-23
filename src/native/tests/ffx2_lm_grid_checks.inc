@@ -26,7 +26,7 @@ void gridModel() {
         "adjacent review distinguishes map limits and hidden features");
     grid.slots[2].mapOn=1;
     grid.slots[3].mapOn=1;
-    grid.tiles[0]=lm::Tile::Wall;
+    grid.rawTerrain[1*lm::MapWidth+1]=0x20;
     grid.facing=lm::Facing::PlusX;
     grid.explored[1]|=2;
     review=lm::position(grid,true);
@@ -64,6 +64,38 @@ void gridModel() {
     check(!choose(nav::BrowseAction::List),"hidden stairs vanish on refresh");
     grid.slots[0].id=0x1001;
     check(lm::position(grid,true).empty() && lm::destinations(grid,withheld).empty(),"missing player rejects the grid");
+}
+void frontierRows() {
+    lm::Grid grid{};
+    grid.slots[0]={2,0,2,0,0,1};
+    const auto floor=[&](int x,int z,bool seen) {
+        grid.rawTerrain[unsigned(x)*lm::MapWidth+unsigned(z)]=0x23;
+        if(seen) grid.explored[z]|=uint64_t{1}<<x;
+    };
+    for(int x=1;x<=4;++x) floor(x,2,true);
+    floor(5,2,false);
+    floor(1,3,true);
+    unsigned withheld=0;
+    auto rows=lm::frontiers(grid);
+    check(rows.size()==1 && rows[0].position.x==4 && rows[0].position.z==2 && rows[0].category==L"Unexplored",
+        "one frontier at the corridor end beside hidden floor");
+    floor(1,4,false);
+    floor(0,5,false);
+    rows=lm::frontiers(grid);
+    check(rows.size()==2,"separate frontier edges are separate rows");
+    floor(2,3,true);
+    floor(2,4,false);
+    rows=lm::frontiers(grid);
+    check(rows.size()==2 && lm::browserRows(grid,withheld).size()==2,"touching frontier tiles group into one row");
+    grid.rawTerrain[5*lm::MapWidth+2]=0x20;
+    grid.rawTerrain[1*lm::MapWidth+4]=0x20;grid.rawTerrain[2*lm::MapWidth+4]=0x20;
+    check(lm::frontiers(grid).empty(),"hidden walls are not frontier");
+    nav::DeferredBrowser browser;
+    floor(5,2,false);
+    check(browser.select(nav::BrowseAction::List,lm::browserRows(grid,withheld),[](const std::wstring&){}) &&
+        browser.row.id==lm::FrontierId && browser.count==1,"frontier rows browse under All");
+    check(browser.select(nav::BrowseAction::CategoryNext,lm::browserRows(grid,withheld),[](const std::wstring&){})==false,
+        "frontier rows stay out of the Exit filter");
 }
 void packedResults() {
     const auto hit=lm::unpackHit(0x400000|(5<<19)|(2<<17)|0x1fff9,23);

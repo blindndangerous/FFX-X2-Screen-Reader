@@ -233,23 +233,50 @@ void afterExp(Event& e) {
     line.name.capture(lm::labelId(static_cast<uint16_t>(monsterId)));
     if(speechq::captureDomain(speechq::Ffx2LmDomain,line,e.epoch)) {lastVisit=line.visit;lastUid=uid;}
 }
-// Probe only: 0x5a0af0(x, z) reads the terrain byte and returns 0 for a
-// wall. Log checks of squares beside the player to find the blocked-step
-// path before a wall cue relies on it.
+// No native event marks a refused step. The movement script checks the
+// player's own square through 0x5a0af0 every frame (return 0x1c3e12), which
+// serves as the tick. The pad held word (word 0xd93a90: up 0x1000, right
+// 0x2000, down 0x4000, left 0x8000; live, Up faces Z plus and Down Z minus)
+// arms one cue per new press. It fires once the player faces that way
+// without moving and the square ahead is solid (terrain 0x20 at dungeon
+// +0xe0) or off the grid. A press that is released
+// before the turn finishes still counts, as a tap turns the player.
+constexpr unsigned FrameCheckReturn=0x1c3e12,WallCueFrames=30;
+struct WallLine {unsigned visit;int16_t x,z;};
+static_assert(sizeof(WallLine)!=sizeof(KillLine) && sizeof(WallLine)!=sizeof(FloorLine) &&
+    sizeof(WallLine)!=sizeof(PopupLine) && sizeof(WallLine)!=sizeof(StatLine),"Last Mission payloads are told apart by size");
+int pressedFacing(uint16_t held) {
+    switch(held&0xf000) {
+    case 0x1000: return 4;
+    case 0x2000: return 2;
+    case 0x4000: return 0;
+    case 0x8000: return 6;
+    default: return -1;
+    }
+}
 void afterTerrainCheck(Event& e) {
-    if(!active(e)) return;
+    if(e.caller-address(0)!=FrameCheckReturn || !active(e)) return;
     const auto root=lmDungeon();
     if(!root) return;
+    static unsigned armedVisit=0,frames=0;
+    static int armedFacing=-1,lastPressed=-1;
+    static int16_t startX=0,startZ=0;
     int16_t player[3]{},facing=-1;
     if(!copy(root+0x7770+0x20,player,sizeof player) || !copy(root+0x7770+0x28,&facing,sizeof facing)) return;
-    const auto x=int(e.args[0]),z=int(e.args[1]),dx=x-player[0],dz=z-player[2];
-    if(std::abs(dx)>1 || std::abs(dz)>1) return;
-    static int last[6]{};
-    const int now[6]={x,z,int(e.result),player[0],player[2],facing};
-    if(!std::memcmp(last,now,sizeof now)) return;
-    std::memcpy(last,now,sizeof now);
-    recordLog("FFX-2 Last Mission terrain check x=%d z=%d result=%d player=%d,%d facing=%d caller=0x%08x",
-        x,z,int(e.result),int(player[0]),int(player[2]),int(facing),static_cast<unsigned>(e.caller-address(0)));
+    const int pressed=pressedFacing(read<uint16_t>(at(Key::LmPadHeld)));
+    if(pressed!=lastPressed && pressed>=0) {
+        armedFacing=pressed;armedVisit=visit.load();frames=0;startX=player[0];startZ=player[2];
+    }
+    lastPressed=pressed;
+    if(armedFacing<0) return;
+    if(armedVisit!=visit.load() || player[0]!=startX || player[2]!=startZ || ++frames>WallCueFrames) {
+        armedFacing=-1;return;
+    }
+    if(facing!=armedFacing) return;
+    const int x=player[0]+(facing==2)-(facing==6),z=player[2]+(facing==4)-(facing==0);
+    if(lm::onGrid(x,z) && read<uint8_t>(root+0xe0+unsigned(x)*64+unsigned(z))!=0x20) {armedFacing=-1;return;}
+    armedFacing=-1;
+    (void)speechq::captureDomain(speechq::Ffx2LmDomain,WallLine{armedVisit,player[0],player[2]},e.epoch);
 }
 void prepare(const speechq::Header& h,const std::wstring& bytes) {
     if(h.generation!=generation()) return;
@@ -278,6 +305,10 @@ void prepare(const speechq::Header& h,const std::wstring& bytes) {
         const auto name=p.name.decode();
         line=(name.empty()?std::wstring(L"Enemy"):name)+L" defeated";
         if(p.exp>0) line+=L". "+std::to_wstring(p.exp)+L" EXP";
+    } else if(bytes.size()*sizeof(wchar_t)==sizeof(WallLine)) {
+        WallLine p;std::memcpy(&p,bytes.data(),sizeof p);
+        if(p.visit!=visit.load()) return;
+        capturedVisit=p.visit;line=L"Wall";
     } else if(bytes.size()*sizeof(wchar_t)==sizeof(StatLine)) {
         StatLine p;std::memcpy(&p,bytes.data(),sizeof p);
         if(p.visit!=visit.load()) return;
@@ -327,7 +358,7 @@ bool installFfx2LastMission() {
     uint8_t terrainCode[sizeof terrain];
     if(!copy(at(Key::LmTerrainCheck),terrainCode,sizeof terrainCode) || std::memcmp(terrainCode,terrain,sizeof terrain) ||
        !hookAddress(at(Key::LmTerrainCheck),ffx2HookId(ffx2Rva(Key::LmTerrainCheck)),nullptr,afterTerrainCheck))
-        recordLog("FFX-2 Last Mission terrain probe unavailable");
+        recordLog("FFX-2 Last Mission wall cue unavailable");
     speechq::registerDomain(speechq::Ffx2LmDomain,prepare,nullptr);
     installLmBrowserWorker();
     installed=true;return true;

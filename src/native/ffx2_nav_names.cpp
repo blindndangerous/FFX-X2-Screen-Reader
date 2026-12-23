@@ -306,6 +306,7 @@ static bool chapterTrigger(const Target& t,Entity& e) {
 #include "ffx2_chapter3_triggers.inc"
 #include "ffx2_chapter4_triggers.inc"
 #include "ffx2_chapter5_triggers.inc"
+#include "ffx2_last_mission_triggers.inc"
     };
     for(const auto& row:triggers) {
         if(t.kind!=row.kind || t.local!=row.local || !scriptIs(t,row.script,row.length,row.workers)) continue;

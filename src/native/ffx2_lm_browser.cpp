@@ -68,7 +68,7 @@ void choose(const MapSnapshot& map,const speechq::Header& h) {
         return;
     }
     unsigned withheld=0;
-    auto rows=destinations(map.grid,withheld);
+    auto rows=browserRows(map.grid,withheld);
     if(withheld && map.action==nav::BrowseAction::List)
         recordLog("FFX-2 Last Mission withheld %u objects without verified reveal or label",withheld);
     const bool found=b.select(map.action,std::move(rows),[&](std::wstring heading) {
@@ -81,8 +81,19 @@ void choose(const MapSnapshot& map,const speechq::Header& h) {
     if(!found && step && map.serial==latestSerial.load())
         speechq::emitOwned(b.category?L"No "+std::wstring(nav::categoryName(b.category))+L"s":L"No objects",
             b.anchor,"ffx2-navigation",false,true);
-    if(map.serial==latestSerial.load())
-        nameRequest.store(found?(uint64_t{map.serial}<<32)|(unsigned(b.row.worker)<<16)|b.row.id:0);
+    if(map.serial!=latestSerial.load()) return;
+    if(found && b.row.id==FrontierId) {
+        // Frontier rows carry their own words; no native label read.
+        nameRequest.store(0);
+        MapObject at{};at.x=int16_t(b.row.position.x);at.z=int16_t(b.row.position.z);
+        auto line=b.describe(FrontierName,b.row.position,offset(map.grid.slots[0],at));
+        if(speechq::emitOwned(std::move(line),b.anchor,"ffx2-navigation",false,b.interrupt)) {
+            const auto now=GetTickCount64();
+            recordLog("FFX-2 Last Mission browser request-ms=%llu position-age-ms=%llu",now-b.requestedAt,now-h.queuedAt);
+        }
+        return;
+    }
+    nameRequest.store(found?(uint64_t{map.serial}<<32)|(unsigned(b.row.worker)<<16)|b.row.id:0);
 }
 void prepareBrowser(const speechq::Header& h,const std::wstring& data) {
     if(h.generation!=generation()) return;
@@ -131,16 +142,13 @@ void submitLmBrowser(nav::BrowseAction action,bool adjacent) {
     const bool compact=action==nav::BrowseAction::Position && !adjacent;
     const bool ready=compact?root && root<=UINTPTR_MAX-MapObjects-ObjectStride &&
         copyObject(root+MapObjects+PositionOffset,grid.slots[0]):
-        copyObjects(root,grid.slots) && copy(root+Discovery,grid.explored,sizeof grid.explored);
+        copyObjects(root,grid.slots) && copy(root+Discovery,grid.explored,sizeof grid.explored) &&
+        copy(root+Terrain,grid.rawTerrain,sizeof grid.rawTerrain);
     if(!ready || !hasPlayer(grid)) {
         output(nav::NoDestinations,false,"ffx2-navigation");return;
     }
     if(action==nav::BrowseAction::Position)
         grid.facing=rotation(grid.slots[0].angle);
-    if(adjacent) for(unsigned i=0;i<std::size(Neighbors);++i) {
-        const int x=grid.slots[0].x+Neighbors[i].x,z=grid.slots[0].z+Neighbors[i].z;
-        if(onGrid(x,z)) grid.tiles[i]=terrain(read<uint8_t>(root+Terrain+unsigned(x)*MapWidth+unsigned(z),0));
-    }
     map.action=action;map.visit=lmFloorVisit();
     const auto epoch=generation();
     if(speechq::captureDomain(speechq::Ffx2LmBrowserDomain,map,epoch)) {
