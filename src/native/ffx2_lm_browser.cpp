@@ -94,7 +94,10 @@ void prepareBrowser(const speechq::Header& h,const std::wstring& data) {
         auto& b=selection.get();
         if(b.serial!=p.serial || b.epoch!=h.generation || b.visit!=p.visit || p.visit!=lmFloorVisit()) return;
         if(p.serial!=latestSerial.load()) return;
-        auto name=(p.object.id>>12)==7?std::wstring(L"Trap"):p.text.decode();
+        // Only 0x8001 and 0x8002 have proven labels; other type 8 exits
+        // (the island tower entrance) would read a floor name from table 8.
+        const bool exit=(p.object.id>>12)==8 && labelId(p.object.id)==p.object.id;
+        auto name=(p.object.id>>12)==7?std::wstring(L"Trap"):exit?std::wstring(L"Exit"):p.text.decode();
         auto line=b.describe(std::move(name),point(p.object),offset(p.player,p.object));
         if(line.empty()) {
             recordLog("FFX-2 Last Mission object name unavailable id=0x%04x",b.row.id);
@@ -158,7 +161,7 @@ void pumpLmBrowserName() {
     if(!copyObject(first,p.player) || !onGrid(p.player) || p.player.id>2 ||
         !copyObject(first+slot*ObjectStride,p.object) || p.object.id!=id || !category(p.object) || !onGrid(p.object) ||
         !(read<uint64_t>(root+Discovery+sizeof(uint64_t)*p.object.z)&(uint64_t{1}<<p.object.x))) return;
-    if((id>>12)!=7) p.text.capture(labelId(id));
+    if((id>>12)!=7 && ((id>>12)!=8 || labelId(id)!=id)) p.text.capture(labelId(id));
     if(!speechq::captureDomain(speechq::Ffx2LmBrowserDomain,p,latestEpoch)) {
         uint64_t empty=0;nameRequest.compare_exchange_strong(empty,request);
     }

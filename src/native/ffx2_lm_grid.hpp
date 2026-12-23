@@ -56,8 +56,9 @@ inline unsigned category(const MapObject& object) {
     // 0x5e13e0..0x5e15df suppresses map-off slots before drawing a
     // generic trap icon or an exit. No evidence for a visible trap subtype.
     if(object.mapOn!=1 || object.y>=int(MapWidth)) return 0;
-    if(object.id==0x8001 || object.id==0x8002) return 1;
+    // 0x5e15df draws, and 0x5b03f9 acts on, every visible type 8 as an exit.
     switch(object.id>>12) {
+    case 8:return 1;
     case 1:return 5;
     case 2:case 5:case 6:return 6;
     case 7:return TrapRevealVerified?6:0;
@@ -78,7 +79,7 @@ inline std::vector<Entity> destinations(const Grid& grid,unsigned& withheld) {
         const auto kind=category(object);
         if(!kind) {
             const auto type=object.id>>12;
-            if(object.mapOn==1 && (type==7 || type==8 || type==10)) ++withheld;
+            if(object.mapOn==1 && (type==7 || type==10)) ++withheld;
             continue;
         }
         Entity e;e.worker=i;e.id=object.id;e.category=nav::catalogCategoryName(kind);
@@ -116,7 +117,7 @@ inline std::wstring tileText(const Grid& grid,unsigned index) {
         const auto kind=category(object);
         if(!kind) continue;
         if(!text.empty()) text+=L", ";
-        text+=object.id==0x8001?L"elevator":object.id==0x8002?L"teleporter":
+        text+=object.id==0x8001?L"elevator":object.id==0x8002?L"teleporter":kind==1?L"exit":
             kind==5?L"enemy":(object.id>>12)==7?L"trap":L"object";
     }
     return text.empty()?L"explored":text;

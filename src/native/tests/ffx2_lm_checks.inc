@@ -157,10 +157,11 @@ void browser(uintptr_t root) {
     browse('M',true);
     check(spoken.find(L"trap")==spoken.npos && spoken.find(L"elevator")!=spoken.npos &&
         spoken.find(L"teleporter")==spoken.npos,"nearby map markers exclude nonadjacent exits");
-    browse(VK_OEM_3);headingAndRow(L"4 All",L"D, 1 step, X plus 1","even a mapped trap is withheld");
+    browse(VK_OEM_3);headingAndRow(L"5 All",L"D, 1 step, X plus 1","even a mapped trap is withheld");
     browse('P');oneSpeech(L"D: 1 step, X plus 1","distance review skips the withheld trap");
-    browse(VK_OEM_6,true);headingAndRow(L"category: Exit, 2",L"D, 1 step, X plus 1","elevator label uses message ten");
-    browse(VK_OEM_6);oneSpeech(L"E, 2 steps, X plus 2, 2 of 2","teleporter uses message eleven");
+    browse(VK_OEM_6,true);headingAndRow(L"category: Exit, 3",L"D, 1 step, X plus 1","elevator label uses message ten");
+    browse(VK_OEM_6);oneSpeech(L"Exit, 1 step, X plus 1, 2 of 3","another type 8 exit is named Exit");
+    browse(VK_OEM_6);oneSpeech(L"E, 2 steps, X plus 2, 3 of 3","teleporter uses message eleven");
     browse(VK_OEM_4,true);
     for(unsigned i=4;i<=7;++i) obj(i,0,0,0,false);
     browse(VK_OEM_3);

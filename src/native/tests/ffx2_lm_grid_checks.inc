@@ -35,6 +35,13 @@ void gridModel() {
         "a discovered map-on trap stays silent in adjacent review");
     check(lm::destinations(grid,withheld).size()==3 && withheld==1,
         "a discovered map-on trap is withheld from the browser");
+    {
+        auto island=grid;
+        island.slots[8]={0,0,3,0x8005,0,1};
+        island.explored[3]|=1;
+        check(lm::category(island.slots[8])==1 && lm::destinations(island,withheld).size()==4 && withheld==1,
+            "any visible type 8 object, such as the tower entrance, is an exit");
+    }
     check(lm::terrain(0x20)==lm::Tile::Wall && lm::terrain(0x23)==lm::Tile::Floor &&
         lm::terrain(0x2a)==lm::Tile::Floor && lm::terrain(0x41)==lm::Tile::Unknown,"terrain bytes map to wall and floor");
     grid.explored[1]&=~uint64_t{2};
