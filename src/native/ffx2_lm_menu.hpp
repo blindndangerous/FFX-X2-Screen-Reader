@@ -68,10 +68,12 @@ struct Panel {unsigned number,callback,limit;};
 inline constexpr unsigned Confirm=25,ConfirmPrompt=0x9058;
 inline constexpr Panel Panels[]={
     {3,0x179890,7}, {4,0x178a40,20}, {5,0x178700,20}, {8,0x178bc0,20},
-    {9,0x176ec0,20}, {10,0x177de0,20}, {11,0x178d40,6}, {15,0x177f60,4},
+    // Panel 9 page 3 holds Remove alone as row 20.
+    {9,0x176ec0,21}, {10,0x177de0,20}, {11,0x178d40,6}, {15,0x177f60,4},
     {16,0x176550,16}, {17,0x1782d0,2}, {18,0x1768e0,8},
     {19,0x179770,2}, {20,0x176cd0,4}, {22,0x1791b0,8},
-    // 0x5a8636 binds this only for the 0x9058 Confirm changes? Yes/No.
+    // 0x5a8636 binds this only for the 0x9058 Confirm changes? Yes/No. Its
+    // count byte stays 1 while both rows are selectable, so use the limit.
     {Confirm,0x1799b0,2}
 };
 
@@ -83,7 +85,7 @@ inline const Panel* active(uintptr_t panel,unsigned& row) {
         if(!copy(panel,data,sizeof data) || !ffx2menu::activePanel(data[4],data[5],data[6]) ||
            read<uintptr_t>(panel+0x3c)!=address(0)+p.callback) return nullptr;
         row=data[8]+256u*data[9];
-        const auto count=data[0x1e]+256u*data[0x1f];
+        const auto count=p.number==Confirm?p.limit:data[0x1e]+256u*data[0x1f];
         return row<count && row<p.limit?&p:nullptr;
     }
     return nullptr;
@@ -97,20 +99,22 @@ inline uintptr_t ownerNode(uintptr_t dungeon,uint32_t& type) {
     return node;
 }
 inline bool listed(unsigned id) {return (id>>12)==2 || (id>>12)==5 || (id>>12)==6;}
-// 0x563470 accepts owner types 0 and 10 and bounds the row by +0xb0.
+// 0x563470 accepts owner types 0 and 10 and reads slot +0xb4[row] directly;
+// +0xb0 is not a bound, so holes stay in place as UID -1.
+inline constexpr unsigned OwnerSlots=20;
 inline unsigned inventory(uintptr_t dungeon,unsigned index) {
     uint32_t type=0,id=0;
     const auto owner=ownerNode(dungeon,type);
-    if(!owner || (type!=0 && type!=10) || index>=read<uint32_t>(owner+0xb0,0)) return 0;
+    if(!owner || (type!=0 && type!=10) || index>=OwnerSlots) return 0;
     return findNode(read<uint32_t>(owner+0xb4+index*4,~0u),id) && listed(id)?id:0;
 }
-// An item box row past the owner's count or with UID -1 is drawn blank.
+// An item box slot with UID -1 is drawn blank.
 inline constexpr unsigned EmptyRow=0x10000;
 inline bool emptySlot(uintptr_t dungeon,unsigned index) {
     uint32_t type=0;
     const auto owner=ownerNode(dungeon,type);
-    if(!owner || (type!=0 && type!=10)) return false;
-    return index>=read<uint32_t>(owner+0xb0,~0u) || read<uint32_t>(owner+0xb4+index*4,0)==~0u;
+    if(!owner || (type!=0 && type!=10) || index>=OwnerSlots) return false;
+    return read<uint32_t>(owner+0xb4+index*4,0)==~0u;
 }
 // 0x576f00 reads the picker mode at LmDungeon +0x258 and cursor +8 before
 // the panel commits it, so resolve the committed row the same way.
@@ -122,7 +126,7 @@ inline unsigned picker(unsigned row,uintptr_t dungeon,bool& known) {
     // Mode 2 ends with Remove (0x5772ea); modes 3 and 4 end with an
     // entry from 0x603960 that has no verified owner yet.
     if(row+1==count) return mode==2?0x902c:0;
-    return known && row?inventory(dungeon,row-1):0;
+    return known?inventory(dungeon,row):0;
 }
 // 0x578d40: row 5 is Complete!, other rows read the owner's worn
 // dress UIDs at +0x154. An empty slot shows (None).

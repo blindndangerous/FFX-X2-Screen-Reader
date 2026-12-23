@@ -119,9 +119,11 @@ void dungeonMenus() {
     check(focus(9,1)==L"Hammer. Break a lock.","dress picker names the committed row");
     check(focus(9,0)==L"Cloth. Light.","dress picker moving back names the first row");
     put(mode,2u);open(9,0x176ec0,3);
-    check(focus(9,1)==L"Cloth. Light.","worn-slot picker skips its leading row");
+    check(focus(9,1)==L"Hammer. Break a lock.","worn-slot picker keeps rows on their slots");
+    check(focus(9,0)==L"Cloth. Light.","worn-slot picker row 0 is inventory slot 0");
     check(focus(9,2)==L"Remove","worn-slot picker ends with Remove");
-    check(focus(9,0).empty(),"leading picker row stays silent");
+    open(9,0x176ec0,21);
+    check(focus(9,20)==L"Remove","Remove alone on the last page is spoken");
     put(mode,0u);
     check(focus(9,1).empty(),"other picker modes still need a native lookup");
     open(11,0x178d40,6);
@@ -130,15 +132,17 @@ void dungeonMenus() {
     check(focus(11,5)==L"Complete!","dress slots end with Complete");
     open(4,0x178a40,5);
     check(focus(4,1)==L"Hammer. Break a lock.","item box resolves the raw cursor row");
-    check(focus(4,2)==L"Empty","item box row past the count is empty");
+    {const uint32_t uid=~0u;std::memcpy(memory[0x3400000].data()+0xb4+2*4,&uid,4);}
+    check(focus(4,2)==L"Empty","unused item box slot is empty");
     {const uint32_t uid=~0u;std::memcpy(memory[0x3400000].data()+0xb4,&uid,4);}
     check(focus(4,0)==L"Empty","item box row with no UID is empty");
+    check(focus(4,1)==L"Hammer. Break a lock.","item box row after a hole keeps its item");
     {const uint32_t uid=0x200u;std::memcpy(memory[0x3400000].data()+0xb4,&uid,4);}
     put(root+0x10478,0x200u);
     check(focus(11,0).empty(),"only a type 0 owner has dress slots");
     memory[exitMessages]=kernelTable(96,8,{{0x58,{"Confirm changes?",""}}});
     memory[MenuText]=kernelTable(0x93,8,{{0x1092,{"Yes",""}},{0x1093,{"No",""}}});
-    open(25,0x1799b0,2);
+    open(25,0x1799b0,1); // The live panel count byte stays 1.
     check(focus(25,0)==L"Confirm changes? Yes","dress confirmation leads with its prompt");
     check(focus(25,1)==L"No","dress confirmation moves to No");
     check(focus(25,0)==L"Yes","dress confirmation keeps the prompt to its first row");
