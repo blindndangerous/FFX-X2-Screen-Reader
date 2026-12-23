@@ -535,9 +535,11 @@ void dungeonAfter(Event& e) {
     }
     s.nameBytes=captureFfx2LmText(key,0,s.name.data(),static_cast<unsigned>(s.name.size()));
     if(s.nameBytes<2) return;
-    const auto field=(id>>12)==9 || (binding->number==22 && row==1)?4u:8u;
-    if(binding->number==22 && row==0) lm::playerStatus(root,s.lm);
-    if(binding->number==22 && row==1) lm::dressRow(root,s.lm);
+    // Status rows 1 to 6 draw the short +4 text of the player and worn slots.
+    const bool status=binding->number==22;
+    const auto field=(key>>12)==9 || (status && row>=1 && row<=6)?4u:8u;
+    if(status && row==0) lm::playerStatus(root,s.lm);
+    if(status && row==2 && (key>>12)==5) lm::dressRow(root,s.lm);
     s.helpBytes=captureFfx2LmText(key,field,s.help.data(),static_cast<unsigned>(s.help.size()));
     submitRow(s,e.epoch);
 }

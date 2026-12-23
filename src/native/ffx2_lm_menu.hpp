@@ -110,6 +110,8 @@ inline unsigned inventory(uintptr_t dungeon,unsigned index) {
 }
 // An item box slot with UID -1 is drawn blank.
 inline constexpr unsigned EmptyRow=0x10000;
+// Table 0 record 0 has ID 0, so the Status player row carries a flag.
+inline constexpr unsigned PlayerRow=0x20000;
 inline bool emptySlot(uintptr_t dungeon,unsigned index) {
     uint32_t type=0;
     const auto owner=ownerNode(dungeon,type);
@@ -126,7 +128,10 @@ inline unsigned picker(unsigned row,uintptr_t dungeon,bool& known) {
     // Mode 2 ends with Remove (0x5772ea); modes 3 and 4 end with an
     // entry from 0x603960 that has no verified owner yet.
     if(row+1==count) return mode==2?0x902c:0;
-    return known?inventory(dungeon,row):0;
+    if(!known) return 0;
+    // Blank picker rows are holes in the same slots as the item box.
+    if(const auto id=inventory(dungeon,row)) return id;
+    return emptySlot(dungeon,row)?EmptyRow:0;
 }
 // 0x578d40: row 5 is Complete!, other rows read the owner's worn
 // dress UIDs at +0x154. An empty slot shows (None).
@@ -220,8 +225,10 @@ inline unsigned selection(unsigned n,unsigned row,const Event& update,uintptr_t 
         if(row==0) return 0x903f;
         if(row==7) return 0x9040;
         if(row==1) {
-            const auto dress=read<unsigned>(dungeon+0x10470);
-            return (dress>>12)==5?dress:0;
+            // 0x579310 splits D+10470 into table (bits 12-15) and record,
+            // then draws record +4. The screen shows the player there.
+            const auto who=read<unsigned>(dungeon+0x10470,~0u);
+            return who<=0xafff?PlayerRow|who:0;
         }
         // Rows 2 through 6 read the worn UIDs at node +0x154 (0x579484).
         if(row>=2 && row<=6) return dressSlot(row-2,dungeon);

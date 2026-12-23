@@ -117,7 +117,8 @@ unsigned captureFfx2LmText(std::uint16_t id,unsigned field,std::uint8_t* out,uns
     // The word at +4 is a parameter on items and commands. Only resolve
     // verified string fields, even when another word fits in the record.
     const bool effect=tableIndex==5 || tableIndex==6 || tableIndex==7;
-    if(tableIndex>10 || !(field==0 || (field==4 && (effect || tableIndex==9)) ||
+    // Player +4 is the Status row 1 description (0x579310).
+    if(tableIndex>10 || !(field==0 || (field==4 && (effect || tableIndex==0 || tableIndex==9)) ||
         (field==8 && (effect || tableIndex==2)) ||
         (tableIndex==3 && (field==LmCommandSecondLabel || field==LmCommandHelp)))) return 0;
     return captureTableField(lmTable(tableIndex),id&0x0fff,field,true,out,capacity);

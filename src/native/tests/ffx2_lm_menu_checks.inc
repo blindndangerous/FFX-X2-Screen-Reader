@@ -48,9 +48,10 @@ void dungeonMenus() {
     check(focus(16,0)==L"Cloth. "+std::wstring(310,L'D'),"long dress description survives worker preparation");
     check(focus(16,1).empty(),"row beyond built command list is silent");
     open(22,0x1791b0,8);
-    put(root+0x10470,0x5001u);
+    put(root+0x10470,1u); // Fixture records start at 1.
+    table(0,0x28,4,"Yuna","Carefree.");
+    check(focus(22,1)==L"Yuna. Carefree.","status row 1 names the player record with its short text");
     table(5,0x28,4,"Cloth","Light.");
-    check(focus(22,1)==L"Cloth. Light.","status uses the current dress and short effect");
     const auto nested=[&](unsigned n,unsigned key,unsigned caller,unsigned id,int cursorAfter=-1,int cursorBefore=-1) {
         return say(K::PanelUpdate,panel(n),[&] {
             auto hook=installed.find(address(key));
@@ -124,6 +125,8 @@ void dungeonMenus() {
     check(focus(9,2)==L"Remove","worn-slot picker ends with Remove");
     open(9,0x176ec0,21);
     check(focus(9,20)==L"Remove","Remove alone on the last page is spoken");
+    {const uint32_t uid=~0u;std::memcpy(memory[0x3400000].data()+0xb4+3*4,&uid,4);}
+    check(focus(9,3)==L"Empty","blank picker row says Empty like the item box");
     put(mode,0u);
     check(focus(9,1).empty(),"other picker modes still need a native lookup");
     open(11,0x178d40,6);
@@ -167,9 +170,8 @@ void dungeonMenus() {
     check(focus(22,0)==L"Overall Status. Displaying Overall Status. Level 1, HP 9/15, MP 16/16. Cloth Lv. 1, HP 16/16. "
         L"Physical Att. 6, Magic 5, Physical Def. 8, Magic Def. 6, Accuracy 12, Evasion 2. EXP 12. EXP to next level 28",
         "overall status totals worn bonuses and reads EXP to next level");
-    put(root+0x10470,0x5001u);
-    check(focus(22,1)==L"Cloth. Light. Lv. 1, HP 16/16","status dress row adds the worn dress level and HP");
-    check(focus(22,2)==L"Cloth. Light.","status equipment row names the worn dress");
+    check(focus(22,1)==L"Yuna. Carefree.","status player row has no dress line");
+    check(focus(22,2)==L"Cloth. Light. Lv. 1, HP 16/16","status dress slot 1 adds the worn dress level and HP");
     put(root+0x10478,0x200u);focus(22,7);
     check(focus(22,0)==L"Overall Status. Displaying Overall Status","overall status without a player node keeps its label");
     put(at(K::LmNodeHead),0u);
