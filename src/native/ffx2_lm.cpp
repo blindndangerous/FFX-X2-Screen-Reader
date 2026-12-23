@@ -19,13 +19,10 @@ uintptr_t at(Key key) {return address(0)+ffx2Rva(key);}
 bool installed=false;
 unsigned floorEpoch=0,lastFloor=0;
 uintptr_t lastDungeon=0; // Native owner only, used solely for identity.
-uintptr_t lastPopup=0; // Native owner only. Never dereference a previous popup.
-ULONGLONG lastPopupAt=0; // Native owner only: tick of the latest call that showed lastPopup.
 std::atomic<unsigned> visit{1};
 struct FloorLine {unsigned visit,raw; LmText text;};
 void changeVisit() {
     ++visit;
-    lastPopup=0;
     retireLmBrowser();
 }
 bool active(Event& e) {return installed && nativeGameThread() && e.epoch==generation() && ffx2LastMission();}
@@ -46,35 +43,25 @@ void floorWrite(Event& e) {
 }
 
 struct PopupLine {unsigned visit;LmText text;};
-// Dismissal keeps the pointer and active byte; the phase byte goes 1 -> 6 (probe 2026-12-22).
-constexpr uint8_t PopupDismissed=6;
-// The phase returns to 1 before the same popup reopens (recheck 2026-12-22),
-// so a call to 0x5de7b0 can miss the dismissal. Calls are menu actions; only
-// a repeat within this gap counts as a redraw of the open popup.
-constexpr ULONGLONG PopupRedrawGapMs=500;
-bool popupDismissed() {return read<uint8_t>(at(Key::LmPopupPhase))==PopupDismissed;}
+// Every caller of 0x5de7b0 is a one-shot action path that then opens panel 7
+// through 0x5cc3f0 and plays a sound through 0x744330, so each call is one
+// shown popup. Panel 7 still holds the previous dismissal at this point.
 void beforePopup(Event& e) {
     if(!active(e) || !lmDungeon()) return;
-    // A dismissal between calls can rearm the same message address.
-    if(lastPopup && (popupDismissed() || read<uintptr_t>(at(Key::LmPopupShown),lastPopup)!=lastPopup)) lastPopup=0;
     e.before[0]=visit.load();
     e.before[1]=read<uintptr_t>(at(Key::LmArgument));
 }
 void afterPopup(Event& e) {
     if(!active(e) || !lmDungeon() || unsigned(e.before[0])!=visit.load()) return;
     // 0x5dea8a publishes the same encoded pointer that 0x5de87d measures.
-    const auto shown=read<uintptr_t>(at(Key::LmPopupShown),lastPopup);
-    const auto now=GetTickCount64();
-    if(shown==lastPopup && now-lastPopupAt<PopupRedrawGapMs) {lastPopupAt=now;return;}
-    if(popupDismissed()) return;
-    lastPopup=0;
+    const auto shown=read<uintptr_t>(at(Key::LmPopupShown));
     if(!shown || shown!=uintptr_t(e.before[1])) return;
     PopupLine line{visit.load(),{}};
     auto& text=line.text;
     text.size=captureFfx2Encoded(shown,text.bytes.data(),static_cast<unsigned>(text.bytes.size()));
     // Zero records a refused copy for preparation. One is an empty string.
     if(text.size && (text.size==1 || !captureFfx2Charset(text.charset))) return;
-    if(speechq::captureDomain(speechq::Ffx2LmDomain,line,e.epoch)) {lastPopup=shown;lastPopupAt=now;}
+    speechq::captureDomain(speechq::Ffx2LmDomain,line,e.epoch);
 }
 
 struct Vitals {uint32_t uid,id; int level,hp,maximum;};

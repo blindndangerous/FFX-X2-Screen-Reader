@@ -402,6 +402,16 @@ int main() {
     const std::vector<uint8_t> a{0x31,0},b{0x32,0};
     towerLog({a});towerLog({a});towerLog({a});towerLog({b,a});towerLog({b,b,a});towerLog({b,b,a});towerLog({a,b,b,a});
     expect(spoken==std::vector<std::wstring>({L"A",L"B",L"B",L"A"}),"tower log speaks only each new newest line");
+    towerLog({a,a,a,a});spoken.clear();towerLog({a,a,a,a});
+    expect(spoken.empty(),"a box of four equal lines refreshes silently");
+    Sleep(200);towerLog({a,a,a,a});
+    expect(spoken==std::vector<std::wstring>{L"A"},"an equal line after the refresh gap speaks once");
+    spoken.clear();put<uint32_t>(Base+0x9f2638,0,0);Sleep(200);towerLog({a,a,a,a});
+    expect(spoken.empty(),"elevator redraw of the old box stays silent while the dungeon is clear");
+    towerLog({b});expect(spoken==std::vector<std::wstring>{L"B"},"a new line still speaks while the dungeon is clear");
+    spoken.clear();++epoch;put<uint32_t>(Base+0x9f2638,0,0x1000);Sleep(200);towerLog({a,a,a,a});
+    expect(spoken.empty(),"the old box on a new floor stays silent");
+    towerLog({b,a,a,a});expect(spoken==std::vector<std::wstring>{L"B"},"the first new line on a new floor speaks");
     spoken.clear();image();invoke(Open,8);invoke(Choice,8);drain();expect(spoken.empty(),"invalid native slot never reads a window");
     spoken.clear();image();memory[Text]={0x31,0x10,0x30,0x31,0x10,0x31,0x32,0};
     memory[Window][0x146]=1;put<uint16_t>(Window,0x144,1);

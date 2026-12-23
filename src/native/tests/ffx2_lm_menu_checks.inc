@@ -152,11 +152,24 @@ void dungeonMenus() {
     put(at(K::LmNodeHead),0x3400000u);put(root+0x10478,0x100u);
     {
         const int32_t vitals[]={1,9,15,16,16,12};std::memcpy(memory[0x3400000].data()+0x10,vitals,sizeof vitals);
-        const int16_t stats[]={6,5,7,6,10,2};std::memcpy(memory[0x3400000].data()+0x28,stats,sizeof stats);
+        const int16_t stats[]={6,5,7,6,10,2};std::memcpy(memory[0x3400000].data()+0x34,stats,sizeof stats);
+        const int32_t earned=12;std::memcpy(memory[0x3400000].data()+0x8c,&earned,sizeof earned);
+        // Worn Cloth: level 1, HP 16/16, bonus Physical Def. 1 and Accuracy 2.
+        const int32_t dress[]={1,16,16};std::memcpy(memory[0x3401000].data()+0x24,dress,sizeof dress);
+        const int16_t bonus[]={0,0,1,0,2,0};std::memcpy(memory[0x3401000].data()+0x30,bonus,sizeof bonus);
+        // EXP table 0x13: level 1 needs 40.
+        const auto exp=0x3200000+0x13*0x10000;
+        put(at(K::LmTables)+0x13*4,exp);
+        auto& t=memory[exp];t=kernelTable(96,8,{{1,{"",""}}});
+        const uint16_t need=40;std::memcpy(t.data()+32+8+2,&need,sizeof need);
     }
     open(22,0x1791b0,8);
-    check(focus(22,0)==L"Overall Status. Displaying Overall Status. Level 1, HP 9/15, MP 16/16. Physical Att. 6, Magic 5, "
-        L"Physical Def. 7, Magic Def. 6, Accuracy 10, Evasion 2. EXP 12","overall status reads the player node");
+    check(focus(22,0)==L"Overall Status. Displaying Overall Status. Level 1, HP 9/15, MP 16/16. Cloth Lv. 1, HP 16/16. "
+        L"Physical Att. 6, Magic 5, Physical Def. 8, Magic Def. 6, Accuracy 12, Evasion 2. EXP 12. EXP to next level 28",
+        "overall status totals worn bonuses and reads EXP to next level");
+    put(root+0x10470,0x5001u);
+    check(focus(22,1)==L"Cloth. Light. Lv. 1, HP 16/16","status dress row adds the worn dress level and HP");
+    check(focus(22,2)==L"Cloth. Light.","status equipment row names the worn dress");
     put(root+0x10478,0x200u);focus(22,7);
     check(focus(22,0)==L"Overall Status. Displaying Overall Status","overall status without a player node keeps its label");
     put(at(K::LmNodeHead),0u);

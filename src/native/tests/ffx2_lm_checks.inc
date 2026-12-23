@@ -204,16 +204,11 @@ void messages() {
         put(label,uint8_t{0x31});
     };
     display(label,label);check(spoken==L"AB","committed popup owns the encoded line");
-    display(label,label);check(spoken.empty(),"redrawing the same committed popup stays silent");
+    display(label,label);check(spoken==L"AB","a repeated action speaks its popup again");
     display(label,label+1);check(spoken.empty(),"replaced message pointer rejected");
-    display(label,label);check(spoken==L"AB","a changed shown pointer rearms the original message");
-    put(ptr(0x16c9ce8),uintptr_t{0});
-    display(label,label);check(spoken==L"AB","dismissal before another action rearms identical feedback");
     put(ptr(0x16c9ca6),uint8_t{6});
-    display(label,label);check(spoken.empty(),"a dismissed popup that stays published is not reread");
+    display(label,label);check(spoken==L"AB","the previous dismissal phase does not hide a new popup");
     put(ptr(0x16c9ca6),uint8_t{1});
-    display(label,label);check(spoken==L"AB","the same popup pointer after a dismissal phase speaks again");
-    Sleep(550);display(label,label);check(spoken==L"AB","the same popup after the redraw gap speaks again");
     put(ptr(0xa49740),6u);call(K::LmFloorWrite,[]{});
     display(label,label);check(spoken==L"AB","the same pointer on another floor is a new popup");
     navigationCaptureAllowed=false;display(label+1,label+1);
@@ -224,7 +219,6 @@ void messages() {
     display(longLine,longLine);
     check(spoken.empty() && logged.find("popup")!=logged.npos && logged.find("128")!=logged.npos,
         "overlong popup logs the capture bound on preparation without partial speech");
-    display(longLine,longLine);check(logged.empty(),"redraw does not repeat a popup refusal");
     put(ptr(0x9c5570),uint8_t{0});display(label,label);
     check(spoken.empty(),"shared code cannot leak dungeon messages to main game");
     put(ptr(0x9c5570),uint8_t{1});

@@ -151,10 +151,18 @@ inline void appendStatus(ffx2text::MenuSpeech& speech,const ListSnapshot& s,cons
         detail+=line;
     };
     if(s.pane==static_cast<unsigned>(ListPane::Character)) append(vitalsDetail(s.vitals,charset));
-    if(s.lm.visible) {
-        const auto& v=s.lm;
+    const auto& v=s.lm;
+    std::wstring dress;
+    if(v.dressLevel>0) {
+        if(v.dressBytes && v.dressBytes<=v.dress.size())
+            dress=ffx2text::menuLine(ffx2text::decode(v.dress.data(),v.dressBytes,charset))+L" ";
+        dress+=L"Lv. "+std::to_wstring(v.dressLevel)+L", HP "+std::to_wstring(v.dressHp)+L"/"+std::to_wstring(v.dressMaxHp);
+    }
+    if(!v.visible) append(dress);
+    if(v.visible) {
         append(L"Level "+std::to_wstring(v.level)+L", HP "+std::to_wstring(v.hp)+L"/"+std::to_wstring(v.maxHp)+
             L", MP "+std::to_wstring(v.mp)+L"/"+std::to_wstring(v.maxMp));
+        append(dress);
         // Labels 0x9048 to 0x904d.
         constexpr const wchar_t* names[]={L"Physical Att.",L"Magic",L"Physical Def.",L"Magic Def.",L"Accuracy",L"Evasion"};
         std::wstring stats;
@@ -164,6 +172,7 @@ inline void appendStatus(ffx2text::MenuSpeech& speech,const ListSnapshot& s,cons
         }
         append(stats);
         append(L"EXP "+std::to_wstring(v.experience));
+        if(v.toNext>=0) append(L"EXP to next level "+std::to_wstring(v.toNext));
     }
     if(!s.status.visible) return;
     // Native label order at 0x9b62f8 and 0x36e4bb, values at 0x75d275 and 0x362881.

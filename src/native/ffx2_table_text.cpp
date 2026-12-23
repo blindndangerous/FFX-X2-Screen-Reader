@@ -100,6 +100,18 @@ unsigned captureFfx2ShortLabel(uintptr_t table,unsigned id,std::uint8_t* out,uns
     return captureTableField(table,id,0,true,out,capacity);
 }
 #if FFX2_EXPERIMENTAL_NAVIGATION || FFX2_EXPERIMENTAL_LISTS
+namespace {
+// 0x603960 indexes the loaded table array at 0xdf6388.
+uintptr_t lmTable(unsigned tableIndex) {
+    const auto module=address(0);
+    const auto rva=ffx2Rva(Ffx2Only::LmTables);
+    if(module>UINTPTR_MAX-rva) return 0;
+    const auto tableArray=module+rva;
+    if(tableIndex>(UINTPTR_MAX-tableArray)/sizeof(uintptr_t)) return 0;
+    return read<uintptr_t>(tableArray+tableIndex*sizeof(uintptr_t),0);
+}
+}
+
 unsigned captureFfx2LmText(std::uint16_t id,unsigned field,std::uint8_t* out,unsigned capacity) {
     const unsigned tableIndex=id>>12;
     // The word at +4 is a parameter on items and commands. Only resolve
@@ -108,13 +120,13 @@ unsigned captureFfx2LmText(std::uint16_t id,unsigned field,std::uint8_t* out,uns
     if(tableIndex>10 || !(field==0 || (field==4 && (effect || tableIndex==9)) ||
         (field==8 && (effect || tableIndex==2)) ||
         (tableIndex==3 && (field==LmCommandSecondLabel || field==LmCommandHelp)))) return 0;
-    const auto module=address(0);
-    const auto rva=ffx2Rva(Ffx2Only::LmTables);
-    if(module>UINTPTR_MAX-rva) return 0;
-    const auto tableArray=module+rva;
-    if(tableIndex>(UINTPTR_MAX-tableArray)/sizeof(uintptr_t)) return 0;
-    const auto table=read<uintptr_t>(tableArray+tableIndex*sizeof(uintptr_t),0);
-    return captureTableField(table,id&0x0fff,field,true,out,capacity);
+    return captureTableField(lmTable(tableIndex),id&0x0fff,field,true,out,capacity);
+}
+
+bool ffx2LmRecordWord(unsigned tableIndex,unsigned id,unsigned offset,std::uint16_t& value) {
+    uintptr_t record=0,strings=0;
+    return offset<=ffx2menu::MaxTextStride-2 && tableRecord(lmTable(tableIndex),id,offset+2,true,record,strings) &&
+        copy(record+offset,&value,sizeof value);
 }
 #endif
 

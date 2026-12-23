@@ -37,6 +37,9 @@ inline constexpr unsigned LmCommandHelp=0x10;
 // Last Mission IDs encode the table in the high nibble and record in the low
 // twelve bits. Native owner only; copies the selected field from the loaded LM table.
 unsigned captureFfx2LmText(std::uint16_t id,unsigned field,std::uint8_t* out,unsigned capacity);
+// Native owner only. Copies word `offset` of record `id` in LM table
+// `tableIndex` (0x603960).
+bool ffx2LmRecordWord(unsigned tableIndex,unsigned id,unsigned offset,std::uint16_t& value);
 // Native field text getters 0x20c470 and 0x399fd0. Copy the selected record.
 unsigned captureFfx2CharacterName(unsigned index,std::uint8_t* out,unsigned capacity);
 unsigned captureFfx2BankText(unsigned bankOffset,unsigned index,std::uint8_t* out,unsigned capacity);

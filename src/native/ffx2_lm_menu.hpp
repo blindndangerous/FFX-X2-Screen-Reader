@@ -139,14 +139,51 @@ inline unsigned dressSlot(unsigned row,uintptr_t dungeon) {
     if(uid==~0u) return 0x902a;
     return findNode(uid,id) && (id>>12)==5?id:0;
 }
-// Overall Status draws the type 0 owner's node.
+// 0x600f60 totals: effective word +0x34+2i plus each worn slot at +0x154,
+// dress (slot 0) word +0x30+2i, slots 1-4 word +0x3c+2i, capped at 999.
+inline bool effectiveStats(uintptr_t owner,std::array<std::int16_t,6>& out) {
+    std::uint16_t total[6]{};uint32_t worn[5]{};
+    if(!copy(owner+0x34,total,sizeof total) || !copy(owner+0x154,worn,sizeof worn)) return false;
+    unsigned sum[6]{};
+    for(unsigned i=0;i<6;++i) sum[i]=total[i];
+    for(unsigned slot=0;slot<5;++slot) {
+        uint32_t id=0;std::uint16_t bonus[6]{};
+        const auto node=worn[slot]==~0u?0:findNode(worn[slot],id);
+        if(!node || !copy(node+(slot?0x3c:0x30),bonus,sizeof bonus)) continue;
+        for(unsigned i=0;i<6;++i) sum[i]+=bonus[i];
+    }
+    for(unsigned i=0;i<6;++i) out[i]=static_cast<std::int16_t>(std::min(sum[i],999u));
+    return true;
+}
+// Worn dress (slot 0): level +0x24, HP +0x28, maximum +0x2c.
+inline void wornDress(uintptr_t owner,ffx2menu::LmStatus& out) {
+    uint32_t id=0;
+    const auto node=findNode(read<uint32_t>(owner+0x154,~0u),id);
+    std::int32_t values[3]{};
+    if(!node || (id>>12)!=5 || !copy(node+0x24,values,sizeof values) || values[0]<=0 || values[2]<=0) return;
+    out.dressLevel=values[0];out.dressHp=values[1];out.dressMaxHp=values[2];
+    if(out.visible) out.dressBytes=captureFfx2LmText(static_cast<std::uint16_t>(id),0,out.dress.data(),static_cast<unsigned>(out.dress.size()));
+}
+// Overall Status draws the type 0 owner's node; 0x585840 shows EXP to next
+// level as table 0x13 record (level) word +2 minus EXP total +0x8c below 99.
 inline bool playerStatus(uintptr_t dungeon,ffx2menu::LmStatus& out) {
     uint32_t type=0;
     const auto owner=ownerNode(dungeon,type);
     std::int32_t values[6]{};
-    if(!owner || type!=0 || !copy(owner+0x10,values,sizeof values) || !copy(owner+0x28,out.stats.data(),sizeof out.stats)) return false;
-    out={true,values[0],values[1],values[2],values[3],values[4],values[5],out.stats};
-    return out.level>0 && out.maxHp>0;
+    if(!owner || type!=0 || !copy(owner+0x10,values,sizeof values) || !effectiveStats(owner,out.stats)) return false;
+    out.level=values[0];out.hp=values[1];out.maxHp=values[2];out.mp=values[3];out.maxMp=values[4];out.experience=values[5];
+    std::uint16_t next=0;
+    if(out.level<99 && ffx2LmRecordWord(0x13,static_cast<unsigned>(out.level),2,next))
+        out.toNext=std::max<std::int32_t>(0,next-read<std::int32_t>(owner+0x8c,next));
+    out.visible=out.level>0 && out.maxHp>0;
+    wornDress(owner,out);
+    return out.visible;
+}
+// The Status dress row adds its level and HP to the dress name.
+inline void dressRow(uintptr_t dungeon,ffx2menu::LmStatus& out) {
+    uint32_t type=0;
+    const auto owner=ownerNode(dungeon,type);
+    if(owner && type==0) wornDress(owner,out);
 }
 inline unsigned message(uintptr_t table,unsigned row) {
     const auto id=read<unsigned>(address(0)+table+row*4);
@@ -186,6 +223,8 @@ inline unsigned selection(unsigned n,unsigned row,const Event& update,uintptr_t 
             const auto dress=read<unsigned>(dungeon+0x10470);
             return (dress>>12)==5?dress:0;
         }
+        // Rows 2 through 6 read the worn UIDs at node +0x154 (0x579484).
+        if(row>=2 && row<=6) return dressSlot(row-2,dungeon);
         break;
     }
     // A qualified selector can resolve the new ID before committing +8.

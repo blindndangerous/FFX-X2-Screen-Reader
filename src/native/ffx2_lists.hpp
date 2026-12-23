@@ -72,12 +72,16 @@ struct StatusPanel {
     struct Ability {unsigned length=0;std::array<std::uint8_t,40> name{};};
     std::array<Ability,16> abilities{};
 };
-// Last Mission player node: +0x10 level, HP, max HP, MP, max MP, EXP, then
-// six int16 stats at +0x28 in the 0x9048 label order.
+// Last Mission player node: +0x10 level, HP, max HP, MP, max MP, EXP; stats
+// are the 0x600f60 totals in the 0x9048 label order. toNext is -1 at level 99.
+// The worn dress line keeps its name only on Overall Status (visible).
 struct LmStatus {
     bool visible=false;
-    std::int32_t level=0,hp=0,maxHp=0,mp=0,maxMp=0,experience=0;
+    std::int32_t level=0,hp=0,maxHp=0,mp=0,maxMp=0,experience=0,toNext=-1;
     std::array<std::int16_t,6> stats{};
+    std::array<std::uint8_t,40> dress{};
+    unsigned dressBytes=0;
+    std::int32_t dressLevel=0,dressHp=0,dressMaxHp=0;
 };
 struct ListSnapshot {
     bool automatic=false;
