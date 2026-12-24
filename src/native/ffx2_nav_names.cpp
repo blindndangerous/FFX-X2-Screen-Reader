@@ -58,9 +58,18 @@ bool treasureChest(const Target& t) {
 }
 // In both Cabin scripts the merchant opens a debt panel before speaking.
 // The later counter dialogue has a joint heading, "Barkeep & Darling".
-const wchar_t* cabinSpeaker(const Target& t) {
-    if(t.kind!=1 || t.modelKey[0]!='n' || t.party>=0 || t.speaker || t.shop) return nullptr;
+// Bridge crew Talk entries change with the story (hiku2900 Brother 22,
+// Shinra 20), so the Bridge rule keys on each crew member's own model.
+// Brother's hiku2900 Talk page starts with an empty speaker line.
+const wchar_t* celsiusSpeaker(const Target& t) {
+    if(t.kind!=1 || t.modelKey[0]!='n' || t.party>=0 || t.labelBytes>1 || t.shop) return nullptr;
     const auto* script=celsius::findScript(t.script,t.scriptLength,t.scriptWorkers);
+    if(script && script->area==211) {
+        if(std::strcmp(t.modelKey,"n191")==0) return L"Brother";
+        if(std::strcmp(t.modelKey,"n063")==0) return L"Shinra";
+        if(std::strcmp(t.modelKey,"n316")==0) return L"Buddy";
+        return nullptr;
+    }
     if(!script || script->area!=212) return nullptr;
     if(t.local==8 && t.entry==2 && std::strcmp(t.modelKey,"n149")==0) return L"O\u2019aka";
     if(t.local==6 && t.entry==21 && std::strcmp(t.modelKey,"n166")==0) return L"Barkeep";
@@ -352,7 +361,7 @@ void nameTalkEntity(const Target& t,const ffx2text::Charset& charset,Entity& e) 
         }
         return;
     }
-    if(const auto* name=cabinSpeaker(t)) {
+    if(const auto* name=celsiusSpeaker(t)) {
         e.category=L"NPC";e.name=name;return;
     }
     if(t.kind==1 && t.party<0 && !t.shop && t.labelBytes<=1) {

@@ -1,5 +1,4 @@
 // Script, code bytes, workers, Talk local, model key and fallback label.
-    {"hiku2904", 84377, 61, 8, "n063", L"Shinra"},
     {"ikai1000", 80881, 29, 11, "n303", L"Leblanc"},
     {"ikai1000", 80881, 29, 12, "n302", L"Logos"},
     {"ikai1000", 80881, 29, 13, "n301", L"Ormi"},

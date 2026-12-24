@@ -89,6 +89,14 @@ void celsiusPeople() {
     t.local=10;t.entry=2;named(L"Hypello 1"); // Same model, empty speaker line.
     t.local=11;named(L"Hypello 2");
     t.local=12;named(L"Person 9");
+    // hiku2900 Bridge crew use story Talk entries without a captured heading.
+    strcpy_s(t.script,"hiku2900");t.scriptLength=84310;t.scriptWorkers=56;
+    t.local=3;t.entry=22;strcpy_s(t.modelKey,"n191");named(L"Brother");
+    t.speaker=true;t.labelBytes=1;named(L"Brother");t.speaker=false;t.labelBytes=0;
+    t.local=6;t.entry=20;strcpy_s(t.modelKey,"n063");named(L"Shinra");
+    t.local=5;t.entry=18;strcpy_s(t.modelKey,"n316");named(L"Buddy");
+    strcpy_s(t.modelKey,"n149");named(L"Person 9");
+    strcpy_s(t.modelKey,"n063");++t.scriptLength;named(L"Person 9");
 }
 
 void formattedSpeakers() {

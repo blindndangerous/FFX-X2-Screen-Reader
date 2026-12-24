@@ -97,8 +97,13 @@ void chapterNames(Cases cases) {
         ++t.scriptLength;unknown();--t.scriptLength;
         t.script[0]='!';unknown();t.script[0]=script[0];
         ++t.scriptWorkers;unknown();--t.scriptWorkers;
-        ++t.entry;unknown();--t.entry;
-        t.local=0;unknown();t.local=local;
+        // Celsius Bridge crew are named by model in any story Talk entry or local.
+        const bool crew=std::strncmp(script,"hiku",4)==0 && (std::strcmp(model,"n191")==0 ||
+            std::strcmp(model,"n063")==0 || std::strcmp(model,"n316")==0);
+        if(!crew) {
+            ++t.entry;unknown();--t.entry;
+            t.local=0;unknown();t.local=local;
+        }
         if(kind==1) {
             strcpy_s(t.modelKey,"n999");unknown();strcpy_s(t.modelKey,model);
             if(t.modelKey[0]=='n' || t.modelKey[0]=='c') {
