@@ -91,9 +91,9 @@ inline std::vector<Entity> destinations(const Grid& grid,unsigned& withheld) {
 
 struct Offset {int x,z;const wchar_t* label;};
 inline constexpr Offset Neighbors[]={
-    {1,-1,L"X plus 1, Z minus 1"}, {1,0,L"X plus 1"}, {1,1,L"X plus 1, Z plus 1"},
-    {0,1,L"Z plus 1"}, {-1,1,L"X minus 1, Z plus 1"}, {-1,0,L"X minus 1"},
-    {-1,-1,L"X minus 1, Z minus 1"}, {0,-1,L"Z minus 1"}
+    {1,-1,L"X +1, Z -1"}, {1,0,L"X +1"}, {1,1,L"X +1, Z +1"},
+    {0,1,L"Z +1"}, {-1,1,L"X -1, Z +1"}, {-1,0,L"X -1"},
+    {-1,-1,L"X -1, Z -1"}, {0,-1,L"Z -1"}
 };
 // Terrain at dungeon +0xe0, one byte per cell at X * 64 + Z: 0x20 is solid,
 // 0x23 a room cell (flood reveal 0x5ddf10), 0x2a a corridor cell (carve
@@ -172,13 +172,13 @@ inline std::wstring tileText(const Grid& grid,unsigned index) {
     }
     return text.empty()?L"explored":text;
 }
-// Moves (diagonals count as one) and offset in the position review's axis words.
+// Moves (diagonals count as one) and signed axis offsets, as "X +2, Z -1".
 inline std::wstring offset(const MapObject& from,const MapObject& to) {
     const int dx=to.x-from.x,dz=to.z-from.z;
     const int steps=std::max(std::abs(dx),std::abs(dz));
     if(!steps) return L"here";
     auto axis=[](const wchar_t* name,int d) {
-        return std::wstring(name)+(d>0?L" plus ":L" minus ")+std::to_wstring(std::abs(d));
+        return std::wstring(name)+(d>0?L" +":L" -")+std::to_wstring(std::abs(d));
     };
     auto text=std::to_wstring(steps)+(steps==1?L" step, ":L" steps, ");
     if(dx) text+=axis(L"X",dx);
@@ -187,13 +187,13 @@ inline std::wstring offset(const MapObject& from,const MapObject& to) {
     return text;
 }
 // Shortest walk over discovered floor in straight moves, merged into legs in
-// the position review's axis words. Undiscovered terrain stays unrevealed.
+// signed axis legs. Undiscovered terrain stays unrevealed.
 inline std::wstring route(const Grid& grid,int toX,int toZ) {
     if(!hasPlayer(grid) || !discovered(grid,toX,toZ) || tileAt(grid,toX,toZ)==Tile::Wall) return {};
     const int fromX=grid.slots[0].x,fromZ=grid.slots[0].z;
     if(fromX==toX && fromZ==toZ) return L"here";
     constexpr int dx[]={1,-1,0,0},dz[]={0,0,1,-1};
-    constexpr const wchar_t* names[]={L"X plus ",L"X minus ",L"Z plus ",L"Z minus "};
+    constexpr const wchar_t* names[]={L"X +",L"X -",L"Z +",L"Z -"};
     std::array<uint8_t,MapWidth*MapWidth> from{}; // 0 unvisited, else direction index + 1.
     const auto index=[](int x,int z){return unsigned(x)*MapWidth+unsigned(z);};
     std::vector<unsigned> queue{index(fromX,fromZ)};
@@ -226,8 +226,10 @@ inline std::wstring position(const Grid& grid,bool adjacent) {
     if(!hasPlayer(grid)) return {};
     const auto& player=grid.slots[0];
     auto line=L"X "+std::to_wstring(player.x)+L", Z "+std::to_wstring(player.z);
-    constexpr const wchar_t* directions[]={L"",L"X plus",L"X minus",L"Z plus",L"Z minus",
-        L"X plus Z plus",L"X plus Z minus",L"X minus Z plus",L"X minus Z minus"};
+    // Signed steps, not bare "X+": a screen reader with punctuation off still
+    // says "minus" before a negative number but drops a lone trailing sign.
+    constexpr const wchar_t* directions[]={L"",L"X +1",L"X -1",L"Z +1",L"Z -1",
+        L"X +1, Z +1",L"X +1, Z -1",L"X -1, Z +1",L"X -1, Z -1"};
     const auto facing=static_cast<unsigned>(grid.facing);
     if(facing && facing<std::size(directions)) {line+=L", facing ";line+=directions[facing];}
     if(adjacent) for(unsigned i=0;i<std::size(Neighbors);++i) {

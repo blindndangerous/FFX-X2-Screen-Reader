@@ -119,8 +119,8 @@ void browser(uintptr_t root) {
         "browser and route keys activate in the dungeon");
     check(guards.at('M')(),"position available in a dungeon");
     const auto rotation=root+0x7770+0x28;
-    const wchar_t* headings[]={L"Z minus",L"X plus Z minus",L"X plus",L"X plus Z plus",
-        L"Z plus",L"X minus Z plus",L"X minus",L"X minus Z minus"};
+    const wchar_t* headings[]={L"Z -1",L"X +1, Z -1",L"X +1",L"X +1, Z +1",
+        L"Z +1",L"X -1, Z +1",L"X -1",L"X -1, Z -1"};
     for(int16_t i=0;i<8;++i) {
         put(rotation,i);browse('M');
         check(spoken==std::wstring(L"X 2, Z 2, facing ")+headings[i],"eight signed grid directions");
@@ -131,17 +131,17 @@ void browser(uintptr_t root) {
     }
     put(rotation,int16_t{4});
     browse('M',true);
-    check(spoken.find(L"Ahead, Z plus 1: object")!=spoken.npos && spoken.find(L"enemy")==spoken.npos,
+    check(spoken.find(L"Ahead, Z +1: object")!=spoken.npos && spoken.find(L"enemy")==spoken.npos,
         "adjacent review includes explored objects only");
     browse(VK_OEM_5);oneSpeech(L"Select a destination first.","route needs a browsed row");
-    browse(VK_OEM_3);headingAndRow(L"2 All",L"A, 1 step, Z plus 1","explored destinations nearest first, including last slot");
-    browse(VK_OEM_6);oneSpeech(L"B, 4 steps, X plus 3, Z plus 4, 2 of 2","next dungeon object");
-    browse('P');oneSpeech(L"B: 4 steps, X plus 3, Z plus 4","distance counts grid moves with axis offsets");
-    browse(VK_OEM_4);oneSpeech(L"A, 1 step, Z plus 1, 1 of 2","previous dungeon object");
-    browse(VK_OEM_5);oneSpeech(L"Route to A: Z plus 1.","route walks discovered cells to the selected row");
+    browse(VK_OEM_3);headingAndRow(L"2 All",L"A, 1 step, Z +1","explored destinations nearest first, including last slot");
+    browse(VK_OEM_6);oneSpeech(L"B, 4 steps, X +3, Z +4, 2 of 2","next dungeon object");
+    browse('P');oneSpeech(L"B: 4 steps, X +3, Z +4","distance counts grid moves with axis offsets");
+    browse(VK_OEM_4);oneSpeech(L"A, 1 step, Z +1, 1 of 2","previous dungeon object");
+    browse(VK_OEM_5);oneSpeech(L"Route to A: Z +1.","route walks discovered cells to the selected row");
     keys.at('P')(false);drain();speechCalls.clear();
     obj(127,0x2024,2,5,true);pumpLmBrowserName();drain();
-    oneSpeech(L"A: 3 steps, Z plus 3","selected distance uses the latest visible position");
+    oneSpeech(L"A: 3 steps, Z +3","selected distance uses the latest visible position");
     keys.at('P')(false);drain();speechCalls.clear();
     obj(127,0x2024,2,6,false);pumpLmBrowserName();drain();
     check(speechCalls.empty(),"movement into an unexplored cell before name capture retires the row");
@@ -155,7 +155,7 @@ void browser(uintptr_t root) {
     put(ptr(0x9f6388)+8,item-32);
     obj(4,0x7001,2,3,true);obj(5,0xa001,2,3,true);
     put(root+0x7770+4*0x40+0x36,uint8_t{0});
-    browse(VK_OEM_3);headingAndRow(L"2 All",L"A, 1 step, Z plus 1","unproven trap reveal and other-object names stay silent");
+    browse(VK_OEM_3);headingAndRow(L"2 All",L"A, 1 step, Z +1","unproven trap reveal and other-object names stay silent");
     obj(4,0x7001,2,3,true);obj(5,0x8001,3,2,true);obj(6,0x8002,4,2,true);
     obj(7,0x8003,3,2,true);
     const auto messages=table(9,10,11,8);
@@ -165,18 +165,18 @@ void browser(uintptr_t root) {
     browse('M',true);
     check(spoken.find(L"trap")==spoken.npos && spoken.find(L"elevator")!=spoken.npos &&
         spoken.find(L"teleporter")==spoken.npos,"nearby map markers exclude nonadjacent exits");
-    browse(VK_OEM_3);headingAndRow(L"5 All",L"D, 1 step, X plus 1","even a mapped trap is withheld");
-    browse('P');oneSpeech(L"D: 1 step, X plus 1","distance review skips the withheld trap");
-    browse(VK_OEM_6,true);headingAndRow(L"category: Exit, 3",L"D, 1 step, X plus 1","elevator label uses message ten");
-    browse(VK_OEM_6);oneSpeech(L"Exit, 1 step, X plus 1, 2 of 3","another type 8 exit is named Exit");
-    browse(VK_OEM_6);oneSpeech(L"E, 2 steps, X plus 2, 3 of 3","teleporter uses message eleven");
+    browse(VK_OEM_3);headingAndRow(L"5 All",L"D, 1 step, X +1","even a mapped trap is withheld");
+    browse('P');oneSpeech(L"D: 1 step, X +1","distance review skips the withheld trap");
+    browse(VK_OEM_6,true);headingAndRow(L"category: Exit, 3",L"D, 1 step, X +1","elevator label uses message ten");
+    browse(VK_OEM_6);oneSpeech(L"Exit, 1 step, X +1, 2 of 3","another type 8 exit is named Exit");
+    browse(VK_OEM_6);oneSpeech(L"E, 2 steps, X +2, 3 of 3","teleporter uses message eleven");
     browse(VK_OEM_4,true);
     for(unsigned i=4;i<=7;++i) obj(i,0,0,0,false);
     browse(VK_OEM_3);
     keys.at('P')(false);drain();speechCalls.clear();
     navigationCaptureAllowed=false;pumpLmBrowserName();drain();
     navigationCaptureAllowed=true;pumpLmBrowserName();drain();
-    oneSpeech(L"A: 1 step, Z plus 1","a refused name packet is retried on the next tick");
+    oneSpeech(L"A: 1 step, Z +1","a refused name packet is retried on the next tick");
     keys.at('P')(false);drain();speechCalls.clear();
     put(ptr(0xa49740),4u);call(K::LmFloorWrite,[]{});
     speechCalls.clear();pumpLmBrowserName();drain();
@@ -312,7 +312,7 @@ void vitals(uintptr_t root) {
     const auto command=node+0x600,slot40=root+0x7770+40*0x40+0x20;
     put(command+8,40u);put(slot40,int16_t{2});put(slot40+4,int16_t{5});put(slot40+6,uint16_t{0x1001});
     put(block,3u);call(K::LmBattle,[&]{put(player+0x14,11);},command);
-    check(spoken==L"B, 2 steps, X plus 2. 3 damage taken. HP 11/61","a hit on the player names the attacker and its offset");
+    check(spoken==L"B, 2 steps, X +2. 3 damage taken. HP 11/61","a hit on the player names the attacker and its offset");
     put(slot40+6,uint16_t{0x1002});put(block,1u);call(K::LmBattle,[&]{put(player+0x14,10);},command);
     check(spoken==L"1 damage taken. HP 10/61","a map slot holding another object gives no attacker");
     put(slot40+6,uint16_t{0x1001});

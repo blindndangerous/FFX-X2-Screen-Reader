@@ -30,7 +30,7 @@ void gridModel() {
     grid.facing=lm::Facing::PlusX;
     grid.explored[1]|=2;
     review=lm::position(grid,true);
-    check(review.find(L"facing X plus")!=review.npos && review.find(L"trap")==review.npos &&
+    check(review.find(L"facing X +1")!=review.npos && review.find(L"trap")==review.npos &&
         review.find(L"wall")!=review.npos && review.find(L"elevator")==review.npos,
         "a discovered map-on trap stays silent in adjacent review");
     check(lm::destinations(grid,withheld).size()==3 && withheld==1,
@@ -74,11 +74,11 @@ void routeLegs() {
     for(int x=1;x<=4;++x) floor(x,2);
     floor(1,3);floor(1,4);floor(2,4);floor(3,4,0x20);
     check(lm::route(grid,2,2)==L"here","route to own square");
-    check(lm::route(grid,4,2)==L"X plus 2","straight route is one leg");
-    check(lm::route(grid,2,4)==L"X minus 1, Z plus 2, X plus 1","route turns around walls");
+    check(lm::route(grid,4,2)==L"X +2","straight route is one leg");
+    check(lm::route(grid,2,4)==L"X -1, Z +2, X +1","route turns around walls");
     check(lm::route(grid,3,4).empty(),"no route through a wall tile beside the goal");
     floor(3,4,0x40);
-    check(lm::route(grid,3,4)==L"X minus 1, Z plus 2, X plus 2","goal tile may be any discovered terrain");
+    check(lm::route(grid,3,4)==L"X -1, Z +2, X +2","goal tile may be any discovered terrain");
     grid.explored[4]&=~(uint64_t{1}<<3);
     check(lm::route(grid,3,4).empty(),"undiscovered goal has no route");
 }

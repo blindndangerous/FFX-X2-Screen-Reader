@@ -63,8 +63,8 @@ void buttonGlyphFixtures() {
         check(buttonGlyph(0x41)==L"Up" && buttonGlyph(0x42)==L"Right" && buttonGlyph(0x44)==L"Down" &&
             buttonGlyph(0x48)==L"Left","native directional tokens use movement rows");
         for(const auto chord:std::array<std::pair<uint8_t,const wchar_t*>,4>{{
-            {uint8_t{0x43},L"Up plus Right"},{uint8_t{0x46},L"Right plus Down"},
-            {uint8_t{0x49},L"Up plus Left"},{uint8_t{0x4c},L"Down plus Left"}}})
+            {uint8_t{0x43},L"Up + Right"},{uint8_t{0x46},L"Right + Down"},
+            {uint8_t{0x49},L"Up + Left"},{uint8_t{0x4c},L"Down + Left"}}})
             check(buttonGlyph(chord.first)==chord.second,"all native diagonal tokens name simultaneous directions");
         check(buttonGlyph(0x45)==L"Up or Down" && buttonGlyph(0x4a)==L"Right or Left" &&
             buttonGlyph(0x4f)==L"Up or Right or Down or Left","opposing/full-pad tokens preserve alternatives");
@@ -109,8 +109,8 @@ void buttonGlyphFixtures() {
     check(messagePage(0,address(stream)).prompt==L"Press Up plus Right+C at the same time!",
         "matching literal prose without original control glyphs is not shortened");
     for(const auto chord:std::array<std::pair<uint8_t,const wchar_t*>,7>{{
-        {uint8_t{0x43},L"Up plus Right"},{uint8_t{0x46},L"Right plus Down"},
-        {uint8_t{0x49},L"Up plus Left"},{uint8_t{0x4c},L"Down plus Left"},
+        {uint8_t{0x43},L"Up + Right"},{uint8_t{0x46},L"Right + Down"},
+        {uint8_t{0x49},L"Up + Left"},{uint8_t{0x4c},L"Down + Left"},
         {uint8_t{0x45},L"Up or Down"},{uint8_t{0x4a},L"Right or Left"},
         {uint8_t{0x4f},L"Up or Right or Down or Left"}}}) {
         const uint8_t token[]={11,chord.first,0};

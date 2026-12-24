@@ -59,7 +59,7 @@ void airshipSearchFixtures() {
     auto before=said.size();keys['M'](false);keys['M'](false);
     write<float>(global+0x180,999);write<float>(global+0x184,999);write<float>(global+0x188,999);
     drainAirshipSearchForTest();
-    check(said.size()==before+2 && said.back().first==L"X 50.0000, Y minus 0.1250, Z 43.0000","M reads copied displayed coordinate digits; separate manual events remain separate");
+    check(said.size()==before+2 && said.back().first==L"X 50.0000, Y -0.1250, Z 43.0000","M reads copied displayed coordinate digits; separate manual events remain separate");
     setSetting(Setting::HiddenAirshipDestinations,1);check(hiddenAirshipMenuAvailable(),"verified current search enables picker only with consent setting");
     check(beginHiddenAirshipSearch(0),"approved Baaj search starts");drainAirshipSearchForTest();
     uint8_t keysDown[256]{};check(searchKeyboard && searchController,"central native input assist is installed");searchKeyboard(keysDown);
