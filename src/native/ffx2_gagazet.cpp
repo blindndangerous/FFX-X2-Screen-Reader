@@ -277,6 +277,10 @@ void prepare(const speechq::Header& header,const std::wstring& owned) {
         if(!n.requested && timer.scene!=Scene::None && timer.scene!=n.scene &&
            timer.epoch+1==header.generation && timer.seconds==n.seconds &&
            (n.seconds || timer.fraction==n.fraction)) return;
+        // Rooms and battles restore the expired clock. Expiry speaks once
+        // per mission; T still repeats it.
+        if(!n.requested && timer.scene!=Scene::None && !timer.seconds && !timer.fraction &&
+           !n.seconds && !n.fraction) return;
         text=L"Mission timer. "+activity::remaining(n.seconds,n.fraction);
         tone=activity::urgency(n.seconds,n.fraction);
         break;

@@ -71,7 +71,11 @@ void gagazetChecks() {
         "T repeats expiry while the clock page remains");
     memory[Window][0]=0;tick();memory[Window][0]=1;tick();
     expect(!timerAvailable() && spoken.size()==beforeExpiry+2,"an unarmed stopped clock is silent");
-    put<int>(Save,0x134,6);
+    put<int>(Save,0x134,6);tick();tick();++epoch;tick();tick();
+    expect(spoken.size()==beforeExpiry+2,"a restored expired clock does not repeat expiry");
+    readTimer(false);drain();
+    expect(spoken.size()==beforeExpiry+3 && spoken.back()==L"Mission timer. Time's up.","T still reads the restored expiry");
+    memory[Window][0]=0;tick();memory[Window][0]=1;
     expect(tones==std::vector<float>({660,880,1100,330}),"one tone per urgent mark, none for T or fractional zero");
     spoken.clear();
     script("mtgz1400",11916,50);seconds(91);tick();
