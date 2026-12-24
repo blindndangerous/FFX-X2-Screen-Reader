@@ -375,6 +375,8 @@ void nameTalkEntity(const Target& t,const ffx2text::Charset& charset,Entity& e) 
             {"bika0800",848809,103,38,"m267",L"Picket"},
             {"luca0100",71624,61,33,"n114",L"Broadcast staff 1"},
             {"luca0100",71624,61,36,"n129",L"Broadcast staff 2"},
+            // Last Mission island: Talk opens the Tutorial menu (live recheck 4).
+            {"lmev0300",31412,77,4,"n067",L"Tutorial guide"},
 #include "ffx2_chapter2_actors.inc"
 #include "ffx2_chapter3_actors.inc"
 #include "ffx2_chapter4_actors.inc"

@@ -228,13 +228,16 @@ void afterExp(Event& e) {
     const auto receiver=e.args[0],monster=e.args[1];
     const auto receiverId=read<uint32_t>(receiver+8,~0u),monsterId=read<uint32_t>(monster+8,~0u);
     if((receiverId&0xf000) || (monsterId&0xf000)!=0x1000) return;
-    // One defeated enemy may award each party member; speak it once.
-    static unsigned lastVisit=0,lastUid=~0u;
+    // One defeated enemy may award each party member; speak it once. A
+    // monster spawned later reuses a freed node and its UID (live, F5), so a
+    // second award to the same receiver marks a new kill.
+    static unsigned lastVisit=0,lastUid=~0u,awarded=0;
     const auto uid=read<uint32_t>(monster+4,~0u);
-    if(lastVisit==visit.load() && lastUid==uid) return;
+    const unsigned receiverBit=1u<<(receiverId&31);
+    if(lastVisit==visit.load() && lastUid==uid && !(awarded&receiverBit)) {awarded|=receiverBit;return;}
     KillLine line{visit.load(),uid,static_cast<int>(e.result),{}};
     line.name.capture(lm::labelId(static_cast<uint16_t>(monsterId)));
-    if(speechq::captureDomain(speechq::Ffx2LmDomain,line,e.epoch)) {lastVisit=line.visit;lastUid=uid;}
+    if(speechq::captureDomain(speechq::Ffx2LmDomain,line,e.epoch)) {lastVisit=line.visit;lastUid=uid;awarded=receiverBit;}
 }
 // No native event marks a refused step. The movement script checks the
 // player's own square through 0x5a0af0 every frame (return 0x1c3e12), which
