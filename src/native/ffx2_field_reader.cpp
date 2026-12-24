@@ -14,6 +14,7 @@
 #include "log_capture.hpp"
 #include <algorithm>
 #include <atomic>
+#include <cctype>
 #include <cstring>
 
 namespace ffx {
@@ -33,9 +34,16 @@ constexpr unsigned ValueRecordBytes=16,ButtonPlaceholder=0xa;
 struct Packet {
     std::array<uint8_t,4096> text{};
     std::array<uint8_t,1024> charset{};
+    // Last Mission shop selectors have blank rows; the row text is in the
+    // windows drawn beside them (columns, one page each).
+    std::array<uint8_t,2048> columns{};
+    std::array<unsigned,8> columnLengths{};
+    // Lines a column is drawn below the selector; its row lines sit higher.
+    std::array<int,8> columnShift{};
     unsigned textLength=0,charsetLength=0,slot=0,row=0,version=0,page=0,room=0;
     unsigned speaker=0; // End of a leading speaker name in text, or 0.
-    bool focus=false,interrupt=false,jump=false;
+    unsigned valueTokens=0; // 12 30..df value variables in the main page.
+    bool focus=false,interrupt=false,jump=false,lastMission=false;
     ULONGLONG copiedAt=0,captureMs=0;
     // Numeric entry packets carry no text.
     bool number=false,digitOnly=false;
@@ -201,9 +209,60 @@ unsigned markSpeaker(uint8_t* out,unsigned length,unsigned capacity,unsigned spe
     out[speaker]=Colon;
     return length+1;
 }
+unsigned copyPage(uintptr_t source,unsigned slot,Packet& packet,uint8_t* out,unsigned capacity);
+// Word +a of a window. The F4.5 shop list, prices and blank-row selector
+// share 2; its owner and prompt windows have 4 (recheck4 2026-12-23).
+constexpr unsigned WindowGroup=0x0a,WindowY=0x18;
+// Floor 5.5 shop: the list and prices start one 18-unit line below the
+// selector, under their headers. Owner and prompt windows are group 4. The
+// sell prices are group 2 beside a group 0 selector (recheck4 2026-12-23).
+constexpr uint16_t SpeakerGroup=4;
+constexpr float ColumnLineHeight=18.0f,ColumnReach=2*ColumnLineHeight;
+constexpr unsigned TableValueTokens=3;
+struct Selector {unsigned slot=SlotLimit;uintptr_t window=0;};
+uintptr_t openWindow(unsigned slot) {
+    const auto window=read<uintptr_t>(target(Ffx2Only::FieldTextWindows)+slot*4);
+    return window && read<uint8_t>(window)==1 && read<uint8_t>(window+1,255)==slot?window:0;
+}
+// The open window with an enabled cursor. The tower log has none.
+Selector openSelector() {
+    for(unsigned slot=0;slot<SlotLimit;++slot) {
+        const auto window=openWindow(slot);
+        if(window && read<uint8_t>(window+CursorEnabled)==1 && read<uint16_t>(window+CursorState)==1) return {slot,window};
+    }
+    return {};
+}
+// A menu keeps its cursor enabled while it closes for a confirm bar; outside
+// menus every window clears it (recheck4 2026-12-23).
+bool menuShown() {
+    for(unsigned slot=0;slot<SlotLimit;++slot) {
+        const auto window=read<uintptr_t>(target(Ffx2Only::FieldTextWindows)+slot*4);
+        if(window && read<uint8_t>(window+CursorEnabled)==1) return true;
+    }
+    return false;
+}
+// A column is another open non-speaker window starting near the selector.
+bool columnOf(const Selector& selector,unsigned slot,uintptr_t window) {
+    if(selector.slot>=SlotLimit || slot==selector.slot || read<uint16_t>(window+WindowGroup)==SpeakerGroup) return false;
+    const auto offset=read<float>(window+WindowY)-read<float>(selector.window+WindowY);
+    return offset>=-ColumnReach && offset<=ColumnReach;
+}
+void copyColumns(const Selector& selector,Packet& p) {
+    unsigned used=0;
+    const auto selectorY=read<float>(selector.window+WindowY);
+    for(unsigned slot=0;slot<SlotLimit;++slot) {
+        const auto window=openWindow(slot);
+        if(!window || !columnOf(selector,slot,window)) continue;
+        const auto length=copyPage(read<uintptr_t>(window+PageOffset),slot,p,p.columns.data()+used,
+            static_cast<unsigned>(p.columns.size())-used);
+        p.columnLengths[slot]=length;used+=length;
+        const auto shift=(read<float>(window+WindowY)-selectorY)/ColumnLineHeight;
+        p.columnShift[slot]=static_cast<int>(shift<0?shift-0.5f:shift+0.5f);
+    }
+}
 unsigned copyPage(uintptr_t source,unsigned slot,Packet& packet,uint8_t* out,unsigned capacity) {
     if(!source || source>UINTPTR_MAX-capacity) return 0;
-    packet.speaker=0;
+    packet.speaker=0;packet.valueTokens=0;
     return ffx2copy::copyEncoded(out,capacity,ffx2copy::End::Page,
         [source](unsigned offset,uint8_t& value) { return copy(source+offset,&value,1); },
         [&](uint8_t code,uint8_t parameter,uint8_t* destination,unsigned available) {
@@ -212,6 +271,7 @@ unsigned copyPage(uintptr_t source,unsigned slot,Packet& packet,uint8_t* out,uns
                 return captureFieldTime(slot,global,global?packet.times.global:packet.times.slot)
                     ? ffx2copy::KeepToken : ffx2copy::FailToken;
             }
+            if(code==0x12 && parameter>=0x30 && parameter<0xe0) ++packet.valueTokens;
             if(code==0x0b && !captureFfx2Icon(parameter,packet.icons)) return ffx2copy::FailToken;
             const auto written=resolveMacro(code,parameter,slot,destination,available);
             if(destination==out && (code==0x13 || code==0x19) && written && written<ffx2copy::FailToken) packet.speaker=written;
@@ -257,18 +317,28 @@ void capturePage(unsigned slot,uintptr_t window,unsigned epoch,bool choice) {
     if(x2gagazet::ownsHud(slot,source)) return;
     Packet p;p.slot=slot;p.row=row;p.focus=focus;
     p.room=storyRoom();
+    p.lastMission=ffx2LastMission();
     p.jump=x2gagazet::jumpPrompt(slot,source);
     p.version=++versions[slot];p.page=same?previous.page:++pageSerial[slot];
     p.interrupt=same && previous.row!=~0u && focus;
     p.copiedAt=started;
+    const auto selector=p.lastMission?openSelector():Selector{};
+    // Columns first: copyPage resets the main page's speaker mark.
+    if(focus && selector.slot==slot) copyColumns(selector,p);
     p.textLength=copyPage(source,slot,p,p.text.data(),static_cast<unsigned>(p.text.size()));
     p.charsetLength=captureFfx2Charset(p.charset.data(),static_cast<unsigned>(p.charset.size()),CharsetExtent::Terminated);
     if(!p.textLength || !p.charsetLength) return;
     p.captureMs=GetTickCount64()-started;
     auto& shown=lmShown[slot];
-    const bool lastMission=!focus && ffx2LastMission();
+    const bool lastMission=!focus && p.lastMission;
     const auto hash=lastMission?textHash(p.text.data(),p.textLength):0;
-    if(lastMission && towerLogSlot(slot)) {
+    // The selector reads its columns row by row. Columns fill before the
+    // selector opens; Floor 5.5 shop lists, prices and icons draw each row
+    // from 12 3n values (recheck4 2026-12-23).
+    if(lastMission && (columnOf(selector,slot,window) || p.valueTokens>=TableValueTokens)) return;
+    // An open menu redraws its prompt on every cursor move; equal text stays quiet.
+    const bool menuOpen=lastMission && menuShown();
+    if(lastMission && !menuOpen && towerLogSlot(slot)) {
         lastQueued[slot]={window,source,epoch,lifetimes[slot],row,p.page};
         const auto* line=towerLogLine(slot,hash,epoch,started,p);
         if(!line) return;
@@ -278,7 +348,7 @@ void capturePage(unsigned slot,uintptr_t window,unsigned epoch,bool choice) {
         return;
     }
     if(lastMission && shown.epoch==epoch && shown.hash==hash && shown.length==p.textLength &&
-       started-shown.seen<LmRefreshGapMs) {shown.seen=started;return;}
+       (started-shown.seen<LmRefreshGapMs || menuOpen)) {shown.seen=started;return;}
     if(lastMission && staleLogLine(slot,hash)) return;
     if(speechq::captureDomain(speechq::Ffx2FieldTextDomain,p,epoch)) {
         if(lastMission) shown={hash,p.textLength,epoch,started};
@@ -400,6 +470,25 @@ std::wstring numberSpeech(const Packet& p) {
     }
     return result+L"Digit "+std::to_wstring(p.cursor+1)+L" of 4. "+digits[p.cursor]+L".";
 }
+// The text each column draws on the selector line, joined left to right.
+std::string columnRow(const Packet& p,const ffx2text::Charset& charset,unsigned line) {
+    std::string result;
+    unsigned at=0;
+    for(unsigned slot=0;slot<p.columnLengths.size();++slot) {
+        const auto length=p.columnLengths[slot];
+        if(!length || at+length>p.columns.size()) {at+=length;continue;}
+        const auto column=ffx2text::decodeFieldPage(p.columns.data()+at,length,charset);
+        at+=length;
+        const auto index=static_cast<long long>(line)-p.columnShift[slot];
+        if(!column.valid || index<0 || index>=static_cast<long long>(column.lines.size())) continue;
+        const auto& text=column.lines[static_cast<size_t>(index)];
+        // The row icon column draws glyphs, not words.
+        if(std::none_of(text.begin(),text.end(),[](unsigned char c){return std::isalnum(c)!=0;})) continue;
+        if(!result.empty()) result+=", ";
+        result+=text;
+    }
+    return result;
+}
 void process(const speechq::Header& header,const std::wstring& owned) {
     Review request;
     if(speechq::ownedSnapshot(header,owned,request)) {
@@ -427,7 +516,10 @@ void process(const speechq::Header& header,const std::wstring& owned) {
     const bool opening=promptPages[p.slot]!=p.page;
     // Voice qualification has no X-2 match yet. The experiment treats these
     // pages as unvoiced; do not enable it in a distributed build.
-    if(opening && !page.prompt.empty()) {
+    // A Last Mission shop row marker page decodes to a lone glyph.
+    const bool worded=!p.lastMission ||
+        std::any_of(page.prompt.begin(),page.prompt.end(),[](unsigned char c){return std::isalnum(c)!=0;});
+    if(opening && !page.prompt.empty() && worded) {
         auto prompt=wideFromUtf8(page.prompt);
         const auto cue=storyPrompt(p,prompt);
         if((p.room==96 || p.room==98) && cue==1320 && GetTickCount64()-p.copiedAt>100) return;
@@ -441,8 +533,14 @@ void process(const speechq::Header& header,const std::wstring& owned) {
     }
     promptPages[p.slot]=p.page;
     if(page.selector && p.focus && p.row<page.choices.size() &&
-       header.generation==generation() && p.version==versions[p.slot].load())
-        emitChoiceFocus(wideFromUtf8(page.choices[p.row]),header,"ffx2-field-choice",opening,p.interrupt);
+       header.generation==generation() && p.version==versions[p.slot].load()) {
+        auto choice=page.choices[p.row];
+        // A blank table row: the game answers "This row is empty!" on confirm.
+        if(choice.empty()) choice=columnRow(p,charset,page.choiceLines[p.row]);
+        if(choice.empty() && std::any_of(p.columnLengths.begin(),p.columnLengths.end(),[](unsigned n){return n!=0;}))
+            choice="Empty";
+        emitChoiceFocus(wideFromUtf8(choice),header,"ffx2-field-choice",opening,p.interrupt);
+    }
 }
 struct Site {Ffx2Only name;Handler before,after;const uint8_t* signature;unsigned size;};
 }

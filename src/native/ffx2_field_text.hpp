@@ -13,6 +13,9 @@ constexpr unsigned ChoiceLimit=32;
 struct FieldPage {
     std::string prompt;
     std::array<std::string,ChoiceLimit> choices;
+    // Text of each 03-separated line, and the line each choice marker starts.
+    std::vector<std::string> lines;
+    std::array<unsigned,ChoiceLimit> choiceLines{};
     bool valid=false,selector=false;
     unsigned numberDigits=0; // 10 50..56: the numeric entry value is shown here
 };

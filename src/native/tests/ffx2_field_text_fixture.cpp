@@ -53,6 +53,13 @@ int main() {
     expect(!page({0x31}).valid,"unterminated input fails closed");
     expect(!ffx::ffx2text::decodeFieldPage(nullptr,4,{}).valid,"null input fails closed");
     expect(page({0}).valid && page({0}).prompt.empty(),"empty native page remains silent");
+    // Shop selector shape: blank header lines, then one row marker per line.
+    p=page({0x09,0x30,0x03,0x03,0x10,0x30,0x03,0x10,0x31,0x03,0x03,0x10,0x32,0x31,0});
+    expect(p.valid && p.lines.size()==6 && p.choiceLines[0]==2 && p.choiceLines[1]==3 && p.choiceLines[2]==5,
+           "choice markers record the line they start on");
+    p=page({0x31,0x03,0x07,0x54,0x32,0x03,0x03,0x33,0});
+    expect(p.valid && p.lines.size()==4 && p.lines[0]=="A" && p.lines[1]=="B" && p.lines[2].empty() && p.lines[3]=="\xc3\xa9",
+           "each 03 line keeps its own text for column rows");
     using namespace ffx::ffx2text;
     // Two independently indented rows in a six-glyph synthetic alphabet.
     const std::uint8_t selector[]={3,7,0x42,0x10,0x30,0x30,0x31,0x32,

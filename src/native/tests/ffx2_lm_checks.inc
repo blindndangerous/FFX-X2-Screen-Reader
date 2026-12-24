@@ -277,7 +277,9 @@ void vitals(uintptr_t root) {
         e.result=static_cast<uintptr_t>(exp);sites.at(ffx2HookId(ffx2Rva(K::LmExp))).after(e);drain();
     };
     award(player,node,4);check(spoken==L"B defeated. 4 EXP","the EXP award names the defeated enemy");
-    award(player,node,4);check(spoken.empty(),"a second award for the same enemy stays silent");
+    const auto partner=node+0x200;put(partner+8,1u);
+    award(partner,node,4);check(spoken.empty(),"another party member's award for the same enemy stays silent");
+    award(player,node,4);check(spoken==L"B defeated. 4 EXP","a respawn reusing the UID is a new defeat");
     award(node,player,4);check(spoken.empty(),"only a monster defeated by the party is spoken");
     put(node+4,41u);award(player,node,0);check(spoken==L"B defeated","an enemy worth no EXP is still defeated");
     put(node+4,40u);
