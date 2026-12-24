@@ -76,6 +76,7 @@ constexpr unsigned DressLimit=8;
 struct StatsView {Vitals player{};unsigned dresses=0;DressHp dress[DressLimit]{};};
 static_assert(sizeof(StatsView)<=sizeof(Event::copied));
 using lm::walkNodes;
+using lm::MapObject;using lm::SlotCount;using lm::onGrid;using lm::offset;
 bool statsView(StatsView& out) {
     bool found=false,valid=true;
     walkNodes([&](uintptr_t node,uint32_t uid,uint32_t id) {
@@ -118,14 +119,32 @@ bool hudVitals(const StatsView& old,const StatsView& now,Vitals& before,Vitals& 
 // packed value and uid at +8j, hit count byte +0xc0. Empty hits have uid -1.
 struct BattleHit {int value;uint8_t miss,player,critical,defeated,named;};
 constexpr unsigned HitLimit=6;
-struct BattleView {unsigned hits=0;BattleHit hit[HitLimit]{};LmText name;};
+// The attacker of a hit on the party: its name and map offset from the player.
+// Map slot i holds the object with UID i (live, F5.5); the ID must match.
+struct BattleView {unsigned hits=0;BattleHit hit[HitLimit]{};LmText name,attacker;MapObject player{},from{};};
 bool monsterHp(uint32_t uid,uint16_t& id,int& hp) {
     uint32_t kind=0;
     const auto node=lm::findNode(uid,kind);
     id=static_cast<uint16_t>(kind);
     return node && copy(node+0x14,&hp,sizeof hp);
 }
-void battleView(const StatsView& view,BattleView& out) {
+bool mapSlot(uintptr_t root,uint32_t uid,MapObject& out) {
+    int16_t xyz[3]{};uint16_t id=0;
+    if(!root || uid>=SlotCount || root>UINTPTR_MAX-0x7770-SlotCount*0x40) return false;
+    const auto slot=root+0x7770+uid*0x40+0x20;
+    if(!copy(slot,xyz,sizeof xyz) || !copy(slot+6,&id,sizeof id)) return false;
+    out={xyz[0],xyz[1],xyz[2],id,0,0};
+    return onGrid(out);
+}
+void battleAttacker(const StatsView& view,uint32_t caster,BattleView& out) {
+    uint32_t kind=0;
+    if(caster==view.player.uid || findDress(view,caster) || !lm::findNode(caster,kind)) return;
+    const auto root=lmDungeon();
+    if(!mapSlot(root,0,out.player) || out.player.id>2 || !mapSlot(root,caster,out.from) ||
+       out.from.id!=static_cast<uint16_t>(kind) || !out.attacker.capture(lm::labelId(static_cast<uint16_t>(kind))))
+        out.attacker.size=0;
+}
+void battleView(const StatsView& view,uint32_t caster,BattleView& out) {
     const auto result=read<uintptr_t>(at(Key::LmResult));
     if(!result || result>UINTPTR_MAX-0x400) return;
     const auto blocks=std::min(read<uint32_t>(result+0xec),4u);
@@ -148,13 +167,18 @@ void battleView(const StatsView& view,BattleView& out) {
             h.named=monster==pair[1];
         }
     }
+    if(std::any_of(out.hit,out.hit+out.hits,[](const BattleHit& h){return h.player!=0;}))
+        battleAttacker(view,caster,out);
 }
 std::wstring battleText(const BattleView& b) {
     std::wstring out;
     const auto name=b.name.decode();
     auto add=[&](const std::wstring& part) {if(!out.empty()) out+=L". ";out+=part;};
+    const auto attacker=b.attacker.decode();
+    bool located=attacker.empty();
     for(unsigned i=0;i<b.hits && i<HitLimit;++i) {
         const auto& h=b.hit[i];
+        if(h.player && !located) {add(attacker+L", "+offset(b.player,b.from));located=true;}
         const auto who=h.named && !name.empty()?name+L" ":std::wstring();
         const auto amount=std::to_wstring(std::abs(h.value));
         if(h.miss) {add(h.player?L"Enemy missed":L"Miss");continue;}
@@ -178,7 +202,11 @@ void beforeStats(Event& e) {
     }
 }
 enum StatsCall : uintptr_t {Level,Battle,HpWrite};
-void beforeBattle(Event& e) {beforeStats(e);e.before[3]=Battle;}
+// 0x5fb010(A): A+8 is the caster UID.
+void beforeBattle(Event& e) {
+    beforeStats(e);e.before[3]=Battle;
+    e.before[4]=static_cast<intptr_t>(e.args[0]?read<uint32_t>(e.args[0]+8,~0u):~0u);
+}
 // 0x6018b0(node, hp) writes every HP change, including the ones made after
 // 0x5fb010 returns (recheck 2026-12-22). Only player and dress nodes matter.
 void beforeHpWrite(Event& e) {
@@ -209,7 +237,7 @@ void afterStats(Event& e) {
     if(e.before[3]==HpWrite && !dressLost && now.hp>=old.hp) return;
     StatLine line{visit.load(),old.level==now.level?0:now.level,
         old.hp==now.hp && old.maximum==now.maximum?-1:now.hp,now.maximum,{}};
-    if(e.before[3]==Battle) battleView(view,line.battle);
+    if(e.before[3]==Battle) battleView(view,static_cast<uint32_t>(e.before[4]),line.battle);
     line.dressLost=dressLost;
     if((line.level || line.hp>=0 || line.battle.hits || line.dressLost) && speechq::captureDomain(speechq::Ffx2LmDomain,line,e.epoch)) {
         accepted.values.uid=now.uid;accepted.values.id=now.id;accepted.epoch=e.epoch;accepted.visit=line.visit;

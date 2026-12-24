@@ -309,6 +309,13 @@ void vitals(uintptr_t root) {
     put(block,0x20000u);call(K::LmBattle,[]{});check(spoken==L"Miss","a missed attack");
     put(block,3u|(1u<<22));put(block+4,18u);call(K::LmBattle,[&]{put(player+0x14,14);});
     check(spoken==L"Critical, 3 damage taken. HP 14/61","a critical hit on the player is damage taken with the HUD HP");
+    const auto command=node+0x600,slot40=root+0x7770+40*0x40+0x20;
+    put(command+8,40u);put(slot40,int16_t{2});put(slot40+4,int16_t{5});put(slot40+6,uint16_t{0x1001});
+    put(block,3u);call(K::LmBattle,[&]{put(player+0x14,11);},command);
+    check(spoken==L"B, 2 steps, X plus 2. 3 damage taken. HP 11/61","a hit on the player names the attacker and its offset");
+    put(slot40+6,uint16_t{0x1002});put(block,1u);call(K::LmBattle,[&]{put(player+0x14,10);},command);
+    check(spoken==L"1 damage taken. HP 10/61","a map slot holding another object gives no attacker");
+    put(slot40+6,uint16_t{0x1001});
     put(block,0x20000u);call(K::LmBattle,[]{});check(spoken==L"Enemy missed","an enemy miss");
     put(block,(1u<<19)|5u);put(block+4,40u);call(K::LmBattle,[]{});check(spoken.empty(),"MP and Gil kinds stay silent");
     put(block,4u);call(K::LmLevel,[]{});check(spoken.empty(),"level calls never reread the battle result");
