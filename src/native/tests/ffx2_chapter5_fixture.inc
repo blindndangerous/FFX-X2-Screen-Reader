@@ -47,6 +47,9 @@ void chapterFiveNames() {
         named("ptkl1900",133134,111,7,1,"n109",L"Pukara",L"NPC");
         named("guad0000",146121,71,27,1,"n109",L"Pukutak",L"NPC");
         named("mcfr0300",48619,41,4,1,"n161",L"Tromell",L"NPC");
+        named("mcfr0300",48619,41,25,1,"n136",L"Guado villager",L"NPC");
+        named("guad0000",146121,71,7,1,"n094",L"Sphere hunter 1",L"NPC");
+        named("hiku3100",49680,65,14,1,"n169",L"Cid",L"NPC");
         named("kami1100",333935,131,15,1,"f002",L"Treasure Chest",L"Treasure Chest");
         named("kami1100",333935,131,16,1,"f002",L"Cave chest",L"Event");
         named("bika0600",83583,70,65,5,"",L"Passage of Sand",L"Event");

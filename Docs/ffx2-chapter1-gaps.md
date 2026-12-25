@@ -27,6 +27,17 @@ No game, live probes, deployment or tester logs were involved.
   contain selector row zero. Two contain the four-place numeric marker.
   These banks span story states and chapters. A record can contain several
   pages. Presence in a bank proves neither display nor speech.
+- **Fixed. Unnamed residents in every chapter.** A sweep of all field
+  scripts found 406 Talk residents that the chapter tables missed. In
+  game they read as "Person" and a worker number, for example eight
+  sphere hunters in Guadosalam 81 and a Guado at the Macalania spring 109.
+  The [field resident table](../src/native/ffx2_field_actors.inc) names
+  them from their first Talk pages and location. A visible speaker or
+  party identity still takes priority. Proper names are used only where
+  the dialogue or an existing table identifies the person. Replay with
+  `python src/native/tests/ffx2_field_actors_replay.py "<game>\data\FFX2_Data.vbf"`.
+  It checks each script, worker type, Talk entry and model call, and that
+  no two residents in one script share a label.
 - Room IDs are inferred from literal map transfers (`D8 0011` or
   `D8 010B`, handler RVA 0x32a970), return entrances and area names.
   The area dictionary at `macrodic.dcp` +0x2c is separate from the room
