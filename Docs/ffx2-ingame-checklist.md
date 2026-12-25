@@ -474,7 +474,8 @@ reach an unavailable check.
 
 1. Press grave accent to list, then use brackets to find Buddy. Use backslash
    for directions, approach and press Enter to talk. Follow spoken dialogue
-   to Mission Select. Expect "Mission Select Menu." once. If analysis runs,
+   to Mission Select. Expect "Mission Select Menu. Chapter N. Completed N %."
+   once, then "Location:" and the current place, matching the panel. If analysis runs,
    expect "Analyzing hotspot information..." and the name of each revealed
    hotspot, for example "Mt. Gagazet, Hotspot".
 2. The first trip can be fixed. Expect "Mt. Gagazet" with ", Hotspot" if
@@ -835,6 +836,9 @@ indexing is on. Omit the final position and count when it is off.
    before confirming. Expect the current guide row, then one row per move. Choose
    Done to return. Later chapters may add CommSphere Network.
 2. Take the elevator to Cabin. Talk to Barkeep and advance to The Gullstore.
+   In the Gullstore Buy list each row speaks name, price, owned count,
+   Equipped for accessories, and the Help line, for example "Antidote.
+   Price: 50 gil. Owned: 1. Cures Poison."
    Move down to Rest, then down to Nothing, thanks. Pet Shop may intervene.
    Choose the exit to avoid changing progress. On a separate save where
    resting is intended, confirm Rest and listen for “Shleep tight.” Check

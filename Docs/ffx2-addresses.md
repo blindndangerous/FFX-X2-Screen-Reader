@@ -2886,7 +2886,15 @@ selects `hiku21` at 0x3a03f1. The English images are in
 The row and popup labels are images. Reading only the field text misses them.
 
 - Worker 22 shows layer 4 and applies the chapter at 0x108b. The reader
-  announces "Mission Select Menu." once here. At 0xe23 + 36*i the worker
+  announces "Mission Select Menu. Chapter N. Completed N %." once here. The
+  CHAPTER and COMPLETED panel values follow save header builder 0x769370:
+  story word save+0xbec (below 2000 is chapter 1, otherwise /1000), and
+  percent = (dword save+0x138 minus the set bits in the 0x4000-byte field at
+  save+0x21ec) * 100 / 500, clamped to 100 (100 when +0x138 <= 0). Save base
+  0xdf8510 (getter 0x60c810). Frida matched the screen: story 1200, 525, 496
+  bits, 5 %. Worker 29 then shows layer 50, LOCATION, whose variant is the
+  destination row; the reader says "Location: <row name>." Live: Mt. Gagazet
+  and Besaid Island matched the screen. At 0xe23 + 36*i the worker
   assigns variant i to layer 11+i. The 15 English DDS rows
   `0_{11+i}_152_16_{i}.dds.phyre` give the order in the
   [checklist](ffx2-ingame-checklist.md#celsius-mission-select).

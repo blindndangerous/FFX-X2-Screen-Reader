@@ -106,6 +106,26 @@ void mapChecks() {
     const auto captured=Clock::now();
     hear(L"Mission Select Menu.");
     const auto prepared=Clock::now();
+    {
+        // Chapter and completion come from the save, as the save header does.
+        std::vector<unsigned char> image(0x21ec+0x4000);
+        const std::uint16_t story=3400;const int points=525;
+        std::memcpy(image.data()+0xbec,&story,2);std::memcpy(image.data()+0x138,&points,4);
+        for(unsigned bit=0;bit<300;++bit) image[0x21ec+bit/8]|=static_cast<unsigned char>(1u<<bit%8);
+        const auto save=at(Ffx2Only::FieldSave);const auto old=memory[save];
+        memory[save]=image;
+        mapEvent(0x335340,22,4);hear(L"Mission Select Menu. Chapter 3. Completed 45 %.");
+        // Worker 29 shows LOCATION (layer 50, variant = row) after the title.
+        variant(50,13);mapEvent(0x335340,29,50);hear(L"Location: Mt. Gagazet.");
+        mapEvent(0x335340,22,50);hear(L"");
+        variant(50,15);mapEvent(0x335340,29,50);hear(L"");
+        put(layer(50),1u);mapEvent(0x335340,29,50);hear(L"");
+        // Story 1200 is still chapter 1; no cleared bits clamps at 100 %.
+        const std::uint16_t early=1200;std::memcpy(memory[save].data()+0xbec,&early,2);
+        std::fill(memory[save].begin()+0x21ec,memory[save].end(),static_cast<unsigned char>(0));
+        mapEvent(0x335340,22,4);hear(L"Mission Select Menu. Chapter 1. Completed 100 %.");
+        memory[save]=old;
+    }
     put(layer(43)+0x10,335u);put(layer(43)+0xc,-64);
     mapEvent(0x3350a0,27,43);hear(L"");
     put(layer(43)+0xc,0);mapEvent(0x3350a0,27,43);hear(L"Mt. Gagazet, Hotspot");

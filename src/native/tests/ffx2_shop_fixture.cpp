@@ -55,10 +55,15 @@ std::vector<std::uint8_t> kernelTable(unsigned last,unsigned stride,const std::m
     std::vector<std::uint8_t> table(records+strings+4096,0);
     const std::uint32_t header[]={1,0,0,0,last,stride,strings,records};std::memcpy(table.data(),header,sizeof header);
     unsigned cursor=0;
-    for(const auto& [id,name]:names){
-        const auto record=records+(id&0xfff)*stride;const auto text=encode(name);
-        const auto offset=static_cast<std::uint16_t>(cursor);std::memcpy(table.data()+record,&offset,2);
-        std::memcpy(table.data()+strings+records+cursor,text.data(),text.size());cursor+=static_cast<unsigned>(text.size());
+    // "Name|Help" fills the name word (+0) and the help word (+4).
+    for(const auto& [id,entry]:names){
+        const auto record=records+(id&0xfff)*stride;const auto bar=entry.find('|');
+        const std::string fields[]={entry.substr(0,bar),bar==std::string::npos?std::string{}:entry.substr(bar+1)};
+        for(unsigned field=0;field<2;++field){
+            const auto text=encode(fields[field]);const auto offset=static_cast<std::uint16_t>(cursor);
+            std::memcpy(table.data()+record+4*field,&offset,2);
+            std::memcpy(table.data()+strings+records+cursor,text.data(),text.size());cursor+=static_cast<unsigned>(text.size());
+        }
     }
     return table;
 }
@@ -87,7 +92,7 @@ void setup(){
     std::memcpy(stock.data()+rec+2,&id,2);id=0x2002;std::memcpy(stock.data()+rec+4,&id,2);
     id=0x9001;std::memcpy(stock.data()+rec+6,&id,2);id=0x2001;std::memcpy(stock.data()+rec+2+2*15,&id,2);region(StockTable,stock);
     put(at(StockGlobal),static_cast<std::uint32_t>(StockTable));put(at(StockKeyGlobal),std::uint32_t{1});
-    region(ItemTable,kernelTable(2,0x8c,{{0x2001,"Potion"},{0x2002,"Hi-Potion"}}));
+    region(ItemTable,kernelTable(2,0x8c,{{0x2001,"Potion|Restores 200 HP."},{0x2002,"Hi-Potion"}}));
     region(AccessoryTable,kernelTable(2,0x24,{{0x9001,"Ring"}}));
     put(at(ItemTableGlobal),static_cast<std::uint32_t>(ItemTable));put(at(AccessoryTableGlobal),static_cast<std::uint32_t>(AccessoryTable));
     auto rows=std::vector<std::uint8_t>(256*4,0);const std::uint8_t item[]={1,0x20,1,1},accessory[]={1,0x90,1,1};
@@ -154,7 +159,7 @@ void tests(){
     check(installFfx2Shop()&&hooks.size()==5&&receiver,"matching profile and all five prologues install hooks and worker");
     spoken.clear();put(BuyWindow+0x28,std::uint32_t{4});
     auto text=runHook(Buy,BuyWindow,[&]{put(BuyWindow+0x28,std::uint32_t{5});});
-    check(text==L"Potion. Price: 1234 gil. Owned: 3","buy list speaks item, computed gil price and owned count");
+    check(text==L"Potion. Price: 1234 gil. Owned: 3. Restores 200 HP.","buy list speaks item, computed gil price, owned count and help line");
     put(BuyWindow+0x4c,std::int16_t{0});text=runHook(Buy,BuyWindow,[&]{put(BuyWindow+0x4c,std::int16_t{1});});
     check(text.find(L"Hi-Potion")!=std::wstring::npos,"buy row change speaks post-callback selection");
     put(BuyWindow+0x30,std::uint16_t{16});put(BuyWindow+0x4c,std::int16_t{15});
@@ -210,7 +215,7 @@ void tests(){
         check(spoken==L"No gil","exact insufficient-gil caller copies game text");spoken.clear();e.caller=at(GilCaller+1);msg->second.first(e);drain();check(spoken.empty(),"other shared-message callers are ignored");}
     check(runHook(Sell,SellWindow).empty(),"idle sell focus stays silent");
     put(SellWindow+0x46,std::uint8_t{0});memory[at(SellItems)][2]=0;
-    check(enterList(Sell,SellWindow)==L"Potion. Price: 308 gil","sell item with hidden stock omits the count");
+    check(enterList(Sell,SellWindow)==L"Potion. Price: 308 gil. Restores 200 HP.","sell item with hidden stock omits the count");
     memory[at(SellItems)][3]=0;
     check(enterList(Sell,SellWindow).empty(),"undrawn sell name and price are silent");
     put(BuyQuantity+0x4c,std::int16_t{1});put(BuyQuantity+0x64,0u);put(BuyQuantity+0x28,2u);

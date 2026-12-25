@@ -35,14 +35,15 @@ constexpr unsigned SellItemRows=0xdb8e00,SellAccessoryRows=0xdb9400;
 constexpr unsigned ItemOwned=0xdb9200,AccessoryOwned=0xdb9800;
 constexpr unsigned GilMultiplier=0xd934a0;
 constexpr unsigned BuyLimit=16,SellLimit=256;
-constexpr std::size_t NameCapacity=96;
+constexpr std::size_t NameCapacity=96,HelpCapacity=256;
 
 enum class Kind : std::uint32_t {Selection,Quantity,LimitMessage};
 struct Snapshot {
     std::uint32_t kind=0,quantity=0,unitPrice=0,total=0,owned=0,equipped=0;
-    std::uint32_t hasOwned=0,hasEquipped=0,nameBytes=0,charsetBytes=0;
+    std::uint32_t hasOwned=0,hasEquipped=0,nameBytes=0,helpBytes=0,charsetBytes=0;
     std::array<std::uint8_t,ffx2menu::EnglishCharsetBytes> charset{};
     std::array<std::uint8_t,NameCapacity> name{};
+    std::array<std::uint8_t,HelpCapacity> help{};
 };
 struct Selection {unsigned phase=0,row=0,id=0,kind=0,visible=0;bool rowOwned=false,valid=false;};
 
@@ -121,6 +122,8 @@ void captureName(Snapshot& s,unsigned id,unsigned epoch) {
     const auto table=itemTable(id);if(!table) return;
     s.nameBytes=captureFfx2TableText(table,id,ffx2menu::TextNameField,s.name.data(),static_cast<unsigned>(s.name.size()));
     if(!s.nameBytes) return;
+    // The Help bar shows this line for the focused row.
+    s.helpBytes=captureFfx2TableText(table,id,ffx2menu::TextHelpField,s.help.data(),static_cast<unsigned>(s.help.size()));
     s.charsetBytes=captureFfx2Charset(s.charset);
     if(s.charsetBytes) speechq::captureDomain(speechq::Ffx2ShopDomain,s,epoch);
 }
@@ -128,7 +131,7 @@ void captureName(Snapshot& s,unsigned id,unsigned epoch) {
 void prepareShop(const speechq::Header& header,const std::wstring& owned) {
     Snapshot s;
     if(!speechq::ownedSnapshot(header,owned,s)) return;
-    if(s.nameBytes>s.name.size() || s.charsetBytes>s.charset.size()) return;
+    if(s.nameBytes>s.name.size() || s.helpBytes>s.help.size() || s.charsetBytes>s.charset.size()) return;
     std::wstring speech;
     if(s.kind==static_cast<unsigned>(Kind::Quantity)) {
         speech=join({L"Quantity "+std::to_wstring(s.quantity),L"Total: "+std::to_wstring(s.total)+L" gil"},L". ");
@@ -141,6 +144,8 @@ void prepareShop(const speechq::Header& header,const std::wstring& owned) {
             std::vector<std::wstring> parts{speech,L"Price: "+std::to_wstring(s.unitPrice)+L" gil"};
             if(s.hasOwned) parts.push_back(L"Owned: "+std::to_wstring(s.owned));
             if(s.hasEquipped) parts.push_back(L"Equipped: "+std::to_wstring(s.equipped));
+            const auto help=ffx2text::menuLine(ffx2text::decode(s.help.data(),s.helpBytes,charset));
+            if(!help.empty()) parts.push_back(help);
             speech=ffx::join(parts,L". ");
         } else if(s.kind!=static_cast<unsigned>(Kind::LimitMessage)) return;
     }

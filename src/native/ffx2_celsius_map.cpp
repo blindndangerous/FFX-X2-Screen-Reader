@@ -10,12 +10,15 @@
 #include "field_menu_focus.hpp"
 #include "message_speech.hpp"
 #include "profile.hpp"
+#include <algorithm>
+#include <array>
+#include <cstdint>
 
 namespace ffx::celsius {
 namespace {
 constexpr auto site=ffx2NativeAddress;
-constexpr unsigned Rows=15,Photo=10,FirstLabel=11,Cursor=26,Options=29,FirstMarker=30,Stars=45;
-enum class Kind : unsigned {Title,Marker,Row,Choice,Difficulty,Depart,Bridge};
+constexpr unsigned Rows=15,Photo=10,FirstLabel=11,Cursor=26,Options=29,FirstMarker=30,Stars=45,Location=50;
+enum class Kind : unsigned {Title,Marker,Row,Choice,Difficulty,Depart,Bridge,Location};
 struct Notice {
     Kind kind;
     unsigned value=0,ticket=0;
@@ -27,6 +30,23 @@ bool installed=false;
 FieldMenuFocus focus; // Native owner. Only its revision crosses threads.
 FieldMenuVisit banner;
 unsigned bannerRow=0;
+
+// The CHAPTER and COMPLETED panel. Save header builder 0x769370 derives both
+// from the save: story word +0xbec (below 2000 is chapter 1, else /1000), and
+// points +0x138 minus set bits in the 0x4000-byte field at +0x21ec, over 5.
+// Packed as 1<<16 | chapter<<8 | percent; 0 when the save cannot be read.
+unsigned progress() {
+    static std::array<std::uint8_t,0x4000> bits; // Native owner only.
+    const auto save=site(Ffx2Only::FieldSave);
+    std::uint16_t story=0;int points=0;
+    if(!copy(save+0xbec,&story,sizeof story) || !copy(save+0x138,&points,sizeof points) ||
+       !copy(save+0x21ec,bits.data(),bits.size())) return 0;
+    int cleared=0;
+    for(const auto byte:bits) for(unsigned v=byte;v;v&=v-1) ++cleared;
+    const unsigned chapter=story<2000?1:story/1000;
+    const int percent=points<=0?100:std::clamp((points-cleared)*100/500,0,100);
+    return chapter>9?0:1u<<16|chapter<<8|static_cast<unsigned>(percent);
+}
 
 bool missionWorker(uintptr_t worker,unsigned local) {
     if(!worker || worker>UINTPTR_MAX-0x30 || read<uint16_t>(worker+0x2e,0xffff)!=local) return false;
@@ -65,8 +85,9 @@ void destination(const Layers& view,const Event& e) {
 // Only worker 30 takes list input. Worker 31 also draws a tutorial preview.
 void apply(Event& e) {
     const unsigned id=ffx2atel::integer(e.args[2]);
-    if(id!=4 && id!=Photo && id!=Options && id!=Stars) return;
-    const auto local=id==4?22u:id==Photo?30u:id==Stars?26u:28u;
+    if(id!=4 && id!=Photo && id!=Options && id!=Stars && id!=Location) return;
+    // Worker 29 shows the LOCATION label (variant = row) right after worker 22's title.
+    const auto local=id==4?22u:id==Photo?30u:id==Stars?26u:id==Location?29u:28u;
     const auto worker=e.args[0];
     const bool forced=id==Options && missionWorker(worker,23);
     if((!forced && !missionWorker(worker,local)) || !ffx2MainStory()) return;
@@ -78,7 +99,9 @@ void apply(Event& e) {
     if(id==4) {
         focus.leave(focus.visit.window);
         banner={};
-        send({Kind::Title},e.epoch);
+        send({Kind::Title,progress()},e.epoch);
+    } else if(id==Location) {
+        if(view.variant(id)<Rows) send({Kind::Location,view.variant(id)},e.epoch);
     } else if(id==Photo) destination(view,e);
     else if(id==Options) {
         const auto option=view.variant(id);
@@ -185,7 +208,13 @@ static void prepareMap(const speechq::Header& source,const std::wstring& owned) 
     }
     std::wstring line;
     switch(n.kind) {
-    case Kind::Title:line=L"Mission Select Menu.";break;
+    case Kind::Title:
+        line=L"Mission Select Menu.";
+        if(n.value>>16) line+=L" Chapter "+std::to_wstring(n.value>>8&0xff)+L". Completed "+std::to_wstring(n.value&0xff)+L" %.";
+        break;
+    case Kind::Location:
+        if(n.value>=Rows) return;
+        line=std::wstring(L"Location: ")+Names[n.value]+L".";break;
     case Kind::Marker:
         if(n.value>=Rows) return;
         line=std::wstring(Names[n.value])+L", Hotspot";break;
