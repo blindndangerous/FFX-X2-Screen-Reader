@@ -102,7 +102,7 @@ not authorization to attach or run a probe.
   `12 30` in slot 0, message 61 or 9. Entry 2 requires channel 0.
   The events say Cipher clue or Beach cipher clue A and B. The letters
   only distinguish locations. The script supplies the value and order.
-- **Partly fixed. Reaching raised clues in 120, 123 and 125.** Village
+- **Fixed. Reaching raised clues in 120, 123 and 125.** Village
   messages 215, 222, 230 and 243 describe the climb action (`0B 36`),
   shore and pier. Climbing is hold the action button plus a direction.
   The mesh links the upper floor, so the route ends one short leg from
@@ -111,9 +111,19 @@ not authorization to attach or run a probe.
   X and move east to climb" (`climbHint` in `src/native/nav_field.cpp`).
   Live at Ancient Road 123: the pillar top is Y -36.96 and the ground
   -32.04. The hint spoke, holding X and east climbed, and Talk read "9".
-  The Promontory 120 clue read "0" without a climb. Beach 125 centers
-  near (-457, -123, -343) and (204, -67, 390) remain unchecked. Confirm
-  Beach versus Port 253.
+  The Promontory 125 clue read "0" without a climb. Both Beach centers
+  are in room 120 (spawn 1 is beside Crossroads). Clue B at (204, -67,
+  390) sits on a ledge 30 units above the sand. The mesh joins them
+  through near-vertical floor faces, so the route now splits there:
+  "Then hold X and move north to climb" (`climbRouteText` in
+  `src/native/nav_field.cpp`). Collision group 15 faces (Beach tower
+  slope faces 1104 and 1105, Gagazet terraces) block plain movement, and
+  holding X carries the player across. Those routes say "to cross".
+  Auto walk stays off for such routes. Live: one climb reached clue B
+  and Talk read "6". Two climbs and one crossing reached the far Beach
+  chest, then auto walk arrived and "You scored Hi-Potion!" spoke.
+  Clue A near (-457, -123, -343) needs two climb cues, then the
+  "Raised" hint. Live, each step spoke, and Talk read "1".
 - **Fixed. Crossroads 121 and Cave 190.** `bsil0200` local 10 model f087
   opens switch message 4 at 0x1fe5e. It now says Cipher door.
   `bsil0800` local 6 f095 opens 27 at 0x2085 and now says Sphere.
