@@ -215,15 +215,13 @@ bool fieldPose(Pose& s,PoseFailure* failure,PoseUse use) {
     return true;
 }
 bool fieldTargets(const Pose& s,Targets& out) {
-    Layout layout;out.count=0;out.charsetBytes=0;out.action={};bool needsCharset=false,needsAction=false;
+    Layout layout;out.count=0;out.charsetBytes=0;out.action={};bool needsCharset=false;
     if(!nativeGameThread() || !workers(layout)) return false;
     unsigned first=0;
 #if FFX2_EXPERIMENTAL_NAVIGATION
     Target guide{};
     if(ruins::capture(s,layout.base,guide)) {
         out.rows[out.count++]=guide;first=1;
-        const auto action=ruins::stops[guide.entry].action;
-        needsAction=action==ruins::Hold || action==ruins::Release;
     }
 #endif
     for(unsigned i=first;i<layout.total;++i) {
@@ -280,18 +278,15 @@ bool fieldTargets(const Pose& s,Targets& out) {
                     row.talkCenter=row.position;
                     row.talkRange=talkReach(g);
                     if(!std::isfinite(row.talkRange) || row.talkRange<0) continue;
-                    needsAction=true; // A raised control names the climb button.
                 }
             } else if(distanceXZ(row.position,row.end)<.001) continue;
-            needsAction|=tutorialLine(row)!=nullptr;
         }
         out.rows[out.count++]=row;
     }
     if(needsCharset) out.charsetBytes=captureFfx2Charset(out.charset);
-    if(needsAction) {
-        ffx2text::FieldIconNames icons{};
-        if(captureFfx2Icon(ActionIcon,icons)) out.action=icons[ffx2text::fieldIconAction(ActionIcon)];
-    }
+    // Raised controls, tutorial crossings, ruins holds and route climbs name it.
+    ffx2text::FieldIconNames icons{};
+    if(captureFfx2Icon(ActionIcon,icons)) out.action=icons[ffx2text::fieldIconAction(ActionIcon)];
     return true;
 }
 static bool validateTarget(const Pose& s,const Target& row,const char** why,TargetChange* change,Target* refreshed,
@@ -418,12 +413,8 @@ int reidentifiedWorker(const Targets& targets,const Target& old,bool sameRevisio
     }
     return found;
 }
-static std::wstring actionKey(const Targets& targets) {
-    if(!targets.action.front() || targets.action.back()) return {};
-    return wideFromUtf8(targets.action.data());
-}
 static void approachKey(Entity& e,const Targets& targets,bool release) {
-    const auto key=actionKey(targets);
+    const auto key=fieldActionKey(targets);
     if(!key.empty()) e.name+=release?L". Approach without holding "+key:L". Hold "+key+L" on approach";
 }
 static void dropKey(Entity& e,const std::wstring& key) {
@@ -431,7 +422,7 @@ static void dropKey(Entity& e,const std::wstring& key) {
 }
 #if FFX2_EXPERIMENTAL_NAVIGATION
 static void chestApproach(Entity& e,const Pose& pose,const Targets& targets,const ruins::Stop& stop) {
-    const auto key=actionKey(targets);
+    const auto key=fieldActionKey(targets);
     e.zone.range=.5;
     // Before the turn the route still runs along the upper walkway. Keep
     // the tutorial name and identity, and describe both choices at its end.
@@ -496,14 +487,14 @@ std::vector<Entity> fieldEntities(const Pose& s,const Targets& targets,[[maybe_u
 #endif
             if(const auto name=tutorialLine(t)) {
                 e.name=name;e.category=L"Event";
-                if(t.local==60) dropKey(e,actionKey(targets));
+                if(t.local==60) dropKey(e,fieldActionKey(targets));
                 else approachKey(e,targets,false);
             } else if(!nameFieldTrigger(t,e)) continue;
             if(rectangle(t.kind)) {
                 auto& z=e.zone;z.shape=3;z.valid=true;z.worker=t.worker;z.center=t.position;
                 z.width=t.end.x;z.angle=t.end.y;z.depth=t.end.z;z.height=t.lineHeight;
                 z.talk=t.kind==3 && t.entry==2;z.crossing=!z.talk;z.range=t.talkRange;
-                if(z.talk) e.climbKey=actionKey(targets);
+                if(z.talk) e.climbKey=fieldActionKey(targets);
             } else {
                 if(t.kind==2 && std::any_of(targets.rows.begin(),targets.rows.begin()+targets.count,
                     [&](const Target& named){return sharesDoorway(t,named);})) continue;

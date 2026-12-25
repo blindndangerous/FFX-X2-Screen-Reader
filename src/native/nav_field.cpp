@@ -28,6 +28,53 @@ std::wstring climbHint(const Entity& target,Point player,const std::vector<Point
     if(bearing==L"here") return {};
     return L"Raised. Hold "+target.climbKey+L" and move "+bearing+L" to climb";
 }
+// Two native crossings need the action button held while moving:
+// - Besaid Beach links its ground to the clue B ledge through near-vertical
+//   floor faces (Y -36 to -65.5 within 0.01 units of X/Z). Walking off the
+//   ledge drops without input, so only rises need the cue.
+// - Collision group 15 faces (Beach slope faces 1104/1105, Gagazet jump
+//   terraces) block plain movement; holding the button carries the player
+//   across (Docs/ffx2-addresses.md, group 15 branch at 0x2ec470).
+namespace {
+constexpr unsigned ActionGroup=15;
+struct RouteClimb {size_t base=0,top=0;};
+bool actionLeg(const Mesh& mesh,Point a,Point b) {
+    if(distanceXZ(a,b)<=.05) return false;
+    const int t=findTriangle(mesh,{(a.x+b.x)/2,(a.y+b.y)/2,(a.z+b.z)/2});
+    return t>=0 && mesh.triangles[static_cast<size_t>(t)].collisionGroup==ActionGroup;
+}
+RouteClimb routeClimb(const Mesh& mesh,const std::vector<Point>& points) {
+    constexpr double Rise=3,Wall=.5;
+    for(size_t base=0;base+1<points.size();++base) {
+        size_t top=base;
+        while(top+1<points.size() && distanceXZ(points[top],points[top+1])<Wall && points[top+1].y<points[top].y) ++top;
+        if(points[base].y-points[top].y>Rise) return {base,top};
+        top=base;
+        while(top+1<points.size() && actionLeg(mesh,points[top],points[top+1])) ++top;
+        if(top>base) return {base,top};
+    }
+    return {};
+}
+}
+std::wstring climbRouteText(const Mesh& mesh,const std::vector<Point>& points,const std::wstring& key,bool partial) {
+    constexpr double Rise=3;
+    const auto climb=routeClimb(mesh,points);
+    if(!climb.top) return {};
+    const std::vector<Point> before(points.begin(),points.begin()+static_cast<std::ptrdiff_t>(climb.base)+1);
+    const std::vector<Point> after(points.begin()+static_cast<std::ptrdiff_t>(climb.top),points.end());
+    const Point base=points[climb.base],top=points[climb.top];
+    // A wall climb has no ground run, so it faces the first leg beyond it.
+    std::wstring bearing=distanceXZ(base,top)>.05?direction({top.x-base.x,0,top.z-base.z}):L"";
+    for(size_t i=1;i<after.size() && bearing.empty();++i)
+        if(distanceXZ(after[i-1],after[i])>.05) bearing=direction({after[i].x-after[i-1].x,0,after[i].z-after[i-1].z});
+    if(bearing.empty()) return {};
+    const auto approach=routeDirectionsText(before,UnitsPerStep,partial),rest=routeDirectionsText(after,UnitsPerStep,partial);
+    const auto hold=L" "+(key.empty()?std::wstring(L"the action button"):key)+L" and move "+bearing+
+        (base.y-top.y>Rise?L" to climb":L" to cross");
+    auto text=approach.empty()?L"Hold"+hold:approach+L". Then hold"+hold;
+    if(!rest.empty()) text+=L". Then "+rest;
+    return text;
+}
 namespace {
 using namespace x2nav;
 // Separate from FFX's selection and the Last Mission browser. A battle may
@@ -126,7 +173,9 @@ void route(const FieldRequest& f,const speechq::Header& h,bool announce) {
     // A rim is a manual action, with no native crossing to steer through.
     // Rectangles also need manual approaches. The walker's line-side test
     // cannot validate entry into a box or the facing of a hidden control.
-    const unsigned walk=b.identity.kind==RuinsGuide || zone.shape==3?0:f.walk;
+    // The walker cannot climb, so a wall climb keeps spoken directions.
+    const auto climbRoute=climbRouteText(mesh,points,fieldActionKey(f.targets),setting(Setting::PartialSteps)!=0);
+    const unsigned walk=b.identity.kind==RuinsGuide || zone.shape==3 || !climbRoute.empty()?0:f.walk;
     if(walk) {
         if(!current(f) || !offerWalk(f.walk,f.epoch,f.at,f.pose,b.identity,f.floor,points,zone)) {
             fail(L"Auto walk unavailable. Request the route again.");return;
@@ -140,9 +189,9 @@ void route(const FieldRequest& f,const speechq::Header& h,bool announce) {
         fail(L"Route expired. Request the route again.");return;
     }
     if(announce && !atRim) {
-        std::wstring text=target.name+L". "+routeDirectionsText(points,UnitsPerStep,setting(Setting::PartialSteps)!=0);
+        std::wstring text=target.name+L". "+(climbRoute.empty()?routeDirectionsText(points,UnitsPerStep,setting(Setting::PartialSteps)!=0):climbRoute);
         if(b.walk) text=setting(Setting::AutoWalkPath)?L"Auto walk. "+text:L"Auto walk to "+target.name;
-        else if(const auto climb=climbHint(target,f.pose.player,points);!climb.empty()) text+=L". "+climb;
+        else if(const auto climb=climbRoute.empty()?climbHint(target,f.pose.player,points):std::wstring{};!climb.empty()) text+=L". "+climb;
         say(f,h,std::move(text));
     }
     track(f,h,target,std::move(mesh),points);

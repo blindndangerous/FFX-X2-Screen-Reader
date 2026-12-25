@@ -33,6 +33,9 @@ struct FieldMotion {
 // "Raised. Hold <key> and move <bearing> to climb" near a raised talk
 // rectangle, else empty. Pure; the preparation owner calls it.
 std::wstring climbHint(const Entity& target,Point player,const std::vector<Point>& route);
+// Directions split at the first wall climb or action crossing (collision
+// group 15) the route crosses, else empty. Pure; the preparation owner calls it.
+std::wstring climbRouteText(const Mesh& mesh,const std::vector<Point>& route,const std::wstring& key,bool partial);
 void prepareFieldRequest(const FieldRequest&,const speechq::Header&);
 void captureFieldMotion(const FieldTrack&,const x2nav::Pose&,const x2nav::Target&,bool confirmed);
 void prepareFieldMotion(const FieldMotion&,const speechq::Header&);

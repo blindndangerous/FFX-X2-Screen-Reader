@@ -3,6 +3,7 @@
 #include "profile.hpp"
 #include "ffx2_menu_snapshot.hpp"
 #include "ffx2_text.hpp"
+#include "game_text.hpp"
 #include <cstring>
 
 namespace ffx::x2nav {
@@ -43,6 +44,11 @@ struct Targets {
     unsigned charsetBytes=0;
 };
 int reidentifiedWorker(const Targets&,const Target&,bool sameRevision);
+// Raised controls, tutorial crossings, ruins holds and route climbs share it.
+inline std::wstring fieldActionKey(const Targets& targets) {
+    if(!targets.action.front() || targets.action.back()) return {};
+    return wideFromUtf8(targets.action.data());
+}
 enum class PoseFailure {None,Unavailable,Controller,NullActor,InactiveActor,Position,Yaw,Room,ControlTransition,PlayerWorker};
 // A failed read suppresses field activity but cannot arm an encounter.
 enum class BattleState { Unknown, Field, Battle };

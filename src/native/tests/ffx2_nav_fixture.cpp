@@ -342,6 +342,33 @@ void climbHints() {
     auto person=clue;person.zone.shape=0;
     check(nav::climbHint(person,ground,leg).empty(),"only talk rectangles");
 }
+// Besaid Beach clue B: the native route from the ground crosses two
+// near-vertical floor faces up to the ledge (room 120, live mesh).
+void climbRoutes() {
+    const nav::CameraScope camera({0,0,1},{1,0,0},true); // forward +Z, so +X is east
+    const std::vector<Point> beach{{160.53,-36.00,352.48},{158.65,-36.00,354.92},{158.65,-50.75,354.92},
+        {158.64,-65.49,354.91},{185.55,-66.77,371.72}};
+    const Mesh none;
+    const auto text=nav::climbRouteText(none,beach,L"X",false);
+    check(text.find(L". Then hold X and move ")!=std::wstring::npos && text.find(L"to climb. Then ")!=std::wstring::npos,
+        "a wall climb splits the route at its base");
+    check(nav::climbRouteText(none,{beach.begin()+1,beach.end()},L"X",false).rfind(L"Hold X and move ",0)==0,"at the base the climb comes first");
+    check(nav::climbRouteText(none,beach,L"",false).find(L"Hold the action button")==std::wstring::npos &&
+        nav::climbRouteText(none,beach,L"",false).find(L"hold the action button")!=std::wstring::npos,"unknown key still names the action");
+    const std::vector<Point> drop{beach.rbegin(),beach.rend()};
+    check(nav::climbRouteText(none,drop,L"X",false).empty(),"dropping off the ledge needs no input");
+    check(nav::climbRouteText(none,{{0,-32,0},{10,-37,0},{20,-42,0}},L"X",false).empty(),"a sloped rise is a walk");
+    // Beach slope: a group 15 face between two plain faces, crossed east.
+    Mesh slope;
+    for(int i=0;i<3;++i) {
+        Triangle t;t.valid=true;t.collisionGroup=i==1?15:0;
+        t.points[0]={i*10.0,-30,-10};t.points[1]={i*10.0+10,-30,0};t.points[2]={i*10.0,-30,10};
+        t.center={i*10.0+3.3,-30,0};slope.triangles.push_back(t);
+    }
+    const auto cross=nav::climbRouteText(slope,{{2,-30,0},{10,-30,0},{20,-30,0},{25,-30,0}},L"X",false);
+    check(cross.find(L"hold X and move east to cross. Then ")!=std::wstring::npos,"an action face names the crossing");
+    check(nav::climbRouteText(slope,{{2,-30,0},{8,-30,0}},L"X",false).empty(),"plain faces need no action");
+}
 void gagazetLines() {
     using namespace x2nav;
     Pose pose{};
@@ -560,6 +587,7 @@ int main(int argc,char** argv) {
     if(argc==2) {replayCrossing(argv[1]);return 0;}
     gagazetLines();
     climbHints();
+    climbRoutes();
     ruinsLandings();
     lmFixture::run();
     dockDoorways();
