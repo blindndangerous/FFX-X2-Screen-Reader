@@ -193,6 +193,16 @@ not authorization to attach or run a probe.
   and worker 44 entry 8. Confirm a fresh prompt and count after that
   change. Do not infer a count from a checkpoint number or supply
   a scripted answer. This is a potential speech-only blocker.
+  Static check, 2026-12-25: each checkpoint script accepts one fixed
+  choice. `klyt0000` worker 105 entry 2 passes only choice 0 (Craven
+  Monkey, even). In `klyt0100`, worker 111 passes 3 (Carved, odd),
+  worker 113 passes 0 (Craven, even) and worker 115 passes 3 at both
+  asks (Carved, odd). Other choices take the shared failure branch.
+  So the visible guard counts should match these parities; the
+  live count read is still needed. Live attempt from the Kilika Woods
+  autosave: the party lost random battles on the way to the voices,
+  and the checkpoint at line 105 showed no guards and Talk did nothing
+  before the voices event.
 - **Open. Alternate interaction in 70.** The same bank contains hidden
   path messages 73–74 on line 111 and a Jump icon on local 85 entry 4
   at 0x16426. Chapter 1 activation is unproven. If enabled on this visit,
