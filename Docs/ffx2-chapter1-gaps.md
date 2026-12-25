@@ -136,8 +136,10 @@ not authorization to attach or run a probe.
   then "Enter the Four Ciphers:" and "0 0 0 0. Digit 1 of 4. 0.". Up
   speaks the whole value and digit ("2 0 0 0. Digit 1 of 4. 2."); left
   and right speak "Digit 3 of 4. 0.". A wrong code says "Nothing happens."
-  The success message and the Cave 190 site `8:2` at 0x23c5 (message 28)
-  are not checked live.
+  Live with clues 0, 6, 1 and 9, the door spoke "Access granted!".
+  At Cave 190 site `8:2` (0x23c5, message 28) the Cave cipher switch
+  spoke "Enter the Four Ciphers:" and the digit feedback. Code 0619 there
+  said "Nothing happens." (message 30), so this switch needs another code.
 - **Fixed. Unreachable chest on Waterfall Way 124.** The far chest (worker
   30, centre -706, -377, 178) stands on a floor that the path does not link:
   its triangles form a separate mesh component about 217 units higher. Route
