@@ -77,6 +77,28 @@ int fieldIconAction(std::uint8_t icon) {
     return -1;
 }
 
+bool appendIconLabel(std::string& out,std::uint8_t icon,const FieldIconNames& icons) {
+    const auto label=[&](std::uint8_t token)->const char* {
+        const int action=fieldIconAction(token);
+        if(action<0 || !icons[action].front() || icons[action].back()) return nullptr;
+        return icons[action].data();
+    };
+    if(icon!=DirectionIcon) {
+        const auto name=label(icon);
+        if(name) out+=name;
+        return name!=nullptr;
+    }
+    std::string joined;
+    for(const auto token:DirectionTokens) {
+        const auto name=label(token);
+        if(!name) return false;
+        if(!joined.empty()) joined+='/';
+        joined+=name;
+    }
+    out+=joined;
+    return true;
+}
+
 void dropAbilityMarks(std::string& text) {
     const auto mark=[](char c) {return c=='P' || c=='M' || c=='D' || c=='S' || c=='-';};
     const auto alnum=[](char c) {return (c>='A' && c<='Z') || (c>='a' && c<='z') || (c>='0' && c<='9');};
@@ -106,9 +128,8 @@ std::string decode(const std::uint8_t* source, std::size_t length, const Charset
         }
         if(byte==0x0b) {
             if(at+1>=length) break;
-            const int action=fieldIconAction(source[at+1]);
             if(source[at+1]==0x89) out+="Lv.2";
-            else if(action>=0 && icons[action].front() && !icons[action].back()) out+=icons[action].data();
+            else appendIconLabel(out,source[at+1],icons);
             at+=2;continue;
         }
         if(byte==0x07 && at+1<length) {

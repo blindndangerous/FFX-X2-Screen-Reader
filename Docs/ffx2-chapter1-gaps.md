@@ -155,10 +155,12 @@ not authorization to attach or run a probe.
   `dome0500` rectangle 22 calls 010B at 0x383c for room 178.
   `dome0600` line 20 requests `11:2` for the riddle. `dome0800`
   line 12 requests `7:2` at the sphere approach.
-- **Open. Riddle in 178.** Take a window read for slot 1 message 12
-  at 0x2220. Its visible order is 0, 2, 3, 4, 1. Check the final row,
-  wrap, rapid reversal and confirmation against the native row and
-  directional links at +0x180 + 32 × row. No answer is supplied.
+- **Partly fixed. Riddle in 178.** Slot 1 message 12 at 0x2220 draws
+  its rows in order 0, 2, 3, 4, 1. The field text fixture pins that
+  order: each `10 3n` marker keeps its own text, and the reader speaks
+  the row by the native cursor index. Still unchecked live: the final
+  row, wrap, rapid reversal and confirmation against the directional
+  links at +0x180 + 32 × row. No answer is supplied.
 
 ## Kilika
 
@@ -355,14 +357,14 @@ not authorization to attach or run a probe.
 
 ## Shared window limitation
 
-- **Open. Direction artwork, including Village 127 and Great Hall 135.**
+- **Fixed. Direction artwork, including Village 127 and Great Hall 135.**
   27 records contain `0B 40`. Examples include `bsvr0000` 67 and 270,
-  `bsyt0000` 30 and `mihn0700` 2. The field reader rejects that
-  icon. These include camera help and minigame controls. None is
-  proven necessary to Chapter 1 progression. If one appears during
-  the ordinary story, take a window read with the rendered directional
-  glyph, input device at 0x9c59ec, layout at 0x9c5570 and active
-  command. A guessed keyboard binding could give a wrong instruction.
+  `bsyt0000` 30 and `mihn0700` 2. The field reader used to drop the whole
+  page for that icon. Token 40 is one animated icon: dispatch 0x50dab0
+  cycles it through actions 0–3 (tokens 41, 44, 48 and 42) by the frame
+  counter at 0x16d61b4. The readers now capture all four active bindings
+  and speak them joined by "/", for example "Up/Right/Down/Left". These
+  pages are not checked live.
 
 ## Nonvisual test order
 

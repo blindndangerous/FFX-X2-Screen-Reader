@@ -45,11 +45,9 @@ FieldPage decodeFieldPage(const std::uint8_t* bytes,std::size_t length,const Cha
         }
         if(code==0x0b) {
             if(at==length) return {};
-            const int action=fieldIconAction(bytes[at++]);
-            if(action<0) return {};
-            const auto& name=icons[action];
-            if(!name.front() || name.back()) return {};
-            text()+=name.data();
+            std::string name;
+            if(!appendIconLabel(name,bytes[at++],icons)) return {};
+            text()+=name;
             if(at<length && bytes[at]==0x0b) text()+=' ';
             continue;
         }

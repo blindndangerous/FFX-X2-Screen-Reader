@@ -53,6 +53,10 @@ int main() {
     expect(!page({0x31}).valid,"unterminated input fails closed");
     expect(!ffx::ffx2text::decodeFieldPage(nullptr,4,{}).valid,"null input fails closed");
     expect(page({0}).valid && page({0}).prompt.empty(),"empty native page remains silent");
+    // The Beyond riddle (dome0600 message 12) draws rows in order 0, 2, 3, 4, 1.
+    p=page({0x10,0x30,0x31,0x03,0x10,0x32,0x32,0x03,0x10,0x33,0x33,0x03,0x10,0x34,0x31,0x32,0x03,0x10,0x31,0x32,0x31,0});
+    expect(p.valid && p.choices[0]=="A" && p.choices[1]=="BA" && p.choices[2]=="B" && p.choices[3]=="\xc3\xa9" &&
+           p.choices[4]=="AB" && p.choiceLines[1]==4,"out-of-order row markers keep each native row with its own text");
     // Shop selector shape: blank header lines, then one row marker per line.
     p=page({0x09,0x30,0x03,0x03,0x10,0x30,0x03,0x10,0x31,0x03,0x03,0x10,0x32,0x31,0});
     expect(p.valid && p.lines.size()==6 && p.choiceLines[0]==2 && p.choiceLines[1]==3 && p.choiceLines[2]==5,

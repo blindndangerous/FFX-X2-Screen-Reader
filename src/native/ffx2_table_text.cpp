@@ -196,6 +196,10 @@ unsigned captureFfx2AreaText(unsigned area,std::uint8_t* out,unsigned capacity) 
 // HD chooses the device at 0x10dc54, keyboard layout at 0x10cdd4, and
 // controller action +14 at 0x10cbd1.
 bool captureFfx2Icon(std::uint8_t token,ffx2text::FieldIconNames& icons) {
+    if(token==ffx2text::DirectionIcon) {
+        for(const auto direction:ffx2text::DirectionTokens) if(!captureFfx2Icon(direction,icons)) return false;
+        return true;
+    }
     const int action=ffx2text::fieldIconAction(token);
     if(action<0 || icons[action][0]) return true; // The decoder rejects unknown artwork.
     unsigned device=0;

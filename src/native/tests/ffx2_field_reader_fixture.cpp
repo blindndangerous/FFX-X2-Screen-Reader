@@ -191,6 +191,23 @@ void iconChecks() {
     invoke(Open,0);invoke(Ready,Window);drain();
     expect(spoken==std::vector<std::wstring>{L"Up Right"},"adjacent action icons have separate captured labels");
 
+    // Token 40 cycles through the four direction actions on screen.
+    spoken.clear();image();macroImage();
+    memory[IconConfig].assign(0x400,0);
+    {
+        const char* labels[]={"Up","Right","Down","Left"};
+        iconBindings(false,false,0,20,labels[0]);
+        for(unsigned action=1;action<4;++action) {
+            const uintptr_t name=SecondIconName+action*0x100;
+            put<uint32_t>(IconConfig,0x1a4+4*action,20+action);
+            memory[Base+0x9c0600].resize((24)*4,0);
+            put<uint32_t>(Base+0x9c0600,4*(20+action),name);
+            memory[name].assign(labels[action],labels[action]+std::strlen(labels[action]));memory[name].push_back(0);
+        }
+    }
+    memory[Text]={0x0b,0x40,0};invoke(Open,0);invoke(Ready,Window);drain();
+    expect(spoken==std::vector<std::wstring>{L"Up/Right/Down/Left"},"cycling direction icon speaks all four bound directions");
+
     spoken.clear();image();macroImage();iconBindings(false,false,5,36,"");
     memory[Text]={0x0b,0x36,0};invoke(Open,0);invoke(Ready,Window);drain();
     expect(spoken.empty(),"missing key label keeps icon page silent");

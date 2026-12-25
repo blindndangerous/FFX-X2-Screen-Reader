@@ -34,6 +34,13 @@ bool parseLoadedCharset(const std::uint8_t* data, std::size_t capacity, Charset&
 // Button labels the game draws for icon tokens 0b xx, by action index.
 using FieldIconNames=std::array<std::array<char,64>,14>;
 int fieldIconAction(std::uint8_t icon);
+// Token 40 draws one animated icon. Dispatch 0x50dab0 cycles it through
+// actions 0-3, the tokens below, by the frame counter at 0x16d61b4.
+constexpr std::uint8_t DirectionIcon=0x40;
+constexpr std::uint8_t DirectionTokens[]={0x41,0x44,0x48,0x42};
+// Appends the captured label of icon `icon`; token 40 joins the four
+// direction labels with "/". False when a label is missing.
+bool appendIconLabel(std::string& out,std::uint8_t icon,const FieldIconNames& icons);
 
 // Layout 0x79acb0 moves the pen to a column for these 07 xx parameters.
 // Columns such as "Yuna", "Lv. 1" and "Gunner" need a word break.
