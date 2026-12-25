@@ -119,6 +119,19 @@ int main() {
     check(findTriangle(levels,{2,100,2})==1&&findTriangle(levels,{2,0,2})==0,"overlapping platforms select their actual floor");
     check(findTriangle(levels,{2,50,2})==-1,"rail gap does not invent a walking floor");
     check(path(levels,0,1).empty(),"disconnected platforms require a native ride");
+    {
+        // A chest on an unlinked ledge names the floor and the exit standing
+        // there. Field Y grows downward, so y=-100 is above the player.
+        Mesh ledge;ledge.triangles={triangle({0,0,0},{20,0,0},{0,0,20}),triangle({100,-100,0},{120,-100,0},{100,-100,20})};
+        InteractionZone chest;chest.valid=true;chest.shape=1;chest.center={104,-100,4};chest.range=13;chest.height=-1;
+        Entity cave;cave.name=L"Cave";cave.category=L"Exit";cave.position={110,-100,2};
+        auto floor=separateFloor(ledge,{2,0,2},chest,{cave});
+        check(floor.found && floor.level==L"higher" && floor.exit==L"Cave","separate higher floor names its exit");
+        floor=separateFloor(ledge,{2,0,2},chest,{});
+        check(floor.found && floor.exit.empty(),"separate floor without an exit leaves the exit empty");
+        chest.center={4,0,4};
+        check(!separateFloor(ledge,{2,0,2},chest,{cave}).found,"zone on the player's floor is not separate");
+    }
     for(unsigned i=0;i<3;++i) mesh.triangles[0].vertices[i]=i;
     mesh.triangles[2].vertices[0]=1; mesh.triangles[2].vertices[1]=3; mesh.triangles[2].vertices[2]=2;
     mesh.triangles[2].collision=0;

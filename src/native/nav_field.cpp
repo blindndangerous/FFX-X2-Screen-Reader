@@ -114,7 +114,15 @@ void route(const FieldRequest& f,const speechq::Header& h,bool announce) {
         }
     }
     const auto points=interactionRoute(mesh,f.pose.player,zone);
-    if(points.size()<2) {fail(L"No connected collision route to "+target.name+L".");return;}
+    if(points.size()<2) {
+        if(zone.valid) for(const auto& row:interactionRouteDiagnostics(mesh,f.pose.player,target,b.entities)) recordLog("FFX-2 %s",row.c_str());
+        auto text=L"No connected collision route to "+target.name+L".";
+        if(zone.valid) if(const auto floor=separateFloor(mesh,f.pose.player,zone,b.entities);floor.found) {
+            text+=L" It is on "+(floor.level.empty()?std::wstring(L"a separate"):L"a "+floor.level)+L" floor";
+            text+=floor.exit.empty()?L", reached from another area.":L", reached through "+floor.exit+L".";
+        }
+        fail(text);return;
+    }
     // A rim is a manual action, with no native crossing to steer through.
     // Rectangles also need manual approaches. The walker's line-side test
     // cannot validate entry into a box or the facing of a hidden control.

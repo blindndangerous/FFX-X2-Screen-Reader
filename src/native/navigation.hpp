@@ -85,6 +85,9 @@ bool inInteractionZone(const NativeInteractionZone&,Point);
 std::vector<Point> interactionRoute(const Mesh&,Point,const InteractionZone&,bool horizontalApproach=false);
 // Owned failure/detour evidence only; bounded rows, no native reads or speech.
 // A supplied route emits only above the distance thresholds.
+struct SeparateFloor { bool found=false; std::wstring level, exit; };
+std::vector<int> floorComponents(const Mesh&,int& count);
+SeparateFloor separateFloor(const Mesh&,Point player,const InteractionZone&,const std::vector<Entity>&);
 std::vector<std::string> interactionRouteDiagnostics(const Mesh&,Point,const Entity&,const std::vector<Entity>&,const std::vector<Point>& route={});
 double panelLegCorridor(const FloorPanels&,unsigned exempt,Point,Point);
 bool insidePanel(const FloorPanel&,Point);

@@ -341,27 +341,61 @@ void avoidContactPedestals(Entity& e,const std::vector<Entity>& entities) {
 }
 bool inInteractionZone(const InteractionZone& zone,Point p) { return interactionEndpoint(zone,p,false); }
 bool inInteractionZone(const NativeInteractionZone& zone,Point p) { return zone.competing.count<=zone.competing.rows.size() && interactionEndpoint(zone,p,false); }
-std::vector<std::string> interactionRouteDiagnostics(const Mesh& mesh,Point player,const Entity& target,const std::vector<Entity>& entities,const std::vector<Point>& route) {
-    const double straight=distanceXZ(player,target.position);double length=0;
-    for(size_t i=1;i<route.size();++i) {nav::checkComputation();length+=distanceXZ(route[i-1],route[i]);}
-    if(!route.empty() && !(length>2*straight || length>straight+6)) return {};
-    auto current=target;avoidContactPedestals(current,entities);const auto& zone=current.zone;
+// Walkable triangles joined through floor portals share a component id;
+// blocked triangles are -1. `count` receives the number of components.
+std::vector<int> floorComponents(const Mesh& mesh,int& count) {
     std::vector<int> components(mesh.triangles.size(),-1),pending;
-    int component=0;
+    count=0;
     const auto walkable=[](const Triangle& t) {return t.valid && (t.collision==0 || t.collision==2);};
     for(unsigned i=0;i<mesh.triangles.size();++i) {
         nav::checkComputation();if(components[i]>=0 || !walkable(mesh.triangles[i])) continue;
-        components[i]=component;pending={static_cast<int>(i)};
+        components[i]=count;pending={static_cast<int>(i)};
         while(!pending.empty()) {
             nav::checkComputation();const auto at=pending.back();pending.pop_back();
             for(int next:mesh.triangles[at].neighbours) {
                 if(next<0 || static_cast<size_t>(next)>=components.size() || components[next]>=0 || !walkable(mesh.triangles[next])) continue;
                 Point portal;if(!floorPortal(mesh.triangles[at],mesh.triangles[next],portal)) continue;
-                components[next]=component;pending.push_back(next);
+                components[next]=count;pending.push_back(next);
             }
         }
-        ++component;
+        ++count;
     }
+    return components;
+}
+
+// For a zone with no route: its floor relative to the player's ("higher"
+// or "lower", empty when level) and an exit standing on that floor, if any.
+// Field Y grows downward. Used to explain the failure, never to walk.
+SeparateFloor separateFloor(const Mesh& mesh,Point player,const InteractionZone& zone,const std::vector<Entity>& entities) {
+    constexpr double Level=20;
+    SeparateFloor out;int count=0;const auto components=floorComponents(mesh,count);
+    const auto own=findTriangle(mesh,player);if(own<0 || components[own]<0) return out;
+    const auto anchors=interactionAnchors(zone,player);int goal=-1;double height=0;
+    for(unsigned i=0;i<mesh.triangles.size() && goal<0;++i) {
+        nav::checkComputation();const auto& t=mesh.triangles[i];
+        if(!t.valid || components[i]<0 || components[i]==components[own]) continue;
+        for(const auto anchor:anchors) {
+            auto p=onFloor(t,anchor);if(mesh.fixedHeight) p.y=player.y;
+            if(insideShape(zone,p,true,mesh.fixedHeight)) {goal=components[i];height=p.y;break;}
+        }
+    }
+    if(goal<0) return out;
+    out.found=true;
+    if(height<player.y-Level) out.level=L"higher";else if(height>player.y+Level) out.level=L"lower";
+    for(const auto& e:entities) {
+        if(e.category!=L"Exit") continue;
+        const auto at=findTriangle(mesh,e.position);
+        if(at>=0 && components[at]==goal) {out.exit=e.name;break;}
+    }
+    return out;
+}
+
+std::vector<std::string> interactionRouteDiagnostics(const Mesh& mesh,Point player,const Entity& target,const std::vector<Entity>& entities,const std::vector<Point>& route) {
+    const double straight=distanceXZ(player,target.position);double length=0;
+    for(size_t i=1;i<route.size();++i) {nav::checkComputation();length+=distanceXZ(route[i-1],route[i]);}
+    if(!route.empty() && !(length>2*straight || length>straight+6)) return {};
+    auto current=target;avoidContactPedestals(current,entities);const auto& zone=current.zone;
+    int component=0;const auto components=floorComponents(mesh,component);
     const auto floor=findTriangle(mesh,player);
     const auto id=[&](int polygon) {return polygon>=0 && static_cast<size_t>(polygon)<components.size()?components[polygon]:-1;};
     std::vector<std::string> rows;char line[512];

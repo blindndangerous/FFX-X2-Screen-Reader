@@ -121,15 +121,21 @@ not authorization to attach or run a probe.
   Lines 21, 22 and 23 request worker 16 entries 6, 7 and 8. The latter
   two open Wakka's conversation and return. The exit chain also covers
   Valley 122, Waterfall Way 124 and Village Slope 126.
-- **Open. Lock feedback in 121.** Take a window read at the door with
-  incomplete clues and again with all four. Slot 1 messages 5–20 at
-  0x1ff0a–0x20234 use masks and type 1 records 0–3. Check whether missing
-  places remain distinguishable when punctuation is silent. Take a digit
-  read in slot 3 at 0x202e4, message 21, marker `10 53`. Expect the
-  whole padded value on edit and the digit on cursor movement. Check
-  messages 22 and 23 on success and rejection. The second numeric
-  site in Cave 190 is `8:2` at 0x23c5, message 28. Record it separately
-  only if available. It is not evidence for the first door.
+- **Fixed. Lock feedback in 121.** Live with clues 1 and 4 read: the
+  door says "Collected ciphers. 0, missing, missing, 9." (screen `0**9`),
+  then "Enter the Four Ciphers:" and "0 0 0 0. Digit 1 of 4. 0.". Up
+  speaks the whole value and digit ("2 0 0 0. Digit 1 of 4. 2."); left
+  and right speak "Digit 3 of 4. 0.". A wrong code says "Nothing happens."
+  The success message and the Cave 190 site `8:2` at 0x23c5 (message 28)
+  are not checked live.
+- **Fixed. Unreachable chest on Waterfall Way 124.** The far chest (worker
+  30, centre -706, -377, 178) stands on a floor that the path does not link:
+  its triangles form a separate mesh component about 217 units higher. Route
+  requests used to stop at "No connected collision route to Treasure Chest."
+  Now `separateFloor` (nav_zones.cpp) finds the zone's component, compares
+  its height and names an Exit entity standing on it. Live: "No connected
+  collision route to Treasure Chest. It is on a higher floor, reached
+  through Cave." Reaching it from the Cave side is not checked live.
 
 ## Zanarkand
 
