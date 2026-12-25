@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <atomic>
 #include <cctype>
+#include <cmath>
 #include <cstring>
 
 namespace ffx {
@@ -43,6 +44,7 @@ struct Packet {
     unsigned textLength=0,charsetLength=0,slot=0,row=0,version=0,page=0,room=0;
     unsigned speaker=0; // End of a leading speaker name in text, or 0.
     unsigned valueTokens=0; // 12 30..df value variables in the main page.
+    int guards=-1; // Kilika checkpoint guards in rooms 70-71, or -1.
     bool focus=false,interrupt=false,jump=false,lastMission=false;
     ULONGLONG copiedAt=0,captureMs=0;
     // Numeric entry packets carry no text.
@@ -294,6 +296,33 @@ unsigned storyRoom() {
     return ffx2MainStory() && !read<uint8_t>(target(Ffx2Only::BattlePhase),1)
         ?read<uint16_t>(target(Ffx2Only::FieldSave)):0;
 }
+// A Kilika checkpoint answer depends on how many guards stand there: odd
+// Carved Monkey, even Craven Monkey (klyt0000 messages 59-60, 64-65). The
+// choices hold no count. Guards are models 8277-8279 (n085-n087). Live
+// 2026-12-25 at all five asks: the group stood 22-61 units from the player
+// and the nearest other guard 70 units away.
+int checkpointGuards() {
+    constexpr unsigned Stride=0x910;
+    const auto actors=read<uintptr_t>(target(Ffx2Only::FieldActors));
+    const auto count=read<unsigned>(target(Ffx2Only::FieldActorCount));
+    if(!actors || !count || count>128) return -1;
+    // The checkpoint scene clears ControlledActor. Field actor 0 is then the
+    // party lead (live at all five asks).
+    auto player=read<uintptr_t>(target(Ffx2Only::ControlledActor));
+    if(player<actors || (player-actors)%Stride || (player-actors)/Stride>=count) player=actors;
+    float at[3];
+    if(!copy(player+0xc,at,sizeof at) || !std::isfinite(at[0]) || !std::isfinite(at[2])) return -1;
+    int guards=0;
+    for(unsigned i=0;i<count;++i) {
+        const auto actor=actors+i*Stride;
+        const auto model=read<uint16_t>(actor);
+        if(actor==player || model<8277 || model>8279 || !read<uint8_t>(actor+2)) continue;
+        float pos[3];
+        if(copy(actor+0xc,pos,sizeof pos) && std::isfinite(pos[0]) && std::isfinite(pos[2]) &&
+           std::hypot(pos[0]-at[0],pos[2]-at[2])<=66) ++guards;
+    }
+    return guards;
+}
 void capturePage(unsigned slot,uintptr_t window,unsigned epoch,bool choice) {
     if(epoch!=generation() || slot>=SlotLimit || !window || !nativeGameThread()) return;
     if(!fieldTextModeAllowed() ||
@@ -324,6 +353,7 @@ void capturePage(unsigned slot,uintptr_t window,unsigned epoch,bool choice) {
     if(x2gagazet::ownsHud(slot,source)) return;
     Packet p;p.slot=slot;p.row=row;p.focus=focus;
     p.room=storyRoom();
+    if(p.room==70 || p.room==71) p.guards=checkpointGuards();
     p.lastMission=ffx2LastMission();
     p.jump=x2gagazet::jumpPrompt(slot,source);
     p.version=++versions[slot];p.page=same?previous.page:++pageSerial[slot];
@@ -529,6 +559,9 @@ void process(const speechq::Header& header,const std::wstring& owned) {
     if(opening && !page.prompt.empty() && worded) {
         auto prompt=wideFromUtf8(page.prompt);
         const auto cue=storyPrompt(p,prompt);
+        if(p.guards>0 && page.selector &&
+           std::count_if(page.choices.begin(),page.choices.end(),[](const std::string& c){return !c.empty();})==4)
+            prompt=std::to_wstring(p.guards)+(p.guards==1?L" guard. ":L" guards. ")+prompt;
         if((p.room==96 || p.room==98) && cue==1320 && GetTickCount64()-p.copiedAt>100) return;
         x2gagazet::timingCue(cue,header.generation,p.copiedAt);
         if(!page.selector && !p.focus && !cue) {
