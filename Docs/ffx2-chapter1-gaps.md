@@ -170,10 +170,22 @@ not authorization to attach or run a probe.
   to Chamber 177. There, `dome0300` local 5 n115 opens anonymous page 3
   at 0xa19 and now says Tour guide. Local 3 calls `16:2` for choice 22
   at 0x361d.
-- **Open. Lift handoff in 153.** Take a target read on each side of
+- **Checked live. Lift handoff in 153.** Take a target read on each side of
   the moving platform, including local 22 entry 8 or 6, which crossing
   becomes active, player floor before and after, and whether control
   returns in time for the next direction. Check the transition to 177.
+  Live with a teleport to 153 entrance 0: the scan lists 15 named
+  targets, including both crossings, the Lift guide, the Treasure game
+  attendant, Pacce, Hana, Taro and two monkeys. Auto walk to Lift
+  crossing 1 says "Arrived." on the trigger. A position probe then
+  saw controller 137 with no controlled actor for 1.7 seconds, and the
+  player came back across the room on floor 784 instead of 1. Crossing
+  2 behaves the same way. No speech marks the crossing itself; the
+  next scan gives the new bearings. Walking toward the Lift guide
+  can start the "monkey" scene, and the walk then says "Auto walk
+  stopped: player control disabled". Auto walk to Chamber of the Fayth
+  enters 177, and the scan there names the Tour guide, Cid, a
+  Zanarkand visitor and four monkeys.
 - **Fixed. Great Hall 152, The Beyond 178, Treasure Chamber 216.**
   `dome0500` rectangle 22 calls 010B at 0x383c for room 178.
   `dome0600` line 20 requests `11:2` for the riddle. `dome0800`
@@ -195,25 +207,31 @@ not authorization to attach or run a probe.
   `68:28`, message 8 at 0x11f45. `klyt0100` lines 111, 113 and 115
   request `104:9`, message 16 at 0x1aff0. These events now have
   destinations in the browser.
-- **Open. Guard count in 70 and 71.** The four choices contain no
-  count. Take a window read of slot 1 and a target read at the first
-  prompt and each road prompt. Compare visible guard actors, current
-  positions, model and visibility state with the actual participating
-  group, excluding reserves and bystanders. Capture both requests by
-  line 115 at 0x21978 and 0x21a05, separated by `104:16` message 23
-  and worker 44 entry 8. Confirm a fresh prompt and count after that
-  change. Do not infer a count from a checkpoint number or supply
-  a scripted answer. This is a potential speech-only blocker.
-  Static check, 2026-12-25: each checkpoint script accepts one fixed
-  choice. `klyt0000` worker 105 entry 2 passes only choice 0 (Craven
-  Monkey, even). In `klyt0100`, worker 111 passes 3 (Carved, odd),
+- **Fixed. Guard count in 70 and 71.** The four choices contain no
+  count, so the password choice now opens with the number of guards
+  standing at the checkpoint, for example "4 guards. The password
+  is...". Odd means Carved Monkey and even means Craven Monkey. The
+  count reads guard models 8277-8279 (n085-n087) within 66 units of
+  the player when the choice opens. It never supplies the answer.
+  Static check: `klyt0000` worker 105 entry 2 passes only choice 0
+  (Craven, even). In `klyt0100`, worker 111 passes 3 (Carved, odd),
   worker 113 passes 0 (Craven, even) and worker 115 passes 3 at both
-  asks (Carved, odd). Other choices take the shared failure branch.
-  So the visible guard counts should match these parities; the
-  live count read is still needed. Live attempt from the Kilika Woods
-  autosave: the party lost random battles on the way to the voices,
-  and the checkpoint at line 105 showed no guards and Talk did nothing
-  before the voices event.
+  asks (Carved, odd).
+  Live actor reads, 2026-12-25, with random encounters held off by a
+  test-only script: line 105 had 4 guards 29-61 units away (the
+  Craven answer passed). Line 111 had 3 guards 30-35 units away and the
+  next guard 70 units away (Carved passed, Hi-Potion). Line 113 had
+  the regrouped 4 guards 29-44 units away plus 2 posted guards 11
+  units away (Craven passed, Ether). Line 115 had 3 guards 22-27 units
+  away at the first ask (Carved passed). At "The password! Once more!"
+  two more guards joined 41-44 units away, making 5 (odd); Craven at
+  that ask failed with "End of the road, League spies!" as the script
+  predicts. Spoken live after the fix, from the room 71 autosave:
+  "3 guards. The password is..." at line 111, "6 guards." at 113, and
+  "3 guards." then "5 guards." at the two asks of 115. Room 70 uses the
+  same count but was not replayed. The checkpoint scene clears the
+  controlled actor, so the count anchors on field actor 0, the party
+  lead.
 - **Open. Alternate interaction in 70.** The same bank contains hidden
   path messages 73–74 on line 111 and a Jump icon on local 85 entry 4
   at 0x16426. Chapter 1 activation is unproven. If enabled on this visit,
@@ -237,6 +255,13 @@ not authorization to attach or run a probe.
   Record which script and entrance are selected during the Chapter 1
   revisit. Check for the Square script variant as well. The 282 and
   295 variants lack the base script's Talk window.
+  Live with a teleport to 158 entrance 0 from the Chapter 1 Bikanel
+  autosave: the room is announced as "Luca - Dock 2". The scan lists
+  Exit 1, Dock 3 and Dock visitors 1–3. Auto walk to Exit 1 says
+  "Arrived." and enters 156 ("Luca - Stadium Entrance"), so in this
+  state local 10 goes to 156. The 156 scan names the Bridge, Dock 5,
+  both stadium basements and six visitors, with one numbered Exit
+  left. The 185 and 275 branches were not seen.
 
 ## Mi'ihen
 
@@ -252,6 +277,11 @@ not authorization to attach or run a probe.
   one second later and at dismissal. Include timer source 0x395d00,
   current story state, visible clock and first audible output. Leave
   chase and game-specific controls to the minigame phase.
+  Live with a teleport to 37 entrance 0 from the Chapter 1 Bikanel
+  autosave: the room is announced as "Highroad - Newroad, South" and
+  no timed overlay appears. The scan names the Agency front, both
+  Highroad north exits, three travelers, three chests and the Save
+  Sphere. The overlay needs a mission state this save lacks.
 
 ## Mushroom Rock
 
@@ -281,6 +311,23 @@ not authorization to attach or run a probe.
   reaches `47:5`, then `34:8` and room 46. Compare the return route
   during fog with the chosen collision floor. A disconnected goal
   must not report successful arrival.
+  Live with a teleport to 43 entrance 0 from the Chapter 1 Bikanel
+  autosave: the Foggy Fiend Frenzy panel speaks in full, including the
+  objective. The scan lists 9 targets. Goals on the upper level report
+  "No connected collision route", with the floor and "reached through
+  Lower ravine". Lift routes are spoken directions only, by design for
+  rectangle zones. At the lift the prompt speaks "C Up", then "C Down"
+  after the ride. From the top, auto walk reaches the first chest
+  through the fog, says "Arrived." and the chest gives a Turbo Ether.
+  The return route was not checked.
+  Room 46 by teleport to entrance 0: announced as "Mushroom Rock - HQ
+  Lift". The scan lists 13 targets: lift pairs, the Lift approach,
+  League members 2 and 3, Elma, a chest and the Mushroom Rock exit.
+  Auto walk toward Elma starts her scene, and the walk reports
+  "Auto walk stopped: player control disabled". Every line speaks with
+  its speaker. The reward panel speaks "EXP earned: 0. Gil earned: 0.
+  Glass Buckle x1. Garment Grid: Heart of Flame", then "Next" and
+  "Exit". Elma then points to Commander Lucil at the top of the lift.
 
 ## Djose
 
@@ -298,6 +345,17 @@ not authorization to attach or run a probe.
   Check all three initial choices, the two-row explanation branch,
   return and acceptance. Confirm the letter through the ensuing
   interview and dialogue before proceeding to Bikanel.
+  Live with a teleport to 48 from the Chapter 1 Guadosalam autosave:
+  the arrival scene speaks every line with speakers, the scan names
+  the queue, residents, applicants, Youth League members, Registration
+  check, Reception desk and Great Hall, and the queue thins as people
+  leave. Registration check speaks "You gotta go register first."
+  Auto walk to Reception desk enters 49. At the counter the prompt
+  "Whaddaya want?" speaks with its first row, and confirming it speaks
+  "Alright. Go on into the temple. Gippal will interview you." The
+  other two rows and the interview remain unchecked. Auto walk from
+  the temple start can stop on blocking residents; a second request
+  from closer succeeds.
 
 ## Moonflow
 
@@ -319,6 +377,11 @@ not authorization to attach or run a probe.
   before departure, a window read of the boarding choice and the room,
   entrance and control return on arrival. Distinguish a ride request
   from a walking exit.
+  Live with the Chapter 1 Guadosalam autosave and a teleport to 61:
+  Auto walk reaches the Shoopuf attendant, Talk speaks the unavailable
+  message "The shoopuf ish shnoozing. Come back after it ish awake?"
+  and control returns. The ride itself needs a state where the shoopuf
+  is awake.
 
 ## Guadosalam
 
@@ -326,11 +389,13 @@ not authorization to attach or run a probe.
   dealer, Shop, Tobli Productions, Time Capsule and through routes.
   Line 62 calls `18:7` or `18:8` for the Farplane guard at 0xf408
   or 0xf4df. This is a conversation event. It grants no passage.
-- **Open. Chateau approach in 81.** Local 51 entry 4 has both a
-  blocked scene and a conditional transfer. Take a target read on
-  approach, note which of workers 3 and 4 responds and take a window
-  read through control return. Confirm the active gate and branch
-  before calling it an available exit.
+- **Checked live. Chateau approach in 81.** Local 51 entry 4 has both a
+  blocked scene and a conditional transfer. With the Chapter 1 Guadosalam
+  autosave, walking onto the steps plays the blocked scene. The guards
+  say "Authorized personnel only!" and "No solicitors!", both spoken,
+  and control returns outside. Auto walk does not path to the entrance
+  because it is a rectangle zone; the scan still names it. The transfer
+  branch needs a later story state.
 
 ## Thunder Plains
 
@@ -343,6 +408,10 @@ not authorization to attach or run a probe.
   shared script. Take a target read on the Chapter 1 visit including
   the line's active bits and monitor, with destination script and
   entrance if the branch is accessible. Tower calibration is excluded.
+  Live with the Chapter 1 Guadosalam autosave and a teleport to 96, the
+  scan lists eight targets: Guadosalam, three chests, the tower
+  technician, the save sphere, Thunder Plains north and the agency
+  front. No route to 248 appears, so the branch is not active here.
 
 ## Macalania
 
@@ -357,6 +426,12 @@ not authorization to attach or run a probe.
   advancing page, choice and return. Check the active Lake Road branch
   versus the campsite branch and record any change in the available
   path after the pursuit scene.
+  Live with the Guadosalam autosave and a teleport to 109: Auto walk
+  reaches Tromell, the first talk plays his scene with every line
+  spoken under his name, and a second talk speaks the later pages
+  through "only that you forget us." Rikku and Paine then appear in the
+  scan. Campsite 113 at this point has only the Calm Lands path and a
+  Guado; O'aka's choice needs the later state.
 
 ## Bikanel
 
@@ -375,6 +450,15 @@ not authorization to attach or run a probe.
   selector from `63:8` at 0x60ede. Record the offered destinations,
   actual room and entrance. Do not equate the base camp with an
   available dig site.
+  Live with a teleport to 234 entrance 6 from the Chapter 1 Guadosalam
+  autosave: the arrival narration speaks, but the camp has no people
+  in this state and the scan finds only a distant Save Sphere.
+- **Fixed. Excavation results in 234.** `bika0800` page 51 draws the
+  totals with `07 32` right-aligned values and dash dividers. It read
+  "Total digs0" and spoke each divider. Layout 0x79acb0 moves the pen
+  for `07 31` and `07 32`, so both now break the word, and dash-only
+  lines stay silent. Live it speaks "Excavation Results Total digs 0
+  Successful digs 0 Failed digs 0 Rank: Sandbox League".
 
 ## Bevelle
 
