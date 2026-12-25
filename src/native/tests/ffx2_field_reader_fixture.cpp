@@ -226,7 +226,9 @@ void macroChecks() {
     expect(spoken.size()==2 && spoken.back()==L"AB: BAB A","a leading speaker name gets a colon, later names do not");
     memory[Text]={0x31,0x13,0x31,0x03,0x32,0};invoke(Open,0);invoke(Ready,Window);drain();
     expect(spoken.size()==3 && spoken.back()==L"AAB B","a name after text is not a speaker");
-    spoken.pop_back();spoken.pop_back();memory[Charset][0x4a-0x30]='x';
+    memory[Text]={0x09,0x30,0x13,0x31,0x03,0x32,0};invoke(Open,0);invoke(Ready,Window);drain();
+    expect(spoken.size()==4 && spoken.back()==L"AB: B","a speaker after a layout token gets a colon");
+    spoken.pop_back();spoken.pop_back();spoken.pop_back();memory[Charset][0x4a-0x30]='x';
     put<uint32_t>(Base+0x12bf6d4,0,1);put<uint32_t>(Base+0xa0eb74,0,AltNames);
     memory[Text]={0x13,0x31,0};invoke(Open,0);invoke(Ready,Window);drain();
     expect(spoken.size()==2 && spoken.back()==L"B","name table index selects the other name table");

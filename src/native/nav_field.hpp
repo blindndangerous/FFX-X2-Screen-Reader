@@ -30,6 +30,9 @@ struct FieldMotion {
     unsigned revision=0,serial=0;
     bool confirmed=false;
 };
+// "Raised. Hold <key> and move <bearing> to climb" near a raised talk
+// rectangle, else empty. Pure; the preparation owner calls it.
+std::wstring climbHint(const Entity& target,Point player,const std::vector<Point>& route);
 void prepareFieldRequest(const FieldRequest&,const speechq::Header&);
 void captureFieldMotion(const FieldTrack&,const x2nav::Pose&,const x2nav::Target&,bool confirmed);
 void prepareFieldMotion(const FieldMotion&,const speechq::Header&);

@@ -325,6 +325,23 @@ void dockDoorways() {
         "unnamed trigger cannot hide a generic exit");
 }
 #include "ffx2_gagazet_route_fixture.inc"
+// Ancient Road pillar: talk rectangle on top (Y -36.96), player on the ground
+// (Y -32.04, field Y grows downward) one short leg west of it.
+void climbHints() {
+    const nav::CameraScope camera({0,0,1},{1,0,0},true); // forward +Z, so +X is east
+    Entity clue;clue.climbKey=L"X";
+    clue.zone.shape=3;clue.zone.talk=true;clue.zone.valid=true;
+    clue.zone.center={48.88,-36.96,-241.98};
+    const Point ground{30.19,-32.04,-241.98};
+    const std::vector<Point> leg{ground,{40,-32.04,-241.98}};
+    check(nav::climbHint(clue,ground,leg)==L"Raised. Hold X and move east to climb","raised clue names the climb button and bearing");
+    check(nav::climbHint(clue,{30.19,-36.5,-241.98},leg).empty(),"same height needs no climb");
+    check(nav::climbHint(clue,ground,{ground,{30.19,-32.04,-200}}).empty(),"far route stays plain");
+    auto plain=clue;plain.climbKey.clear();
+    check(nav::climbHint(plain,ground,leg).empty(),"no action key, no hint");
+    auto person=clue;person.zone.shape=0;
+    check(nav::climbHint(person,ground,leg).empty(),"only talk rectangles");
+}
 void gagazetLines() {
     using namespace x2nav;
     Pose pose{};
@@ -542,6 +559,7 @@ int main(int argc,char** argv) {
     if(argc==3 && !std::strcmp(argv[1],"--ruins")) {replayRuins(argv[2]);return 0;}
     if(argc==2) {replayCrossing(argv[1]);return 0;}
     gagazetLines();
+    climbHints();
     ruinsLandings();
     lmFixture::run();
     dockDoorways();

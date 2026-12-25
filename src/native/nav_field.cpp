@@ -13,6 +13,21 @@
 #include "walk_progress.hpp"
 
 namespace ffx::nav {
+// Besaid raised clues (Ancient Road pillar) sit on a floor reached only by
+// holding the action button toward its edge. The mesh still links that floor,
+// so the route ends one short leg away with the control well above the player.
+// Field Y grows downward: top -36.96 against ground -32.04 at Ancient Road.
+std::wstring climbHint(const Entity& target,Point player,const std::vector<Point>& points) {
+    constexpr double Rise=3,NearSteps=2.5;
+    const auto& zone=target.zone;
+    if(target.climbKey.empty() || zone.shape!=3 || !zone.talk || !(zone.center.y<player.y-Rise)) return {};
+    double length=0;
+    for(size_t i=1;i<points.size();++i) length+=distanceXZ(points[i-1],points[i]);
+    if(length>NearSteps*UnitsPerStep) return {};
+    const auto bearing=destinationDirection(player,zone.center,false);
+    if(bearing==L"here") return {};
+    return L"Raised. Hold "+target.climbKey+L" and move "+bearing+L" to climb";
+}
 namespace {
 using namespace x2nav;
 // Separate from FFX's selection and the Last Mission browser. A battle may
@@ -119,6 +134,7 @@ void route(const FieldRequest& f,const speechq::Header& h,bool announce) {
     if(announce && !atRim) {
         std::wstring text=target.name+L". "+routeDirectionsText(points,UnitsPerStep,setting(Setting::PartialSteps)!=0);
         if(b.walk) text=setting(Setting::AutoWalkPath)?L"Auto walk. "+text:L"Auto walk to "+target.name;
+        else if(const auto climb=climbHint(target,f.pose.player,points);!climb.empty()) text+=L". "+climb;
         say(f,h,std::move(text));
     }
     track(f,h,target,std::move(mesh),points);

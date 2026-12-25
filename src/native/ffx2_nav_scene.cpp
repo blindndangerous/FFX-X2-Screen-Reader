@@ -280,6 +280,7 @@ bool fieldTargets(const Pose& s,Targets& out) {
                     row.talkCenter=row.position;
                     row.talkRange=talkReach(g);
                     if(!std::isfinite(row.talkRange) || row.talkRange<0) continue;
+                    needsAction=true; // A raised control names the climb button.
                 }
             } else if(distanceXZ(row.position,row.end)<.001) continue;
             needsAction|=tutorialLine(row)!=nullptr;
@@ -502,6 +503,7 @@ std::vector<Entity> fieldEntities(const Pose& s,const Targets& targets,[[maybe_u
                 auto& z=e.zone;z.shape=3;z.valid=true;z.worker=t.worker;z.center=t.position;
                 z.width=t.end.x;z.angle=t.end.y;z.depth=t.end.z;z.height=t.lineHeight;
                 z.talk=t.kind==3 && t.entry==2;z.crossing=!z.talk;z.range=t.talkRange;
+                if(z.talk) e.climbKey=actionKey(targets);
             } else {
                 if(t.kind==2 && std::any_of(targets.rows.begin(),targets.rows.begin()+targets.count,
                     [&](const Target& named){return sharesDoorway(t,named);})) continue;

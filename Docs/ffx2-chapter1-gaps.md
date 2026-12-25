@@ -102,13 +102,18 @@ not authorization to attach or run a probe.
   `12 30` in slot 0, message 61 or 9. Entry 2 requires channel 0.
   The events say Cipher clue or Beach cipher clue A and B. The letters
   only distinguish locations. The script supplies the value and order.
-- **Open. Reaching raised clues in 120, 123 and 125.** Village messages
-  215, 222, 230 and 243 describe the climb action (`0B 36`), shore and
-  pier. Take a target read at the last connected floor, at the lip,
-  after holding the bound action, and at Talk. Compare the two Beach
-  centers near (-457, -123, -343) and (204, -67, 390). Take a window
-  read of the one revealed digit. A direction to the upper floor alone
-  does not establish a safe climb. Confirm Beach versus Port 253.
+- **Partly fixed. Reaching raised clues in 120, 123 and 125.** Village
+  messages 215, 222, 230 and 243 describe the climb action (`0B 36`),
+  shore and pier. Climbing is hold the action button plus a direction.
+  The mesh links the upper floor, so the route ends one short leg from
+  the control. When a talk rectangle is more than 3 units above the
+  player and the route is under 2.5 steps, the route adds "Raised. Hold
+  X and move east to climb" (`climbHint` in `src/native/nav_field.cpp`).
+  Live at Ancient Road 123: the pillar top is Y -36.96 and the ground
+  -32.04. The hint spoke, holding X and east climbed, and Talk read "9".
+  The Promontory 120 clue read "0" without a climb. Beach 125 centers
+  near (-457, -123, -343) and (204, -67, 390) remain unchecked. Confirm
+  Beach versus Port 253.
 - **Fixed. Crossroads 121 and Cave 190.** `bsil0200` local 10 model f087
   opens switch message 4 at 0x1fe5e. It now says Cipher door.
   `bsil0800` local 6 f095 opens 27 at 0x2085 and now says Sphere.

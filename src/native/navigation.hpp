@@ -34,7 +34,9 @@ struct Entity { std::wstring name, category; unsigned id = 0; int actor = -1, wo
     EntryMask usefulEntries; unsigned panelLocal=0;bool authoredTrialControl=false,butterfly=false,hazardous=false,butterflyStart=false;
     unsigned butterflyEpoch=0; bool swimApproach=false,swimDepth=false,swimReady=true; double swimClearance=0; uintptr_t swimChunk=0;
     // The scan set zone.obstacle to this control's own solid body.
-    bool ownKeepOut=false; };
+    bool ownKeepOut=false;
+    // Game name of the climb/jump action button, for raised talk rectangles.
+    std::wstring climbKey; };
 // Native steering carries copied facts, never an allocating Entity/vector/string.
 // At most500 loaded workers supply competitors;512 includes authored recess facts.
 struct NativeInteractionRows {

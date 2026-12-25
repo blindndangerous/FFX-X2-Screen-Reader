@@ -209,6 +209,12 @@ unsigned markSpeaker(uint8_t* out,unsigned length,unsigned capacity,unsigned spe
     out[speaker]=Colon;
     return length+1;
 }
+// True when [from, to) holds only two-byte layout tokens. Choice pages
+// open with 09 30 before the speaker name (Lulu's rest prompt, Besaid).
+bool onlyLayout(const uint8_t* from,const uint8_t* to) {
+    while(from<to && *from>=6 && *from<=0x2f && to-from>=2) from+=2;
+    return from==to;
+}
 unsigned copyPage(uintptr_t source,unsigned slot,Packet& packet,uint8_t* out,unsigned capacity);
 // Word +a of a window. The F4.5 shop list, prices and blank-row selector
 // share 2; its owner and prompt windows have 4 (recheck4 2026-12-23).
@@ -274,7 +280,8 @@ unsigned copyPage(uintptr_t source,unsigned slot,Packet& packet,uint8_t* out,uns
             if(code==0x12 && parameter>=0x30 && parameter<0xe0) ++packet.valueTokens;
             if(code==0x0b && !captureFfx2Icon(parameter,packet.icons)) return ffx2copy::FailToken;
             const auto written=resolveMacro(code,parameter,slot,destination,available);
-            if(destination==out && (code==0x13 || code==0x19) && written && written<ffx2copy::FailToken) packet.speaker=written;
+            if((code==0x13 || code==0x19) && written && written<ffx2copy::FailToken && onlyLayout(out,destination))
+                packet.speaker=static_cast<unsigned>(destination-out)+written;
             return written;
         });
 }
