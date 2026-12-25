@@ -13,7 +13,7 @@ ffx::ffx2text::FieldPage page(std::initializer_list<std::uint8_t> source) {
     ffx::ffx2text::Charset charset;
     charset.glyphs.resize(0xd1,".");
     charset.glyphs[0]=" ";charset.glyphs[1]="A";charset.glyphs[2]="B";
-    charset.glyphs[3]="\xc3\xa9";charset.glyphs[0xd0]="Z";
+    charset.glyphs[3]="\xc3\xa9";charset.glyphs[0xd0]="Z";charset.glyphs[0xfe-0x30]="-";
     const std::vector<std::uint8_t> bytes(source);
     return ffx::ffx2text::decodeFieldPage(bytes.data(),bytes.size(),charset);
 }
@@ -46,6 +46,10 @@ int main() {
     expect(p.valid && p.prompt=="AB","highlight and colour controls each skip exactly one operand, including zero and large values");
     p=page({0x10,0x30,0x31,0x07,0x54,0x32,0x30,0x07,0x54,0x31,0x03,0x10,0x31,0x07,0x54,0x32,0});
     expect(p.valid && p.choices[0]=="A B A" && p.choices[1]=="B","column moves in YRP rows become single word breaks");
+    p=page({0x07,0x31,0x31,0x03,0x32,0x07,0x32,0x31,0});
+    expect(p.valid && p.prompt=="A B A","centred and right-aligned text is a separate word");
+    p=page({0x31,0x03,0xfe,0xfe,0xfe,0x03,0x32,0});
+    expect(p.valid && p.prompt=="A B" && p.lines.size()==3 && p.lines[1].empty(),"dash divider lines stay silent and keep their line");
     p=page({0x07,0x40,0x0a,0x48,0x0a,0x50,0x07,0xdc,0x0b,0x36,0});
     expect(!p.valid,"button icon remains unresolved without captured key labels");
     expect(!page({0x31,0x10}).valid && !page({0x31,0x2c}).valid,"truncated controls fail closed");

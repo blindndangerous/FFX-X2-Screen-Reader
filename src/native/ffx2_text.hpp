@@ -43,9 +43,11 @@ constexpr std::uint8_t DirectionTokens[]={0x41,0x44,0x48,0x42};
 bool appendIconLabel(std::string& out,std::uint8_t icon,const FieldIconNames& icons);
 
 // Layout 0x79acb0 moves the pen to a column for these 07 xx parameters.
-// Columns such as "Yuna", "Lv. 1" and "Gunner" need a word break.
+// Columns such as "Yuna", "Lv. 1" and "Gunner" need a word break. 31
+// centres the rest of the line and 32 right-aligns it, as the dig counts
+// in "Total digs" then "0" on bika0800 page 51.
 constexpr bool columnMove(std::uint8_t column) {
-    return (column>=0x40 && column<0xbe) || (column>=0xe0 && column<0xf0);
+    return column==0x31 || column==0x32 || (column>=0x40 && column<0xbe) || (column>=0xe0 && column<0xf0);
 }
 
 // Last Mission ability names start with a category mark the screen shows

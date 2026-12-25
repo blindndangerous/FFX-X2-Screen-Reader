@@ -25,7 +25,17 @@ FieldPage decodeFieldPage(const std::uint8_t* bytes,std::size_t length,const Cha
         void operator+=(char more) {target+=more;line+=more;}
     };
     auto text=[&]() {return Text{row<0?page.prompt:page.choices[row],line};};
-    auto endLine=[&]() {flatten(line);page.lines.push_back(std::move(line));line.clear();};
+    auto endLine=[&]() {
+        // A line of dashes draws a divider, as on the excavation results.
+        // Keep its line slot so later rows keep their line numbers.
+        if(line.size()>=3 && line.find('-')!=std::string::npos && line.find_first_not_of("- ")==std::string::npos) {
+            auto& target=row<0?page.prompt:page.choices[row];
+            if(target.size()>=line.size() && !target.compare(target.size()-line.size(),line.size(),line))
+                target.erase(target.size()-line.size());
+            line.clear();
+        }
+        flatten(line);page.lines.push_back(std::move(line));line.clear();
+    };
     for(std::size_t at=0;at<length;) {
         const auto code=bytes[at++];
         if(code<=2) {
