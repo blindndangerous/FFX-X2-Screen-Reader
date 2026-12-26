@@ -91,7 +91,23 @@ void submit(Query q,bool refresh=false,unsigned resume=0) {
     }
     output(nav::NavigationBusy,false,"ffx2-navigation");
 }
+// Zanarkand Cloister 153 lift crossings take control away (controller 137)
+// and return the player across the room on another floor about 1.7 s later.
+// The native ride has no message, so name its end once control returns.
+struct LiftRide {unsigned epoch=0;Point from{};bool held=false,known=false;};
+LiftRide liftRide;
+constexpr unsigned LiftRoom=153;
+void noteLiftHold(unsigned epoch,PoseFailure failure) {
+    if(liftRide.known && liftRide.epoch==epoch && failure==PoseFailure::Controller) liftRide.held=true;
+}
+void liftArrival(const Pose& p,unsigned epoch) {
+    const bool returned=liftRide.known && liftRide.held && liftRide.epoch==epoch && p.room==LiftRoom &&
+        distanceXZ(liftRide.from,p.player)>2*nav::UnitsPerStep;
+    if(returned) output(L"Lift crossing ended.",false,"ffx2-navigation");
+    liftRide.known=p.room==LiftRoom;liftRide.held=false;liftRide.epoch=epoch;liftRide.from=p.player;
+}
 void suspend(unsigned epoch,PoseFailure failure=PoseFailure::None) {
+    noteLiftHold(epoch,failure);
     if(controlled) {controlled=false;pauseNavAudio();}
     observeFieldTick(nullptr,epoch,failure);suspendFfx2Location();
     nav::resumeFieldWalk(battleState(),nullptr);
@@ -146,6 +162,7 @@ void movement(Event& e) {
     const auto replan=observeFieldTick(&pose,e.epoch);
     if(previous!=fieldRevision()) {controlled=false;pauseNavAudio();}
     observeFfx2Location(e.epoch,pose.room);
+    liftArrival(pose,e.epoch);
     const auto resume=replan?replan:nav::resumeFieldWalk(BattleState::Field,&pose);
     if(resume) submit(Query::Route,false,resume);
     captureCues(pose,e.epoch);

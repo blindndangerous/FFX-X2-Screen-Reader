@@ -180,8 +180,11 @@ not authorization to attach or run a probe.
   crossing 1 says "Arrived." on the trigger. A position probe then
   saw controller 137 with no controlled actor for 1.7 seconds, and the
   player came back across the room on floor 784 instead of 1. Crossing
-  2 behaves the same way. No speech marks the crossing itself; the
-  next scan gives the new bearings. Walking toward the Lift guide
+  2 behaves the same way. Navigation now says "Lift crossing ended."
+  when control returns in 153 more than two steps from where the
+  controller-137 hold began. A pause without travel stays quiet. The
+  cue is fixture-tested and not yet checked in game; the next scan
+  still gives the new bearings. Walking toward the Lift guide
   can start the "monkey" scene, and the walk then says "Auto walk
   stopped: player control disabled". Auto walk to Chamber of the Fayth
   enters 177, and the scan there names the Tour guide, Cid, a

@@ -408,6 +408,28 @@ void gagazetLines() {
     put(target(Ffx2Only::FieldController)+0x18,uint16_t{0});
     sceneData();
 }
+void liftCrossingEnd() {
+    using Key=Ffx2Only;
+    const auto tick=sites.at(ffx2HookId(ffx2Rva(Key::FieldMovement))).after;
+    const auto ctrl=target(Key::FieldController);
+    float at[3];std::memcpy(at,reinterpret_cast<void*>(ptr(Actors)+0xc),sizeof at);
+    const auto ride=[&](uint16_t room,float shift) {
+        put(target(Key::FieldSave),room);
+        Event event;event.epoch=epoch;tick(event);
+        put(ctrl,uint8_t{137});tick(event);put(ctrl,uint8_t{3});
+        float moved[3]={at[0]+shift,at[1],at[2]};
+        std::memcpy(reinterpret_cast<void*>(ptr(Actors)+0xc),moved,sizeof moved);
+        spoken.clear();tick(event);
+        const bool said=spoken==L"Lift crossing ended.";
+        std::memcpy(reinterpret_cast<void*>(ptr(Actors)+0xc),at,sizeof at);
+        tick(event);
+        return said;
+    };
+    check(ride(153,60.f),"control returning across Cloister 153 names the lift crossing end");
+    check(!ride(153,5.f),"a control pause without travel stays quiet");
+    check(!ride(185,60.f),"another room's control gap is not a lift crossing");
+    put(target(Key::FieldSave),uint16_t{185});arrivals=0;
+}
 void celsiusElevator() {
     using namespace x2nav;
     Pose pose{};
@@ -592,6 +614,7 @@ int main(int argc,char** argv) {
     lmFixture::run();
     dockDoorways();
     celsiusElevator();
+    liftCrossingEnd();
     unnamedPeople();
     fieldObjectNames();
     celsiusPeople();
