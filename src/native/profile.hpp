@@ -589,6 +589,10 @@ inline bool ffx2FieldWorld() {
     return ffx2MainStory() || (ffx2LastMission() &&
         !read<uintptr_t>(address(0)+ffx2Rva(Ffx2Only::LmDungeon),1));
 }
+// Field actor records are 0x910 bytes; the game bounds them only by the
+// count at FieldActorCount. Live Calm Lands 100 held 150 actors, and field
+// scripts declare up to 325 workers.
+inline constexpr unsigned Ffx2ActorStride=0x910,Ffx2ActorLimit=512;
 // Hook ids for FFX-2-only functions, outside the FFX RVA space that handlers
 // and resource scopes compare against.
 inline constexpr unsigned ffx2HookId(unsigned rva) { return 0xfe000000u | rva; }

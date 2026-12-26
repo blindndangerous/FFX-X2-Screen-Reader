@@ -254,6 +254,10 @@ void timeNamedRows(Event event,bool filtered=false) {
     sceneData();put(ctrl+0x14,0u);put(ctrl+0x18,uint16_t{0});put(ctrl+0x1c,workers);
     put(target(Ffx2Only::ControlledActor),actors);put(target(Ffx2Only::FieldActors),actors);
     put(actors+2,uint8_t{1});put(target(Ffx2Only::FieldActorCount),128u);
+    {x2nav::Pose pose;put(target(Ffx2Only::FieldActorCount),150u);const bool crowd=x2nav::fieldPose(pose);
+    put(target(Ffx2Only::FieldActorCount),513u);
+    check(crowd && !x2nav::fieldPose(pose),"a 150-actor field keeps a pose and an implausible count does not");
+    put(target(Ffx2Only::FieldActorCount),128u);}
     put(chunk,16u);put(chunk+0x34,uint16_t{127});put(chunk+0x30,0x4000u);
     put(chunk+0x4000,uint8_t{0xd8});put(headerAddress,uint8_t{1});
     put(headerAddress+8,uint16_t{3});put(headerAddress+0x20,0x4100u);

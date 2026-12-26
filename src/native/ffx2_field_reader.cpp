@@ -302,19 +302,18 @@ unsigned storyRoom() {
 // 2026-12-25 at all five asks: the group stood 22-61 units from the player
 // and the nearest other guard 70 units away.
 int checkpointGuards() {
-    constexpr unsigned Stride=0x910;
     const auto actors=read<uintptr_t>(target(Ffx2Only::FieldActors));
     const auto count=read<unsigned>(target(Ffx2Only::FieldActorCount));
-    if(!actors || !count || count>128) return -1;
+    if(!actors || !count || count>Ffx2ActorLimit) return -1;
     // The checkpoint scene clears ControlledActor. Field actor 0 is then the
     // party lead (live at all five asks).
     auto player=read<uintptr_t>(target(Ffx2Only::ControlledActor));
-    if(player<actors || (player-actors)%Stride || (player-actors)/Stride>=count) player=actors;
+    if(player<actors || (player-actors)%Ffx2ActorStride || (player-actors)/Ffx2ActorStride>=count) player=actors;
     float at[3];
     if(!copy(player+0xc,at,sizeof at) || !std::isfinite(at[0]) || !std::isfinite(at[2])) return -1;
     int guards=0;
     for(unsigned i=0;i<count;++i) {
-        const auto actor=actors+i*Stride;
+        const auto actor=actors+i*Ffx2ActorStride;
         const auto model=read<uint16_t>(actor);
         if(actor==player || model<8277 || model>8279 || !read<uint8_t>(actor+2)) continue;
         float pos[3];
