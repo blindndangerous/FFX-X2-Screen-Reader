@@ -28,6 +28,11 @@ int main() {
     p=page({0x31,0x10,0x30,0x32,0x10,0x31,0x33,0x10,0xff,0});
     expect(p.valid && p.selector && p.prompt=="A" && p.choices[0]=="B" && p.choices[1]=="\xc3\xa9",
            "native 10 row markers separate prompt and UTF-8 choices");
+    p=page({0x31,0x03,0x10,0x30,0x31,0x10,0xff,0x40,0x30,0x32,0x03,0x10,0x31,0x32,0x10,0xff,0x40,0x30,0x31,0});
+    expect(p.valid && p.prompt=="A" && p.choices[0]=="A. B" && p.choices[1]=="B. A",
+           "text after a row end marker stays on that row until the line ends");
+    p=page({0x10,0x30,0x31,0x10,0xff,0x03,0x32,0});
+    expect(p.valid && p.choices[0]=="A" && p.prompt=="B","a line after a closed row returns to the prompt");
     p=page({0x10,0x4f,0x31,0});
     expect(p.valid && p.choices[31]=="A","last supported choice row remains bounded");
     expect(!page({0x31,0x10,0x57,0x32,0}).valid,"invalid choice row refuses the whole page");

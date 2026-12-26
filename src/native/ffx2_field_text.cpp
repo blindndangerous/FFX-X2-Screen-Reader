@@ -23,6 +23,7 @@ FieldPage decodeFieldPage(const std::uint8_t* bytes,std::size_t length,const Cha
     FieldPage page;
     if(!bytes || !length || length>4096) return page;
     int row=-1;
+    bool rowToLineEnd=false;
     std::string line;
     struct Text {
         std::string& target;std::string& line;
@@ -50,7 +51,11 @@ FieldPage decodeFieldPage(const std::uint8_t* bytes,std::size_t length,const Cha
             endLine();
             page.valid=true;return page;
         }
-        if(code==3) {text()+=' ';endLine();continue;}
+        if(code==3) {
+            text()+=' ';endLine();
+            if(rowToLineEnd) {row=-1;rowToLineEnd=false;}
+            continue;
+        }
         if(code==5) continue;
         // The 39A7B0 control branch changes presentation, not text content.
         if(code==0x07 || code==0x09 || code==0x0a || code==0x0c || code==0x0e) {
@@ -70,7 +75,13 @@ FieldPage decodeFieldPage(const std::uint8_t* bytes,std::size_t length,const Cha
         if(code==0x10) {
             if(at==length) return {};
             const auto marker=bytes[at++];
-            if(marker==0xff) row=-1;
+            // Text that follows the end marker on the same line stays on the
+            // row, as in the Lupine Dash "1: 1.49" entrant odds (nagi0000 217).
+            rowToLineEnd=false;
+            if(marker==0xff) {
+                rowToLineEnd=row>=0 && at<length && bytes[at]>=0x2c;
+                if(!rowToLineEnd) row=-1;
+            }
             else if(marker>=0x30 && marker<0x30+ChoiceLimit) {
                 row=marker-0x30;page.selector=true;page.choiceLines[row]=static_cast<unsigned>(page.lines.size());
             }

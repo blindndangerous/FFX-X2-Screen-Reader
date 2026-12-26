@@ -587,6 +587,8 @@ and the US help describe five different games.
   ticket count, limit and cost. Compare the two possible stat cards on
   page 255. **Open** are card focus, odds, race order, result and payout.
   Do not conflate entrant with the lupine's number.
+  Checked live 2026-12-26: the entrant choice reads "Which entrant?" and
+  each row as "1: 1.11". It once split the row number from its odds.
 - **Reptile Run. HUD.** The time display and tally use native units.
   Track difficulty, each forward or diagonal move, safe landing, attack
   range, finish, cash out and retry. **Open** are sphere positions, fiend
