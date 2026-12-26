@@ -122,6 +122,7 @@ FieldMacro fieldMacro(std::uint8_t code,std::uint8_t parameter) {
     switch(code) {
     case 0x13: return p<=0x16?FieldMacro{MacroSource::Character,0,p}:FieldMacro{}; // 0x20c470
     case 0x16: return {MacroSource::Item,0,p};                                      // 0x21de70
+    case 0x17: return {MacroSource::Accessory,0,p};                                 // 0x21de50
     case 0x19: case 0x1a: case 0x1b: return {MacroSource::Bank,code*4u-0x4cu,p};
     case 0x24: return {MacroSource::Bank,0x18,p+0xcf};
     case 0x1c: case 0x1d: return {MacroSource::Bank,0x24,(code-0x1cu)*0xd0+p};

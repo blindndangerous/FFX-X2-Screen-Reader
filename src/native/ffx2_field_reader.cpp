@@ -180,6 +180,8 @@ unsigned nameText(const ffx2text::FieldMacro& macro,uint8_t* text) {
         return captureFfx2CharacterName(macro.index,text,MacroBytes);
     if(macro.source==MacroSource::Item)
         return captureFfx2TableText(read<uintptr_t>(target(Ffx2Only::KernelItemText)),macro.index,ffx2menu::TextNameField,text,MacroBytes);
+    if(macro.source==MacroSource::Accessory)
+        return captureFfx2TableText(read<uintptr_t>(target(Ffx2Only::KernelAccessoryText)),macro.index,ffx2menu::TextNameField,text,MacroBytes);
     if(macro.source==MacroSource::AutoAbility)
         return captureFfx2TableText(read<uintptr_t>(target(Ffx2Only::KernelAutoAbilityText)),macro.index,ffx2menu::TextNameField,text,MacroBytes);
     // The location getter bounds its index by the first offset; do the same.

@@ -583,6 +583,13 @@ and the US help describe five different games.
   cursor place, confirmation and receipt. Test 0000 cancel in each shop.
   Compare the actual arrival and the repeat-ride reward (page 383).
   **Open** are any separate exchange list, discount and destination cursor.
+  Checked live 2026-12-26 with Open Air representative 1. Buy credits reads
+  "Current Gil", the 0000 cancel hint, each digit place, the confirmation
+  and "Credits: 100 Remaining gil: 2292". Trade in credits was silent
+  because Charm Bangle uses accessory token 17. **Fixed.** The list reads
+  "Available Prizes Prize Credits", "Credits: 100", then rows such as
+  "Potion 10" and "Charm Bangle 500", the confirmation "Trade in 10
+  credits for a Potion?" and "Credits: 90". Argent prizes are unchecked.
 - **Lupine Dash. HUD.** Win and double wagers read entrant numbers,
   ticket count, limit and cost. Compare the two possible stat cards on
   page 255. **Open** are card focus, odds, race order, result and payout.

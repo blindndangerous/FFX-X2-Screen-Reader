@@ -95,7 +95,7 @@ int main() {
     m=fieldMacro(0x1d,0x30);expect(m.source==MacroSource::Bank && m.bankOffset==0x24 && m.index==0xd0,"token 1d pages by 0xd0");
     m=fieldMacro(0x21,0x31);expect(m.source==MacroSource::Bank && m.bankOffset==0x34 && m.index==0xd1,"token 21");
     m=fieldMacro(0x1f,0x30);expect(m.source==MacroSource::Bank && m.bankOffset==0x2c && m.index==0xd0,"token 1f");
-    for(const auto code:{0x11,0x14,0x15,0x17,0x18,0x22,0x23,0x25})
+    for(const auto code:{0x11,0x14,0x15,0x18,0x22,0x23,0x25})
         expect(fieldMacro(static_cast<std::uint8_t>(code),0x30).source==MacroSource::None,"formatted or unknown tokens stay unresolved");
     expect(fieldMacro(0x16,0x2f).source==MacroSource::None,"parameter below 0x30 is refused");
     m=fieldMacro(0x12,0x4f);expect(m.source==MacroSource::Value && m.index==0x1f,"token 12 below 0x50 is a value record");
@@ -109,6 +109,8 @@ int main() {
     expect(formatFieldTime({3601,9},2)==std::vector<std::uint8_t>({'6','0',0x4a,'0','1',0x4a,'0','9'}),"selector two emits minutes, seconds and final component");
     expect(formatFieldTime({3601,9},11)==formatFieldTime({3601,9},2),"higher selectors keep the same three components");
     expect(formatFieldTime({-1,0},1).empty() && formatFieldTime({0,-1},1).empty(),"negative native time components are rejected");
+    const auto accessory=fieldMacro(0x17,0xa2);
+    expect(accessory.source==MacroSource::Accessory && accessory.index==0x72,"token 17 names an accessory, as in the Calm Lands prize list");
     auto valueMacro=fieldValueMacro(0x33,0x80001005);
     expect(valueMacro.source==MacroSource::Item && valueMacro.index==5,"item value record uses low twelve-bit id");
     valueMacro=fieldValueMacro(0x36,5);
