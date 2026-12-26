@@ -589,7 +589,9 @@ and the US help describe five different games.
   because Charm Bangle uses accessory token 17. **Fixed.** The list reads
   "Available Prizes Prize Credits", "Credits: 100", then rows such as
   "Potion 10" and "Charm Bangle 500", the confirmation "Trade in 10
-  credits for a Potion?" and "Credits: 90". Argent prizes are unchecked.
+  credits for a Potion?" and "Credits: 90". Argent representative 1
+  reads its own list, ending "Ether 500" and "Cancel". Its Ride hover
+  reads "Cost: 10 credits", "Where to?", the balance and each destination.
 - **Lupine Dash. HUD.** Win and double wagers read entrant numbers,
   ticket count, limit and cost. Compare the two possible stat cards on
   page 255. **Open** are card focus, odds, race order, result and payout.
