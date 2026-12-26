@@ -265,6 +265,11 @@ following field checks.
   **Open.** Check each agency, cancellation with all zeroes, changing
   digits and focus, then warp destinations, direction icons and return.
   Preserve a save before spending credits.
+  Checked live 2026-12-26 in room 100: the help pages read "Open Air,
+  Inc: Open Air Credits" with the dot leaders as a colon. The scan lists
+  15 targets, including three representatives per company, the lost gil
+  inquiry, travel counter, facility ruins and the bridge. Room 100 holds
+  150 field actors; the reader once refused counts above 128.
 - **Facility ruins 105 and ruins 212.** Clasko 3 n160 is bound in
   `nagi0700/0800`. In 212, 73 calls `61:9`. Chocobos 20–33 use
   f007. Chest 54 sets f002 in entry 9 at 0x18aac, then entry 2 calls
