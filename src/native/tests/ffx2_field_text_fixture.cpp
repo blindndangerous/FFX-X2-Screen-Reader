@@ -50,6 +50,8 @@ int main() {
     expect(p.valid && p.prompt=="A B A","centred and right-aligned text is a separate word");
     p=page({0x31,0x03,0xfe,0xfe,0xfe,0x03,0x32,0});
     expect(p.valid && p.prompt=="A B" && p.lines.size()==3 && p.lines[1].empty(),"dash divider lines stay silent and keep their line");
+    p=page({0x31,0x40,0x40,0x40,0x40,0x40,0x30,0x32,0x03,0x31,0x40,0x40,0x40,0x32,0});
+    expect(p.valid && p.prompt=="A: B A...B","dot leaders read as a colon and an ellipsis stays");
     p=page({0x07,0x40,0x0a,0x48,0x0a,0x50,0x07,0xdc,0x0b,0x36,0});
     expect(!p.valid,"button icon remains unresolved without captured key labels");
     expect(!page({0x31,0x10}).valid && !page({0x31,0x2c}).valid,"truncated controls fail closed");

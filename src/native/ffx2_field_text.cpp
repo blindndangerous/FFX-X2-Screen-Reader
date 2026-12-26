@@ -1,11 +1,17 @@
 #include "ffx2_field_text.hpp"
+#include <algorithm>
 namespace ffx::ffx2text {
 namespace {
 void flatten(std::string& text) {
     std::string result;
     bool space=false;
-    for(const auto c:text) {
+    for(std::size_t at=0;at<text.size();++at) {
+        const auto c=text[at];
         if(c==' ' || c=='\r' || c=='\n' || c=='\t') {space=!result.empty();continue;}
+        // A dot leader pairs a label with its value, as on the Calm Lands
+        // help pages. Read it as a colon; a three-dot ellipsis stays.
+        const auto end=c=='.'?std::min(text.find_first_not_of('.',at),text.size()):at;
+        if(end-at>=4) {result+=':';at=end-1;space=true;continue;}
         if(space) result+=' ';
         result+=c;space=false;
     }
