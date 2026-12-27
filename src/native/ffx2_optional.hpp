@@ -6,7 +6,7 @@
 
 namespace ffx::activity {
 enum class Mode {None,Dig,Sand,Rescue,Chase,Machina,Gauntlet,Tower,Tickets,Balloons,
-    Ranch,Real,Cactuar,Coin,Board,Bet,Win,Double,Stake,Monkey,Run,Tally,Gull};
+    Ranch,Real,Cactuar,Coin,Board,Bet,Win,Double,Stake,Monkey,Run,Tally,Gull,Slots};
 enum class Trait {None,Quota,Gil,Haul,Item,Coin,RareItem,RareCoin,CountEcho,MultEcho,
     GainGil,LoseGil,GainCoin,LoseCoin};
 struct Focus {
@@ -266,6 +266,12 @@ inline bool calm(PageAt page,Frame& out,unsigned& slots) {
         const Values credits(2);
         out.mode=Mode::Bet;out.value={credits.number(0,0x31),credits.number(1,0x31)};
         return out.value[0]<=1000 && out.value[1]<=99999999;
+    }
+    // Sky Slots ticket purchase (nagi0000 page 236): tickets, cost, credits left.
+    if(bet.field() && bet.token(18,0) && bet.token(41,1) && bet.token(75,2) && bet.end(77)) {
+        const Values tickets(2);
+        out.mode=Mode::Slots;out.value={tickets.number(0,0x2d),tickets.number(1,0x2d),tickets.number(2,0x30)};
+        return out.value[0]<=99 && out.value[1]<=99999 && out.value[2]<=99999999;
     }
     return wagers(stage,out);
 }

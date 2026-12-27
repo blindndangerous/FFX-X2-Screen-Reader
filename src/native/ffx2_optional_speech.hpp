@@ -17,7 +17,7 @@ inline bool different(const Focus& a,const Focus& b) {
     return a.kind!=b.kind || a.number!=b.number || a.trait!=b.trait ||
         a.amount!=b.amount || a.stock!=b.stock || a.price!=b.price;
 }
-inline bool wager(Mode m) {return m==Mode::Bet || m==Mode::Win || m==Mode::Double || m==Mode::Stake;}
+inline bool wager(Mode m) {return m==Mode::Bet || m==Mode::Win || m==Mode::Double || m==Mode::Stake || m==Mode::Slots;}
 inline bool changed(const Frame& s,const Frame& old,bool opening) {
     if(opening) return !wager(s.mode);
     if(urgent(s.seconds,s.fraction,old.seconds,old.fraction) || s.seconds>old.seconds) return true;
@@ -157,6 +157,7 @@ inline std::wstring describe(const Frame& s,const Frame& old,bool requested,floa
     if(wager(s.mode)) {
         tone=880;
         if(s.mode==Mode::Bet) return L"Bet "+num(0)+L". Credits left "+num(1)+L".";
+        if(s.mode==Mode::Slots) return L"Tickets "+num(0)+L". Cost "+num(1)+L". Credits left "+num(2)+L".";
         const auto prefix=s.mode==Mode::Win?L"Entrant "+num(4)+L". ":s.mode==Mode::Double?
             L"Entrants "+num(4)+L" and "+num(5)+L". ":L"Credits "+num(4)+L". ";
         return prefix+L"Tickets "+num(0)+L" of "+num(2)+L". Cost "+num(3)+L" credits.";

@@ -166,6 +166,12 @@ void calm() {
     value(2,0,0x31,20);value(2,1,0x31,240);tick();
     expect(tones==std::vector<float>{880} && line(L"Bet 20. Credits left 240."),"wager edits");
     memory[windowAt(2)][0]=0;
+    panel(2,77,{{18,0x3012},{41,0x3112},{75,0x3212}});
+    value(2,0,0x2d,0);value(2,1,0x2d,0);value(2,2,0x30,98);tick();review();
+    expect(line(L"Tickets 0. Cost 0. Credits left 98."),"Sky Slots purchase review");
+    value(2,0,0x2d,1);value(2,1,0x2d,1);value(2,2,0x30,97);tick();
+    expect(line(L"Tickets 1. Cost 1. Credits left 97."),"Sky Slots ticket purchase");
+    memory[windowAt(2)][0]=0;
     panel(3,167,{{22,0x3012},{54,0x3112},{80,0x3212},{104,0x3312},{121,0x3412}});
     value(3,0,1,2);value(3,1,0x2b,3);value(3,2,1,10);value(3,3,1,9);value(3,4,0x2d,30);tick();review();
     expect(line(L"Entrant 2. Tickets 3 of 9. Cost 30 credits."),"Lupine win wager");

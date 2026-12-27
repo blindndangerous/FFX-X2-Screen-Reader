@@ -612,6 +612,11 @@ and the US help describe five different games.
   and bottom stops. **Open** are cursor column, current symbols, stop
   acceptance, settling motion and payout. Pages 239–240 explain why the
   input alone cannot identify the stopped row.
+  **Fixed. Ticket purchase.** Page 236 in slot 2 shows tickets, cost
+  and credits left, but adding tickets was silent. Each change now says
+  "Tickets 1. Cost 1. Credits left 99." Checked live 2026-12-26 with
+  Open Air representative 3 in room 100: three Down presses spoke 1, 2
+  and 3 tickets, and the spin result spoke "Payout rate: 1".
 - **Gull Force. HUD.** Bet and balance, stage, hits, target and misses
   have readings. Hits and misses have distinct sounds. **Open** are
   visible positions, spin onset and direction, firing window and stage
