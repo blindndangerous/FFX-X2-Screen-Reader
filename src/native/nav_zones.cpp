@@ -473,6 +473,17 @@ static std::vector<Point> zoneRoute(const Mesh& mesh,Point player,const Interact
 std::vector<Point> interactionRoute(const Mesh& mesh,Point player,const InteractionZone& zone,bool horizontalApproach) {
     return zoneRoute(mesh,player,zone,horizontalApproach);
 }
+// Farthest X/Z distance from zone.center at which interactionEndpoint or
+// lineEndpoint can accept a point: the shape's extent plus its reach.
+static double endpointReach(const InteractionZone& zone) {
+    const double extent=zone.shape==2?distanceXZ(zone.center,zone.end):zone.shape==3?std::hypot(zone.width,zone.depth):0;
+    return extent+std::max({zone.range,1.01,zone.contactRadius+2})+.01;
+}
+static bool beyondReach(const Triangle& t,Point center,double reach) {
+    const auto [x0,x1]=std::minmax({t.points[0].x,t.points[1].x,t.points[2].x});
+    const auto [z0,z1]=std::minmax({t.points[0].z,t.points[1].z,t.points[2].z});
+    return std::hypot(std::max({x0-center.x,0.0,center.x-x1}),std::max({z0-center.z,0.0,center.z-z1}))>reach;
+}
 static std::vector<Point> zoneRoute(const Mesh& mesh,Point player,const InteractionZone& zone,bool horizontalApproach) {
     if(!zone.valid || !mesh.events.ready) return {};
     if(mesh.crossWater) return crossWaterRoute(mesh,player,zone,horizontalApproach);
@@ -501,13 +512,16 @@ static std::vector<Point> zoneRoute(const Mesh& mesh,Point player,const Interact
     using Entry=std::pair<double,int>;
     std::priority_queue<Entry,std::vector<Entry>,std::greater<Entry>> pending; pending.push({0,start});
     const auto anchors=interactionAnchors(zone,player);
+    const double reach=endpointReach(zone);
     struct Goal { double cost; Point position; int triangle; };
     std::vector<Goal> goals;
     while(!pending.empty()) {
         nav::checkComputation();
         const auto [value,at]=pending.top(); pending.pop(); if(value!=cost[at]) continue;
         const auto& triangle=mesh.triangles[at];
-        for(const auto anchor:anchors) {
+        // Large fields (Calm Lands, 12307 triangles) spent 400 ms testing
+        // every anchor on every triangle, past the 250 ms walk freshness.
+        if(!beyondReach(triangle,zone.center,reach)) for(const auto anchor:anchors) {
             auto p=onFloor(triangle,anchor); if(mesh.fixedHeight) p.y=player.y;
             if(zone.crossing && zone.shape==2?!lineEndpoint(zone,p,horizontal):!interactionEndpoint(zone,p,horizontal)) continue;
             const double candidate=value+(at==start?distanceXZ(player,p):distanceXZ(triangle.center,p));

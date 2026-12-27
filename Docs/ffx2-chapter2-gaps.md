@@ -270,6 +270,12 @@ following field checks.
   15 targets, including three representatives per company, the lost gil
   inquiry, travel counter, facility ruins and the bridge. Room 100 holds
   150 field actors; the reader once refused counts above 128.
+  Auto walk to a representative 3 steps away once said "Auto walk
+  unavailable." The 12307-triangle floor made the route search take
+  406 ms, past the 250 ms limit for a fresh walk. The search now skips
+  triangles out of the target's reach. Checked live 2026-12-26: Central
+  to Argent representative 3 (55 steps) and Open Air representative 3
+  (2.5 steps) both arrive, and the walk text queues in 32 ms.
 - **Facility ruins 105 and ruins 212.** Clasko 3 n160 is bound in
   `nagi0700/0800`. In 212, 73 calls `61:9`. Chocobos 20–33 use
   f007. Chest 54 sets f002 in entry 9 at 0x18aac, then entry 2 calls
