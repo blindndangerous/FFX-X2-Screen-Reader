@@ -163,6 +163,21 @@ and the ensuing mission update before approaching the Chateau.
   a fall, each override's confirmation and repeat, and the locked and
   open door. Verify the chamber encounter and control return. A target
   name gives no assurance that a trap is safe.
+  Checked live on 2026-12-27 with a test save (story 2540, strong
+  party, teleport to 87 then 224). Room 87 lists "Hidden passage".
+  The chamber battle is read, and control returns in "Chateau - Hidden
+  Passageway". The Save Sphere tutorial and save menu are read. Room 224
+  lists 12 targets: living room, Save Sphere, two passage approaches,
+  Sphere 1, three chests, three security overrides and the security
+  door control. Auto walk reaches Passage approach 1. Each override
+  route includes a climb step ("Then hold X and move east to climb").
+  Timed key presses could not complete the climb, so the overrides and
+  the door remain unchecked. The door control reports "No connected
+  collision route to Security door control" from the lower floor. Its
+  zone is on the upper level at y -20, and no climb route is offered.
+  **Still open:** a manual tester must follow the climb prompts, then
+  check the overrides, the trap reset, return after a fall and the
+  door.
 
 ### Bevelle descent
 
