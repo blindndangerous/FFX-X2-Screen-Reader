@@ -305,6 +305,8 @@ inline bool calm(PageAt page,Frame& out,unsigned& slots) {
         return out.value[0]>0 && out.value[4]<100;
     }
     if(tally.field() && tally.token(25,0) && tally.end(32)) {
+        // Reptile Run shows the tally behind its wager panel.
+        if(wagers(stage,out)) {slots=1<<5;return true;}
         out.mode=Mode::Tally;out.value[0]=Values(5).number(0,0x2e);slots=1<<5;
         return out.value[0]<=999999;
     }

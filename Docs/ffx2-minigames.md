@@ -608,6 +608,20 @@ and the US help describe five different games.
   Track difficulty, each forward or diagonal move, safe landing, attack
   range, finish, cash out and retry. **Open** are sphere positions, fiend
   type, rotation, occupied lanes and warning interval (pages 10–12).
+  **Fixed. Wager over the time tally.** The tally (page in slot 5) stays
+  up behind the ticket panel (page 234 in slot 3), and it hid the panel,
+  so adding tickets was silent. The panel now reads first, for example
+  "Credits 99. Tickets 2 of 5. Cost 2 credits."
+  Probe 2026-12-26 (room 100, Open Air representative 2): the board is
+  field actors. The player is a Gecko (model 4118); helms are Sallet,
+  Bicocette and Barbuta (4097–4099); bombs are model 4192. Actor
+  position is at +0x1c, facing in radians at +0x158 (player 1.571,
+  helms 3.142, bombs turning). Only the next row of sphere points exists
+  (eight model 20548 actors, 50 units apart), and the three the player
+  can reach have 1.0 at +0x33c. No actor field marks an attacked point,
+  and the screen draws none, so a danger reading would have to apply the
+  rules on page 11 to fiend position and facing. That rule has not been
+  checked live, so the mod does not guess it yet.
 - **Sky Slots. HUD.** Check bet and remaining credits, then top, middle
   and bottom stops. **Open** are stop acceptance, settling motion and
   payout. Pages 239–240 explain why the

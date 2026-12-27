@@ -223,6 +223,11 @@ void calm() {
     memory[windowAt(3)][0]=0;
     panel(5,32,{{25,0x3012}});value(5,0,0x2e,500);tick();
     expect(line(L"Time tally 500."),"time tally");
+    panel(3,157,{{32,0x3012},{58,0x3112},{82,0x3212},{102,0x3312},{111,0x3412}});
+    value(3,0,0x2b,1);value(3,1,1,1);value(3,2,1,5);value(3,3,1,99);value(3,4,0x2d,1);tick();
+    value(3,0,0x2b,2);value(3,4,0x2d,2);tick();
+    expect(line(L"Credits 99. Tickets 2 of 5. Cost 2 credits."),"Reptile Run wager over the time tally");
+    memory[windowAt(3)][0]=0;
     memory[windowAt(5)][0]=0;
     panel(4,21,{{19,0x3012}});value(4,0,0x2e,31);tick();
     value(4,0,0x2e,30);tick();expect(line(L"Reptile Run. Time left 30.") && latestTone()==660,"tally units, not invented seconds");
