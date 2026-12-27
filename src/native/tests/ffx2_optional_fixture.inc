@@ -172,6 +172,44 @@ void calm() {
     value(2,0,0x2d,1);value(2,1,0x2d,1);value(2,2,0x30,97);tick();
     expect(line(L"Tickets 1. Cost 1. Credits left 97."),"Sky Slots ticket purchase");
     memory[windowAt(2)][0]=0;
+    {
+        // Sky Slots reels: three rows of nine fiends pass the cursor at x -434.
+        const uintptr_t actors=0x44000000,count=ffx2NativeAddress(Ffx2Only::FieldActorCount);
+        memory[actors].assign(28*Ffx2ActorStride,0);memory[count].resize(8);
+        put<unsigned>(count,0,28u);put<unsigned>(count,4,static_cast<unsigned>(actors));
+        const auto reel=[&](unsigned i,unsigned model,float x,float y,float speed) {
+            const auto at=i*Ffx2ActorStride;
+            put<uint16_t>(actors,at,static_cast<uint16_t>(model));memory[actors][at+2]=1;
+            put<float>(actors,at+0xc,x);put<float>(actors,at+0x10,y);put<float>(actors,at+0x154,speed);
+        };
+        const auto spin=[&](unsigned stopped,unsigned bottom) {
+            reel(27,20567,-434,40,0);
+            for(unsigned i=0;i<27;++i) {
+                const unsigned row=i/9,k=i%9;
+                reel(i,k!=4?4128:row==2?bottom:4125,-434.f+(float(k)-4)*50,10.f+20*row,row<stopped?0.f:80.f);
+            }
+        };
+        spin(0,4125);tick();
+        expect(line(L"Reels spinning."),"Sky Slots spin start");
+        spin(1,4125);tick();
+        expect(line(L"Top, Peregrine."),"Sky Slots top row stops");
+        spin(2,4125);tick();spin(3,4125);tick();
+        expect(line(L"Bottom, Peregrine. All three match."),"Sky Slots matching column");
+        review();
+        expect(line(L"Top, Peregrine. Middle, Peregrine. Bottom, Peregrine. All three match."),"Sky Slots reel review");
+        spin(0,4130);tick();spin(3,4130);tick();
+        expect(line(L"Top, Peregrine. Middle, Peregrine. Bottom, Vespa."),"Sky Slots stops in one frame");
+        spin(0,4128);tick();spin(2,4128);tick();
+        panel(2,77,{{18,0x3012},{41,0x3112},{75,0x3212}});
+        value(2,0,0x2d,0);value(2,1,0x2d,0);value(2,2,0x30,96);spin(3,4128);tick();
+        expect(line(L"Bottom, Assassin Bee."),"Sky Slots bottom row stops as the purchase panel returns");
+        spin(3,4125);tick();
+        expect(!line(L"Tickets 0. Cost 0. Credits left 96."),"reel changes keep the purchase panel quiet");
+        value(2,0,0x2d,1);value(2,1,0x2d,1);value(2,2,0x30,95);tick();
+        expect(line(L"Tickets 1. Cost 1. Credits left 95."),"purchase after a spin");
+        memory[windowAt(2)][0]=0;
+        put<unsigned>(count,0,0u);tick();
+    }
     panel(3,167,{{22,0x3012},{54,0x3112},{80,0x3212},{104,0x3312},{121,0x3412}});
     value(3,0,1,2);value(3,1,0x2b,3);value(3,2,1,10);value(3,3,1,9);value(3,4,0x2d,30);tick();review();
     expect(line(L"Entrant 2. Tickets 3 of 9. Cost 30 credits."),"Lupine win wager");

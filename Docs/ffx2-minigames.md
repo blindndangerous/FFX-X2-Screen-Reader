@@ -609,14 +609,25 @@ and the US help describe five different games.
   range, finish, cash out and retry. **Open** are sphere positions, fiend
   type, rotation, occupied lanes and warning interval (pages 10–12).
 - **Sky Slots. HUD.** Check bet and remaining credits, then top, middle
-  and bottom stops. **Open** are cursor column, current symbols, stop
-  acceptance, settling motion and payout. Pages 239–240 explain why the
+  and bottom stops. **Open** are stop acceptance, settling motion and
+  payout. Pages 239–240 explain why the
   input alone cannot identify the stopped row.
   **Fixed. Ticket purchase.** Page 236 in slot 2 shows tickets, cost
   and credits left, but adding tickets was silent. Each change now says
   "Tickets 1. Cost 1. Credits left 99." Checked live 2026-12-26 with
   Open Air representative 3 in room 100: three Down presses spoke 1, 2
   and 3 tickets, and the spin result spoke "Payout rate: 1".
+  **Fixed. Stopped fiends.** The reels are field actors: three rows of
+  nine fiends (models 4124 to 4130) pass a column cursor (model 20567),
+  and a stopped fiend has speed 0. A spin says "Reels spinning.", then
+  each row as it stops, for example "Top, Death Dauber.", and adds "All
+  three match." when the column matches. The purchase panel returns in
+  the frame the bottom row stops, so that row is kept from the panel.
+  Checked live 2026-12-26: "Top, Death Dauber.", "Middle, Aculeate.",
+  "Bottom, Divebeak." matched the actors in the cursor column. Still
+  **Open**: what "Payout rate" means at the first stop, a matching
+  payout, and whether to announce fiends as they near the cursor (two
+  pass each second, too fast for speech).
 - **Gull Force. HUD.** Bet and balance, stage, hits, target and misses
   have readings. Hits and misses have distinct sounds. **Open** are
   visible positions, spin onset and direction, firing window and stage
