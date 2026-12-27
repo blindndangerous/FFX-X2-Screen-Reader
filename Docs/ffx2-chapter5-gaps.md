@@ -99,6 +99,15 @@ Talk actor or drop point for a transfer initiated during a scene.
   The portal at 27 requests `19:13` and can lead to 245. Page 69 asks
   whether to proceed. **Open.** Verify the save sphere, airship return,
   declining the portal, re-entry and withdrawal of earlier scene targets.
+  Checked live on 2026-12-27 with a test save (story 5200, teleport
+  to 222). The room is announced as "Farplane Abyss". It lists five
+  targets: Save Sphere, Ormi, Logos, Leblanc and Heart of the Farplane.
+  Auto walk reaches Leblanc. Her choice reads "Got any information?",
+  "Can we buy something off you?" and "Nothing!". The shop reads each
+  item with price, owned count and help. The information line is read
+  in full. Walking into the portal reads "Continue onward?" with Yes
+  and No. Choosing No returns field control. The airship return and
+  the later story branches were not checked.
 
 ### Heart of the Farplane and Vegnagun
 
