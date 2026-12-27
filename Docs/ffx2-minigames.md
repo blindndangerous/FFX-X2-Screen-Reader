@@ -622,6 +622,16 @@ and the US help describe five different games.
   and the screen draws none, so a danger reading would have to apply the
   rules on page 11 to fiend position and facing. That rule has not been
   checked live, so the mod does not guess it yet.
+  Second probe 2026-12-26: the board is turn-based. Fiends stand still
+  until the player moves; then helms slide along their row and bombs
+  turn a quarter turn (clockwise in the samples) for about one second.
+  Helm facing follows its direction (0 is +x, 3.14 is −x). In one
+  observed loss the player stopped at x 200 while the helm in that row
+  stopped at x 169 facing +x, so the attack is judged after the turn
+  with the point just ahead of the helm. Helm travel per turn varied
+  from about 44 to 150 units, so the next turn cannot yet be predicted.
+  The player's start column also varies between rounds (x 50, 100, 200).
+  Finding the travel rule needs the event script (nagi0000).
 - **Sky Slots. HUD.** Check bet and remaining credits, then top, middle
   and bottom stops. **Open** are stop acceptance, settling motion and
   payout. Pages 239–240 explain why the
