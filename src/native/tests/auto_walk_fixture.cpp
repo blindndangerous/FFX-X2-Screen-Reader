@@ -3,6 +3,7 @@
 #include "../auto_walk.hpp"
 #include "../log_capture.hpp"
 #include "../pedestal_approach.hpp"
+#include "../pedestal.hpp"
 #include "../nav_audio.hpp"
 #include "../movement_keys.hpp"
 #include "../settings.hpp"
@@ -68,6 +69,16 @@ bool inBattle() {
 bool modMenuActive() { return menu; }
 bool utilityConsoleActive() { return console; }
 bool consent=false;
+PedestalNavigationState fixturePush{};
+PedestalNavigationState capturePedestalNavigationState() {return fixturePush;}
+#ifndef FFX_NAV_CUES_INTEGRATION_TEST
+void cancelPedestal() {fixturePush={};}
+#endif
+bool exitSignal=false;
+bool navigationExitCallback(const Event&,int) {return exitSignal;}
+#ifndef FFX_NAV_CUES_INTEGRATION_TEST
+bool crossedExitBoundary(const InteractionShape&,Point,Point) {return false;}
+#endif
 bool pedestalConsentKey(unsigned scan) { return consent && scan==0x1c; }
 bool pedestalConsentVk(unsigned vk) { return consent && vk==VK_RETURN; }
 uint64_t pedestalConsentButtons() { return consent?pad::bit(pad::South):0; }
@@ -79,11 +90,7 @@ bool pedestalWalkLeg(NavLeg& next,Point pose) {
     if(fixtureContactSteering) {next.start=pose;next.goal=next.final=pedestalContactGoal(next.target,pose);}
     return false;
 }
-bool navigationExitCallback(const Event&,int) {return false;}
-#ifndef FFX_NAV_CUES_INTEGRATION_TEST
-void cancelPedestal() {}
-#endif
-bool pedestalAssistanceActive() {return false;}
+bool pedestalAssistanceActive() {return fixturePush.armed;}
 bool pedestalEntranceApproach(const NativeRouteTarget&) {return false;}
 bool pedestalOwnsWalkStop(const NativeRouteTarget&,const char*) {return false;}
 void pedestalPlayerInput(unsigned vk) {if(vk==VK_DOWN) pedestalSawMovement=true;}
@@ -126,7 +133,6 @@ bool faceNavigationTarget(const NativeRouteTarget&) { ++faceCalls; return faceRe
 const char* faceNavigationTargetReason(const NativeRouteTarget&) {++faceCalls;return faceResult?nullptr:faceReason;}
 #ifndef FFX_NAV_CUES_INTEGRATION_TEST
 double signedZoneEdgeDistanceXZ(const InteractionShape&,Point) {return -.5;}
-bool crossedExitBoundary(const InteractionShape&,Point,Point) {return false;}
 bool inInteractionZone(const NativeInteractionZone& zone,Point p) {
     return zone.valid && zone.talk && distanceXZ(p,zone.center)<=zone.range;
 }
@@ -182,6 +188,23 @@ int main() {
     startAutoWalk(stale,true);
     check(!autoWalkActive() && speech.size()==1,"a changed collision invalidates an approved start");
     speech.clear();
+    begin();stopAutoWalk();fixturePush.armed=true;leg.pendingCollision=true;speech.clear();startAutoWalk(leg,true);
+    check(!autoWalkActive() && !fixturePush.armed && speech.size()==1 &&
+        speech.back()==L"Auto walk unavailable: the route changed. Request the path again.",
+        "a refused start clears idle consent and gives the next action");
+    Event loss;
+    const auto exitWalk=[] {begin();stopAutoWalk();leg.target.fieldExit=true;startAutoWalk();speech.clear();};
+    exitWalk();hooks.at(0x471980)(loss);
+    // A map request can follow in the same field update, so the fork defers
+    // the cue to the next update; the unmatched check below hears it.
+    check(!autoWalkActive() && !keyboard()[0xc8] && speech.empty(),
+        "an unverified exit takeover releases steering and defers its explanation");
+    exitWalk();exitSignal=true;hooks.at(0x471980)(loss);exitSignal=false;frames(2);
+    check(!autoWalkActive() && speech.empty(),"a matching script exit is silent without a map request");
+    exitWalk();hooks.at(0x471980)(loss);frames(2);
+    check(speech.size()==1 && speech.back()==L"Auto walk stopped: player control disabled","unmatched takeover speaks once on the next update");
+    begin();player=leg.final;speech.clear();hooks.at(0x471980)(loss);frames(2);
+    check(!autoWalkActive() && speech.empty(),"an event at the last point owns its message");
     // Recorded timeout position and the on-axis approach for a pedestal at (34, 12).
     begin({34,39.99,3.8});stopAutoWalk();player=leg.start={27.01,39.99,1.32};
     leg.target.pushControl=4;auto& ice=leg.target.zone;
@@ -449,6 +472,19 @@ int main() {
         }
         check(!missingReasons,"arrival rejection names both failing native facing checks");
         faceResult=true;
+        begin({0,0,3});talkTarget();leg.arrivalTicket=91;leg.target.zone.center={0,0,3};leg.target.zone.range=2;
+        player={0,0,3};speech.clear();faceCalls=0;updateAutoWalk();
+        player={0,0,6};bool correction=false;
+        for(unsigned i=0;i<20;++i) {
+            clockValue+=33;updateAutoWalk();
+            if(keyboard()[0xd0]) {correction=true;break;}
+        }
+        check(autoWalkActive() && correction && !faceCalls && speech.empty(),"a late coast walks back along the checked leg");
+        player={0,0,4};frames(3);
+        check(!autoWalkActive() && faceCalls==1 && navArrivalResult==183,"only a rested and faced interaction acknowledges the ticket");
+        begin({0,0,3});talkTarget();leg.arrivalTicket=92;leg.target.zone.center={0,0,3};leg.target.zone.range=2;
+        leg.target.zone.obstacle={0,0,6};leg.target.zone.obstacleRadius=2;player={0,0,9};speech.clear();updateAutoWalk();
+        check(!autoWalkActive() && navArrivalResult==184 && speech.size()==1,"a correction cannot cross the pedestal body");
     }
     begin();leg.pendingObservation=true;updateAutoWalk();
     leg.pendingObservation=false;leg.target.zone.obstacleRadius=5;leg.goal={0,0,10};player={0,0,10};

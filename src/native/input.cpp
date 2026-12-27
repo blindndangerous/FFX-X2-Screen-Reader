@@ -1,6 +1,10 @@
 // Owns bounded native-return command dispatch and context/focus retirement; ordinary pass-through stays separate. See Docs/features/runtime/index.md#input-and-settings and Docs/direct_input_ownership_20261012.md.
 #include "input_device.hpp"
 #include "events.hpp"
+#include "resource_reset.hpp"
+#if FFX2_SUPPORT
+#include "profile.hpp"
+#endif
 #include "utilities.hpp"
 #include "mod_menu.hpp"
 #include "puzzle_solver.hpp"
@@ -14,6 +18,7 @@
 #include "overdrive.hpp"
 #include "wakka.hpp"
 #include "auto_walk.hpp"
+#include "bevelle_rail.hpp"
 #include "pedestal.hpp"
 #include "bevelle_rail.hpp"
 #include "lightning.hpp"
@@ -77,8 +82,16 @@ void received(Event& e) {
     const bool shift=(GetKeyState(VK_SHIFT)&0x8000)!=0;
     if(down && !repeat && !keyboard) autoWalkReaderModifier(((GetKeyState(VK_INSERT) | GetKeyState(VK_CAPITAL) | GetKeyState(VK_NUMPAD0)) & 0x8000) != 0);
     const bool control=(GetKeyState(VK_CONTROL)&0x8000)!=0;
-    const bool systemModifier=vk=='L' && (((GetKeyState(VK_MENU)|GetKeyState(VK_LWIN)|GetKeyState(VK_RWIN))&0x8000)!=0 ||
+    const bool systemModifier=
+#if FFX2_SUPPORT
+        (nativeProfile==NativeProfile::Ffx2 || vk=='L') &&
+#else
+        vk=='L' &&
+#endif
+        (((GetKeyState(VK_MENU)|GetKeyState(VK_LWIN)|GetKeyState(VK_RWIN))&0x8000)!=0 ||
         (message.lParam&(1u<<29)) || message.message==WM_SYSKEYDOWN || message.message==WM_SYSKEYUP);
+    // A movie can start after the last PInput update, before this message.
+    retireModMenuOutsideContext();
     const bool modal=inputDialogActive() || modMenuActive();
     if(down && !repeat) {
         const bool captured=!keyboard && autoWalkReaderChord(vk) ||
@@ -97,7 +110,13 @@ void drainKeys() {
     if(!modEnabled.load()) {for(unsigned i=0;i<64 && queue.tryPop(event);++i) {} return;}
     // One bounded FIFO drain; publications and availability handback never wait.
     for(unsigned count=0;count<64 && queue.tryPop(event);++count)
-      if(event.epoch==generation() && event.revision==inputRevision.load(std::memory_order_acquire) && gameFocused() && event.escape==escMenuActive() && (!event.guard || event.guard())) {
+      if(event.epoch==generation() && event.revision==inputRevision.load(std::memory_order_acquire) && gameFocused() &&
+#if FFX2_SUPPORT
+         (nativeProfile==NativeProfile::Ffx2 || event.escape==escMenuActive()) &&
+#else
+         event.escape==escMenuActive() &&
+#endif
+         (!event.guard || event.guard())) {
         if(event.repeat) {
             if(event.menu==modMenuActive() && !utilityConsoleActive() && repeatShortcutAvailable()) repeatSpeech(false);
         } else if(event.menu) { if(modMenuActive()) modMenuKey(event.vk,event.shift); }
@@ -129,7 +148,12 @@ void inputEvent(Event&) {
     updateBevelleRail();
     if (!utilityConsoleActive() && !modMenuActive()) pumpPuzzleSolver();
 }
-void inputBefore(Event&) { if(observeGameThread()) { updateUtilityContext(); pumpController(); } }
+void inputBefore(Event&) {
+    if(!observeGameThread() || nativeResourceLoading()) return;
+    retireModMenuOutsideContext();
+    if(bevelleRailAutoActive() && !gameFocused()) retireBevelleRail();
+    updateUtilityContext();pumpController();
+}
 void inputAfter(Event&) {
     // Dispatch copied commands at their native input return, without running
     // field movement/utility pumps in a menu update.
@@ -140,6 +164,12 @@ void dispatchHotkey(unsigned vk,bool shift,bool control) {
     if(!modEnabled.load()) return;
 #ifdef FFX_DEV_UTILITIES
     {char event[64];std::snprintf(event,sizeof(event),"vk=0x%02x shift=%d control=%d",vk,shift?1:0,control?1:0);devPipeEvent("key",event);}
+#endif
+#if FFX2_SUPPORT
+    if(nativeProfile==NativeProfile::Ffx2) {
+        if(vk<bindings.size() && bindings[vk].handler) bindings[vk].handler(shift);
+        return;
+    }
 #endif
     if(dispatchBlitzKey(vk,control)) return;
     if(dispatchFieldControlsKey(vk,control)) return;
@@ -173,6 +203,16 @@ void queueKey(unsigned vk, bool shift) {
 bool consumeKey(unsigned vk,bool shift,bool control,bool systemModifier) {
     if(!modEnabled.load() || !nativeGameThread() || !vk || !gameFocused() || utilityConsoleActive()) return false;
     observeInputDevice(false);
+#if FFX2_SUPPORT
+    if(nativeProfile==NativeProfile::Ffx2) {
+        if(!capturesKey(vk,shift,control,systemModifier)) return false;
+        interruptSpeechForInput();
+        // Keep ownership through release even when the bounded queue is full.
+        (void)queue.tryPush({vk,shift,control,generation(),inputRevision.load(std::memory_order_acquire),
+            modMenuActive(),false,false});
+        return true;
+    }
+#endif
     autoWalkPlayerInput(vk);
     if(vk=='L') {
         const bool menu=modMenuActive();
@@ -203,7 +243,12 @@ bool consumeKey(unsigned vk,bool shift,bool control,bool systemModifier) {
 }
 bool capturesKey(unsigned vk,bool shift,bool control,bool systemModifier) {
     if(!modEnabled.load() || !nativeGameThread() || !gameFocused() || utilityConsoleActive()) return false;
+    retireModMenuOutsideContext();
     if(modMenuActive()) return true;
+#if FFX2_SUPPORT
+    if(nativeProfile==NativeProfile::Ffx2)
+        return !shift && !control && !systemModifier && vk<bindings.size() && bindings[vk].handler;
+#endif
     if(vk=='L') return plainRepeatAvailable(shift,control,systemModifier);
     if(blitzCapturesKey(vk,control)) return true;
     if(fieldControlsCapturesKey(vk,control)) return true;
@@ -246,6 +291,14 @@ void installInput() {
     const auto user = GetModuleHandleW(L"user32.dll");
     const char* names[] = {"PeekMessageA", "PeekMessageW", "GetMessageA", "GetMessageW"};
     for (unsigned i = 0; i < 4; ++i) hookAddress(reinterpret_cast<uintptr_t>(GetProcAddress(user, names[i])), FirstMessageHook + i, nullptr, received);
+#if FFX2_SUPPORT
+    if(nativeProfile==NativeProfile::Ffx2) {
+        // hooks.cpp observes the PInput owner before dispatch, even while off.
+        hook(0x225930,nullptr,inputAfter);
+        installDirectInputKeyboard();
+        return;
+    }
+#endif
     // PInput::Update also runs while the save/load UI bypasses the game's
     // field-input aggregator. Refresh SDL before native device reads there.
     hook(0x225930,inputBefore,inputAfter);
@@ -258,6 +311,7 @@ void installInput() {
     installController();
 }
 void resetModInput() {
+    noteBevelleRailInput();
     inputRevision.fetch_add(1);
     escOpeningInput.released();
     Key ignored;for(unsigned i=0;i<64 && queue.tryPop(ignored);++i) {}

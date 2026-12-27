@@ -134,6 +134,8 @@ bool fixturePedestalDriving=false;
 bool pedestalAssistanceActive() {return fixturePedestalDriving;}
 bool pedestalOwnsMovement() {return fixturePedestalDriving;}
 void cancelPedestal() {++pedestalCancels;}
+bool pedestalRailUpdateMatches(unsigned,int,unsigned,unsigned) {return false;}
+void installBevelleRail() {}
 void installPedestal() {}
 
 void preparePedestalZone(Entity&,uintptr_t) {}
@@ -144,6 +146,7 @@ unsigned autoWalkInputRevision() {return fixtureInputRevision;}
 unsigned pedestalConfirmMask() {return 0x20;}
 PedestalNavigationState capturePedestalNavigationState() {return {};}
 bool armPedestalOwned(const NativeRouteTarget&,const UtilityScript&,const PedestalPlan&,bool) {return true;}
+bool pedestalMovementHeld() {return fixturePedestalDriving;}
 void updatePedestalOwnedTarget(const NativeRouteTarget&) {}
 bool testBlitzMirror=false;
 BlitzSnapshot captureBlitzSnapshot(bool,bool) {BlitzSnapshot s;s.epoch=generation();s.valid=s.lobby=testBlitzMirror;return s;}
@@ -591,7 +594,8 @@ int main(int argc, char** argv) {
     });
     try {
     acceptSlide=argc>1 && std::strcmp(argv[1],"--native-slide")==0;
-    if (acceptSlide || (argc > 1 && std::strcmp(argv[1], "--installed-profile") == 0))
+    const bool fallback=argc>1 && std::strcmp(argv[1],"--manual-contact")==0;
+    if (acceptSlide || fallback || (argc > 1 && std::strcmp(argv[1], "--installed-profile") == 0))
         nativeProfile = NativeProfile::Installed;
     for(const auto& spec:extensionSignatures) {
         bool fixed=false; for(const auto& pair:nativeAddresses) if(pair.reference==spec.rva) fixed=true;
@@ -644,9 +648,20 @@ int main(int argc, char** argv) {
     // unstubbed getter runs zeroed fixture memory: the reference profile reads 0xffff
     // (Auto walk then refuses to start) and the installed profile faults.
     stub(0x46c840,reinterpret_cast<void*>(noMessageMode));
-    if(acceptSlide) {
+    if(acceptSlide || fallback) {
         installNavigation();
-        nativeSlideFixture();
+        check(slideAttempted,"installed profile attempts the qualified slide hook");
+        if(acceptSlide) nativeSlideFixture();
+        else {
+            check(!listeners.count(0x43e180),"failed registration leaves the displacement reader available");
+            constexpr unsigned actor=0x2240000,controller=0x2250000;
+            set<uintptr_t>(0x1fc44e4,address(actor));set<unsigned>(0x1fc44e0,1);
+            set<uintptr_t>(0xf00740,address(actor));set<uint16_t>(actor+2,1);
+            set<unsigned>(actor+0x194,0x200);
+            set<uintptr_t>(0xf26ae8,address(controller));set<uint8_t>(controller,2);
+            djoseMovementFixture(actor);
+            std::puts("PASS: displacement fallback, pinned holds, stick noise, re-presses and digital turns.");
+        }
         return 0;
     }
     followupStubs(); navigationIdentityFixtures(); airshipPassageFixtures();

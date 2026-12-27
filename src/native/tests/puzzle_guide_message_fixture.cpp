@@ -48,6 +48,7 @@ std::wstring direction(Point) {unexpectedFixtureCall();}
 void resetNavAudio() {if(!inspectTarget) unexpectedFixtureCall();}
 void routeNavAudio(const std::vector<Point>&,const Entity&) {unexpectedFixtureCall();}
 int setting(Setting) {unexpectedFixtureCall();}
+unsigned settingRevision(Setting) {return 1;}
 bool inInteractionZone(const InteractionZone&,Point) {if(railControlNames) return railInZone;unexpectedFixtureCall();}
 thread_local const char* panelRouteGap=nullptr;
 std::vector<Point> navigationRouteOwned(const Mesh&,Point,const Entity& target,const std::vector<Entity>&,const char**) {

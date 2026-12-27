@@ -1,4 +1,4 @@
-// Round 48c. Replay the recorded X/Z requests, deltas and edge transitions.
+// Replay the recorded X/Z requests, deltas and edge transitions.
 // Runs of similar frames repeat a representative sample. A two-hit record
 // logs one pair, so exercise it with the preceding pair as the other retry.
 template<class Hold,class Step,class Cues>
@@ -18,7 +18,7 @@ void replayDjoseSlides(Hold hold,Step step,Cues cues) {
     cues(1,"Pilgrimage Road first ramp refusal cues immediately");
     run(1,Left|Up,{road},-.927f,.397f,-.235f,.661f);
     run(1,Left|Up,{next},-1.236f,.530f,-.320f,.880f);
-    cues(1,"13:08:42.676 and .744 are one diagonal contact across a shared vertex");
+    cues(1,"the ramp hits 68 ms apart are one diagonal contact across a shared vertex");
 
     const FixtureEdge a{{-6759,-2116,-25711},{-7146,-2117,-24606}},b{{-6507,-2116,-26097},a.a},
         c{{-6010,-2116,-26736},b.a},d{{-5348,-2116,-27177},c.a},
@@ -30,12 +30,12 @@ void replayDjoseSlides(Hold hold,Step step,Cues cues) {
     cues(1,"slide continues through three adjacent Temple edges");
     run(1,Left,{c},-1.412f,-1.275f,.086f,-.111f);
     run(1,0,{c},-1.412f,-1.275f,.086f,-.111f);
-    cues(1,"Down up at .363, Left up at .370 straddle one input sample without a turn");
+    cues(1,"key releases 7 ms apart straddle one input sample without a turn");
     reset();
     run(4,Left|Down,{c},-.242f,-.628f,.213f,-.274f);
     run(1,Left|Down,{c,d},-.685f,-1.775f,.781f,-.505f);
     checkSlidePacket("hits=2 corner=0");
-    cues(1,"13:09:35.744 and .877 are one moving contact, not a four-refusal corner");
+    cues(1,"the two hits 133 ms apart are one moving contact, not a four-refusal corner");
     run(24,Left|Down,{d},-.685f,-1.775f,.352f,-.219f);
     run(54,Left|Down,{e},-.685f,-1.775f,.236f,-.117f);
     run(7,Left|Down,{f},-.685f,-1.775f,.363f,-.249f);
@@ -85,7 +85,7 @@ void replayDjoseSlides(Hold hold,Step step,Cues cues) {
         slideA(gap);
     }
     run(1,Left,{l2,l3},-1.597f,-1.034f,.130f,-.057f);
-    cues(2,"the five changes from 13:15:46.175 to .541 do not renew the contact");
+    cues(2,"the five changes in 366 ms do not renew the contact");
     for(int gap:{5,4,5,4,5,4,5,4,4,5,4,5,4,5,4,5}) {
         run(1,Left,{l2,l3},-1.597f,-1.034f,.130f,-.057f);
         slideA(gap);

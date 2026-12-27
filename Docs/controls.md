@@ -535,13 +535,16 @@ them, such as **7 north, bear left, 4 north**.
 Once in range,
 Backslash says which way to face, such as **Face west**.
 North means ahead relative to the camera. With Auto walk off, turn and confirm
-manually. The fork hides names beginning with “Hidden ” and generic Event
-rows without an actor. The current puzzle guide target remains available.
-The filter uses labels and actor presence, so a needed trigger may be missing.
-Inactive trial controls are identified as inactive. Repeated inactive
-rows for the same native object are listed once.
+manually. With Hide unreachable destinations on, Besaid Cloister targets behind
+verified closed gates appear as those gates open. The entry glyph and other
+available actions can be selected as the trial progresses. Turning the setting
+off shows the full destination list. The fork hides names beginning with
+“Hidden ” and generic Event rows without an actor. The current puzzle guide
+target remains available. The filter uses labels and actor presence, so a
+needed trigger may be missing. Listed inactive rows say “currently inactive.”
+Repeated inactive rows for the same native object are listed once.
 During an active route, a camera cut of more than 45 degrees re-announces the
-next leg using the new camera direction. Slow camera pans do not repeat guidance.
+next leg using the new camera direction. Enable **Camera change cue** in **F8 → Navigation** to hear sudden cuts outside a route. The option defaults Off. Slow camera pans do not repeat guidance.
 
 **Auto walk** in **F8 → Navigation** defaults **Off**. Turn it **On**, select a
 destination, then press **Backslash** to walk its current collision route.
@@ -658,8 +661,15 @@ the north for the second.
 
 Sphere placement and removal use the separate
 **Pedestal sphere recess** destination. Upper Djose and Zanarkand one-shot
-animations remain distinct from held push actions. Bevelle rail turns and
-Zanarkand floor patterns retain their ordinary guide actions.
+animations remain distinct from held push actions. In Bevelle, read the
+current trial step for the boarding direction. With **Auto walk** on, choose
+**Read path to current step** to assist the selected ride. At a platform,
+hold the stated direction to board. The assist confirms the turns for that
+destination. Use manual movement, Confirm or the Auto walk stop command to
+take over. With Auto walk off, confirm turns yourself when the junction cue
+sounds. For the optional chest, walk into the rail pedestal call point, then
+board at the upper platform. Zanarkand floor patterns retain their ordinary
+guide actions.
 
 Swimming **Return to ship** and **Dive** prompts announce their native button
 bindings; **Examine** announces the configured Confirm control. With standard
@@ -681,6 +691,12 @@ least two steps higher or lower. Route directions keep compass words.
 Beacon guidance follows the selected reachable route immediately when enabled.
 Wall tones also begin on the current map when enabled, even without a selected
 route. They pause outside the focused field; no map reload is needed.
+You hear **Movement blocked** once when a wall or ledge stops or deflects
+your movement. You can still slide along it. Keep holding the same direction
+along a curved wall and the cue stays quiet. Turn, reach a different wall,
+or release and press again to hear the next contact. On game versions without
+direct collision feedback, the cue depends on how much you slow down.
+
 You hear **Movement blocked** once when a wall or ledge stops or deflects
 your movement. You can still slide along it. Keep holding the same direction
 along a curved wall and the cue stays quiet. Turn, reach a different wall,

@@ -161,6 +161,8 @@ std::wstring describePedestalPlan(const PedestalPlan& plan,Point position,const 
         position=m.goal;
     }
     if(parts.empty()) return L"The pedestal is in position.";
+    if(plan.moves.front().mode==PushMode::Crossing)
+        return L"Push "+join(parts,L", then ")+L". Walk onto the entrance track to board.";
     const bool single=plan.moves.front().mode==PushMode::Single;
     if(single) return L"Press "+action+L" once to push "+join(parts,L", then ")+L".";
     if(plan.moves.front().mode==PushMode::Crossing)

@@ -417,6 +417,24 @@ int main() {
             !recess.inactive && recess.name==L"Pedestal sphere recess","integral sphere sockets retain separate ordinary Confirm destinations");
         armPedestal(recess); check(frame(0x20)==0x20,"sphere recess preserves ordinary Confirm without claiming push assistance");
     }
+    for(double stride:{0.0,.6}) {
+        auto test=setup(1,7,{-14,40,-65});values[0x5c0000cc]=1;ready(test);frame();
+        const auto actor=read<uintptr_t>(worker(7)+0x9c);
+        for(unsigned i=1;i<=3;++i) {
+            disable(7,4,0x12ab);position(actor,{-14,40,-65-stride*i});
+            complete(7,4);restore();frame();frame();
+            check(capturePedestalNavigationState().armed==(i<3),"only completed short pushes count toward manual recovery");
+        }
+        check(!spoken.empty() && spoken.back().find(stride?L"Pedestal push keeps stopping":L"Pedestal push did not start")==0,
+            "distinguish no movement from repeated short pushes");
+    }
+    {
+        auto test=setup(1,7,{-14,40,-65});values[0x5c0000cc]=1;ready(test);frame();
+        for(unsigned i=0;i<31;++i) {pedestalTestClock+=500;frame();}
+        check(!capturePedestalNavigationState().armed && !spoken.empty() &&
+            spoken.back().find(L"from the north side to push it manually.")!=std::wstring::npos,
+            "existing approach progress cap names the manual push side");
+    }
     auto target=setup(1,7,{-14.4117,40,-65.6}); values[0x5c0000cc]=1; ready(target);
     check(pedestalConsentKey(0x39) && pedestalConsentKey(0x2c) && !pedestalConsentKey(0x1c) && pedestalConsentButtons()==pad::bit(pad::East),"configured Space/alternate push and physical B publish consent separately from Confirm");
     check(pedestalInstruction(target).find(L"Walk into the pedestal")!=std::wstring::npos,"walk-contact instruction does not require the push key");
@@ -578,6 +596,18 @@ int main() {
     disable(29,1,0xe2ad); signal(29,1,0xe2d5); check(frame()==0,"Macalania releases direction after scripted launch");
     values[0x0c0000a3]=1; complete(1,10); check(frame()==0,"Macalania completion drains held Confirm instead of launching next puzzle stage");
     target=setup(4,1,{34,39,12});values[0x0c0000c6]=values[0x0c000096]=values[0x0c000097]=4;ready(target);
+    walking=true;frame(0);write<uint16_t>(address(0xf27080),0x2000);disable(29,1,0xe2ad);
+    check((read<uint16_t>(address(0xf27080))&0xf000)==0 && !walking && capturePedestalNavigationState().armed,
+        "an unheld Macalania contact cannot use the walk direction or disarm the push");
+    restore();frame(0);
+    position(playerActor(),target.zone.center);
+    const auto beforeFacing=faces;
+    for(unsigned i=0;i<4;++i) check(frame()==0x2000,"held Macalania direction survives until native launch");
+    check(faces==beforeFacing+1,"the push faces once on entry to the stand");
+    position(playerActor(),{34,39,4.5});
+    check(frame()==0x2000 && !walking,"native contact inside the stand keeps pushing inward on axis");
+    frame(0);
+    target=setup(4,1,{34,39,12});values[0x0c0000c6]=values[0x0c000096]=values[0x0c000097]=4;ready(target);
     position(playerActor(),target.zone.center);
     check(frame()==0x2000,"Macalania offers the push direction before motion is committed");
     const auto beforeRelease=spoken.size();
@@ -662,6 +692,20 @@ int main() {
         "the automatic entrance never asks the player to hold a key");
     armPedestal(target,true);pedestalPlayerInput(VK_LEFT);
     check(frame(0)==0 && !capturePedestalNavigationState().armed && starts==entrances+1,"manual movement cancels before another crossing");
+
+    target=setup(7,13,{-20.26033,-460.016,-36.25044});
+    write<uint8_t>(read<uintptr_t>(worker(39)),2);
+    position(worker(39)+0x54c,{-30.253,-459.998,-44.302});
+    position(worker(39)+0x57c,{-9.742,-459.998,-44.302});
+    refreshTargetZone(target,worker(13),1);
+    OwnedNavTarget entrance;
+    check(captureOwnedNavTarget(target,entrance),"verified entrance staging fits the owned route");
+    armPedestalOwned(entrance.native,script,currentPedestalPlan(target),true);
+    position(playerActor(),target.zone.center);
+    check(frame(0)==0 && walking,"an explicit entrance path crosses after the stand without held Confirm");
+    ++inputRevision;
+    check(frame(0)==0 && !walking && !capturePedestalNavigationState().armed,
+        "manual input retires the entrance action before another synthetic move");
     target=setup(1,7,{-14.4117,40,-65.6}); values[0x5c0000cc]=1;
     write<unsigned>(base+0x1600000+0x60+5*4,29); ready(target);
     check(!pedestalConsentKey(0xc8),"movement-overlapping push never disables manual movement priority");

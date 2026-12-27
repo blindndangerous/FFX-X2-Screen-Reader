@@ -63,6 +63,7 @@ if /I "%~1"=="--atel-resources" goto atelresources
 if /I "%~1"=="--settings-defaults" goto settingsdefaults
 if /I "%~1"=="--utilities" goto utilities
 if /I "%~1"=="--pedestal" goto pedestal
+if /I "%~1"=="--bevelle-rail" goto bevellerail
 if /I "%~1"=="--reachability" goto reachability
 if /I "%~1"=="--profile" goto profile
 if /I "%~1"=="--startup" goto startup
@@ -87,6 +88,20 @@ if /I "%~1"=="--fixture-runtime" goto success
 python "%REPO_ROOT%\src\puzzles\tests\test_header_output.py"
 if errorlevel 1 goto failed
 echo PASS: puzzle generator overwrite protection
+:ffx2
+cl /nologo /W4 /WX /EHsc /std:c++17 /MT /DFFX2_SUPPORT=1 /I"%MINHOOK_ROOT%\include" /Fe:ffx2_boot_fixture.exe "%TEST_SRC%ffx2_boot_fixture.cpp" "%TEST_SRC%..\x2_boot.cpp" "%TEST_SRC%..\profile.cpp" "%TEST_SRC%..\mod_toggle.cpp" /link advapi32.lib user32.lib
+if errorlevel 1 goto failed
+.\ffx2_boot_fixture.exe
+if errorlevel 1 goto failed
+cl /nologo /W4 /EHa /std:c++17 /MT /DFFX_READER_TEST /DFFX2_SUPPORT=1 /Fe:ffx2_input_fixture.exe "%TEST_SRC%input_fixture.cpp" "%TEST_SRC%..\input.cpp" "%TEST_SRC%..\direct_input.cpp" /link user32.lib dxguid.lib
+if errorlevel 1 goto failed
+.\ffx2_input_fixture.exe
+if errorlevel 1 goto failed
+cl /nologo /W4 /EHsc /std:c++17 /MT /DFFX_READER_TEST /DFFX_ACCESSIBILITY_TEST /DFFX2_SUPPORT=1 /Fe:ffx2_accessibility_fixture.exe "%TEST_SRC%accessibility_fixture.cpp" "%TEST_SRC%..\mod_menu.cpp" "%TEST_SRC%..\game_binding_input.cpp" "%TEST_SRC%..\text_plan.cpp" "%TEST_SRC%..\settings.cpp" "%TEST_SRC%..\controller_bindings.cpp" "%TEST_SRC%..\utility_text.cpp" "%TEST_SRC%..\utility_text_plans.cpp" /link user32.lib
+if errorlevel 1 goto failed
+.\ffx2_accessibility_fixture.exe
+if errorlevel 1 goto failed
+if /I "%~1"=="--ffx2" goto success
 :menuspeech
 cl /nologo /W4 /WX /EHa /std:c++17 /MT /DFFX_READER_TEST /Fe:menu_speech_fixture.exe "%TEST_SRC%menu_speech_fixture.cpp" "%TEST_SRC%..\esc_details.cpp" "%TEST_SRC%..\esc_capture.cpp" "%TEST_SRC%..\naming.cpp" "%TEST_SRC%..\field_menus.cpp" "%TEST_SRC%..\game_context.cpp" "%TEST_SRC%..\system_menus.cpp" "%TEST_SRC%..\text_plan.cpp" "%TEST_SRC%..\ready_game_text.cpp" "%TEST_SRC%..\system_menu_capture.cpp" "%TEST_SRC%..\selection_details.cpp" "%TEST_SRC%..\ready_text.cpp" "%TEST_SRC%..\text.cpp" "%TEST_SRC%..\game_text.cpp" "%TEST_SRC%..\settings.cpp" "%TEST_SRC%..\owned_retirement.cpp" /link user32.lib
 if not "%errorlevel%"=="0" goto failed
@@ -393,6 +408,8 @@ popd
 if not "%READER_BUILD_RC%"=="0" goto failed
 .\reader_fixture.exe --native-slide
 if not "%errorlevel%"=="0" goto failed
+.\reader_fixture.exe --manual-contact
+if not "%errorlevel%"=="0" goto failed
 .\reader_fixture.exe
 if not "%errorlevel%"=="0" goto failed
 .\reader_fixture.exe --installed-profile
@@ -499,6 +516,12 @@ if not "%errorlevel%"=="0" goto failed
 .\route_format_fixture.exe
 if not "%errorlevel%"=="0" goto failed
 if /I "%~1"=="--navigation-geometry" goto success
+:bevellerail
+cl /nologo /W4 /WX /EHsc /std:c++17 /MT /Fe:bevelle_rail_fixture.exe "%TEST_SRC%bevelle_rail_fixture.cpp" "%TEST_SRC%..\bevelle_rail_plan.cpp"
+if errorlevel 1 goto failed
+.\bevelle_rail_fixture.exe
+if errorlevel 1 goto failed
+if /I "%~1"=="--bevelle-rail" goto success
 :pedestal
 cl /nologo /W4 /EHa /std:c++17 /MT /DFFX_READER_TEST /DFFX_RETIREMENT_TEST /Fe:pedestal_walk_fixture.exe "%TEST_SRC%pedestal_walk_fixture.cpp" "%TEST_SRC%..\pedestal_rules.cpp" "%TEST_SRC%..\pedestal_state.cpp" "%TEST_SRC%..\pedestal_keys.cpp" "%TEST_SRC%..\game_binding_input.cpp" "%TEST_SRC%..\pedestal_input.cpp" "%TEST_SRC%..\auto_walk.cpp" "%TEST_SRC%..\nav_interactions.cpp" "%TEST_SRC%..\nav_geometry.cpp" "%TEST_SRC%..\nav_zones.cpp" "%TEST_SRC%..\owned_retirement.cpp" /link user32.lib
 if errorlevel 1 goto failed

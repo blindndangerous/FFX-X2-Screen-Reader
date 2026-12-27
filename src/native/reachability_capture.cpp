@@ -44,15 +44,24 @@ reach::Target target(const Entity& e,bool ownedFacts=false) {
         std::copy(e.zone.competing.begin(),e.zone.competing.end(),t.competing.begin()); }
     return t;
 }
-// Native contact heights depend on the animated body even at a fixed floor
-// pose. Compare each refresh to the original request, never to the last bob.
-// The worker cache and native-owner verdict checks still use exact targets.
+// Use a conservative band for the worker's non-exit endpoint proof. Only
+// observations inside that same band can borrow its unreachable verdict.
+reach::Target ownedProofTarget(const Entity& entity) {
+    auto proof=target(entity,true);
+    if(!proof.exit && proof.contactRadius>0 && proof.maxY-proof.minY>=2*reach::IdleContactTolerance &&
+        std::isfinite(proof.minY) && std::isfinite(proof.maxY)) {
+        proof.minY-=reach::IdleContactTolerance;
+        proof.maxY+=reach::IdleContactTolerance;
+        proof.contactEnvelope=true;
+    }
+    return proof;
+}
 bool matchesOwnedRequest(const reach::Target& requested,reach::Target observed) {
-    constexpr double idleTolerance=.1;
-    if(requested.contactRadius>0 && observed.minY<=observed.maxY &&
-        std::abs(requested.minY-observed.minY)<=idleTolerance &&
-        std::abs(requested.maxY-observed.maxY)<=idleTolerance) {
-        observed.minY=requested.minY;observed.maxY=requested.maxY;
+    if(requested.contactEnvelope && observed.minY<=observed.maxY &&
+        observed.minY>=requested.minY && observed.maxY<=requested.maxY &&
+        observed.minY<=requested.minY+2*reach::IdleContactTolerance &&
+        observed.maxY>=requested.maxY-2*reach::IdleContactTolerance) {
+        observed.minY=requested.minY;observed.maxY=requested.maxY;observed.contactEnvelope=true;
     }
     return reach::sameTarget(requested,observed);
 }
@@ -118,7 +127,7 @@ void requestOwnedReachability(const nav::Scene& observation,std::vector<Entity>&
     auto& copied=reach::snapshot(slot);copied.context=observation.geometry;copied.count=static_cast<unsigned>(entities.size());
     copied.request=reach::latest.load(std::memory_order_acquire);copied.capturedAt=GetTickCount64();
     reach::Geometry cached;copied.geometryCopied=!reach::cachedGeometryReady.tryRead(cached) || !reach::sameGeometry(cached,copied.context.geometry);
-    for(unsigned i=0;i<copied.count;++i) {copied.targets[i]=target(entities[i],true);previous.targets[i]=copied.targets[i];}
+    for(unsigned i=0;i<copied.count;++i) {copied.targets[i]=ownedProofTarget(entities[i]);previous.targets[i]=copied.targets[i];}
     if(copied.geometryCopied) {
         std::copy(observation.triangles.begin(),observation.triangles.begin()+copied.context.geometry.count,copied.triangles.begin());
         std::copy(observation.vertices.begin(),observation.vertices.begin()+copied.context.geometry.vertexCount,copied.vertices.begin());

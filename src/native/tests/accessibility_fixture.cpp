@@ -8,6 +8,9 @@
 #include "../settings.hpp"
 #include "../speech_backends.hpp"
 #include "../mod_menu.hpp"
+#if FFX2_SUPPORT
+#include "../profile.hpp"
+#endif
 #include "../minigame_completion.hpp"
 #include "../zanarkand_patterns.hpp"
 #include "../sin_collection.hpp"
@@ -58,9 +61,10 @@ std::wstring join(const std::vector<std::wstring>& parts,const wchar_t* separato
 }
 Handler titleWrite=nullptr;
 bool hook(unsigned rva,Handler,Handler after) {if(rva==0x4713a0) titleWrite=after;return true;}
+uint16_t fixtureRoom=100;
+uint8_t fixtureFieldControl=2;
+uintptr_t fixtureField=reinterpret_cast<uintptr_t>(&fixtureFieldControl);
 struct TitleFixture {
-    uint16_t room=23;
-    uintptr_t controller=1;
     uint8_t worker[0xa0]{},signal[16]{},chunk[5440]{};
     unsigned serial=1,checksum=0x0ca3a036,resets=0;
     int idle=0;
@@ -91,7 +95,7 @@ bool readyAtelIdentity(uintptr_t chunk,AtelIdentity& out) {
     strcpy_s(out.name,"test20");return chunk==title.base();
 }
 bool captureUtilityWorker(const UtilityScript& s,unsigned local,uintptr_t& w) noexcept {
-    w=title.owner();return s.controller==title.controller && s.chunk==title.base() && s.allocationSerial==title.serial && local==4;
+    w=title.owner();return s.controller==fixtureField && s.chunk==title.base() && s.allocationSerial==title.serial && local==4;
 }
 bool readyAtelDeclarationAt(uintptr_t chunk,unsigned header,unsigned index,unsigned& low,unsigned& high) {
     low=0x56000000;high=1;return chunk==title.base() && header==100 && index==4;
@@ -104,10 +108,19 @@ unsigned fixtureMenuLanguage=1;
 unsigned __cdecl menuLanguage() {return fixtureMenuLanguage;}
 std::array<uint8_t,100> configScans{};
 struct KeyboardConfig { uint8_t prefix[0x60]{}; std::array<unsigned,75> ids{}; } keyboardConfig;
+uintptr_t fixtureActor=1;
+bool fixtureMovie=false;
+bool nativeMoviePlaying() {return fixtureMovie;}
+int __cdecl fixtureSceneMode() {return 0;}
 uintptr_t configAddress=reinterpret_cast<uintptr_t>(&keyboardConfig);
 uintptr_t address(unsigned rva) {
-    if(rva==0xd2ca90) return reinterpret_cast<uintptr_t>(&title.room);
-    if(rva==0xf26ae8) return reinterpret_cast<uintptr_t>(&title.controller);
+#if FFX2_SUPPORT
+    if(nativeProfile==NativeProfile::Ffx2) {std::fputs("FAIL: FFX address in X-2 settings\n",stderr);std::exit(1);}
+#endif
+    if(rva==0xd2ca90) return reinterpret_cast<uintptr_t>(&fixtureRoom);
+    if(rva==0xf26ae8) return reinterpret_cast<uintptr_t>(&fixtureField);
+    if(rva==0xf00740) return reinterpret_cast<uintptr_t>(&fixtureActor);
+    if(rva==0x46c840) return reinterpret_cast<uintptr_t>(&fixtureSceneMode);
     if(rva==0x4713a0) return reinterpret_cast<uintptr_t>(resetIdle);
     if(rva==0x241290) return reinterpret_cast<uintptr_t>(menuLanguage);
     if(rva==0x1efb504) return reinterpret_cast<uintptr_t>(&configAddress);
@@ -118,6 +131,18 @@ bool copy(uintptr_t source,void* target,size_t bytes) {
     const auto base=reinterpret_cast<uintptr_t>(&title);
     if(source>=base && source-base<sizeof(title) && bytes<=sizeof(title)-(source-base)) {
         std::memcpy(target,reinterpret_cast<void*>(source),bytes);return true;
+    }
+    if(source==reinterpret_cast<uintptr_t>(&fixtureField) && bytes==sizeof(fixtureField)) {
+        std::memcpy(target,&fixtureField,bytes);return true;
+    }
+    if(source==reinterpret_cast<uintptr_t>(&fixtureFieldControl) && bytes==sizeof(fixtureFieldControl)) {
+        std::memcpy(target,&fixtureFieldControl,bytes);return true;
+    }
+    if(source==reinterpret_cast<uintptr_t>(&fixtureActor) && bytes==sizeof(fixtureActor)) {
+        std::memcpy(target,&fixtureActor,bytes);return true;
+    }
+    if(source==reinterpret_cast<uintptr_t>(&fixtureRoom) && bytes==sizeof(fixtureRoom)) {
+        std::memcpy(target,&fixtureRoom,bytes);return true;
     }
     if(source==reinterpret_cast<uintptr_t>(&configAddress) && bytes==sizeof(configAddress)) {
         std::memcpy(target,&configAddress,bytes);return true;
@@ -356,7 +381,23 @@ int main() {
     check(gesture.update(0,25000)==0 && gesture.update(0,18000)==0,"stick hysteresis");
     check(gesture.update(0,0)==-1 && gesture.update(-25000,0)==2,"stick gesture rearm");
     resetControllerBindings(); setSetting(Setting::Speech,1);
-    installModMenu(); setSetting(Setting::MenuIndex,1); setSetting(Setting::AutoDetail,0); setSetting(Setting::Beacon,0); setSetting(Setting::AutoWalk,0);
+    installModMenu();
+    fixtureRoom=23;fixtureFieldControl=0;
+    check(contexts.at(VK_F8)(),"settings are available on the native title screen");
+    pressForTest(VK_F8,false);check(modMenuActive(),"title F8 opens the settings menu");
+    const auto beforeMovie=said.size();
+    fixtureMovie=true;retireModMenuOutsideContext();
+    check(!modMenuActive() && !captured && said.size()==beforeMovie && !contexts.at(VK_F8)(),
+        "a movie silently releases an open settings menu and F8 passes through");
+    fixtureMovie=false;fixtureRoom=0x15c;
+    check(!contexts.at(VK_F8)(),"the attract route does not reopen the settings menu");
+    fixtureRoom=100;
+    check(!contexts.at(VK_F8)(),"script-owned field control cannot open the settings menu");
+    scene=6;check(contexts.at(VK_F8)(),"a native field menu can open the settings menu");
+    scene=0;fixtureFieldControl=2;
+    check(contexts.at(VK_F8)(),"ordinary controllable field retains F8");
+    said.clear();
+    setSetting(Setting::MenuIndex,1); setSetting(Setting::AutoDetail,0); setSetting(Setting::Beacon,0); setSetting(Setting::AutoWalk,0);
     pressForTest(VK_F6,false);
     check(navUpdates==1 && !navPaused,"F6 on immediately refreshes the route without movement");
     pressForTest(VK_F6,false);
@@ -491,7 +532,7 @@ int main() {
     menuKeyForTest(VK_RETURN);
     check(said.back().find(L"Accessibility mod menu. Navigation audio, submenu")==0 && captured,"Back returns to the audio entry without closing settings");
     selectRow(L"Navigation, submenu"); menuKeyForTest(VK_RETURN);
-    check(said.back()==L"Navigation. Auto walk: Off, 1 of 7","Auto walk is first in the named Navigation submenu");
+    check(said.back()==L"Navigation. Auto walk: Off, 1 of 8","Auto walk is first in the named Navigation submenu");
     check(settingInfo(Setting::HiddenAirshipDestinations).initial==0 && !hiddenAirshipMenuAvailable(),"hidden airship picker is unavailable by default");
     selectRow(L"Enable hidden destinations menu for airship map:");
     check(said.back().find(L"Enable hidden destinations menu for airship map: Off")==0,"default-off setting remains visible without exposing its picker action");
@@ -523,7 +564,7 @@ int main() {
     drainSettingsForTest();loadSettings(); check(setting(Setting::PartialSteps)==1,"partial-distance choice survives reload");
     menuKeyForTest(VK_LEFT); check(setting(Setting::PartialSteps)==0,"whole distances can be restored");
     selectRow(L"Clock directions:"); check(said.back().find(L"Clock directions: Off")!=std::wstring::npos,"clock directions default Off and keep compass words");
-    check(said.back().find(L"6 of 8")!=std::wstring::npos,"clock directions is the last Navigation setting, before the airship submenu");
+    check(said.back().find(L"6 of 9")!=std::wstring::npos,"clock directions retains its original Navigation position");
     menuKeyForTest(VK_RIGHT); check(setting(Setting::ClockDirections)==1 && said.back().find(L"Clock directions: On")!=std::wstring::npos,"F8 exposes the clock directions toggle");
     drainSettingsForTest();loadSettings(); check(setting(Setting::ClockDirections)==1,"clock directions choice survives reload");
     menuKeyForTest(VK_LEFT); check(!setting(Setting::ClockDirections),"compass words can be restored");
@@ -670,6 +711,9 @@ int main() {
     pressForTest(VK_F8,false); selectRow(L"Navigation, submenu"); menuKeyForTest(VK_RETURN); ++epoch; menuKeyForTest(VK_DOWN);
     check(!modMenuActive() && !captured,"a generation change closes submenus and releases capture");
     trialPresent=false;nav::fixtureWaiting=true;
+    check(!contexts[VK_F9]() && !contexts[VK_F10]() && !contexts[VK_F11](),
+        "pending data on an ordinary field does not reserve guide keys");
+    fixtureRoom=122;
     check(contexts[VK_F9]() && contexts[VK_F10]() && contexts[VK_F11]() && !contexts[VK_F11|0x100](),
         "the first pending field snapshot reserves guide keys ahead of the no-guide chord");
     pressForTest(VK_F9,false);check(puzzleAction==L"previous","waiting F9 asks the guide");
@@ -677,7 +721,7 @@ int main() {
     pressForTest(VK_F11,false);check(puzzleAction==L"step","waiting F11 reads the guide instead of repeating");
     pressForTest(VK_F11,true);check(puzzleAction==L"expected","waiting Shift F11 asks the guide for expected progress");
     fixtureEsc=true;check(!contexts[VK_F9]() && !contexts[VK_F10](),"pending field does not take guide keys in Escape");fixtureEsc=false;
-    nav::fixtureWaiting=false;
+    nav::fixtureWaiting=false;fixtureRoom=100;
     const auto beforeRepeat=repeats; pressForTest(VK_F11,false);
     check(repeats==beforeRepeat,"F11 is handed back on the ordinary field after leaving a trial");
     check(keys.count(VK_F11|0x100)!=0,"Shift F11 registers its ordinary-field guide explanation chord");
@@ -741,9 +785,7 @@ int main() {
     menuKeyForTest(VK_RETURN);patternReady=false;menuKeyForTest(VK_DOWN);check(!modMenuActive(),"retired pattern context closes the review buffer");
     fixtureZanarkand=false;pressForTest(VK_F8);selectRow(L"Miscellaneous, submenu");menuKeyForTest(VK_RETURN);selectRow(L"Cloister of Trials, submenu");menuKeyForTest(VK_RETURN);menuKeyForTest(VK_END);
     check(said.back()==L"Back, 7 of 7","other trials keep their existing menu without a Zanarkand review entry");menuKeyForTest(VK_F8);
-    puts("PASS: modifier ownership, focus/neutral drain, gestures, spoken menu, settings persistence, reel-choice routing, bindings and scoped Zanarkand glyph review.");
-    drainSettingsForTest();
-    title.setup();title.idle=1198;title.tick();title.drain();
+    fixtureRoom=23;title.setup();title.idle=1198;title.tick();title.drain();
     check(title.idle==1199,"closed F8 leaves title inactivity untouched");
     pressForTest(VK_F8);title.tick();
     check(title.idle==1200,"title reset waits for the native return boundary");
@@ -752,7 +794,7 @@ int main() {
     selectRow(L"Miscellaneous, submenu");menuKeyForTest(VK_RETURN);
     for(int i=0;i<2401;++i) {title.tick();title.drain();}
     check(title.idle==0 && title.resets==2402 && modMenuActive(),"an idle F8 submenu survives two demo periods");
-    title.room=349;title.tick();title.drain();title.room=23;
+    fixtureRoom=349;title.tick();title.drain();fixtureRoom=23;
     title.checksum^=1;title.tick();title.drain();title.checksum^=1;
     title.chunk[232]=4;title.tick();title.drain();title.chunk[232]=0;
     title.signal[8]=3;title.tick();title.drain();title.signal[8]=2;
@@ -762,6 +804,31 @@ int main() {
     title.idle=0;
     for(int i=0;i<1200;++i) {title.tick();title.drain();}
     check(title.idle==1200,"normal title demo resumes after F8 closes");
+    fixtureRoom=100;
     puts("PASS: title idle counter follows F8 ownership and the native title script.");
+#if FFX2_SUPPORT
+    nativeProfile=NativeProfile::Ffx2;
+    keys.clear();contexts.clear();installModMenu();
+    check(keys.size()==1 && keys.count(VK_F8),"only X-2 settings registered");
+    setSetting(Setting::Speech,1);setSetting(Setting::MenuIndex,1);
+    const auto updates=navUpdates;
+    pressForTest(VK_F8);
+    check(captured && said.back()==L"Accessibility mod menu. Speech: On, 1 of 3","speech-only menu opens");
+    menuKeyForTest('I');menuKeyForTest(VK_OEM_2,true);
+    menuKeyForTest(VK_F6);menuKeyForTest(VK_F7);
+    menuKeyForTest(VK_LEFT);check(!setting(Setting::Speech),"speech off");
+    menuKeyForTest(VK_RIGHT);check(setting(Setting::Speech),"speech on");
+    menuKeyForTest(VK_DOWN);menuKeyForTest(VK_RETURN);
+    check(said.back().find(L"Speech options. Speak punctuation names: ")==0,"speech options open");
+    menuKeyForTest('I');menuKeyForTest(VK_ESCAPE);
+    check(said.back()==L"Accessibility mod menu. Speech options, submenu, 2 of 3","restore parent focus");
+    menuKeyForTest(VK_END);menuKeyForTest(VK_RETURN);
+    check(!captured && !modMenuActive() && navUpdates==updates,"close without a field refresh");
+    pressForTest(VK_F8);const auto beforeReset=said.size();resetModMenu();drainSpeechDomainsForTest();
+    check(!captured && !modMenuActive() && said.size()==beforeReset,"load silently retires modal focus");
+    puts("PASS: FFX-2 F8 menu, descriptions, speech changes, focus return and reset.");
+#endif
+    puts("PASS: modifier ownership, focus/neutral drain, gestures, spoken menu, settings persistence, reel-choice routing, bindings and scoped Zanarkand glyph review.");
+    drainSettingsForTest();
     DeleteFileW(testIni.c_str());
 }

@@ -1,4 +1,5 @@
 #pragma once
+#include <cmath>
 #include <string>
 #include <cmath>
 // Spoken outcome of a navigation action whose native checks failed. Kept
@@ -46,10 +47,16 @@ template<class Point> bool destinationMoving(unsigned beforeModel,const Point& b
     return beforeModel && beforeModel==nowModel && nowAt>beforeAt && nowAt-beforeAt<=1000 &&
         std::isfinite(before.x) && std::isfinite(before.y) && std::isfinite(before.z) &&
         std::isfinite(now.x) && std::isfinite(now.y) && std::isfinite(now.z) &&
-        (std::abs(before.x-now.x)>.01 || std::abs(before.y-now.y)>.01 || std::abs(before.z-now.z)>.01);
+        std::hypot(before.x-now.x,before.z-now.z)>.1;
 }
+// Named form: the fork reads the destination name before the manual route.
 inline std::wstring movingRouteText(const std::wstring& name,const std::wstring& directions) {
     auto text=L"Auto walk unavailable: "+name+L" is moving.";
+    if(!directions.empty()) text+=L" Route: "+directions;
+    return text;
+}
+inline std::wstring movingRouteText(const std::wstring& directions) {
+    std::wstring text=L"Auto walk unavailable: the destination is moving.";
     if(!directions.empty()) text+=L" Route: "+directions;
     return text;
 }

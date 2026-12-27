@@ -1,4 +1,7 @@
 #include "settings.hpp"
+#if FFX2_SUPPORT
+#include "profile.hpp"
+#endif
 #include "menu_list_text.hpp"
 #include <atomic>
 #include <algorithm>
@@ -46,7 +49,8 @@ constexpr SettingInfo options[] = {
     {L"Automatically read extra info",L"Read the visible extra-information pane automatically. Independent of Autodetail. U repeats extra information; I repeats the selected description.",L"auto_extra_info",0,0,1,1},
     {L"Unavailable cue",unavailableCueHelp,L"unavailable_cue",0,0,1,1},
     {L"Sphere Grid node numbers",L"Say node numbers after Sphere Grid node names. Directions that require F6 always give the number to enter.",L"sphere_node_numbers",1,0,1,1},
-    {L"Clock directions",L"Give destination directions as a clock position relative to the camera, such as 2 o'clock, and say above or below when the destination is at least two steps higher or lower. Off keeps compass words. Route directions always use compass words.",L"clock_directions",0,0,1,1}
+    {L"Clock directions",L"Give destination directions as a clock position relative to the camera, such as 2 o'clock, and say above or below when the destination is at least two steps higher or lower. Off keeps compass words. Route directions always use compass words.",L"clock_directions",0,0,1,1},
+    {L"Camera change cue",L"Announce sudden camera changes outside an active route.",L"camera_cuts",0,0,1,1}
 };
 static_assert(_countof(options)==static_cast<unsigned>(Setting::Count));
 std::atomic<int> values[_countof(options)];
@@ -163,6 +167,9 @@ std::wstring settingsPath() {
 #ifdef FFX_ACCESSIBILITY_TEST
     return result.substr(0,slash+1)+L"FFXAccessibility.fixture-"+std::to_wstring(GetCurrentProcessId())+L".ini";
 #else
+#if FFX2_SUPPORT
+    if(ffx2Executable(path)) return result.substr(0,slash+1)+L"FFX2Accessibility.ini";
+#endif
     return result.substr(0,slash+1)+L"FFXAccessibility.ini";
 #endif
 }

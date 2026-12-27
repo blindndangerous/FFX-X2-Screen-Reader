@@ -18,7 +18,7 @@ struct FixtureEdge {
     }
     FixtureEdge(Vertex from,Vertex to):a(from),b(to) {}
 };
-#include "native_slide_r49.inc"
+#include "djose_slide_replays.inc"
 // Synthetic field with the controlled actor in slot one. Drive the actual
 // nested callbacks and overwrite the shared vertices before movement returns.
 void nativeSlideFixture() {

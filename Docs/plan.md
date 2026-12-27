@@ -102,6 +102,96 @@ A recurrence needs the first cancellation source, physical input before
 steering, input revision and walk state from the same update. Keep the
 existing movement, Escape and controller cancellation rules.
 
+## PRs 49 through 73 and FFX-2 development
+
+The owner approved integrating the reviewed scope and accepting the
+contributor's existing testing. This checkpoint uses the combined build and
+targeted integration checks. FFX is uninstalled on the development host.
+
+- #49 through #63 and #67 integrate scoped reachability, trial key and exit
+  identity, Escape and controller Help, pedestal assistance, arrival feedback,
+  wall cues, push bindings, and build changes. Trial keys stay reserved during
+  a pending field snapshot only in a known trial room. Idle contact results
+  keep the native room and gate identity.
+- #64 restricts the moving-target fallback to actual horizontal NPC motion and
+  preserves short-range facing. #65 adds a default-Off camera change cue in
+  Navigation. An active route keeps its own cue. A standalone cue announces the
+  cut without reusing a previous destination's position.
+- #66 first adopted manual boarding, call-point and rail-direction guidance.
+  The owner subsequently approved automatic junction Confirm for an explicit,
+  cancellable ride. The scoped implementation retains the intended objective
+  through the original ride and checks the original prompt owner before
+  injecting Confirm. The focused Bevelle, pedestal, Zanarkand and F8
+  context checks passed. The final x86 game proxy was relinked and its
+  DirectInput export verified. The separate local launcher adapter
+  could not link because its SDK library `MSCOREE.lib` was unavailable.
+  No in-game confirmation is recorded for the final integration.
+- #71 uses a normalized optional-hook fingerprint for the qualified Steam
+  image. The ordinary wall-contact path remains available without the hook.
+  #72 remains open. The owner requested context-gated F8. The FFX mod menu
+  keeps title and interactive field or native menu access and releases
+  capture for the actual movie and attract route. The native idle timer is
+  outside this change.
+- #73 integrates Macalania sphere approach, release and completion behavior
+  with existing interruption and arrival handling. A guide read can arm the
+  bridge cue. The native completion query owns its consumption. Ramp shortcuts
+  use a bounded proof against the original portal sequence.
+
+FFX-2 main story and Last Mission are both full public release targets. The
+[#68 startup foundation](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/68)
+stages separately from FFX and Will and uses its own settings file. It
+distinguishes the two FFX-2 modes after the native load. Later mode-specific
+readers and accessible player installation belong to their own milestones.
+The [FFX-2 merge plan](https://github.com/bladestorm360/FFX-X2-Screen-Reader/issues/48)
+tracks the order for those submissions.
+
+The bounded x86 build at `323a919` staged the FFX-2 DLL and left the two
+normal FFX DLL paths unchanged. An FFX-2 build with the normal deployment
+flag was rejected before building. The existing focused FFX-2 boot, input
+and settings checks passed, along with navigation cues and Auto walk.
+The navigation checks used the current combined source. The x86 build
+digest and command receipts are retained next to the external PR review
+under `Analysis/FFX/PR-review-49-73`.
+
+## December17 Besaid destination filter
+
+The owner approved hiding destinations until their native prerequisites open
+when Hide unreachable destinations is enabled. The current checkpoint covers
+the Besaid entry glyph, door glyph, corridor, sphere door and hidden recess,
+plus their gated sphere and treasure rows. With the setting off, the same rows
+remain available under normal list rules. The puzzle guide retains its own
+current-step instructions. The full set of paths and progression gates in
+other maps remains outside this checkpoint.
+
+The retained `bsyt0100` script binds the entry glyph to W37, the corridor
+door to W38, the sealed sphere door to W40 and the hidden wall recess to W42.
+The last three transitions open native collision groups 48, 49 and 50.
+W45 and W46 reveal the Besaid Sphere recess and the Destruction Sphere chest.
+The collector already captures each corresponding room flag. The scene
+builder gates the qualified destination by its own prerequisite. Navigation
+retains the row and computes ordinary route information from the live mesh.
+The optional list filter applies the gate even if the guide currently names
+the target. A room-state or activation change retires old matching verdicts.
+
+The x86 destination-order and scene replays passed. The scene replay tests
+the retained script's real worker identities against controlled state changes,
+with the setting off, with a guide target selected and on trial re-entry. The
+retained 979-triangle bake and production route dispatcher reached the door
+recess from two positions after wall 48 opened and the modeled W42 interaction
+box from both native return positions after wall 49 opened. The route to the
+Destruction Sphere became available after wall 50 opened. The earlier report
+of failed W42 interaction guidance is still pending a player-side replay of
+its exact pose and live interaction state. The test modeled the talk range and
+checked the collision and interaction endpoints. The game is uninstalled.
+Evidence and reproduction commands are in `Analysis/FFX/BesaidFilter-20261217`
+outside the source tree.
+
+The verified payload was published as the requested same-version replacement.
+The release record identifies the replacement commit, exact ZIP and original
+tag. The scoped list change is complete. The previous gameplay report for the
+W42 interaction remains a separate confirmation item.
+[1.0.4 refresh](release.md#release-104-refresh--december-17-2026).
+
 ## December15 hand-merges and version 1.0.4
 
 The owner approved integrating the reviewed parts of PRs #34 through #47
@@ -122,7 +212,7 @@ gameplay observations and local offline checks. Publication is separate.
 | [#42](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/42) | Capture drawn Arena counts and controls. The title's window lifetime survives a page/detail change while the worker is busy. |
 | [#43](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/43) | Airship help, password editing, return to the same destination row, Al Bhed spacing and repeatable native caption lifetimes. Field-digit narration remains separate. |
 | [#44](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/44) | Validate the portal and interaction solver optimization on retained game floors and existing event/interaction cases. |
-| [#45](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/45) | Leave the blanket filter out. A label prefix cannot establish an object's native reveal state, and an unnamed trigger can still be a progression target. |
+| [#45](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/45) | Keep native inactive destinations visible with Hide unreachable enabled and preserve the current guide target. Generic events and authored names continue to use the existing reachability rules. |
 | [#46](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/46) | Resolve Help against the saved field bindings and the fixed Sphere Grid trigger pair. Retain keyboard-only chords. |
 | [#47](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/47) | Resolve offline tests through the external evidence root and prune restricted logs from the search. |
 
@@ -137,9 +227,9 @@ median went from 31.76 to 9.59 ms. This checks the route computation under
 the bounded job. It does not measure live frame cost, request-to-speech time,
 or the exact live Primer and Belgemine poses.
 
-The thirteen adopted requests were hand-merged on `master` and closed with
-links to the integrated source. PR #43 was partially adopted. PR #45 remains
-open. The production checkpoint `017834dd1d1b54b638dacb425eb68a8830a99ed6`
+The first thirteen adopted requests were hand-merged on `master` and closed
+with links to the integrated source. PR #43 was partially adopted. The initial
+production checkpoint `017834dd1d1b54b638dacb425eb68a8830a99ed6`
 passed the clean Windows run. Both retained native reader profiles exercised
 all 180 hook sites. Both utility configurations passed the 384-case trial
 flag matrix. The focused Arena check kept title, row and footer in order across
@@ -148,9 +238,21 @@ six tests and reconciled all 3,189 production map identities. The contributor's
 gameplay verification predates this integration. The integrated build awaits
 gameplay confirmation. [Windows run](https://github.com/bladestorm360/FFX-X2-Screen-Reader/actions/runs/49670127651).
 
-The hand-merge and local packaging checkpoint is complete. The exact artifact
-hashes, build provenance and install verification are in the
-[1.0.4 release record](release.md#release-104--december-15-2026).
+On December 16, the owner directed the partial hand-merge of PR #45 and
+publication of 1.0.4 once all outstanding PRs had been integrated and closed.
+The contributor had already closed #45. The follow-up adopts the inactive-row
+behavior through the existing reachability filter. It uses the copied native
+inactive flag and keeps the existing script-part, worker and action matching
+for the guide target. The fixture covers inactive exits and seals, a generic
+progression trigger and an authored recess. The existing Besaid guide-recess
+route gap is outside this list behavior change. The contributor's live checks
+were on the original proposal. [PR #45](https://github.com/bladestorm360/FFX-X2-Screen-Reader/pull/45).
+
+The source checkpoint `76624a4` is on `master` and recorded on the closed
+PR #45. All fourteen requests are closed and GitHub had zero open requests at
+publication. The local package was rebuilt with this follow-up and published
+as Latest after package verification and clean Windows CI. The checkpoint is
+complete. [Final release verification](release.md#release-104--december-16-2026).
 
 ## November24 pull request review hold
 

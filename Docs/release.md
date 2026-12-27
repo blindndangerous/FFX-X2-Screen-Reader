@@ -114,12 +114,74 @@ The installer retains the explicit launch-repair preview/confirmation/backup
 workflow. No real registry repair or gameplay probe is part of a release.
 Implementation/offline verification and user gameplay confirmation remain distinct.
 
+## Release 1.0.4 refresh — December 17, 2026
+
+The owner requested a same-version replacement. On December 17 at `13:48 UTC`,
+the stable download on GitHub release `485580378` was verified with the refreshed
+payload. The published `v1.0.4` tag still points to its original source. The
+replacement was built from `98331cee88c761d4ded7ba19f8fde3b7fd2e6189`, which
+passed the clean Windows build and public test suites.
+[GitHub release](https://github.com/bladestorm360/FFX-X2-Screen-Reader/releases/tag/v1.0.4)
+[Windows run](https://github.com/bladestorm360/FFX-X2-Screen-Reader/actions/runs/50066511215).
+
+The replacement uses native Besaid progression gates for the optional
+Hide unreachable destinations setting. Retained scene and collision fixtures
+verified the unlock sequence and the drop of stale results. The bounded x86
+proxy build reused verified launcher and dependency binaries. Defender
+definitions `1.467.33.0` reported no detections on the exact package files.
+The exact payload passed fresh-install and upgrade fixtures, including with
+the public online setup. An installation already on 1.0.4 makes a metadata-only
+check. The game is uninstalled and gameplay confirmation remains pending.
+[Besaid checkpoint](plan.md#december17-besaid-destination-filter).
+
+| GitHub asset ID | Bytes | SHA-256 |
+| --- | ---: | --- |
+| 896048196 | 2,662,978 | `e6f632968075c0a87c2e54d0d715b82c848be311f99a7c032cc66e63ad726a4f` |
+
+The staged download, anonymous download and verified local ZIP matched.
+The original published ZIP is preserved with the test and publication receipts
+in `C:\Games\Dev\Custom\FFX\Analysis\FFX\BesaidFilter-20261217`.
+
+## Release 1.0.4 — December 16, 2026
+
+GitHub release `485580378` was first published as Latest on December 16 at
+`23:05:04 UTC` after confirming the repository had no open pull requests.
+All fourteen reviewed requests were hand-merged and closed, with partial
+adoptions for #43 and #45. The annotated tag `v1.0.4` object
+`917595046198384d37338c31ffdd0a25402e9368` points to source
+`76624a42f0e6246c801d756e60353765f85a14f8`.
+[GitHub release](https://github.com/bladestorm360/FFX-X2-Screen-Reader/releases/tag/v1.0.4)
+[Hand-merge record](plan.md#december15-hand-merges-and-version-104).
+
+The bounded x86 proxy rebuild and focused navigation fixture passed with
+warnings treated as errors. The payload reused the prior verified native and
+managed launcher binaries and the locked dependencies. The clean Windows
+workflow built all components and passed its public native and installer
+suites. The game was uninstalled. The combined release awaits gameplay
+confirmation. [Windows run](https://github.com/bladestorm360/FFX-X2-Screen-Reader/actions/runs/49926179631).
+
+The 952 installer assertions and 134 hosted dependency assertions passed.
+Exact-package fresh installs and 1.0.3 upgrades passed on short and long
+fixture paths, including with the existing public setup. The draft download and
+anonymous public download matched the local ZIP's size and SHA-256. Microsoft
+Defender definitions `1.467.31.0` reported no detections on the exact ZIP, its
+six DLLs and the locally rebuilt setup. The release links the existing unsigned
+online setup from 1.0.3.
+
+| Asset | GitHub asset ID | Bytes | SHA-256 |
+| --- | ---: | ---: | --- |
+| `ffx-x2-screen-reader-1.0.4-payload.zip` | 892895622 | 2,662,850 | `5ffeee817cfa336f87ef33d05c4383c32b4ab916d00e6eda338545371110135a` |
+| Reused `InstallFFXScreenReader.exe` | 813860283 | 332,800 | `e3b58f47d4ccf3db57e0f7f13e1929311f7073825bb0d8c6872248c478482d0b` |
+
+Build, offline, package, Defender and publication receipts are in
+`C:\Games\Dev\Custom\FFX\Analysis\FFX\Release-1.0.4-20261216`.
+
 ## Release 1.0.4 — December 15, 2026
 
-The owner requested a local package after reviewing PRs #34 through #47.
-The payload is ready in `releases/1.0.4`. This build remains local. The online
-setup checks GitHub, where the latest release is 1.0.3. The game is
-uninstalled on the build machine. [Hand-merge and offline test record](plan.md#december15-hand-merges-and-version-104).
+The owner requested an initial local package after reviewing PRs #34 through
+#47. GitHub Latest was 1.0.3 at that checkpoint. The December 16 build
+superseded this local staging package. The game was uninstalled on the build
+machine. [Hand-merge and offline test record](plan.md#december15-hand-merges-and-version-104).
 
 Production source `017834dd1d1b54b638dacb425eb68a8830a99ed6` passed the clean
 Windows build. The guarded local x86 build produced the native proxy and

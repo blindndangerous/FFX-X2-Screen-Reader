@@ -1314,6 +1314,23 @@ cost substantially. Actual game/frame/audible response remains unconfirmed.
 Airship Cid identification and offline verification are **complete**; guarded deployment is complete; gameplay remains unconfirmed. Both reader profiles pass actual capture, selection, movement and worker transfer. [Airship Cid identity and tracking](airship_cid_20261020.md) records the native/model identity, live actor handling and test limits.
 
 The Baaj report is closed by user gameplay confirmation: Besaid correctly remains inactive without its treasure, and every eligible seal works. Final door opening with all six prerequisites was not tested in this save. See [Baaj evidence and confirmation](baaj_seals_20261020.md).
+## Bevelle ride assistance
+
+With Auto walk enabled, the guide's explicit path request may assist the
+selected rail ride. Guide reads and native step completion update speech
+without granting ride consent. The entrance crossing uses the already
+approved walk and W39 action. At later platforms the player still performs
+the verified W38 boarding direction.
+
+The preparation owner hands off the selected objective, script allocation,
+generation and request revisions. The input owner uses current junction
+geometry, script values and exact prompt ownership before contributing
+the native Confirm edge. It limits the scan to the junctions used by the
+selected objective and stops at the intended landing or on physical
+takeover, context, input or setting invalidation. A new explicit path
+request is required after cancellation. Manual guidance explains boarding,
+junctions and the optional rail call point.
+
 ## Identification and observations
 
 `navigation.cpp::installNavigation` connects query input, native movement/actor/
@@ -1416,10 +1433,21 @@ including aliases48..63 and the strict64 boundary. Captured remaps and actor
 flags are evaluated against the real geometry; unsupported/unready data stays
 unresolved instead of becoming passable. `reachability_capture.cpp` and
 `reachability_worker.cpp` keep context/target identities with each result. The
-default-Off Hide unreachable filter removes only a proved unreachable target;
-pending/unknown data remains listed. Matching committed results survive a
-compatible refreshed scene, while changed geometry, pose, gate or epoch retires
-them. An empty/no-path result must propagate to every route consumer.
+default-Off Hide unreachable filter uses completed reachability results.
+Pending or unknown data, interaction controls and the current guide target
+normally stay listed. A verified closed Besaid gate can hide its destination
+while the setting is on. The next field command uses fresh room state to show
+targets behind an opened gate. Matching results survive a compatible refresh.
+A change in native activation, geometry, pose, gate or epoch invalidates the
+applicable old result. The puzzle guide can still be consulted separately.
+An empty/no-path result must propagate to every route consumer.
+
+The Besaid entry glyph enables the door glyph. The door glyph opens the sphere
+corridor. The sealed sphere door then exposes the hidden recess. Using that recess
+exposes the Destruction Sphere. Wall symbols and the treasure chest have their
+own native prerequisites. Only the verified `bsyt0100` script receives these
+additional list gates. This uses copied room flags that the guide already reads.
+[Besaid filter checkpoint](../../plan.md#december17-besaid-destination-filter).
 
 Water/depth routing is a three-dimensional transition problem. `swimming_route.cpp`,
 `swimming_navigation.cpp` and generated Gagazet cross-water links join verified
@@ -1450,7 +1478,10 @@ preview, warning, arrival, timing and position cancellation retire stale sounds.
 Settings, focus, pause and route loss gate each relevant sound.
 Wall tones use the copied field geometry even when the player has no selected
 destination. A discrete camera cut during a live route speaks only the current
-leg. Incremental camera movement and camera changes while the native field
+leg. The default-Off Camera change cue also announces sudden cuts outside a route. The cut
+uses its own speech request so a movement key can cancel older speech without
+discarding a subsequent cut. Further input still cancels the queued cue.
+Incremental camera movement and camera changes while the native field
 control is unavailable do not trigger speech.
 
 The current implementation uses stereo left/right, distinct rear pitch and
@@ -1469,6 +1500,20 @@ The real dummy stream fixture tests production mixed samples/gates; fake SDK
 ownership tests and component timings remain separate from audible gameplay.
 
 ## Movement
+
+For manual movement, the Installed profile can report a collision even when
+the player slides along the wall. The optional hook requires a unique match
+at the verified address. During the player move it copies at most eight edge
+pairs. On return, a new press, a turn or a different wall can announce
+“Movement blocked”. Adjacent edges sharing a vertex and bending by at most
+45 degrees count as one wall. A short digital diagonal folds into the turn.
+After a longer diagonal, one more input sample distinguishes a turn from
+two keys released across consecutive polls.
+
+If the hook is unavailable, movement uses requested and accepted travel.
+This fallback also covers an actor push without a wall hit. It compares
+travel over 8, 16 and 32 updates to detect a pinned player despite jitter.
+The nearby wall tones remain independent.
 
 `auto_walk.cpp`, `movement_keys.cpp`, `game_binding_input.cpp` and input assist
 adapters use approved native input routes. Auto walk defaults Off; speaking its

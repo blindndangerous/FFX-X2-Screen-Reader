@@ -1,4 +1,5 @@
 #include "puzzle_guide_owned.hpp"
+#include "game_bindings.hpp"
 #include "puzzle_guide.hpp"
 #include "game_bindings.hpp"
 #include "dev_pipe.hpp"
@@ -21,6 +22,7 @@
 #include "process_storage.hpp"
 #include "navigation_cancel.hpp"
 #include "camera_direction.hpp"
+#include "log_capture.hpp"
 #include "navigation_order.hpp"
 #include <atomic>
 #include <cmath>
@@ -63,14 +65,13 @@ bool djoseWitness(const nav::Scene& observation,const State& state,const PuzzleS
         if(worker.valid && worker.part==state.part && worker.local==1) return worker.position.x<35;}
     return false;
 }
-// W53 calls the pedestal to the upper platform (15) before the optional ride.
-bool bevelleFinalLanding(const nav::Scene& observation,const State& state) {
-    const int node=value(observation,state,0x0c000008);
-    const int pedestal=value(observation,state,0x0c000009);
-    return (node==64 && (pedestal==14 || pedestal==15)) || (pedestal==16 && node>=64 && node<=69) || (pedestal==17 && node==69);
-}
 // W29 waits for W18 entry 27 before setting 0xca at e36d/e4f1. W0 can
 // also start with it set. Only announce a change seen in the same guide.
+void observeBridgePending(const nav::Scene& observation,State& state) {
+    if(!state.route || std::strcmp(state.route->script,"mcyt0500")) return;
+    if(const auto flag=copiedValue(observation,state,0x0c0000ca);flag && *flag==0)
+        state.bridgePending=true;
+}
 bool bridgeRestored(const nav::Scene& observation,State& state) {
     if(!observation.allowed || !state.route || std::strcmp(state.route->script,"mcyt0500")) return false;
     const auto flag=copiedValue(observation,state,0x0c0000ca);
@@ -90,6 +91,12 @@ std::wstring guideInstruction(const nav::Scene& observation,const State& state,c
         }
     }
     return text;
+}
+// W53 calls the pedestal to the upper platform (15) before the optional ride.
+bool bevelleFinalLanding(const nav::Scene& observation,const State& state) {
+    const int node=value(observation,state,0x0c000008);
+    const int pedestal=value(observation,state,0x0c000009);
+    return (node==64 && (pedestal==14 || pedestal==15)) || (pedestal==16 && node>=64 && node<=69) || (pedestal==17 && node==69);
 }
 bool done(const nav::Scene& observation,const State& state,const PuzzleStep& step) {if(!step.check) return false;
     if(!step.done.low) {
@@ -301,7 +308,7 @@ void putBack(const nav::Scene& observation,State& state) {
     if(value(observation,state,pickup.also.low,pickup.also.high,pickup.also.element)==0) return;
     --state.expected;
 }
-unsigned bevelleRailInput(const nav::Scene& observation,const State& state) {
+unsigned bevelleRailWorkerInput(const nav::Scene& observation,const State& state) {
     if(std::strcmp(state.route->script,"bvyt1100") || !observation.parts[state.part].guideReady || observation.window ||
         (observation.pedestal.armed && observation.pedestal.held) || value(observation,state,0x0c000008)==0) return 0;
     // W40:5 presses action 5 (1c743); W41..51:5 test held action 5.
@@ -363,7 +370,7 @@ std::wstring bevelleRailAdvice(const nav::Scene& observation,const State& state,
 }
 std::wstring bevelleRailCue(const nav::Scene& observation,State& state) {
     if(std::strcmp(state.route->script,"bvyt1100") || !bevelleRailFresh(observation)) return {};
-    const auto worker=bevelleRailInput(observation,state);
+    const auto worker=bevelleRailWorkerInput(observation,state);
     if(!worker) {state.railWindow=0;return {};}
     const auto phase=bevelleRailPhase(observation,state,worker);
     if(state.railWindow==worker && state.railPhase==phase) return {};
@@ -415,7 +422,7 @@ void logBevelleRailQuery(const nav::Scene& observation,State& state,OwnedGuideAc
             _snprintf_s(workers[slot],_TRUNCATE,"valid=%u,type=%u,channels=0x%x,entries=[%u,%u,%u,%u,%u,%u,%u]",
                 w.valid,w.type,w.interactions.channels,e[0],e[1],e[2],e[3],e[4],e[5],e[6]);break;}
     }
-    const auto input=bevelleRailInput(observation,state);
+    const auto input=bevelleRailWorkerInput(observation,state);
     int w40Zone=-1;for(unsigned i=0;i<observation.count;++i) {const auto& w=observation.workers[i];if(w.valid && w.part==state.part && w.local==40) {w40Zone=inInteractionZone(nav::sceneInteractionZone(w,8,0),observation.player)?1:0;break;}}
     recordLog("Bevelle rail query visibleMessage=%u window=%d control=%u message=%u node=0x0c000008:%d ready=%u accepted=%d/%d input-worker=%u prompt=%u in-zone=%d turn-ready=%u age-ms=%llu W40={%s} W39={%s}",
         observation.visibleMessage,observation.window,observation.control,observation.message,binding(0x0c000008),observation.parts[state.part].guideReady,
@@ -426,7 +433,7 @@ void logBevelleRailQuery(const nav::Scene& observation,State& state,OwnedGuideAc
 bool follow(const nav::Scene& observation,State& state) {
     const PuzzleProgress before{state.expected,state.placed,state.removed};
     const bool rail=!std::strcmp(state.route->script,"bvyt1100");
-    const bool held=settling(observation) && !(rail && bevelleRailInput(observation,state));
+    const bool held=settling(observation) && !(rail && bevelleRailWorkerInput(observation,state));
     if(rail && held) {state.railWindow=0;refreshDeferred=true;return false;}
     try {
         if(!held) putBack(observation,state);const bool exact=advance(observation,state);
@@ -496,18 +503,6 @@ const wchar_t* bevelleRide(const nav::Scene& observation,const State& state,cons
         return bevelleFinalLanding(observation,state)?nullptr:L"Ride the final ascending rail to the upper platform.";
     default: return nullptr;
     }
-}
-// With Auto walk on, the game thread turns each rail junction toward the
-// worker the expected step heads for (bevelle_rail.cpp). The objective holds
-// only for this generation and this exact script allocation.
-void publishRailObjective(const nav::Scene& observation,const State& state) {
-    try {
-        if(!state.route || std::strcmp(state.route->script,"bvyt1100") || state.expected>=state.end) {clearBevelleRailObjective();return;}
-        const auto& step=state.route->steps[state.expected];
-        if(step.worker!=13 && !bevelleRide(observation,state,step)) {clearBevelleRailObjective();return;}
-        const auto& span=observation.parts[state.part].span;
-        publishBevelleRailObjective({span.chunk,observation.epoch,span.serial,step.worker});
-    } catch(...) {clearBevelleRailObjective();}
 }
 // W53 calls the empty pedestal from stop 14 to the upper platform stop 15.
 std::wstring bevelleCallText(const nav::Scene& observation,const PuzzleStep& current,OwnedGuideAction action,
@@ -656,7 +651,7 @@ bool ownedGuidePedestalFace(const nav::Scene& observation,const Entity& pedestal
         face=djoseSocketFace(insert,east,west);return true;
     } catch(...) {return false;}
 }
-void resetOwnedPuzzleGuide() {clearBevelleRailObjective();enabled=false;refreshPending=false;refreshDeferred=false;revision.fetch_add(1,std::memory_order_acq_rel);}
+void resetOwnedPuzzleGuide() {enabled=false;refreshPending=false;refreshDeferred=false;revision.fetch_add(1,std::memory_order_acq_rel);}
 bool ownedPuzzleGuideActive() {return enabled.load(std::memory_order_acquire);}
 unsigned ownedPuzzleGuideRevision() {return revision.load(std::memory_order_acquire);}
 bool ownedGuideStepTarget(const nav::Scene& observation,const Entity& e) {
@@ -676,20 +671,19 @@ void releaseOwnedGuideRefresh() {refreshPending=false;}
 bool ownedGuideRefreshDeferred() {return refreshDeferred.load(std::memory_order_acquire) && refreshAllowed.load(std::memory_order_acquire);}
 void refreshOwnedPuzzleGuide(const nav::Scene& observation,bool completed) {
     if(nativeGameThread()) return;
-    if(!enabled.load() || !storage.ready()) {clearBevelleRailObjective();return;}
+    if(!enabled.load() || !storage.ready()) {return;}
     auto& state=storage.get();
     if(!completed && !refreshDeferred.load() && state.epoch==observation.epoch) return;
     try {
-        if(!context(observation,state) || state.begin==state.end) {clearBevelleRailObjective();enabled=false;refreshDeferred=false;return;}
+        if(!context(observation,state) || state.begin==state.end) {enabled=false;refreshDeferred=false;return;}
         follow(observation,state);
-        publishRailObjective(observation,state);
     } catch(const MissingGuideObservation&) {
         // Disallowed scenes are not failed retries. Three missing observations
         // while allowed in one epoch restore upstream disabled-guide behavior.
         if(observation.allowed && ++state.refreshFailures>=3) {enabled=false;refreshDeferred=false;}
         else refreshDeferred=true;
     }
-    catch(...) {clearBevelleRailObjective();enabled=false;refreshDeferred=false;}
+    catch(...) {enabled=false;refreshDeferred=false;}
 }
 std::wstring puzzleGuideOwned(OwnedGuideAction action,const nav::Scene& observation,const Mesh& mesh,const std::vector<Entity>& entities,const speechq::Header&,unsigned manual,unsigned intentRevision,unsigned local,uintptr_t chunk,unsigned serial) {
     if(nativeGameThread()) return {};nav::CameraScope camera(observation.forward,observation.right,observation.cameraValid);
@@ -722,7 +716,7 @@ std::wstring puzzleGuideOwned(OwnedGuideAction action,const nav::Scene& observat
     }
 #endif
     enabled=true;bool sphereStep=false;
-    bridgeRestored(observation,state);
+    observeBridgePending(observation,state);
     logBevelleRailQuery(observation,state,action);
     if(state.manualPush.phase<0 && observation.control) manualPushCue(observation,state);
     if((action==OwnedGuideAction::Next || action==OwnedGuideAction::Previous) && std::strcmp(state.route->script,"bsyt0100")) {
@@ -790,10 +784,20 @@ std::wstring puzzleGuideOwned(OwnedGuideAction action,const nav::Scene& observat
     if(!std::strcmp(state.route->script,"bsyt0100") && current.worker==7 && value(observation,state,0x5c0000cc)!=1) return prefix+L"The Besaid Sphere must be in the pedestal before the final push. Insert it into the pedestal sphere recess first."+(action==OwnedGuideAction::Path?L" "+path(observation,mesh,entities,target(observation,state,state.route->steps[8],entities),false,manual,intentRevision):L"");
     const bool held=settling(observation);
     if(!std::strcmp(state.route->script,"bvyt1100")) {
-        publishRailObjective(observation,state);
         const auto ride=bevelleRide(observation,state,current);
+        // Keep the selected objective fixed for this ride. Merely reading or
+        // tracking guide steps cannot grant consent.
+        unsigned railObjective=ride?current.worker:0;
+        if(selected==state.begin && value(observation,state,0x0c000008)==0) railObjective=30;
+        if(current.worker==13 && !ride && value(observation,state,0x0c000009)==14) railObjective=13;
+        if(action==OwnedGuideAction::Path && railObjective && local && observation.allowed &&
+            !held && setting(Setting::AutoWalk)) {
+            const auto& span=observation.parts[state.part].span;
+            publishBevelleRailObjective({span.chunk,observation.epoch,span.serial,railObjective,
+                local,intentRevision,settingRevision(Setting::AutoWalk)});
+        }
         if(!bevelleRailAutoActive()) {
-            if(const auto rail=bevelleRailInput(observation,state)) {
+            if(const auto rail=bevelleRailWorkerInput(observation,state)) {
                 const auto input=bevelleRailFresh(observation)?
                     bevelleRailAdvice(observation,state,rail,bevelleRailPhase(observation,state,rail),current.worker):L"Wait for a fresh rail cue.";
                 return input+L" "+prefix+(ride?ride:current.instruction)+L" Direction keys do not choose a branch on the rail pedestal.";

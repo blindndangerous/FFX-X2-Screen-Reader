@@ -390,7 +390,7 @@ bool crossedExitBoundary(const InteractionShape& zone,Point from,Point to) {
     if(zone.shape==2) return crossesLine(zone,from,to,false);
     // Entry rectangles fire at their native edge, before the route's inset.
     return zone.shape==3 && (zone.height<=0 || std::abs(to.y-zone.center.y)<zone.height) &&
-        signedZoneEdgeDistanceXZ(zone,to)<0;
+        signedZoneEdgeDistanceXZ(zone,from)>=0 && signedZoneEdgeDistanceXZ(zone,to)<0;
 }
 InteractionZone guideTileZone(const Entity& tile) {
     InteractionZone zone;zone.worker=tile.worker;zone.shape=1;zone.center=zone.end=tile.position;zone.range=.75;zone.height=2;zone.crossing=true;

@@ -1,5 +1,6 @@
 // Bevelle rail auto turn decisions from observed native facts only.
 #include "../bevelle_rail.hpp"
+#include <string_view>
 #include <cstdio>
 #include <cwchar>
 #include <vector>
@@ -30,6 +31,8 @@ void startJunction() {
     const auto out=run({startPrompt(),startPrompt(),startPrompt(true)});
     check(out[0]==Press && out[1]==Hold && out[2]==None,"W40 presses once, holds until the start flag accepts, then releases");
     // Region entry comes a frame before the prompt; an edge there is lost.
+    const auto retired=run({startPrompt(),frame(40,30,-1)});
+    check(retired.back()==None,"a closed start prompt immediately ends the hold");
     const auto early=run({frame(40,30,-1),frame(40,30,-1),startPrompt(),startPrompt()});
     check(early[0]==None && early[1]==None && early[2]==Press && early[3]==Hold,"W40 presses only once its own prompt is visible");
     check(run({frame(40,0,-1)})[0]==None,"W40 is left alone when the step does not need the rail");
@@ -96,20 +99,29 @@ void foreignText() {
     check(run({a,b})[1]==Press,"hub confirms the lower rail on its own prompt edge");
 }
 void cues() {
-    check(bevelleRailCue(43,31)==L"Turning toward the power recess.","W43 cue names the power recess");
-    check(bevelleRailCue(44,33).empty(),"no cue for a junction the mod leaves alone");
+    check(std::wstring_view(bevelleRailCue(43,31))==L"Turning toward the power recess.","W43 cue names the power recess");
+    check(std::wstring_view(bevelleRailCue(43,31,2)).find(L"Virage")==0,
+        "automatic turn cues use the selected game language");
+    check(!bevelleRailCue(44,33),"no cue for a junction the mod leaves alone");
 }
 void objectiveHandoff() {
-    BevelleRailObjective in{0x1234,5,9,33},out;
+    BevelleRailObjective in{0x1234,5,9,33,7,4,2},out;
+    BevelleRailReceipt visit;
+    check(!visit.claim(in,5,8) && !visit.claim(in,5,7),"input invalidates the whole request, including later junctions");
+    ++in.intent;
+    check(!visit.claim(in,6,7) && visit.claim(in,5,7) && !visit.claim(in,5,7),
+        "only a fresh, mode-matched path command can arm a ride");
     publishBevelleRailObjective(in);
     check(readBevelleRailObjective(out) && out.chunk==0x1234 && out.epoch==5 && out.serial==9 && out.objective==33,"objective handoff keeps chunk, epoch, serial and worker");
-    clearBevelleRailObjective();
+    publishBevelleRailObjective({});
     check(readBevelleRailObjective(out) && out.objective==0,"cleared objective turns nothing");
     setBevelleRailAutoActive(true);check(bevelleRailAutoActive(),"auto active flag set");
     setBevelleRailAutoActive(false);check(!bevelleRailAutoActive(),"auto active flag cleared");
 }
 }
 int main() {
+    check(bevelleRailDestination(33,53,10) && !bevelleRailDestination(33,58,12),
+        "only the intended native landing ends the rail request");
     wantedTable();startJunction();guardedJunction();unguardedJunction();hubDeparture();manualCancel();foreignText();cues();objectiveHandoff();
     if(failures) {std::printf("FAIL: %d of %d Bevelle rail checks\n",failures,checks);return 1;}
     std::printf("PASS: Bevelle rail start, guarded and unguarded junctions, observed phase edges, hub departure, manual cancel, foreign text and objective handoff (%d checks).\n",checks);

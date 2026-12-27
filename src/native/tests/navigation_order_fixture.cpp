@@ -1,3 +1,4 @@
+#include "../kilika_exits.hpp"
 #include "../navigation_order.hpp"
 #include "../camera_direction.hpp"
 #include "../intent_cancel_text.hpp"
@@ -44,6 +45,36 @@ struct Replay {
 unsigned said(const Replay& r,int id) {unsigned n=0;for(const int s:r.spoken) n+=s==id;return n;}
 }
 int main() {
+    {
+        static ffx::nav::Scene scene;
+        scene.workers[0].part=scene.workers[1].part=0;
+        scene.count=2;scene.workers[0].local=37;scene.workers[1].local=39;
+        ffx::Entity door;door.worker=0;door.category=L"Exit";door.zone.shape=2;
+        door.zone.valid=door.zone.crossing=true;door.zone.end.x=10;
+        auto alias=door;alias.worker=1;
+        const auto rows=[&] {
+            std::vector<ffx::Entity> list{alias,door};
+            ffx::nav::mergeKilikaDoor(scene,0,list,37,39);
+            return list;
+        };
+        auto merged=rows();
+        check(merged.size()==1 && merged.front().worker==0,"the guide exit survives an identical active line");
+        alias.zone.end.x=11;check(rows().size()==2,"distinct doorway lines survive");alias.zone.end.x=10;
+        alias.inactive=true;check(rows().size()==2,"an inactive alias is not proof of a duplicate");alias.inactive=false;
+        scene.workers[1].part=1;check(rows().size()==2,"other script parts survive");
+    }
+
+    {
+        struct Position {double x,y,z;};
+        const Position before{1,0,2},after{1.5,0,2};
+        check(ffx::nav::destinationMoving(7,before,100,7,after,120),"same actor at two fresh distinct poses is moving");
+        check(!ffx::nav::destinationMoving(7,before,100,7,before,120),"snapshot age alone is not motion");
+        check(!ffx::nav::destinationMoving(7,before,100,8,after,120),"different actor identity is not a motion sample");
+        check(!ffx::nav::destinationMoving(7,before,100,7,after,1200),"stale pose is not current motion evidence");
+        check(!ffx::nav::destinationMoving(7,before,100,7,after,100),"one copied sample cannot prove motion");
+        check(ffx::nav::movingRouteText(L"north")==L"Auto walk unavailable: the destination is moving. Route: north",
+            "moving target refusal explains the reason before giving manual directions");
+    }
     using namespace ffx;
     const auto identity=[](const Entity& e){return e.actor;};
     std::vector<Entity> previous{row(1,1),row(2,2),row(3,3)};
@@ -235,6 +266,26 @@ int main() {
             "the puzzle guide's current target is listed even when hidden");
     }
     {
+        using ffx::nav::hiddenAsUnreachable;
+        ffx::Entity seal;seal.name=L"Seal";seal.category=L"Event";seal.inactive=true;seal.unreachable=true;
+        ffx::Entity exit;exit.name=L"Exit";exit.category=L"Exit";exit.inactive=true;exit.unreachable=true;
+        ffx::Entity trigger;trigger.name=L"Event";trigger.category=L"Event";
+        ffx::Entity story=trigger;story.name=L"Tidus talks to Wakka";
+        ffx::Entity recess;recess.name=L"Hidden sphere recess";recess.category=L"Object";recess.authoredTrialControl=true;
+        check(hiddenAsUnreachable(seal,true) && hiddenAsUnreachable(exit,true),
+            "ordinary unreachable destinations can be filtered whether active or inactive");
+        check(!hiddenAsUnreachable(trigger,true) && !hiddenAsUnreachable(story,true) && !hiddenAsUnreachable(recess,true),
+            "valid events and recesses remain listed regardless of their name or actor");
+        trigger.unreachable=true;
+        check(!hiddenAsUnreachable(trigger,true,true) && hiddenAsUnreachable(trigger,true),
+            "an unreachable generic event remains listed when it is the current guide target");
+        recess.progressionBlocked=true;
+        check(hiddenAsUnreachable(recess,true,true) && !hiddenAsUnreachable(recess,false,true),
+            "only the optional filter enforces a proved gate, even for the current guide target");
+        recess.progressionBlocked=false;
+        check(!hiddenAsUnreachable(recess,true),"opening the gate permits the same recess to return immediately");
+    }
+    {
         // Room state is the trial's script values (sphere inserted, wall destroyed). Verdicts from
         // before a change are not carried onto the new scan; rows show until checked again.
         struct Row {unsigned binding=0;int value=0;unsigned high=1,element=0;};
@@ -252,6 +303,9 @@ int main() {
         auto same=std::vector<ffx::Entity>{row(1,1),row(2,2)};ffx::nav::keepVerdicts(same,earlier,[](const ffx::Entity& e) {return e.actor;});
         auto changed=std::vector<ffx::Entity>{row(1,1),row(2,2)};ffx::nav::keepVerdicts(changed,earlier,[](const ffx::Entity& e) {return e.actor;},false);
         check(same[0].unreachable && !changed[0].unreachable,"a room state change drops carried verdicts until the next check");
+        earlier[0].inactive=true;earlier[1].progressionBlocked=true;earlier[1].unreachable=true;
+        ffx::nav::keepVerdicts(changed,earlier,[](const ffx::Entity& e) {return e.actor;});
+        check(!changed[0].unreachable && !changed[1].unreachable,"native activation or an opening gate rejects an old verdict for the same row");
     }
     // Battle resume: the fresh scan finds the walked destination again by its facts.
     {

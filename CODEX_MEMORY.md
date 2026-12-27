@@ -1,4 +1,22 @@
-# FFX current memory — December 21
+# FFX current memory — December 26
+
+[Current hand-merges and FFX-2 development](Docs/plan.md#prs-49-through-73-and-ffx-2-development)
+records the integrated FFX fixes and owner-approved Bevelle ride assistance
+from #66. FFX settings pass input through during movies and attract playback.
+#72's title countdown proposal remains open. FFX-2 main story and Last Mission
+are full public release targets. The
+separately staged #68 foundation supplies startup and mode identity for
+later mode-specific readers.
+
+[Field camera cues](Docs/features/navigation/index.md) use the cut's own
+speech request outside a route. Movement can cancel an earlier observation
+without silencing a subsequent camera change.
+
+[Besaid destination filtering](Docs/plan.md#december17-besaid-destination-filter)
+uses native progression gates only with Hide unreachable destinations enabled.
+Retained scene, list and collision checks passed. The
+[1.0.4 payload refresh](Docs/release.md#release-104-refresh--december-17-2026)
+is published. The game is uninstalled and gameplay confirmation remains pending.
 
 [Interaction walks](Docs/features/navigation/index.md#movement) count progress
 per waypoint. A blocked talk route can be rebuilt once against the same owned
@@ -98,11 +116,12 @@ Closing F8 allows the demo to start after normal inactivity.
 ## Upstream review and release history
 
 [PRs #34 through #47 and 1.0.4](Docs/plan.md#december15-hand-merges-and-version-104)
-record thirteen closed hand-merges, including the partial #43 adoption. PR #45
-remains open. PR #44 passed exact-route and timing comparisons on two retained
-large floors. The [verified local 1.0.4 package](Docs/release.md#release-104--december-15-2026)
-passed exact-package scans and synthetic installs. The game is uninstalled and
-the integrated build awaits gameplay confirmation.
+record the hand-merges, including the partial #43 and #45 adoptions. PR #44
+passed exact-route and timing comparisons on two retained large floors.
+[Release 1.0.4](Docs/release.md#release-104--december-16-2026) is published
+as GitHub Latest. The ZIP passed exact-package scans, synthetic installs and
+public download verification. The game is uninstalled and the integrated
+build awaits gameplay confirmation.
 
 [Pull request review hold](Docs/plan.md#november24-pull-request-review-hold).
 Review each PR with the user, record the decision, and close it when work on

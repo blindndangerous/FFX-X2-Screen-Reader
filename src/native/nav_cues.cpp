@@ -14,6 +14,7 @@
 #include "camera_direction.hpp"
 #include "navigation_events.hpp"
 #include "settings.hpp"
+#include "menu_list_text.hpp"
 #include "butterfly_paths.hpp"
 #include "butterfly_navigation.hpp"
 #include "wall_cues.hpp"
@@ -73,7 +74,7 @@ struct State {
     // The game took player control during this route, such as a floor control scene.
     bool activationContact=false;
     // Consecutive complete, controllable field observations without the target.
-    unsigned missing=0,arrivalTicket=0;
+    unsigned missing=0,arrivalTicket=0,languageIndex=1;
     unsigned rebuildReports=0;
     speechq::Header header{};
     nav::CopiedCamera camera;
@@ -99,6 +100,7 @@ void publishLeg() {
     auto& s=owned();LegSnapshot p;std::memset(&p,0,sizeof(p));p.revision=s.revision;
     if(s.legs.size()>1 && s.nextLeg<s.legs.size() && !s.destination.empty() && (s.routeEpoch==s.epoch || s.arrived)) {
         p.valid=1;p.leg.start=s.legs[s.nextLeg-1];p.leg.goal=s.legs[s.nextLeg];p.leg.final=s.legs.back();p.leg.epoch=s.epoch;p.leg.arrived=s.arrived;p.leg.collisionSerial=s.routeCollisionSerial;
+        p.leg.arrivalTicket=s.arrivalTicket;p.leg.waypoint=static_cast<unsigned>(s.nextLeg);
         p.leg.pendingObservation=!s.allowed || s.missing!=0 || s.awaitingRest;
         p.leg.arrivalTicket=s.arrivalTicket;p.leg.waypoint=static_cast<unsigned>(s.nextLeg);
         if(s.collision.panels.required) {
@@ -119,6 +121,7 @@ void publishLeg() {
                 p.leg.goal.x,p.leg.goal.y,p.leg.goal.z,s.player.x,s.player.y,s.player.z,
                 findTriangle(s.collision,p.leg.start),findTriangle(s.collision,p.leg.goal),findTriangle(s.collision,s.player),s.routeCollisionSerial);
         }
+        p.leg.standCorrection=s.arrivalReported && s.target.pushControl==4;
     }
     publishSnapshot(p);
 }
@@ -250,7 +253,12 @@ std::wstring arrivalDetail(const State& s) {
 }
 // A moving player can cross a precise interaction zone between field poses.
 bool interactionSettled(State& s) {
-    if(!setting(Setting::AutoWalk) || !s.target.zone.talk) return true;
+    const auto& target=s.target;
+    const auto& zone=target.zone;
+    // Ordinary talk zones can also be crossed during the last movement poll.
+    // Preserve immediate trigger, swim, hunt and held-push handoffs.
+    if(!setting(Setting::AutoWalk) || (!zone.preciseTalk && (!zone.valid || !zone.talk || zone.crossing ||
+        target.swimDepth || target.butterfly || target.butterflyStart || (target.pushControl && !pedestalSocketTarget(target)) || target.panelLocal))) return true;
     // One subsequent native pose at rest proves the coast has stopped. Worker
     // refreshes of the same captured pose cannot finish the handoff.
     if(s.awaitingRest && s.observationSerial!=s.settleObservation &&
@@ -378,15 +386,17 @@ void process(const speechq::Header& header,const std::wstring& bytes) {
         if(known && !s.arrived) return;
         // A native pedestal push held in this room speaks its own direction.
         if(s.ready && s.epoch==header.generation && s.heldPushWorker>=0) return;
-        std::wstring text=L"Camera changed.";
-        if(s.spokenTargetEpoch==header.generation && !s.spokenTargetName.empty() && s.ready && s.epoch==header.generation) {
+        if(!setting(Setting::CameraCuts)) return;
+        std::wstring text=cameraCutText(s.languageIndex).cue;
+        // The spoken target bearing uses English direction labels.
+        if(s.languageIndex==1 && s.spokenTargetEpoch==header.generation && !s.spokenTargetName.empty() && s.ready && s.epoch==header.generation) {
             const auto live=std::find_if(s.live.begin(),s.live.end(),[&](const Entity& e) {return e.actor==s.spokenTarget.actor && e.worker==s.spokenTarget.worker && e.id==s.spokenTarget.id;});
             if(live!=s.live.end()) {
                 const auto direction=cameraDirectionLabel({live->position.x-cut.player.x,0,live->position.z-cut.player.z},cut.camera.forward,cut.camera.valid);
                 if(std::wcscmp(direction,L"here") && std::wcscmp(direction,L"unknown")) text+=L" "+s.spokenTargetName+L" now "+direction+L".";
             }
         }
-        emit(std::move(text),"navigation-camera-cut");
+        speechq::emitOwned(std::move(text),header,"navigation-camera-cut",false,false);
         return;
     }
     if(kind>TargetPacket || bytes.size()*sizeof(wchar_t)!=sizeof(Packet)) return;Packet packet;std::memcpy(&packet,bytes.data(),sizeof(packet));
@@ -447,8 +457,8 @@ void captureNavCamera() {
     static nav::CopiedCamera previous;static unsigned previousRevision=0,previousEpoch=0;
     const auto revision=clearRevision.load(std::memory_order_acquire),epoch=generation();
     nav::CopiedCamera camera;
-    // Sampled in the whole field, route or not. The first valid sample of a room is only the baseline.
-    if(gameFocusedOrHeld() && !scene && nativeReaderResourcesReady() &&
+    // Sample the wider field only when the player enables the standalone cue.
+    if((setting(Setting::CameraCuts) || (navRouteKnown() && !navRouteObservationPending.load(std::memory_order_acquire))) && gameFocusedOrHeld() && !scene && nativeReaderResourcesReady() &&
         !inBattle() && !modMenuActive() && !utilityConsoleActive() && !nativeFieldControlReason()) camera.valid=cameraBasis(camera.forward,camera.right);
     if(!camera.valid && !previous.valid) return;
     if(!camera.valid) cameraSerial.fetch_add(1,std::memory_order_acq_rel);
@@ -495,7 +505,7 @@ void updateOwnedNavAudio(const nav::Scene& observation,const Mesh& mesh,const st
     if(nativeGameThread()) return;preparationOwner.store(GetCurrentThreadId(),std::memory_order_release);reconcile();auto& s=owned();
     const bool resuming=!s.allowed;
     s.epoch=observation.epoch;s.revision=clearRevision.load(std::memory_order_acquire);s.observationSerial=observation.observationSerial;s.player=observation.player;s.audioContext=observation.audioContext;
-    s.allowed=observation.allowed && observation.control && observation.controlled && !observation.message;s.ready=true;s.header=header;s.pedestal=pedestal;
+    s.allowed=observation.allowed && observation.control && observation.controlled && !observation.message;s.ready=true;s.header=header;s.languageIndex=observation.languageIndex;s.pedestal=pedestal;
     // Only the Dome activation tile's own trigger can convert a scripted
     // control handoff into arrival. Dialogue elsewhere is just a pause.
     if(s.routeEpoch==s.epoch && s.collision.panels.ready && !observation.control &&

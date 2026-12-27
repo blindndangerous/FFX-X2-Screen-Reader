@@ -107,6 +107,7 @@ void resetNavAudio() {}
 void routeNavAudio(const std::vector<Point>&,const Entity& target) {
     require(boardingPath && setting(Setting::AutoWalk) && target.worker==routedTarget.worker && target.id==routedTarget.id,"boarding audio route retains the scanned identity");
 }
+unsigned settingRevision(Setting) {return 1;}
 int setting(Setting key) {if(boardingPath) return key==Setting::AutoWalk;unexpected("unexpected settings request");}
 std::vector<Point> navigationRouteOwned(const Mesh&,Point player,const Entity& target,const std::vector<Entity>&,const char**) {
     observedTarget=true;routedTarget=target;

@@ -16,6 +16,7 @@
 #include "reachability_shared.hpp"
 #include "nav_format.hpp"
 #include "nav_audio.hpp"
+#include "bevelle_rail.hpp"
 #include "auto_walk.hpp"
 #include "sphere_grid.hpp"
 #include "settings.hpp"
@@ -131,8 +132,8 @@ struct Owned {
     std::map<int,std::wstring> areas;nav::AreaNameDemand names;
     nav::ListStability list;EntityKey selection;unsigned epoch=0,revision=0,requested=0,category=0,selected=0;int step=1;bool ready=false,haveMesh=false;
     nav::NativeGeometryContext meshContext;
-    int activeHuntStarter=-1;
     std::array<bool,nav::SceneActors> moving{};
+    int activeHuntStarter=-1;
 };
 ProcessStorage<Owned> storage;
 std::atomic<bool> interested{false};
@@ -165,7 +166,8 @@ Owned& owned() {return storage.get();}
 bool visible(const Entity& e) {
     const auto& s=owned();
     if(s.category && e.category!=categories[s.category]) return false;
-    const bool target=ownedGuideStepTarget(s.observation,e);
+    // A verified closed gate is not excused by the guide target.
+    const bool target=!e.progressionBlocked && ownedGuideStepTarget(s.observation,e);
     return !nav::hiddenUntilRevealed(e,target) && !nav::hiddenAsUnreachable(e,setting(Setting::HideUnreachable)!=0,target);
 }
 std::vector<const Entity*> filtered() {
@@ -314,7 +316,7 @@ void pathfind(const Pending& event,bool assist=false,bool quiet=false) {
         }
     }
     if(!assist) lockSelected();if(target.hazardous) {emit(event,label(target)+L": avoid this butterfly","navigation-path");return;}
-    const bool movingWalk=!assist && setting(Setting::AutoWalk) && target.actor>=0 &&
+    const bool movingWalk=!assist && target.category==L"NPC" && !target.inactive && setting(Setting::AutoWalk) && target.actor>=0 &&
         static_cast<unsigned>(target.actor)<s.moving.size() && s.moving[target.actor];
     const bool inactiveWalk=!assist && target.inactive && setting(Setting::AutoWalk);
     if(target.swimDepth) {
@@ -627,10 +629,10 @@ void enqueue(nav::Query query,bool shift=false,bool cancel=false) {
 void pathKey(bool shift) {
     // Backslash again during a walk stops it rather than re-reading and restarting the route.
     if(!shift && toggleAutoWalkOff()) {
-        // Native momentum can still issue and refuse moves after cancellation.
-        // The next physical movement changes this revision before steering.
-        canceledWalkInput.store(autoWalkInputRevision(),std::memory_order_release);
-        nav::invalidateNavigationIntents();cancelPedestal();clearNavRoute();return;
+        // Momentum can still issue moves until the next physical input poll.
+        nav::invalidateNavigationIntents();cancelPedestal();clearNavRoute();
+        // Canceling an active push can retire a second movement mask.
+        canceledWalkInput.store(autoWalkInputRevision(),std::memory_order_release);return;
     }
     if(inBattle()) output(L"Field navigation is unavailable in battle",true,"navigation-path");
     else if(!interested.load(std::memory_order_acquire) && !nav::navigationDataPending()) output(L"No entity selected",true,"navigation-path");
@@ -1135,7 +1137,7 @@ void prepareNavigationScriptRetirement();void prepareNavRetirement();
 void installNavigation() {
     storage.prepare();startPuzzleGuideTargets();prepareNavigationScriptRetirement();prepareNavRetirement();installReachability();
     // Qualified pedestal contacts own Common 005E before the generic control-loss listener.
-    installPedestal();installAutoWalk();setAutoWalkResume(resumeAutoWalk);nav::startNavigationIntents();
+    installPedestal();installAutoWalk();installBevelleRail();setAutoWalkResume(resumeAutoWalk);nav::startNavigationIntents();
     nav::startNavigationObservations(receiveQuery,receiveScene,resetOwned);speechq::registerDomainMaintenance(12,maintenance);onReachabilityPrepared(speechq::notifyPreparation);
     hotkey('U',[](bool shift) {enqueue(nav::Query::Filter,shift);});hotkey('G',gilKey);hotkey('M',[](bool) {announceCurrentMap();});
     hook(map_transition::EnableControl,nullptr,actorEvent);hook(0x225930,nullptr,capture);

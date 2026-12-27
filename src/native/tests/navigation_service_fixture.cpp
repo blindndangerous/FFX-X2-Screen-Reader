@@ -39,7 +39,13 @@ bool deferNativeAction(NativeAction action) {
     if(ready) {action.invoke(action);++actions;}else ++refusals;
     if(action.complete) action.complete(action,ready);if(action.retire) action.retire(action);return true;
 }
-void installAutoWalk() {}void installPedestal() {}
+void installAutoWalk() {}
+bool pedestalRailUpdateMatches(unsigned epoch,int worker,unsigned id,unsigned local) {
+    const auto& p=fixturePedestal;
+    return p.armed && p.epoch==epoch && p.control==7 && p.worker==worker && p.id==id && p.local==local;
+}
+void installBevelleRail() {}
+void installPedestal() {}
 void stopAutoWalk() {++manualInputRevision;}
 void handoffAutoWalk(const char*) {stopAutoWalk();}
 void suspendAutoWalk() {stopAutoWalk();}

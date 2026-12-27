@@ -8,12 +8,14 @@
 - A camera change can report the new direction to the last spoken destination without an active route.
 - Setup can uninstall a recorded installation and restore the original launcher configuration. It stages payload files and rolls back a newly installed PRISM runtime if setup fails.
 
-## 1.0.4 — 2026-12-15
+## 1.0.4 — 2026-12-16
 
+- December 17 refresh. With Hide unreachable destinations on, Besaid Cloister targets appear as their native walls and recesses open. The list drops stale unreachable results when a destination's activation changes.
 - The Zanarkand guide names the next permitted floor panel and routes around other active panels. Besaid revisits start with the room steps, and the Macalania guide can route to both reset tiles.
 - Direct Bevelle chest collection returns control after the reward and preserves the later rail sequence.
 - Free Search reads the axes, sign and three-decimal precision shown by the game. Airship destination help reads the visible prompt, declining travel rereads the current row, and password editing announces the remaining text.
 - Routes to Remiem Temple and the Mushroom Rock Plateau Statue explain the required jump or lift. The Butterfly Hunt owns its start announcement and still uses manual steering.
+- Hide unreachable destinations keeps inactive destinations and the current puzzle-guide target in the list.
 - Battle lists use the optional Menu indexing setting. The Monster Arena capture list reads counts and page controls while keeping the title ahead of the first row.
 - Shift+F11 explains when the ordinary field has no puzzle guide. Contextual Help uses controller bindings after controller input and keeps the Sphere Grid trigger controls accurate.
 - Dialogue fixes preserve Al Bhed word boundaries and allow identical text to speak when a new native box or caption opens. Large floors use faster route preparation.

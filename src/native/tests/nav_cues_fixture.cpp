@@ -66,7 +66,8 @@ bool inBattle() { return battle; }
 bool gameFocused() { return focused; }
 bool modMenuActive() { return menu; }
 bool utilityConsoleActive() { return false; }
-int setting(Setting id) { return id==Setting::Beacon?beacon:id==Setting::Arrival?arrival:id==Setting::AutoWalk?autoWalk:id==Setting::Walls?1:id==Setting::WallRange?2:0; }
+int cameraCuts=0;
+int setting(Setting id) { return id==Setting::Beacon?beacon:id==Setting::Arrival?arrival:id==Setting::AutoWalk?autoWalk:id==Setting::Walls?1:id==Setting::WallRange?2:id==Setting::CameraCuts?cameraCuts:0; }
 bool output(const std::wstring& text,bool,const char*) { said.push_back(text); return true; }
 bool outputDialogue(const std::wstring& text,bool interrupt,const char* producer,bool) { return output(text,interrupt,producer); }
 bool hook(unsigned,Handler,Handler) { return true; }
@@ -260,6 +261,24 @@ void socketCoastFixtures() {
             "native confirmation announces each stationary socket face once");
         clearNavRoute();
     }
+    {
+        Entity npc;npc.worker=1;npc.name=L"Villager";
+        auto& z=npc.zone;z.valid=z.talk=true;z.shape=1;z.range=10;z.height=5;
+        // Manual walking: no Auto walk drive ticket, so no native arrival wait.
+        fixtureDriveRoute=false;navDrivingArrivalTicket=0;
+        player={20,0,0};fixtureRouteNavAudio({player,{5,0,0}},npc);
+        const auto before=arrivals;NavLeg approach;
+        player={5,0,0};pump();
+        check(navLeg(approach) && !approach.arrived && approach.pendingObservation && arrivals==before,
+            "a moving player cannot claim a talk-zone arrival");
+        player={-12,0,0};pump();
+        check(navLeg(approach) && !approach.arrived && !approach.pendingObservation && inInteractionZone(z,approach.final),
+            "coasting past a talk zone schedules a connected correction");
+        player=approach.final;pump();pump();
+        check(navLeg(approach) && approach.arrived && arrivals==before+1,"a settled correction announces one arrival");
+        clearNavRoute();
+        fixtureDriveRoute=true;
+    }
     // A guide walk copies no list-row push text; the face still names its side.
     fixturePedestal.clear();said.clear();
     Entity socket;socket.worker=1;socket.name=L"Pedestal";
@@ -333,6 +352,8 @@ void cameraCueFixtures() {
     resetNavAudio();++epoch;player={0,0,0};
     Entity chest;chest.name=L"Chest";chest.worker=9;chest.id=4;chest.position={0,0,20};fixtureTarget=chest;pump();said.clear();
     cutWithoutRoute();
+    check(said.empty(),"field camera cuts are quiet by default");
+    cameraCuts=1;cutWithoutRoute();
     check(said==std::vector<std::wstring>{L"Camera changed."},"cut without a route or spoken target says only Camera changed");
     nativeOwner=true;captureNavCamera();nativeOwner=false;drainSpeechDomainsForTest();
     check(said.size()==1,"unchanged camera outside a route stays quiet");
@@ -360,6 +381,16 @@ void cameraCueFixtures() {
         nativeOwner=true;captureNavCamera();nativeOwner=false;drainSpeechDomainsForTest();
     }
     check(said.empty(),"battle, menus, dialogue, focus loss and a held pedestal push keep the field camera cue quiet");
+    // The movement key cancels the last scene's speech before the new camera
+    // observation. A subsequent key must still cancel the cut itself.
+    ++speechq::fixture::cancellation;
+    cutWithoutRoute();
+    // The chest is still the last spoken target from the bearing checks above.
+    check(said==std::vector<std::wstring>{L"Camera changed. Chest now north."},"field cut uses its own input epoch after movement");
+    said.clear();nativeOwner=true;cameraForward={0,0,1};captureNavCamera();nativeOwner=false;
+    ++speechq::fixture::cancellation;drainSpeechDomainsForTest();
+    check(said.empty(),"a later input still cancels a queued camera cue");
+    speechq::fixture::cancellation=0;
     Entity goal;goal.name=L"Camera goal";goal.worker=3;goal.id=21;goal.position={45,0,5};
     fixtureRouteNavAudio({player,goal.position},goal);said.clear();cutWithoutRoute();
     check(said.size()==1 && said.back().find(L"Camera changed")==std::wstring::npos,"an active route keeps its own hint instead of the short cue");
@@ -367,7 +398,7 @@ void cameraCueFixtures() {
     check(said==std::vector<std::wstring>{L"Camera changed."},"a cleared route falls back to the cue without a stale target");
     noteNavCameraTarget(chest);fixtureTarget=chest;pump();++epoch;pump();said.clear();cutWithoutRoute();
     check(said==std::vector<std::wstring>{L"Camera changed."},"a room change forgets the spoken target");
-    resetNavAudio();
+    resetNavAudio();cameraCuts=0;
 }
 void dynamicGateFixtures() {
     // Connected two-row floor: the middle lower cell is a native mutable gate.
@@ -503,6 +534,7 @@ int main(int argc,char**) {
         hold.held=true;player.x+=3;push.position.x+=.25;push.zone.center.x+=.25;
         fixtureRouteNavAudio({player,push.zone.center},push);NavLeg correction;
         check(navLeg(correction) && !correction.arrived,"same held push can correct its stand");
+        check(correction.standCorrection==(control==4),"only the announced Macalania stand omits the repeat start");
         player=stand;pump();fixtureRouteNavAudio({player,stand},push);
         check(said.size()==priorSpeechCount+1 && arrivals==sounds+1,"one arrival and one sound through held stand retries");
         hold.plan.moves.front().held^=0x3000;fixtureRouteNavAudio({player,stand},push);

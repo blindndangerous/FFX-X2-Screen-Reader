@@ -2,6 +2,7 @@
 #include "dev_focus.hpp"
 #include "events.hpp"
 #include "log_capture.hpp"
+#include "kilika_exits.hpp"
 #include "floor_panel_watch.hpp"
 #include "airship_map.hpp"
 #include "navigation_targets.hpp"
@@ -479,6 +480,21 @@ int partBinding(const PartFact& part,unsigned low,int fallback=-1) {
     if(!part.bindingsReady) return fallback;
     for(unsigned i=0;i<part.bindings.count;++i) if(part.bindings.rows[i].binding==low) return part.bindings.rows[i].value;return fallback;
 }
+bool besaidTargetGateClosed(const PartFact& part,unsigned worker) {
+    // W37 reveals W38. W38 and W40 open walls 48 and 49. W42, W45
+    // and W46 reveal the sphere, the source recess and the chest respectively.
+    // Only an observed zero proves a closed gate. The room keeps these flags
+    // across ordinary sphere edits and resets them on a new trial visit.
+    switch(worker) {
+    case 38: return partBinding(part,0x5c0000ec)==0;
+    case 39: case 40: return partBinding(part,0x5c0000d4)==0;
+    case 7: case 41: case 42: case 44: case 45: return partBinding(part,0x5c0000d8)==0;
+    case 43: return partBinding(part,besaidHiddenOpened)==0;
+    case 46: return partBinding(part,0x5c0000e4)==0;
+    case 16: return partBinding(part,0x5c0000e8)==0;
+    default: return false;
+    }
+}
 InteractionZone touchZone(const Scene& s,const WorkerFact& w) {
     InteractionZone zone;if(w.actor<0) return zone;const auto& actor=s.actors[w.actor];const auto& player=s.actors[s.playerIndex];
     zone.shape=1;zone.height=-1;zone.worker=w.global;zone.center=w.position;
@@ -560,33 +576,15 @@ bool callPointTarget(const Scene& s,const WorkerFact& w,unsigned index,unsigned 
     if(!part.guideReady || part.span.chunk!=s.primary || partBinding(part,0x0c000009)!=14) return false;
     const auto region=sceneInteractionZone(w,8,0);
     if(!region.valid) return false;
-    Entity target;target.name=L"Rail pedestal call point";target.category=L"Object";
+    Entity target;target.name=BevelleCallPointName;target.category=L"Object";
     target.worker=index;target.id=BevelleCallPointId;target.position=region.center;target.distance=distanceXZ(s.player,region.center);
     // Enabled W53 reports channel 5 (0x20) with entry 5.
     target.zone=region;target.zone.worker=index;target.inactive=!(channels&0x28);
     entities.push_back(std::move(target));return true;
 }
-// Kilika uses two scripted approaches to each of these doors. The paired
-// crossing entries load the same room and entrance. Keep the guide's worker
-// only when both are present on the same copied line in this script part.
-void mergeKilikaDoor(BuildContext& context,unsigned primary,unsigned alias) {
-    auto& entities=context.entities;
-    const auto find=[&](unsigned local) {
-        return std::find_if(entities.begin(),entities.end(),[&](const Entity& e) {
-            if(e.worker<0 || unsigned(e.worker)>=context.scene.count || e.category!=L"Exit" || e.inactive ||
-                !e.zone.valid || !e.zone.crossing || e.zone.shape!=2) return false;
-            const auto& w=context.scene.workers[e.worker];
-            return w.part==context.part && w.local==local;
-        });
-    };
-    const auto a=find(primary),b=find(alias);
-    if(a==entities.end() || b==entities.end()) return;
-    const auto same=[](Point p,Point q) {return p.x==q.x && p.y==q.y && p.z==q.z;};
-    if(same(a->zone.center,b->zone.center) && same(a->zone.end,b->zone.end) &&
-        a->zone.height==b->zone.height && a->zone.range==b->zone.range) entities.erase(b);
-}
 void buildPart(const OwnedAtelGuardView& view,void* opaque) {
     auto& context=*static_cast<BuildContext*>(opaque);const auto& s=context.scene;const auto& script=view.script;const auto catalog=navigationCatalog(script);const auto course=butterflyCourse(script);
+    const bool besaid=catalog && script.name=="bsyt0100";
     const wchar_t* categories[]={L"",L"Exit",L"Event",L"Save Sphere",L"Treasure Chest",L"NPC",L"Object",L"Shop"};
     for(unsigned i=0;i<s.count;++i) {
         const auto& w=s.workers[i];const auto& row=context.rows[i];if(!row.valid || w.part!=context.part) continue;
@@ -644,6 +642,7 @@ void buildPart(const OwnedAtelGuardView& view,void* opaque) {
             if(result.exit && w.type!=1) {e.category=e.name=L"Exit";room=result.room;}
             else if(result.interactive) {e.category=categories[navigationEntityCategory(nullptr,model,bound)];e.name=navigationEntityName(nullptr,model,bound,context.people);}else continue;
         } else continue;
+        if(besaid) e.progressionBlocked=besaidTargetGateClosed(s.parts[w.part],index);
         e.position=w.position;e.distance=distanceXZ(s.player,e.position);e.actor=w.actor;e.id=bound?model:e.category==L"Exit"?0xffff:0xfffe;
         configurePedestalTarget(e,catalog?catalog->name:nullptr,index);e.zone=sceneInteractionZone(w,channels?channels:trial || presence?(w.type==6?0x20u:1u):region?0x20u:0u,s.extraTalkRange);
         if(contactChest) {e.zone=touchZone(s,w);e.inactive=!e.zone.valid;}
@@ -716,9 +715,9 @@ void buildPart(const OwnedAtelGuardView& view,void* opaque) {
         context.entities.push_back(std::move(e));
     }
     if(catalog && script.name=="klyt1000") {
-        mergeKilikaDoor(context,37,39);
-        mergeKilikaDoor(context,38,40);
-    } else if(catalog && script.name=="klyt1100") mergeKilikaDoor(context,22,23);
+        mergeKilikaDoor(s,context.part,context.entities,37,39);
+        mergeKilikaDoor(s,context.part,context.entities,38,40);
+    } else if(catalog && script.name=="klyt1100") mergeKilikaDoor(s,context.part,context.entities,22,23);
 }
 }
 bool scanNavigationScene(const Scene& s,std::vector<Entity>& entities,const SceneNameLookup& areas,const SceneNameLookup& people,int* activeHuntStarter) {

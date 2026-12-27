@@ -5,6 +5,8 @@
 #include "camera_direction.hpp"
 #include "pedestal_approach.hpp"
 #include "pedestal_rvas.hpp"
+#include "camera_direction.hpp"
+#include "text_plan.hpp"
 #include "auto_walk.hpp"
 #include "nav_audio.hpp"
 #include "movement_keys.hpp"
@@ -279,6 +281,13 @@ bool pedestalWalkLeg(NavLeg& leg,Point player) {
     }
     return false;
 }
+bool pedestalRailUpdateMatches(unsigned epoch,int worker,unsigned id,unsigned local) {
+    return nativeGameThread() && armed && active.epoch==epoch && active.target.pushControl==7 &&
+        active.target.worker==worker && active.target.id==id && active.target.pushLocal==local;
+}
+bool pedestalMovementHeld() {
+    return nativeGameThread() && armed && active.epoch==generation() && active.held;
+}
 PedestalNavigationState capturePedestalNavigationState() {
     PedestalNavigationState s;if(!nativeGameThread()) return s;
     // A stray walk is never armed, so copy the hold before the early return.
@@ -456,7 +465,7 @@ void updatePedestalInput() {
     }
     if(!active.held && !active.recovering && !(active.target.pushControl==4 && active.committed)) {
         if(wasHeld || active.owned || active.started || active.single || active.stopping) {
-            const bool retry=active.target.pushControl==4 && !active.committed;
+            const bool retry=active.target.pushControl==4 && !active.committed && active.epoch==generation() && context() && !manual.load();
             stop("push action released");
             if(retry) output(L"Pedestal assistance canceled. Request the route again, then hold the push control until completion.",false,"pedestal-push");
             return;
@@ -493,7 +502,11 @@ void updatePedestalInput() {
                 std::max(active.target.zone.contactRadius,active.target.zone.obstacleRadius),active.moving)) {
             stalledApproach(live,snapshot.position);return;
         }
-        if(now-active.progress>15000) { stop("no progress",true); return; }
+        if(now-active.progress>15000) {
+            if(active.target.pushControl<=2 && !active.started && !active.owned) stalledApproach(live,snapshot.position);
+            else stop("no progress",true);
+            return;
+        }
         if(active.target.pushControl==4 && active.committed) {
             // The original motion owns movement until its completion callback.
             // Key release keeps that observation, never another synthetic push.
@@ -548,6 +561,7 @@ void updatePedestalInput() {
             if(active.segment+1==active.plan.moves.size()) {
                 finishPush("destination reached"); return;
             }
+            active.shortPushes=0;active.ended=false;
             ++active.segment; active.started=active.stopping=active.contact=active.approaching=active.approachFaced=false; injected=0;
             freshTarget(snapshot.position);
             active.target.zone.valid=false;
@@ -568,6 +582,18 @@ void updatePedestalInput() {
         }
         if(active.target.pushControl<=2 && active.started) return;
         if(!fieldControl()) { stop("player control unavailable"); return; }
+        // Count one qualified producer completion once control has returned.
+        // A release, a stray touch or a duplicate field poll cannot spend a try.
+        if(active.ended) {
+            active.ended=false;active.signal=0;
+            const auto travel=distanceXZ(snapshot.position,active.pushFrom);
+            if(travel>=1.5) active.shortPushes=0;
+            else if(++active.shortPushes>=3) {
+                output(travel<.3?L"Pedestal push did not start. Walk into the pedestal from the push side by hand.":
+                    L"Pedestal push keeps stopping after a short move. Walk into the pedestal from the push side by hand.",false,"pedestal-push");
+                stop("push stopped short");return;
+            }
+        }
         if(active.started && move.mode==PushMode::Scripted) return;
         freshTarget(snapshot.position);
         if(active.waitingShape) return; // Only synthetic assistance waits for copied facts; original processing continues.

@@ -84,6 +84,7 @@ std::wstring direction(Point) {return L"forward";}
 void resetNavAudio() {}
 void routeNavAudio(const std::vector<Point>&,const Entity&) {}
 // Auto walk off: the guide describes the route and submits no intent.
+unsigned settingRevision(Setting) {return 1;}
 int setting(Setting) {return 0;}
 // Records the target. A real route search is out of scope: "reached" returns
 // a zero-length route so the guide speaks its arrival text.

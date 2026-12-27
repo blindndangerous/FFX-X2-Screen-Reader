@@ -183,8 +183,8 @@ void guideTargetNameFixture() {
                 AtelScript script;script.name=route.script;script.checksum=catalog->checksum;
                 row=navigationExitName(script,step.worker,-1,row);
             }
-            // Bevelle step 13 uses the synthetic W53 row from callPointTarget.
-            if(!std::strcmp(route.script,"bvyt1100") && &step==&route.steps[12]) row=L"Rail pedestal call point";
+            // Step 13 approaches the synthetic W53 call point before boarding.
+            if(!std::strcmp(route.script,"bvyt1100") && &step==&route.steps[12]) row=BevelleCallPointName;
             if(row!=name || name!=step.label)
                 std::printf("%s worker %u: guide target \"%ls\", label \"%ls\", list row \"%ls\"\n",route.script,step.worker,name.c_str(),step.label,row.c_str());
             check(row==name && name==step.label,"guide target name equals its navigation list row");

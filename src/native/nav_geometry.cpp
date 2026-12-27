@@ -449,7 +449,11 @@ static std::vector<Point> smoothPath(const Mesh& mesh,const std::vector<Point>& 
     for (size_t i = 0; i < points.size() - 1;) {
         nav::checkComputation();
         size_t next = i + 1;
-        for (size_t j = points.size() - 1; j > i + 1; --j) if ((!ramp || followsRamp(mesh,*ramp,points[i],points[j],i,j)) &&
+        // Bound the extra ordered portal proof on long ramps. Original portal
+        // segments remain usable even when a longer shortcut is skipped.
+        constexpr size_t MaxRampSpan=64;
+        const auto last=ramp?std::min(points.size()-1,i+MaxRampSpan):points.size()-1;
+        for (size_t j = last; j > i + 1; --j) if ((!ramp || followsRamp(mesh,*ramp,points[i],points[j],i,j)) &&
             lineOfSight(mesh,visibility,points[i],points[j],intervals)) { next = j; break; }
         out.push_back(points[next]); i = next;
     }

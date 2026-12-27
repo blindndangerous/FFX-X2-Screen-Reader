@@ -30,7 +30,7 @@ struct NavAudioState {unsigned contextSerial=navAudioContextSerial(); float pan=
 inline constexpr double AutoWalkPointRange=1.0;
 struct NavLeg { Point start,goal,final; NativeRouteTarget target; unsigned epoch=0; bool arrived=false;
     unsigned collisionSerial=navCollisionSerial(),arrivalTicket=0;bool pendingCollision=false,pendingObservation=false;
-    unsigned panelRevision=0;ULONGLONG panelCapturedAt=0;double panelCorridor=0;unsigned waypoint=0; };
+    unsigned panelRevision=0;ULONGLONG panelCapturedAt=0;double panelCorridor=0;unsigned waypoint=0;bool standCorrection=false; };
 // Native facing returns one bounded result for this exact route. The worker
 // owns arrival text/audio and ignores receipts belonging to replaced routes.
 inline std::atomic<unsigned> navArrivalResult{0};

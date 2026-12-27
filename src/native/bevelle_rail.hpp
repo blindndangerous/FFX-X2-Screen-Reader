@@ -1,8 +1,9 @@
 #pragma once
-// Bevelle rail auto turn (bvyt1100). The puzzle guide publishes the worker
+// After an explicit path request, the guide publishes the Bevelle worker
 // that the current step heads for. The game thread then holds Confirm only
 // while the pedestal is in an enabled junction region and the live arrow
 // phase is the one that step needs. No timing predicts a phase.
+#include <atomic>
 #include <cstdint>
 #include <string>
 namespace ffx {
@@ -43,18 +44,27 @@ struct BevelleRailFrame {
 // Decide this frame's Confirm input from observed native facts only.
 BevelleRailInput bevelleRailDecide(BevelleRailVisit&,const BevelleRailFrame&);
 // Static cue for a junction the mod turns, spoken once per region visit.
-std::wstring bevelleRailCue(unsigned worker,unsigned objective);
+const wchar_t* bevelleRailCue(unsigned worker,unsigned objective,unsigned language=1);
+bool bevelleRailDestination(unsigned objective,int node,int pedestal);
 // Guide thread writes, game thread reads. The objective is valid only for
 // the same generation, script chunk and allocation serial.
-struct BevelleRailObjective {uintptr_t chunk=0;unsigned epoch=0,serial=0,objective=0;};
+struct BevelleRailObjective {uintptr_t chunk=0;unsigned epoch=0,serial=0,objective=0;unsigned input=0,intent=0,setting=0;};
 void publishBevelleRailObjective(const BevelleRailObjective&);
-void clearBevelleRailObjective();
 bool readBevelleRailObjective(BevelleRailObjective&);
-// Auto walk is on and the game thread can turn the rail now. Set by the game thread.
-bool bevelleRailAutoActive();
-void setBevelleRailAutoActive(bool);
+struct BevelleRailReceipt {
+    unsigned epoch=0,intent=0;
+    bool claim(const BevelleRailObjective& latest,unsigned currentEpoch,unsigned input);
+};
+// Physical input fences the ride independently of ordinary walk handoffs.
+inline std::atomic<unsigned> bevelleRailInput{1};
+inline std::atomic<bool> bevelleRailTurning{false};
+inline unsigned bevelleRailInputRevision() {return bevelleRailInput.load(std::memory_order_acquire);}
+inline bool bevelleRailAutoActive() {return bevelleRailTurning.load(std::memory_order_acquire);}
+inline void setBevelleRailAutoActive(bool active) {bevelleRailTurning.store(active,std::memory_order_release);}
+inline void noteBevelleRailInput() {bevelleRailInput.fetch_add(1,std::memory_order_acq_rel);}
 // bevelle_rail.cpp: game thread.
-
-void updateBevelleRail(); // Once per field input frame, after pedestal input.
+void installBevelleRail();
+void updateBevelleRail(); // Once after the native field input aggregate.
+void retireBevelleRail(); // Native owner, on a modal or resource handoff.
 
 }

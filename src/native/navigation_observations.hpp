@@ -8,7 +8,8 @@ enum class Query : unsigned {Refresh,Scan,Next,Previous,Distance,Path,Filter,Bea
     ,GuideSeek,TestSelect,TestWalk
 #endif
 };
-struct QueryObservation {unsigned epoch=0,revision=0,serial=0,requested=0;Query query=Query::Refresh;bool shift=false;unsigned manual=0,intentRevision=0,policyRevision=0,local=0;uintptr_t chunk=0;unsigned resourceSerial=0;};
+struct QueryObservation {unsigned epoch=0,revision=0,serial=0,requested=0;Query query=Query::Refresh;bool shift=false;unsigned manual=0,intentRevision=0,policyRevision=0,local=0; // TileCompleted worker or GuidePath physical-input fence.
+    uintptr_t chunk=0;unsigned resourceSerial=0;};
 struct SceneObservation {const Scene& scene;unsigned requested=0;ULONGLONG capturedAt=0;};
 // Bootstrap registration. Only the central preparation owner invokes consumers.
 // A scene reference is borrowed for this callback; retained facts must be copied.

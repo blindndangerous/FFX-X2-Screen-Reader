@@ -11,10 +11,16 @@
 #include "utility_memory.hpp"
 #include "utilities.hpp"
 #include "events.hpp"
+#if FFX2_SUPPORT
+#include "profile.hpp"
+#endif
 #include "settings.hpp"
 #include "speech_backends.hpp"
 #include "controller.hpp"
 #include "nav_audio.hpp"
+#include "field_controls.hpp"
+#include "movie_dialogue.hpp"
+#include "bevelle_rail.hpp"
 #include "airship_search.hpp"
 #include "sphere_grid.hpp"
 #include "naming.hpp"
@@ -29,6 +35,7 @@
 #include "sphere_ui_text.hpp"
 #include "context_help_text.hpp"
 #include "navigation_observations.hpp"
+#include "utility_trials_data.hpp"
 #include "battle_sensor.hpp"
 #include "game_bindings.hpp"
 #include "shops.hpp"
@@ -52,7 +59,7 @@ constexpr unsigned mainItems[]={option(Setting::Speech),SpeechOptionsMenu,AudioM
 constexpr unsigned audioItems[]={option(Setting::Beacon),option(Setting::BeaconVolume),option(Setting::Walls),
     option(Setting::WallVolume),option(Setting::WallRange),option(Setting::Arrival),option(Setting::ArrivalVolume),
     option(Setting::RaceCues),option(Setting::ButterflyCues),option(Setting::LightningWarning),option(Setting::JechtCues),BeaconPreview,WallPreview,Back};
-constexpr unsigned navigationItems[]={option(Setting::AutoWalk),option(Setting::AutoWalkPath),option(Setting::HideUnreachable),option(Setting::PartialSteps),option(Setting::HiddenAirshipDestinations),option(Setting::ClockDirections),HiddenAirshipMenu,Back};
+constexpr unsigned navigationItems[]={option(Setting::AutoWalk),option(Setting::AutoWalkPath),option(Setting::HideUnreachable),option(Setting::PartialSteps),option(Setting::HiddenAirshipDestinations),option(Setting::ClockDirections),option(Setting::CameraCuts),HiddenAirshipMenu,Back};
 constexpr unsigned miscItems[]={option(Setting::AutoDetail),option(Setting::AutoExtraInfo),option(Setting::VoicedDialogue),option(Setting::CombatDetail),
     option(Setting::MenuIndex),option(Setting::SphereNodeNumbers),option(Setting::UnavailableCue),option(Setting::OverdriveAssist),option(Setting::OverdriveCues),option(Setting::LightningAutoDodge),option(Setting::JechtAssist),option(Setting::PolishText),option(Setting::ChocoboAssist),option(Setting::RemiemAssist),option(Setting::ButterflyAssist),option(Setting::BlitzAssist),SpeechBackendMenu,BindingsMenu,TrialMenu,GagazetMenu,SinMenu,Back};
 constexpr unsigned gagazetItems[]={option(Setting::GagazetAssist),option(Setting::GagazetCues),GagazetGuide,GagazetSelected,GagazetStatus,Back};
@@ -82,6 +89,11 @@ void captureSpeechStatus() {
     else speechSnapshot.status[0]=0;
 }
 bool visible(unsigned item) {
+#if FFX2_SUPPORT
+    if(nativeProfile==NativeProfile::Ffx2)
+        return item==option(Setting::Speech) || item==SpeechOptionsMenu ||
+            item==option(Setting::SpeakPunctuationNames) || item==Back || item==Close;
+#endif
     if(item==TrialMenu) return context.supported;
     if(item==HiddenAirshipMenu) return hiddenAirshipMenuAvailable();
     if(item==GagazetMenu) return context.gagazet;
@@ -130,6 +142,12 @@ TextRef recipeRow(TextPlan& p) {
     if(item==option(Setting::UnavailableCue)) {
         const auto& text=menuAvailabilityText(nativeMenuLanguage());
         return planSuffix(p,planLiteral(p,text.option),planLiteral(p,setting(Setting::UnavailableCue)?text.on:text.off),L": ");
+    }
+    if(item==option(Setting::CameraCuts)) {
+        const auto locale=nativeMenuLanguage();
+        const auto& values=menuAvailabilityText(locale);
+        return planSuffix(p,planLiteral(p,cameraCutText(menuLanguageIndex(locale)).option),
+            planLiteral(p,setting(Setting::CameraCuts)?values.on:values.off),L": ");
     }
     if(item==option(Setting::SphereNodeNumbers)) {
         const auto locale=nativeMenuLanguage();
@@ -216,6 +234,9 @@ void titleIdleChanged(Event& e) {
 void close() {
     active=false; captureSpeech(false); cancelControllerBinding(); drainController(); pauseNavAudio(); stopNavPreview();
     emitReady(L"Mod menu closed");
+#if FFX2_SUPPORT
+    if(nativeProfile==NativeProfile::Ffx2) return;
+#endif
     refreshSelectedBeacon();
       updateNavAudio(playerPosition(),false);
     refreshMinigameAudio();
@@ -247,7 +268,11 @@ void description() {
         const auto item=(page==Page::Bindings || page==Page::Puzzle)?Back:selectedItem();
         if(item<SettingsCount) {
             const auto* description=settingInfo(static_cast<Setting>(item)).description;
+#if FFX2_SUPPORT
+            if(nativeProfile==NativeProfile::Ffx2) {emitReady(description);return;}
+#endif
             if(item==option(Setting::UnavailableCue)) emitReady(menuAvailabilityText(nativeMenuLanguage()).description);
+            else if(item==option(Setting::CameraCuts)) emitReady(cameraCutText(menuLanguageIndex(nativeMenuLanguage())).description);
             else if(item==option(Setting::SphereNodeNumbers)) emitReady(sphereUiText(nativeMenuLanguage()).numberHelp);
             else if(item==option(Setting::LightningWarning)) { TextPlan p;prepareTextPlan(p,"mod-menu");const auto name=planPrimaryDodgeName(p);const auto named=planSuffix(p,planPrefix(p,planLiteral(p,L"Dodge: "),name,L""),planLiteral(p,L". Press once when the beep begins."),L"");
                 const auto controls=planPair(p,TextPlanOp::Or,named,planLiteral(p,L"Press the game's configured dodge action once when the beep begins."));p.headline=planConcat(p,planConcat(p,planLiteral(p,description),planLiteral(p,L" ")),controls);commitTextPlan(p); }
@@ -260,7 +285,7 @@ void description() {
         else if(item==MiscMenu) emitReady(L"Open speech detail, voiced dialogue, menu indexing, translation text, timing assistance, Chocobo and Remiem races, butterfly hunts and Blitzball when available, controller bindings, trial controls, Gagazet cave puzzles and Sin object collection when available.");
         else if(item==Help) speakHelp(true);
         else if(item==Back) emitReady(L"Return to the parent menu and its selected submenu entry. Settings remain open.");
-        else if(nativeInputUsesController()) emitReady(controllerMenuHelp);
+        else if(nativeInputUsesController()) emitReady(controllerHelpLabels(nativeMenuLanguage()).menu);
         else emitReady(L"Up and Down select. Left and Right change a value. Right or Enter opens a submenu. Enter activates. I reads the description. Escape returns. Home and End go to the first and last row.");
     }
 }
@@ -349,6 +374,15 @@ void activate(int delta,bool confirmed) {
         }
     }
 }
+bool ffxModMenuAvailable() {
+    if(!nativeGameThread() || nativeResourceLoading() || nativeMoviePlaying()) return false;
+    const auto room=read<uint16_t>(address(0xd2ca90),0xffff);
+    // The title menu is a valid context. Its attract/opening route is not
+    // field gameplay, even during frames where the menu scene ID is clear.
+    if(!room || room==0xffff || room==0x15c || room==0x15d) return false;
+    return room==23 || scene || inBattle() || escMenuActive() || sphereGridOpen() ||
+        !nativeFieldControlReason();
+}
 void menuKey(bool) {
     if(active) { close(); return; }
     ModMenuState snapshot; snapshot.epoch=generation();
@@ -386,35 +420,40 @@ bool guideKeysAvailable() {
 }
 bool guideKeyAvailableOrWaiting() {
     if(guideKeysAvailable()) return true;
-    return !scene && !inBattle() && !escMenuActive() && !sphereGridOpen() && !namingReadbackAvailable() &&
-        nav::navigationDataPending();
+    if(!nativeGameThread() || nativeResourceLoading() || scene || inBattle() ||
+        escMenuActive() || sphereGridOpen() || namingReadbackAvailable() || !nav::navigationDataPending()) return false;
+    // Confirm the freshly loaded native room, without requiring a ready guide snapshot.
+    const auto room=read<uint16_t>(address(0xd2ca90),0xffff);
+    for(const auto& trial:trialUtilities) if(trial.room==room) return true;
+    return false;
 }
 // Copy the published bindings into the normal text plan. Joins and speech
 // stay with the preparation worker, including when Help owns the mod menu.
-TextRef controllerHelpText(TextPlan& plan,bool trial) {
+TextRef controllerHelpText(TextPlan& plan,bool trial,unsigned locale) {
+    const auto& labels=controllerHelpLabels(locale);
     TextRef commands=0;
     const auto add=[&](int command,bool layer,const wchar_t* action) {
         const auto control=spokenControllerBinding(command);
         if(control<0 || control>=pad::Count) return;
         auto button=planLiteral(plan,pad::controlNames[control]);
-        if(layer) button=planConcat(plan,planLiteral(plan,inputHelpText(1).viewThen),button);
+        if(layer) button=planConcat(plan,planLiteral(plan,inputHelpText(locale).viewThen),button);
         commands=planJoin(plan,commands,planSuffix(plan,button,planLiteral(plan,action),L" "));
     };
     if(trial) {
-        add(pad::PuzzleStep,true,L"previous step");add(pad::PuzzlePath,true,L"next step");
-        add(pad::Route,false,L"route");
+        add(pad::PuzzleStep,true,labels.previousStep);add(pad::PuzzlePath,true,labels.nextStep);
+        add(pad::Route,false,labels.route);
     } else {
-        add(pad::PreviousTarget,false,L"previous destination");add(pad::NextTarget,false,L"next destination");
-        add(pad::PreviousCategory,false,L"previous category");add(pad::NextCategory,false,L"next category");
-        add(pad::Route,false,L"routes");add(pad::Beacon,false,L"beacon");add(pad::Filter,false,L"unreachable filter");
-        add(pad::Gil,true,L"gil");add(pad::Map,true,L"map name");
+        add(pad::PreviousTarget,false,labels.previousTarget);add(pad::NextTarget,false,labels.nextTarget);
+        add(pad::PreviousCategory,false,labels.previousCategory);add(pad::NextCategory,false,labels.nextCategory);
+        add(pad::Route,false,labels.routes);add(pad::Beacon,false,labels.beacon);add(pad::Filter,false,labels.filter);
+        add(pad::Gil,true,labels.gil);add(pad::Map,true,labels.map);
     }
     const auto menu=planLiteral(plan,modKeyName(ModKey::ModMenu,true).c_str());
-    commands=planJoin(plan,commands,planSuffix(plan,menu,planLiteral(plan,trial?L"Cloister submenu.":L"mod menu."),L" "));
-    return planConcat(plan,planLiteral(plan,trial?L"Trial controls: ":L"Field controls: "),commands);
+    commands=planJoin(plan,commands,planSuffix(plan,menu,planLiteral(plan,trial?labels.cloisterMenu:labels.modMenu),L" "));
+    return planConcat(plan,planLiteral(plan,trial?labels.trial:labels.field),commands);
 }
 const wchar_t* menuHelp(const ContextHelpText& text,unsigned locale) {
-    return locale==1 && nativeInputUsesController()?controllerMenuHelp:text.settings;
+    return nativeInputUsesController()?controllerHelpLabels(locale).menu:text.settings;
 }
 TextRef gameHelp(TextPlan& plan,const ContextHelpText& text,unsigned locale) {
     const bool onPad=nativeInputUsesController();
@@ -435,7 +474,7 @@ TextRef gameHelp(TextPlan& plan,const ContextHelpText& text,unsigned locale) {
     }
     if(gagazetActive()) return line(text.gagazet);
     if(viaPurificoActive()) return line(text.via);
-    if(onPad && locale==1) return controllerHelpText(plan,guideKeysAvailable());
+    if(onPad) return controllerHelpText(plan,guideKeysAvailable(),locale);
     if(guideKeysAvailable()) return line(text.cloister);
     return line(text.field);
 }
@@ -490,6 +529,11 @@ void detailKey(bool) {
 }
 }
 void openModMenu(const ModMenuState& snapshot) {
+#if FFX2_SUPPORT
+    if(nativeProfile!=NativeProfile::Ffx2)
+#endif
+    if(!ffxModMenuAvailable()) return;
+    noteBevelleRailInput();
     cancelMinigameCompletion();
     resetSpherePlanner();
     copySpeechBackendSnapshot(speechSnapshot);
@@ -505,6 +549,14 @@ void openHiddenAirshipMenu() {
 }
 void modMenuReply(const std::wstring&) {}
 bool modMenuActive() { return active.load() || spherePlannerActive() || wakkaMenuActive(); }
+void retireModMenuOutsideContext() {
+#if FFX2_SUPPORT
+    if(nativeProfile==NativeProfile::Ffx2) return;
+#endif
+    if(!active || ffxModMenuAvailable()) return;
+    active=false;captureSpeech(false);cancelControllerBinding();drainController();
+    pauseNavAudio();stopNavPreview();
+}
 bool puzzleGuidanceAvailable() { return nativeGameThread() && guideKeysAvailable(); }
 bool repeatShortcutAvailable() {
     if(!nativeGameThread() || nativeResourceLoading() || namingReadbackAvailable() ||
@@ -513,12 +565,17 @@ bool repeatShortcutAvailable() {
     return scan<0x80 && configuredKeyboardScanIsFree(scan);
 }
 void modMenuKey(unsigned vk,bool shift) {
+#if FFX2_SUPPORT
+    if(nativeProfile==NativeProfile::Ffx2 && (vk==VK_F6 || vk==VK_F7 || vk==VK_OEM_2)) return;
+#endif
     const bool help=vk==VK_OEM_2 && shift && helpShortcutScan()!=0;
     const bool repeatHelp=help && repeatShortcutAvailable();
     if(wakkaMenuActive()) { wakkaMenuKey(vk,help,repeatHelp); return; }
     if(spherePlannerActive()) { if(vk!=VK_OEM_2 || help) spherePlannerKey(vk,shift,repeatHelp); return; }
     if(!active) return;
     if(epoch!=generation()) { close(); return; }
+    retireModMenuOutsideContext();
+    if(!active) return;
     if(page==Page::ZanarkandPattern) {
         ZanarkandPatternSnapshot current;
         if(!captureZanarkandPattern(current) || current.count!=context.pattern.count || current.glyphs!=context.pattern.glyphs) {close();return;}
@@ -550,11 +607,29 @@ void modMenuKey(unsigned vk,bool shift) {
     case 'I': case 'N': case 'O': description(); break;
     }
 }
-void resetModMenu() { resetWakka(); resetSpherePlanner(); if(active) close(); }
+void resetModMenu() {
+#if FFX2_SUPPORT
+    if(nativeProfile==NativeProfile::Ffx2) {
+        if(active.exchange(false)) captureSpeech(false);
+        return;
+    }
+#endif
+    resetWakka(); resetSpherePlanner(); if(active) close();
+}
 void installModMenu() {
+#if FFX2_SUPPORT
+    if(nativeProfile==NativeProfile::Ffx2) {
+        hotkey(VK_F8,[](bool) {
+            ModMenuState snapshot;
+            snapshot.epoch=generation();
+            openModMenu(snapshot);
+        });
+        return;
+    }
+#endif
     installUtilityText();
     hook(0x4713a0,nullptr,titleIdleChanged);
-    hotkey(VK_F8,menuKey); hotkeyWhen(VK_F9,stepKey,guideKeyAvailableOrWaiting); hotkeyWhen(VK_F10,pathKey,guideKeyAvailableOrWaiting);
+    hotkeyWhen(VK_F8,menuKey,ffxModMenuAvailable); hotkeyWhen(VK_F9,stepKey,guideKeyAvailableOrWaiting); hotkeyWhen(VK_F10,pathKey,guideKeyAvailableOrWaiting);
     hotkey(VK_F6,beaconKey); hotkey(VK_F7,detailKey);
     hotkeyWhen(VK_F11,readPuzzleKey,readKeyAvailable);
     hotkeyChordWhen(VK_F11,true,noGuideKey,ordinaryFieldGuideFallbackAvailable);

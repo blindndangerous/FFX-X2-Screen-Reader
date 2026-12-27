@@ -99,6 +99,8 @@ struct PedestalNavigationState {
     bool armed=false,held=false,contact=false,crossing=false;
 };
 PedestalNavigationState capturePedestalNavigationState(); // Native owner, fixed copied state only.
+bool pedestalRailUpdateMatches(unsigned epoch,int worker,unsigned id,unsigned local);
+bool pedestalMovementHeld(); // Native owner, fixed copied state only.
 void armPedestal(const Entity&,bool walk=false);
 struct NavLeg;
 bool pedestalWalkLeg(NavLeg&,Point);

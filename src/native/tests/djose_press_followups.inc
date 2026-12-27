@@ -1,4 +1,4 @@
-// Round 47 replays from native-djose-wall-full.log. Each press sample logged
+// Djose displacement replays. Each press sample logged
 // its requests, its largest accepted update and its net travel. Poses
 // between those values are modeled and say so.
 template<class Held,class Move>
@@ -21,7 +21,7 @@ void djosePressReplays(const Held& held,const Move& move) {
         frame(bits,a.x*accepted,a.z*accepted,a.x*ramp(n),a.z*ramp(n));
     };
     // A pinned actor. Every update is accepted above the refusal limit, as
-    // in the three to six silent seconds of each round 47 re-press.
+    // in the three to six silent seconds of each stationary re-press.
     const auto pin=[&](unsigned bits,Axis a,int first,int last,float jitter=.045f) {
         for(int n=first;n<=last;++n) {
             const float side=n%2?-jitter:jitter;
@@ -60,7 +60,7 @@ void djosePressReplays(const Held& held,const Move& move) {
         check(oneCue(before),"a pinned re-press stays at one cue for the entire hold");
     };
 
-    // Temple, lines 486-500. Open-ground start, free run, a 162-update
+    // Temple. Open-ground start, free run, a 162-update
     // first hold whose largest update was 0.510, then two silent re-presses.
     release(2);auto before=said.size();
     press(Left,Wall,1,0);frame(Left,-.475f,-.030f,-.475f,-.030f);
@@ -71,7 +71,7 @@ void djosePressReplays(const Held& held,const Move& move) {
     repress(Again,.210f,.047f,.044f,90,"Temple re-press with 0.091 net travel speaks once");
     repress(Again,.447f,.056f,0,180,"Temple second re-press with 0.056 net travel speaks once");
 
-    // Courtyard, lines 617-629. Down for 75 updates, Left for 99, then the ledge.
+    // Courtyard. Down for 75 updates, Left for 99, then the ledge.
     px=120;pz=0;release(2);before=said.size();
     press(Down,{0,-1},1,0);frame(Down,-.006f,-.476f,-.006f,-.476f);
     for(int n=3;n<=75;++n) press(Down,{0,-1},n,ramp(n));
@@ -83,7 +83,7 @@ void djosePressReplays(const Held& held,const Move& move) {
     check(oneCue(before),"courtyard ledge speaks once across 110 updates and a 0.490 bounce");
     repress(Again,.274f,.047f,.044f,90,"courtyard ledge re-press speaks once");
 
-    // Lines 658-664. Left re-press, Up added for four updates, Left lifted.
+    // Left re-press, Up added for four updates, Left lifted.
     // The Up refusal came 18 updates later, 0.085 from the Left pose.
     repress(Late,.487f,.128f,0,75,"a re-press with 0.128 net travel speaks once");
     before=said.size();
@@ -92,7 +92,7 @@ void djosePressReplays(const Held& held,const Move& move) {
     frame(Up,0,.013f,-1.291f,1.397f);
     check(oneCue(before),"Left to Up through a four-update diagonal gives one roll cue");
 
-    // Lines 679-686. The same turn held for 1.0 s is three pushes: the
+    // The same turn held for 1.0 s is three pushes: the
     // Left re-press, the pinned diagonal and Up alone.
     repress(Late,.242f,.155f,0,76,"a re-press with 0.155 net travel speaks once");
     before=said.size();
@@ -117,7 +117,7 @@ void djosePressReplays(const Held& held,const Move& move) {
     pin(Left,Late,17,60,1.2f);
     check(oneCue(before),"a 1.2 bounce on every update speaks once");
 
-    // Lines 701-705. Right off the wall, a free run back, then seven
+    // Right off the wall, a free run back, then seven
     // seconds with no refusal record. Model the end of that hold as pinned.
     release(36,Late,.393f);before=said.size();
     press(Right,Away,1,0);frame(Right,.348f,.325f,.348f,.325f);
@@ -130,7 +130,7 @@ void djosePressReplays(const Held& held,const Move& move) {
     check(oneCue(before),"a free run that ends pinned speaks once with no refused update");
 
     // Step 5d hold one. Update two and the 3.0 s total are logged: 1.2
-    // steps, 0.149 a update. Model a steady slide along the wall.
+    // steps, 0.149 per update. Model a steady slide along the wall.
     release(60,Late,.191f);before=said.size();
     press(Left,Late,1,0);press(Left,Late,2,.122f);
     for(int n=3;n<=90;++n) frame(Left,Late.z*.149f,-Late.x*.149f,Late.x*ramp(n),Late.z*ramp(n));
@@ -143,13 +143,13 @@ void djosePressReplays(const Held& held,const Move& move) {
     for(int n=2;n<=30;++n) frame(Left,Late.z*Jitter,-Late.x*Jitter,Late.x*ramp(n),Late.z*ramp(n));
     check(oneCue(before),"a creep under five percent of the request counts as blocked");
 
-    // An Up contact as logged at 10:08:10: refused at once, then no travel.
+    // An Up contact on the ledge, refused at once, then no travel.
     const auto upContact=[&] {
         release(30);press(Up,North,1,0);
         for(int i=0;i<100;++i) frame(Up,0,0,-1.282f,1.406f);
         return said.size();
     };
-    // Lines 643-655. Left added for four updates. The third, a 0.183
+    // Left added for four updates. The third, a 0.183
     // correction, cancelled the fold live and gave a second cue. The
     // fourth is unlogged and closes the logged lift pose.
     before=upContact();
@@ -162,7 +162,7 @@ void djosePressReplays(const Held& held,const Move& move) {
     frame(Left,.013f,-.011f,-1.898f,.120f);
     pin(Left,Wall,10,97);
     check(oneCue(before),"Up to Left across a 0.183 correction gives one roll cue");
-    // Lines 665-677. The unlogged third update is modeled at 0.104, the
+    // The unlogged third update is modeled at 0.104, the
     // travel between the logged second pose and the logged lift pose.
     before=upContact();
     frame(Up|Left,.026f,-.010f,-1.455f,1.226f);
@@ -172,7 +172,7 @@ void djosePressReplays(const Held& held,const Move& move) {
     frame(Left,.001f,-.013f,-1.835f,.284f);
     pin(Left,Wall,10,97);
     check(oneCue(before),"Up to Left across a 0.104 correction gives one roll cue");
-    // Lines 688-698. Left added to an Up contact for 1.0 s, then Up lifted.
+    // Left added to an Up contact for 1.0 s, then Up lifted.
     before=upContact();
     frame(Up|Left,.019f,0,-1.427f,1.258f);frame(Up|Left,.013f,-.011f,-1.568f,1.077f);
     for(int i=0;i<28;++i) frame(Up|Left,i%2?.015f:-.015f,0,-1.763f,.715f);

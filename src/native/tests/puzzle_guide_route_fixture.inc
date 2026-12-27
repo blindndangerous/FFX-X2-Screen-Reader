@@ -384,9 +384,9 @@ void kilikaGuideRouteFixture() {
         for(const auto& w:stages[0].writes) setValue(w.low,w.high,w.value,w.element);
         fixtureGuideWorkers={{39,0},{37,0}};
         Entity other;other.category=L"Exit";other.worker=0;other.name=L"Exit 3 to Kilika - Antechamber";
-        Entity listed=other;listed.worker=1;listed.name=L"Exit 1 to Kilika - Antechamber";
+        Entity listed=other;listed.worker=1;listed.name=L"Exit 1 to Localized Antechamber";
         fixtureGuideEntities={other,listed};
-        guideSays(OwnedGuideAction::Expected,L"Step 22 of 22. Target: Exit 1 to Kilika - Antechamber. Enter the antechamber","Kilika exit step names the listed worker-37 exit row");
+        guideSays(OwnedGuideAction::Expected,L"Step 22 of 22. Target: Exit 1 to Localized Antechamber. Enter the antechamber","Kilika exit step names the listed worker-37 exit row");
         fixtureGuideEntities={other};
         guideSays(OwnedGuideAction::Expected,L"Step 22 of 22. Target: Exit 1 to Kilika - Antechamber. Enter the antechamber","without its listed row the exit step keeps the catalog label");
         fixtureGuideEntities.clear();fixtureGuideWorkers.clear();resetOwnedPuzzleGuide();
