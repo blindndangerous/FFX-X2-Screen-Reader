@@ -101,6 +101,26 @@ cl /nologo /W4 /EHsc /std:c++17 /MT /DFFX_READER_TEST /DFFX_ACCESSIBILITY_TEST /
 if errorlevel 1 goto failed
 .\ffx2_accessibility_fixture.exe
 if errorlevel 1 goto failed
+cl /nologo /Gy /W4 /WX /EHsc /std:c++17 /MT /DFFX2_SUPPORT=1 /Fe:ffx2_text_fixture.exe "%TEST_SRC%ffx2_text_fixture.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ready_text.cpp" /link /OPT:REF
+if errorlevel 1 goto failed
+.\ffx2_text_fixture.exe
+if errorlevel 1 goto failed
+cl /nologo /Gy /W4 /WX /EHsc /std:c++17 /MT /DFFX2_SUPPORT=1 /Fe:ffx2_top_menu_fixture.exe "%TEST_SRC%ffx2_top_menu_fixture.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ready_text.cpp" /link /OPT:REF
+if errorlevel 1 goto failed
+.\ffx2_top_menu_fixture.exe
+if errorlevel 1 goto failed
+cl /nologo /Gy /W4 /WX /EHa /std:c++17 /MT /DFFX2_SUPPORT=1 /DFFX2_SYNTHETIC_FOCUS_IMAGE /Fe:ffx2_menu_reader_fixture.exe "%TEST_SRC%ffx2_menu_reader_fixture.cpp" "%TEST_SRC%..\ffx2_menu_reader.cpp" "%TEST_SRC%..\ffx2_top_menu.cpp" "%TEST_SRC%..\settings.cpp" "%TEST_SRC%..\ffx2_text.cpp" "%TEST_SRC%..\ready_text.cpp" /link /OPT:REF user32.lib
+if errorlevel 1 goto failed
+.\ffx2_menu_reader_fixture.exe
+if errorlevel 1 goto failed
+cl /nologo /W4 /WX /EHa /std:c++17 /MT /DFFX2_SUPPORT=1 /DFFX2_SYNTHETIC_FOCUS_IMAGE /Fe:ffx2_title_reader_fixture.exe "%TEST_SRC%ffx2_title_reader_fixture.cpp"
+if errorlevel 1 goto failed
+.\ffx2_title_reader_fixture.exe
+if errorlevel 1 goto failed
+for %%I in (image writer dispatcher operand) do (
+    .\ffx2_title_reader_fixture.exe %%I
+    if errorlevel 1 goto failed
+)
 if /I "%~1"=="--ffx2" goto success
 :menuspeech
 cl /nologo /W4 /WX /EHa /std:c++17 /MT /DFFX_READER_TEST /Fe:menu_speech_fixture.exe "%TEST_SRC%menu_speech_fixture.cpp" "%TEST_SRC%..\esc_details.cpp" "%TEST_SRC%..\esc_capture.cpp" "%TEST_SRC%..\naming.cpp" "%TEST_SRC%..\field_menus.cpp" "%TEST_SRC%..\game_context.cpp" "%TEST_SRC%..\system_menus.cpp" "%TEST_SRC%..\text_plan.cpp" "%TEST_SRC%..\ready_game_text.cpp" "%TEST_SRC%..\system_menu_capture.cpp" "%TEST_SRC%..\selection_details.cpp" "%TEST_SRC%..\ready_text.cpp" "%TEST_SRC%..\text.cpp" "%TEST_SRC%..\game_text.cpp" "%TEST_SRC%..\settings.cpp" "%TEST_SRC%..\owned_retirement.cpp" /link user32.lib
@@ -286,11 +306,15 @@ if not "%errorlevel%"=="0" goto failed
 if not "%errorlevel%"=="0" goto failed
 if /I "%~1"=="--profile" goto success
 :startup
-cl /nologo /W4 /EHa /std:c++17 /MT /Fe:proxy_startup_fixture.exe "%TEST_SRC%proxy_startup_fixture.cpp" "%TEST_SRC%..\..\proxy\dinput8_proxy.cpp" /link dxguid.lib
+cl /nologo /W4 /EHa /std:c++17 /MT /Fe:proxy_startup_fixture.exe "%TEST_SRC%proxy_startup_fixture.cpp" "%TEST_SRC%..\..\proxy\dinput8_proxy.cpp" /link dxguid.lib user32.lib comctl32.lib
 if not "%errorlevel%"=="0" goto failed
 .\proxy_startup_fixture.exe
 if not "%errorlevel%"=="0" goto failed
 .\proxy_startup_fixture.exe --speech
+if not "%errorlevel%"=="0" goto failed
+cl /nologo /W4 /WX /EHa /std:c++17 /MT /Fe:proxy_mouse_fixture.exe "%TEST_SRC%proxy_mouse_fixture.cpp" /link dxguid.lib dinput8.lib user32.lib comctl32.lib
+if not "%errorlevel%"=="0" goto failed
+.\proxy_mouse_fixture.exe
 if not "%errorlevel%"=="0" goto failed
 if /I "%~1"=="--startup" goto success
 :accessibility

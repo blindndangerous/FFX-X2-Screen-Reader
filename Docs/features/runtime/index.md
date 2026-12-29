@@ -38,6 +38,57 @@ the shared metadata's `index.lock`. Working files contain no conflict markers.
 No commit, deployment or push occurred; the prepared message is
 `.local/merge-commit-message.txt`.
 
+## Startup without a mouse
+
+FFX and FFX-2 can fail before the title if the game finds no attached mouse.
+On a qualifying ANSI DirectInput enumeration made by either game, the proxy
+offers one inert system mouse only after a successful, complete scan finds
+no mouse. Windows still gets the creation request first. An absent-device
+result can use the stand-in only inside that synthetic callback, on the same
+factory and thread. Native device results and unrelated errors pass through.
+
+The stand-in reports zero movement and no button presses. It generates no
+desktop input and changes no Windows settings. If a build without this fix
+crashes before the title on a mouseless Windows system, enabling Mouse Keys
+in Windows Accessibility settings is a verified workaround for the desktop
+in [issue #69](https://github.com/bladestorm360/FFX-X2-Screen-Reader/issues/69).
+
+The startup fixture exercises the proxy entry point, scans that succeed, stop
+or fail, real device forwarding, unrelated creation errors and inert state.
+Confirmation on the affected desktop requires starting with Mouse Keys off.
+
+## Startup without a raw keyboard
+
+The FFX and FFX-2 ANSI DirectInput factory qualifies the system keyboard in
+the game's device enumeration callback. The Raw Input inventory must
+successfully establish a local system without a raw keyboard. Remote Desktop,
+failed inventories, unrelated device errors, and direct creations outside the
+enumeration callback preserve the system path. If the system offers a
+keyboard, the candidate retains that COM device. Its input gets first choice
+on each acquisition. An empty native read with an actual window key edge
+allows the candidate to use window input for that acquisition.
+
+The same thread owns the foreground cooperative window and the fallback.
+Its window subclass observes key and focus events without consuming them.
+The existing Windows message handler relays a key before suppressing it for
+a mod command so the normal PInput adapter still owns that command. The
+fallback carries the event's scan code and extended bit through to DirectInput.
+PInput's state read gets a single pulse for a tap between reads. Buffered
+reads get ordered press and release records and support Peek. A keyboard
+buffer starts disabled and is bounded when the game installs one.
+
+Focus loss retires held keys, pending presses and buffered events even if
+the game stops polling. Foreground reacquisition starts clean. The existing
+resource gate and epoch also retire pre-load or in-load edges. The fallback
+uses the system Common Controls library for its window subclass and uses
+no polling thread or desktop-wide hooks.
+
+The x86 startup fixture uses a hidden test window and controlled device
+inventory to exercise the real subclass, keyboard-only factory, retained
+native device, lost focus, load boundary and ordinary mouse forwarding.
+FFX and FFX-2 title and menu checks with the actual software keyboard or
+other non-raw input source remain player-side.
+
 ## Initialization and ownership
 
 `src/proxy/dinput8_proxy.cpp` forwards the native DirectInput API and starts the
@@ -56,7 +107,33 @@ updater, window messages and both load boundaries form one required batch.
 Map callbacks invalidate speech generations even while disabled. The input
 owner reads mode after a map load, when the startup byte distinguishes Last
 Mission even if the story value is zero. F8 uses the shared speech settings
-and text plans without reading FFX bindings, locale or field state.
+and text plans without reading FFX bindings, locale or field state. It opens
+from an interactive title, a supported top or system menu, or the controllable
+main-story field. The input owner retires the settings menu when that context
+ends. Field access requires a completed initial load, enabled field control,
+a controlled actor, no control hold, and the ordinary field battle phase.
+
+### Opt-in FFX-2 title and menu speech
+
+The title reader follows the native dispatcher to the verified mode-specific
+title overlay. It checks the image layout, code fingerprints and relocated
+operands on the native owner. It follows the committed cursor during input,
+including the New Game Plus row after loading cleared data. The Last Mission
+title uses its own overlay layout. The labels target English in this
+development milestone.
+
+The main-story menu reader observes the native field menu update and the
+system menu’s focus and visibility events. The native owner copies menu
+focus and bounded encoded help into the existing owned speech transport.
+The worker decodes the English help text and uses the selected row’s label.
+F11 repeats the complete row and help. Latest-focus tickets retire queued
+speech and F11 history when a row or context changes. Existing unticketed
+FFX and Will repeat behavior uses the shared queue as before.
+
+The normal installer continues to ship the FFX and Will build. The opt-in
+X-2 title and main-story menu checks cover synthetic state, identity refusal,
+settings input and the production speech queue. Build-matched gameplay on the
+landed revision remains part of X-2 qualification.
 
 The native owner captures ready scalars/encoded data. `hooks.cpp`, `hook_calls.cpp`
 and `native_action.hpp` preserve original argument stacks, registers, return and

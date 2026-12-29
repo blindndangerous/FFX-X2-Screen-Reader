@@ -49,6 +49,10 @@ The installer checks supported original game files and preserves settings, saves
 File backups are stored in `FFX_SR_Install_Backups`.
 The installed guide is `FFX_SR_README.txt` in the game folder.
 
+If FFX crashes before the title on a Windows computer without a mouse, turn
+on **Mouse Keys** under **Settings → Accessibility → Mouse**, then try again.
+You only need to enable the setting. [Startup troubleshooting](https://github.com/bladestorm360/FFX-X2-Screen-Reader/issues/69)
+
 Select the game folder and press **Alt+L** before choosing Install to open **Mod safe list**. Choose **Add files** and select each DLL or ASI file the mod uses, including its loader and plugins. Choose **Save**. Setup remembers these paths for that game folder across GitHub updates. To stop protecting a file, select it in the list, choose **Remove selected**, and save.
 
 Original game files, required legacy cleanup files and the screen reader's own paths are reserved. A third-party loader that uses the root `dinput8.dll` needs a different supported loading method to coexist. Install or reinstall unlisted mods afterward.
@@ -90,7 +94,12 @@ Choose **Uninstall** to remove a recorded fork installation. Setup verifies the 
 ## Building from source
 
 Install Visual Studio 2022 or later with the C++ desktop workload, x86 tools,
-C++/CLI support and CMake. Python 3 must be on PATH. From a fresh clone, run
+C++/CLI support and CMake. Install the .NET Framework 4.8 SDK to supply
+the x86 `MSCOREE.lib` for the launcher. It is available in [Visual Studio
+Installer](https://learn.microsoft.com/en-us/visualstudio/install/workload-component-id-vs-community)
+or in [Microsoft's .NET Framework 4.8 Developer Pack](https://dotnet.microsoft.com/en-us/download/dotnet-framework/net48).
+
+Python 3 must be on PATH. From a fresh clone, run
 `.\tools\fetch_deps.ps1` in PowerShell to verify and unpack the locked MinHook and
 SDL3 downloads. Then run the build in Command Prompt from the repository root.
 

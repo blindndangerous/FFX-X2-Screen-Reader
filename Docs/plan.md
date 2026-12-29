@@ -128,10 +128,19 @@ targeted integration checks. FFX is uninstalled on the development host.
   No in-game confirmation is recorded for the final integration.
 - #71 uses a normalized optional-hook fingerprint for the qualified Steam
   image. The ordinary wall-contact path remains available without the hook.
-  #72 remains open. The owner requested context-gated F8. The FFX mod menu
-  keeps title and interactive field or native menu access and releases
-  capture for the actual movie and attract route. The native idle timer is
-  outside this change.
+  The owner closed #72 in favor of context-gated F8. The FFX mod menu opens
+  only at the title, in the interactive field or in supported native menus.
+  Movies, attract playback, startup and loading retain native input.
+- #75 adopts the mouse-only compatibility path. The inert mouse is available
+  only while the game handles a synthetic device from a complete mouse-less
+  DirectInput enumeration. Windows gets the creation request first. The x86
+  startup suite passed with real device, failure, callback and forwarding
+  cases. Confirmation with Mouse Keys off on the desktop in #69 is pending.
+  The owner subsequently requested the keyboard revision from the same PR.
+  [Window-keyboard compatibility](features/runtime/index.md#startup-without-a-raw-keyboard)
+  uses the cooperative window's key and focus events, preserves native
+  errors, and retains the native keyboard until an acquisition needs the
+  window stream. It preserves short taps without polling all Win32 keys.
 - #73 integrates Macalania sphere approach, release and completion behavior
   with existing interruption and arrival handling. A guide read can arm the
   bridge cue. The native completion query owns its consumption. Ramp shortcuts
@@ -152,6 +161,20 @@ and settings checks passed, along with navigation cues and Auto walk.
 The navigation checks used the current combined source. The x86 build
 digest and command receipts are retained next to the external PR review
 under `Analysis/FFX/PR-review-49-73`.
+
+## December28 FFX-2 title and menu hand-merge
+
+The owner approved small, independently testable opt-in FFX-2 submissions
+against master in [issue #48](https://github.com/bladestorm360/FFX-X2-Screen-Reader/issues/48#issuecomment-8148079525).
+Main story and Last Mission remain separate release tracks. #74 includes
+main-story title, top menu and system menu focus, F11 row help, and Last
+Mission title speech. The hand-merge uses source-safe hook fingerprints and
+mode-qualified readiness. Menu focus and repeat retire with their context.
+See [the runtime feature record](features/runtime/index.md#opt-in-ffx-2-title-and-menu-speech).
+
+The exact FFX-2 executable checks, installed Will playback and captions, and
+gameplay confirmation remain pending while the owner reinstalls the games.
+The normal release and the opt-in build have separate staging paths.
 
 ## December17 Besaid destination filter
 
