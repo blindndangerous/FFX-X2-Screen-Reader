@@ -86,16 +86,6 @@ bool readEntry(uintptr_t window,Entry& entry,unsigned& mode) {
     return (entry.id>>12)==2;
 }
 
-uintptr_t textTable(unsigned id) {
-    switch(id>>12) {
-    case 2: return read32(ffx2Address(Ffx2Only::KernelItemText));
-    case 3: return read32(ffx2Address(Ffx2Only::KernelAbilityText));
-    case 7: return read32(ffx2Address(Ffx2Only::KernelKeyItemText));
-    case 9: return read32(ffx2Address(Ffx2Only::KernelAccessoryText));
-    default: return 0;
-    }
-}
-
 // Preparation worker only.
 void prepareItems(const speechq::Header& header,const std::wstring& owned) {
     ItemsSnapshot s;
@@ -158,7 +148,7 @@ void itemsAfter(Event& e) {
     // The mode and count are part of the row: Use changes the count in place.
     const auto state=(std::uint64_t{mode}<<32)|(std::uint64_t{entry.available}<<16)|entry.quantity;
     if(e.before[0] && listVisit.same(window,e.epoch,e.arrival,entry.row,entry.id,state)) return;
-    const auto table=textTable(entry.id);if(!table) return;
+    const auto table=ffx2KernelTextTable(entry.id);if(!table) return;
     ItemsSnapshot s{};s.kind=static_cast<std::uint32_t>(Kind::Row);
     s.quantity=entry.quantity;s.hasQuantity=entry.hasQuantity;
     s.mpCost=mode==4;s.unavailable=!entry.available;
