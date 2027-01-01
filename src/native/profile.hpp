@@ -99,6 +99,7 @@ enum class Ffx2Only : unsigned {
     // confirmation callback +0x34 (0x1f2f63); signed cursor +8, 0 Yes, 1 No.
     GridQuestionPanel, GridQuestionDraw, GridQuestionConfirm,       // rearrange question (0x1f348e)
     GridLayoutQuestionPanel, GridLayoutQuestionDraw, GridLayoutQuestionConfirm, // layout warning, text 0x108e
+    GridEditMode, GridNodeEditConfirm, // editor mode and node panel confirm callback
     GridUserFlags,    // dword per party slot using the selected grid (0x1f3420)
     PartySlotCount, PartySlots, // party getter 0x362ca0: count, record pointers (character byte +0)
     NameTableIndex,   // dword selecting the character name table (0x20c470)
@@ -264,6 +265,8 @@ inline constexpr Ffx2OnlyRva ffx2OnlyAddresses[] = {
     {Ffx2Only::GridLayoutQuestionPanel, 0x16c9ca0},
     {Ffx2Only::GridLayoutQuestionDraw, 0x1f2150},
     {Ffx2Only::GridLayoutQuestionConfirm, 0x1f3830},
+    {Ffx2Only::GridEditMode, 0x9f5fb0},
+    {Ffx2Only::GridNodeEditConfirm, 0x1f34f0},
     {Ffx2Only::GridUserFlags, 0x9f5fb4},
     {Ffx2Only::PartySlotCount, 0x12bdb48},
     {Ffx2Only::PartySlots, 0x12bdb10},
